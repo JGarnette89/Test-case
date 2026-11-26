@@ -125,3 +125,54 @@ Report:
 - the sabotages;
 - the screenshots;
 - **every departure from this spec, said plainly.**
+
+---
+
+## ADDENDUM 11b (planner, 26 November 2026): the sim change the left on a green needs
+
+**What the executor found and reported, correctly, instead of working around it `[M, its report]`:**
+- drive.js marks the player `going` once past `waitAt + 0.5`, and crossing.js `blockedBy` treats `going`, or `s >= stopAt`, as committed: "they finish, you wait".
+- So a player standing in the box waiting to turn left on a plain green is yielded to by the oncoming traffic. 9 of 41 rolling oncoming cars stopped short of their line for it, and 2 braked harder than 4 m/s^2.
+- signal-left found 0 `wait` seeds at 4 and 12 cars, and 1 at 8.
+- Separately, events.js `blockingBox` fires after 2 s at rest in the box, whatever the light, so it marks the correct wait Jay ruled on.
+
+**The law, which Jay has already ruled (GAME.md, "The next intersections"):**
+- On a plain green, the left-turner waits IN the intersection and yields to oncoming traffic. It does not own the intersection by being in it.
+- The fault is waiting there after the light has ended, with the way open, while holding up cross traffic: `impededFromBox`, built.
+- **Both sim behaviours above contradict that, so the sim is corrected, narrowly.**
+
+**THE CHANGE (the only sim changes allowed):**
+1. **A WAITING LEFT-TURNER.** In drive.js, the player's step marks itself `waitingLeft: true` when all of these hold:
+   - its path is a left at a signal;
+   - it is past its stop line and short of its first conflict with an oncoming path (crossing.js `conflictOf`, the same `hit.a` that box.js uses);
+   - it is below `AT_REST` (or the sim's own "at rest" speed);
+   - its light for the movement is a permissive green, amber or red, and not a protected arrow.
+
+   It is not marked once it moves on toward the conflict (the same LAUNCHED rule as `going`), and it is never marked for a straight or a right.
+2. **crossing.js `blockedBy`:** a car with `waitingLeft` does NOT hold a driver whose path it does not physically reach.
+   - Concretely: for the oncoming driver, if the waiting car's body stands short of that driver's path (its front short of the first touch), it is not a committed car in their way.
+   - For a cross-traffic driver, whose path the waiting car may already stand across, the existing rule stands: the car in the box finishes, and the cross driver waits. That is exactly what makes `impededFromBox` arise.
+   - Nothing changes for any car without the flag. Only the player's step sets it, so the traffic's own behaviour on any map with no player is tick-for-tick unchanged. Check that on a map with signals.
+3. **events.js `blockingBox`:** it is not counted while the player carries `waitingLeft`. The wait is the correct practice; the violation after the light is `impededFromBox`.
+   - A car standing in the box for any other reason (a queue across its exit, a straight car that stopped in the box) is counted exactly as before.
+
+**ALSO, the gap in the checks:** the no-clipping property (the arrival trail and the frozen frame never overlap another vehicle) is not checked on the signal types. Run that section, or its generic part, over `SIGNAL_TYPES` as well.
+
+**CHECKS FOR 11b:**
+- **verify-rounds section 23:**
+  - signal-left's `wait` pool reaches at least 5. Re-run the seed search for it; the floor is not lowered.
+  - In the oracle's runs, no oncoming car stops or brakes for the player waiting in the box. State the count: 0 of N, with N at least 30 oncoming arrivals during holds.
+  - The existing section 23 lines all pass.
+- **Sim side, a new check, `tools/verify-boxwait.mjs`** (or a section of an existing sim check; say which). With a scripted player stopped in the box on a left at a signal:
+  - (i) oncoming traffic on its green passes it without stopping;
+  - (ii) when the light ends and the oncoming traffic stops, a cross driver on its green waits for it (the car in the box finishes);
+  - (iii) `blockingBox` is not said during the wait, and IS said for a player standing in the box going straight;
+  - (iv) with no player, the traffic on a signal map is tick-for-tick identical to before (a stored hash made on the pre-change code and stated in the check).
+  - Every negative line carries its case-arose line.
+- **Sabotage, restored byte-identical:**
+  - (d) `blockedBy` ignoring the flag (the old rule): fires (i) and the oracle's "no oncoming car brakes" line;
+  - (e) the flag set for a straight car too: fires (iii).
+- **The derived set.** crossing.js, drive.js and events.js are under nearly every sim check, so run `node tools/check.mjs` and expect a long run.
+  - Say which checks did not finish and why.
+  - Run any that timed out under load again ALONE.
+  - verify-preroll is known red on the unchanged tree (slice 9's REVIEW OUTCOME). Show it is the same single failure, not a new one.
