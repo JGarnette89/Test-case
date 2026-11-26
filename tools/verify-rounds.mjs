@@ -25,8 +25,9 @@ import { GAME_BODY, withGameBody } from "../src/game/look.js";
 import { readFileSync } from "node:fs";
 import { gameLookChecks } from "./lib/game-look-check.mjs";
 import { isDeepStrictEqual } from "node:util";
-import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN } from "../src/game/rounds.js";
-import { toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
+import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads } from "../src/game/rounds.js";
+import { movementLight } from "../src/sim/signal.js";
+import { playerLight, impededBy, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
 import { DEAD, RANGE_OF, rangeOf, targetOf, offsetOf, thumbTarget, zoneRect, isTap, TAP_MS } from "../src/game/control.js";
 import { hazardRun, cwAheadOf } from "./lib/hazard-drive.mjs";
 import { crosswalksOf } from "../src/sim/peds.js";
@@ -1310,6 +1311,210 @@ console.log("\n21. THE LAUNCH IS A BOOST (slice 9): one opt-in sim change, power
 /* 22. THE GAME LOOK (slice 10): people, signs and the intersection as the game paints them, and the default left alone. */
 console.log("\n22. THE GAME LOOK (WORK-game-slice10)");
 await gameLookChecks(check);
+
+/* 23. THE LIGHTS (slice 11). */
+console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a green frozen in the box, a right on a red frozen at the line  ${SIGNAL_POOLS_RUN}`);
+{
+  const [LEFT, RIGHT] = [SIGNAL_TYPES.find((t) => t.id === "signal-left"), SIGNAL_TYPES.find((t) => t.id === "signal-right")];
+  const pooledOf = (type) => ["now", "wait"].flatMap((pool) => type.pools[pool].map((seed) => ({ type, pool, seed })));
+  const sig = (x) => `${x.type.id}/${x.pool}#${x.seed}`;
+  const frozen = new Map();
+  for (const type of SIGNAL_TYPES) for (const x of pooledOf(type)) frozen.set(sig(x), toDecision(type, x.seed, type.cars));
+  /* THE CHECK'S OWN READING OF THE LIGHT, stated here: the call crossing.js's drivers obey, asked of the player's own path in the world as it stands. */
+  const lightNow = (rs, me = rs.me, w = rs.world) => { const L = w.course.at[me.k ?? 0].layout, p = L.paths[me.route]; return movementLight(L.signal, L.legs[p.from].base, p.intent, w.t, w.lights?.[me.k ?? 0]?.live ?? null); };
+  const stateOf = (rs) => ({ L: rs.world.course.at[rs.me.k].layout, path: rs.world.course.at[rs.me.k].layout.paths[rs.me.route] });
+
+  console.log("  23.0 THE POOLS");
+  for (const t of SIGNAL_TYPES) {
+    console.log(`        ${t.id}: ${t.cars} cars, now ${t.pools.now.length}, wait ${t.pools.wait.length}`);
+    check(t.pools.now.length >= SIGNAL_MIN && t.pools.wait.length >= SIGNAL_MIN, `${t.id}: at least ${SIGNAL_MIN} seeds in each pool (now ${t.pools.now.length}, wait ${t.pools.wait.length})`);
+  }
+  { const drawn = new Set(); for (let s = 1; s <= 400; s++) for (const x of drawSet(s)) drawn.add(x.type.id);
+    const every = [...Array(400)].every((_, i) => drawSet(i + 1).some((x) => SIGNAL_TYPES.some((t) => t.id === x.type.id)));
+    const under = SIGNAL_TYPES.filter((t) => t.pools.now.length < SIGNAL_MIN || t.pools.wait.length < SIGNAL_MIN);
+    check(SIGNAL_TYPES.some((t) => drawn.has(t.id)), `EXPOSURE: a signal round is drawn in the sets (types drawn over 400 sets: ${SIGNAL_TYPES.filter((t) => drawn.has(t.id)).map((t) => t.id).join(", ") || "none"})`);
+    check(every, "every one of 400 sets holds a signal round (the set's fifth round, from its own stream)");
+    check(under.length === 0 ? true : under.every((t) => !drawn.has(t.id)), `a signal type with a pool under ${SIGNAL_MIN} is never drawn${under.length ? ` (under, not drawn: ${under.map((t) => `${t.id} now ${t.pools.now.length} wait ${t.pools.wait.length}`).join(", ")})` : ""}`);
+    /* The plain rounds are what they were: the first four of every set are drawn from the plain types by the old stream. */
+    const plainOnly = (s) => drawSet(s, TYPES, []);
+    check([...Array(200)].every((_, i) => isDeepStrictEqual(drawSet(i + 1).slice(0, SET_SIZE - 1).map((x) => [x.type.id, x.pool, x.seed]), plainOnly(i + 1).slice(0, SET_SIZE - 1).map((x) => [x.type.id, x.pool, x.seed]))), "the first four rounds of every one of 200 sets are the rounds the plain draw gives (only the fifth is a signal round)"); }
+
+  console.log("  23.1 THE MAP");
+  {
+    const m = signalCrossroads(), l = loadMap(m), roads = m.roads;
+    check(l.ok === true && (l.warnings ?? []).every((w) => w.code === "snapped-join"), "the map loads ok with no warning but the loader's note that roads end at the intersection");
+    check(["S", "N", "W", "E"].every((s) => roads.find((r) => r.id === s)?.control?.end === "signal") && roads.length === 4, "a signal on all four approaches (the map data: each road's end control is \"signal\")");
+    check(roads.every((r) => !r.leftArrow && !r.bays && !r.crosswalk), "no protected-left arrow, no turn bay and no crosswalk on any road (the map data)");
+    const w = roundWorld({ ...LEFT, seed: 1, cars: LEFT.cars }).world, L = w.course.at[0].layout;
+    check(!!L.signal && Object.values(L.signal.arrows).every((a) => a === false) && L.signal.phases.length === 2, `the sim's plan for it: two phases, ${JSON.stringify(L.signal.phases)}, no arrow on any approach (signal.arrows ${JSON.stringify(L.signal.arrows)})`);
+    check(roads.every((r) => r.kind === "collector" && r.lanes === 1), "four collector legs (50 km/h) with one lane each way (the map data)");
+  }
+
+  console.log("  23.2 signal-left: FROZEN IN THE BOX, ON A GREEN");
+  {
+    const pooled = pooledOf(LEFT), rows = pooled.map((x) => ({ x, rs: frozen.get(sig(x)) }));
+    check(rows.length >= 1 && rows.every((r) => r.rs), `EXPOSURE: ${rows.filter((r) => r.rs).length} of ${rows.length} pooled signal-left seeds build a decision point`);
+    const OPP = "N|end#0/S|end#0";   // the oncoming straight, from the north leg [the map's own: the player comes from the south]
+    const bad = { past: [], short: [], rest: [], green: [], left: [] };
+    const past = [], gapToTouch = [];
+    for (const { x, rs } of rows) {
+      if (!rs) continue;
+      const { L, path } = stateOf(rs), hit = conflictOf(L, rs.me.route, OPP), nose = rs.me.s + lenOf(rs.me) / 2;
+      if (!(nose > path.stopAt)) bad.past.push(sig(x)); else past.push(nose - path.stopAt);
+      if (!(hit && rs.me.s < hit.a)) bad.short.push(sig(x)); else gapToTouch.push(hit.a - rs.me.s);
+      if (!(rs.me.v < AT_REST)) bad.rest.push(sig(x));
+      if (lightNow(rs) !== "green") bad.green.push(sig(x));
+      if (path.intent !== "left" || !(L.paths[OPP]?.intent === "straight")) bad.left.push(sig(x));
+    }
+    check(L_precond(), "PRECONDITION: the oncoming path named here is a straight from the opposite leg");
+    function L_precond() { const L = roundWorld({ ...LEFT, seed: 1, cars: LEFT.cars }).world.course.at[0].layout; return L.paths[OPP]?.intent === "straight" && L.paths[OPP].from === "N|end#0"; }
+    check(past.length >= 1, `EXPOSURE: ${past.length} frozen rounds were read for where the car stands`);
+    check(bad.past.length === 0, `at every pooled freeze the car's front bumper is past its stop line (${past.length ? `by ${Math.min(...past).toFixed(2)} to ${Math.max(...past).toFixed(2)} m` : "none"} [M, this run])${bad.past.length ? ` -- not ${bad.past.slice(0, 5).join(" ")}` : ""}`);
+    check(bad.short.length === 0, `...and its centre is short of where its footprint first touches the oncoming path (${gapToTouch.length ? `${Math.min(...gapToTouch).toFixed(2)} to ${Math.max(...gapToTouch).toFixed(2)} m short` : "none"} [M, this run]; conflictOf, asked here)${bad.short.length ? ` -- not ${bad.short.slice(0, 5).join(" ")}` : ""}`);
+    check(bad.rest.length === 0, `...at rest (speed under AT_REST ${AT_REST} m/s)${bad.rest.length ? ` -- not ${bad.rest.slice(0, 5).join(" ")}` : ""}`);
+    check(bad.green.length === 0, `...and the player's own light is green (signal.js movementLight, asked here)${bad.green.length ? ` -- not ${bad.green.slice(0, 5).join(" ")}` : ""}`);
+    check(bad.left.length === 0, `...on the left turn's path${bad.left.length ? ` -- not ${bad.left.slice(0, 5).join(" ")}` : ""}`);
+    /* In the wait pool an oncoming car is relevant at the freeze. */
+    const waits = rows.filter((r) => r.x.pool === "wait" && r.rs);
+    const withOncoming = waits.filter((r) => relevantIds(r.rs.world, r.rs.me).some((id) => (r.rs.world.actors.find((a) => a.id === id)?.route ?? "").startsWith("N|")));
+    check(waits.length >= 5, `EXPOSURE: at least 5 wait seeds for signal-left to read (${waits.length})`);
+    check(waits.length > 0 && withOncoming.length === waits.length, `in the wait seeds an oncoming car is relevant at the freeze (${withOncoming.length} of ${waits.length})`);
+    const oracleRows = pooled.map((x) => ({ x, r: driveDecision(x.type, x.seed, x.type.cars, oracle) })).filter((e) => e.r);
+    const oFail = oracleRows.filter(({ r }) => !(r.rs.end?.why === "through" && r.verdict.made === "left" && r.verdict.stars === 3 && r.verdict.faults.length === 0));
+    check(oracleRows.length >= 5, `EXPOSURE: the oracle drove ${oracleRows.length} pooled signal-left seeds`);
+    check(oFail.length === 0, `the oracle passes every pooled seed with 3 stars and no fault${oFail.length ? ` -- not ${oFail.slice(0, 5).map(({ x, r }) => `${sig(x)} ${r.verdict.stars}* [${r.verdict.faults.map((f) => f.id)}]`).join(" ")}` : ""}`);
+  }
+
+  console.log("  23.3 signal-left: THE LIGHT TURNS DURING THE HOLD");
+  {
+    /* The spec's line is over the WAIT seeds. Those are the seeds where the way is shut at the freeze; an empty pool is a case that did not arise. */
+    const waitX = pooledOf(LEFT).filter((x) => x.pool === "wait");
+    check(waitX.length >= 1, `EXPOSURE: at least one signal-left wait seed (${waitX.length}) in which the light could leave green during the hold`);
+    /* The same property read where it can be read, over the NOW seeds (labelled as such, not the spec's line): hold until the light has left green for REACTION_FLOOR, then go. */
+    const holdUntilRed = () => { const st = { leftAt: null }; return { st, policy: (rs) => { const l = lightNow(rs); if (l !== "green" && st.leftAt == null) st.leftAt = rs.world.t; return st.leftAt != null && rs.world.t - st.leftAt >= REACTION_FLOOR ? "go" : "hold"; } }; };
+    const rows = pooledOf(LEFT).filter((x) => x.pool === "now").map((x) => { const h = holdUntilRed(); const r = driveDecision(x.type, x.seed, x.type.cars, () => h); return r && { x, r, h: h.st }; }).filter(Boolean);
+    const turned = rows.filter((e) => e.h.leftAt != null && e.r.rs.phase === "gone");
+    const bad = turned.filter((e) => e.r.rs.me.contacts > 0 || e.r.verdict.faults.some((f) => f.id === "forcedBrake") || e.r.rs.end?.why !== "through");
+    console.log(`        (labelled: over the NOW seeds, which is not the spec's line) ${turned.length} of ${rows.length} seeds saw the light leave green within 60 s of waiting in the box; verdicts: ${turned.map((e) => `${e.x.seed}:${e.r.verdict.stars}*[${e.r.verdict.faults.map((f) => f.id)}]`).join(" ") || "none"} [M, this run]`);
+    check(turned.length >= 3, `EXPOSURE: ${turned.length} now seeds saw the light leave green during the hold, and the run went and finished (at least 3)`);
+    check(turned.length > 0 && bad.length === 0, `after the light has turned the oracle's GO completes the turn: no contact, no forced braking, through${bad.length ? ` -- not ${bad.slice(0, 5).map((e) => sig(e.x)).join(" ")}` : ""}`);
+  }
+
+  console.log("  23.3b signal-left: IMPEDED FROM THE BOX (Jay, 26 November: sitting in the box after the light has ended and holding up the cross traffic is a violation)");
+  {
+    const nowX = pooledOf(LEFT).filter((x) => x.pool === "now");
+    /* The check's own reading, stated here. A CROSS DRIVER WITH A GREEN: another base, its own light green, short of its line, not yet going. HELD BY THE PLAYER: such a car
+       that the sim says must wait for the player's car (crossing.js blockedBy, asked here) and is at rest or slowing faster than 0.3 m/s^2 [instrument] over the tick. */
+    const crossGreen = (w, me) => { const L = w.course.at[me.k].layout, mine = L.legs[L.paths[me.route].from].base; return w.actors.filter((a) => !a.player && !a.shadow && a.route != null && !a.going && L.paths[a.route] && L.legs[L.paths[a.route].from].base !== mine && a.s < L.paths[a.route].stopAt && movementLight(L.signal, L.legs[L.paths[a.route].from].base, L.paths[a.route].intent, w.t, w.lights?.[0]?.live ?? null) === "green"); };
+    const mustWait = (w, me, a) => blockedBy(a, me, w.course.at[me.k].layout, 1, w.t, w.lights?.[0]?.live ?? null);
+    const heldByMe = (prev, rs) => crossGreen(rs.world, rs.me).filter((a) => mustWait(rs.world, rs.me, a) && (a.v < AT_REST || ((prev.world.actors.find((x) => x.id === a.id)?.v ?? a.v) - a.v) / DT > 0.3));
+    const wayOpen = (rs) => !atNode(rs.world, rs.world.actors, rs.me.k).some((a) => a.id !== rs.me.id && blockedBy({ ...rs.me, caution: 1 }, a, rs.world.course.at[rs.me.k].layout, 1, rs.world.t, rs.world.lights?.[0]?.live ?? null));
+    /* A policy that holds in the box past the light's end until a cross driver with a green is standing held by the player, then goes. */
+    const holdUntilHeld = () => ({ policy: (rs) => (lightNow(rs) === "red" && crossGreen(rs.world, rs.me).some((a) => a.v < AT_REST && mustWait(rs.world, rs.me, a)) ? "go" : "hold") });
+    const rows = nowX.map((x) => ({ x, r: driveDecision(x.type, x.seed, x.type.cars, holdUntilHeld) })).filter((e) => e.r && e.r.rs.phase === "gone" && e.r.rs.decision.goAt != null);
+    const commit = rows.filter((e) => e.r.verdict.faults.some((f) => f.id === "impededFromBox"));
+    console.log(`        ${rows.length} of ${nowX.length} now seeds had a cross driver with a green held at rest by the player's car while it sat in the box past the light's end; the fault was committed in ${commit.length}: ${commit.map((e) => e.x.seed).join(" ")} [M, this run]`);
+    check(rows.length >= 3, `EXPOSURE: ${rows.length} runs held past the light's end until a cross driver with a green was held by the player (at least 3)`);
+    check(rows.length > 0 && commit.length === rows.length, `a policy that holds in the box past the light's end until a cross driver is held DOES commit impededFromBox (${commit.length} of ${rows.length})${commit.length < rows.length ? ` -- not ${rows.filter((e) => !commit.includes(e)).slice(0, 5).map((e) => sig(e.x)).join(" ")}` : ""}`);
+    const or = pooledOf(LEFT).map((x) => ({ x, r: driveDecision(x.type, x.seed, x.type.cars, oracle) })).filter((e) => e.r);
+    check(or.length >= 5 && or.every((e) => !e.r.verdict.faults.some((f) => f.id === "impededFromBox")), `the oracle (going as soon as the way opens) never commits it (${or.filter((e) => e.r.verdict.faults.some((f) => f.id === "impededFromBox")).length} of ${or.length})`);
+    /* The sabotage's line: ticks where the light is red and the way is open but NOBODY is held by the player -- the detector says nothing. Among them, the dawdler:
+       a cross driver with a green at rest who the player is NOT holding (the sim has them waiting to notice the green, or behind somebody). */
+    let calm = 0, redOpen = 0, dawdle = 0; const wrong = [], wrongDawdle = [];
+    for (const x of nowX) {
+      let rs = frozen.get(sig(x)); if (!rs) continue; rs = press(rs);
+      for (let i = 0; i < 25 * 20 && !rs.end; i++) {
+        const prev = rs; rs = roundTick(rs);
+        if (lightNow(rs) !== "red" || !wayOpen(rs) || heldByMe(prev, rs).length) continue;
+        redOpen++; calm++;
+        const hit = impededBy(prev, rs);
+        if (hit) wrong.push(sig(x));
+        if (crossGreen(rs.world, rs.me).some((a) => a.v < AT_REST && !mustWait(rs.world, rs.me, a))) { dawdle++; if (hit) wrongDawdle.push(sig(x)); }
+      }
+    }
+    check(calm >= 20, `EXPOSURE: ${calm} ticks in the box with a red light, the way open and NOBODY held by the player (at least 20)`);
+    check(wrong.length === 0, `on those ticks the fault is never reported: a car held by nobody is not a held car${wrong.length ? ` -- reported on ${[...new Set(wrong)].slice(0, 5).join(" ")}` : ""}`);
+    check(dawdle >= 1, `EXPOSURE: ${dawdle} of those ticks had a cross driver with a green AT REST who the player was not holding (the dawdler)`);
+    check(dawdle > 0 && wrongDawdle.length === 0, `...and on those the fault is not reported either${wrongDawdle.length ? ` -- reported on ${[...new Set(wrongDawdle)].slice(0, 5).join(" ")}` : ""}`);
+    { const w = readFileSync(new URL("../src/game/words.js", import.meta.url), "utf8"); check(/impededFromBox: "Failure to take your right of way: you held up the cross traffic"/.test(w), "the fault's words are the ruling's (source text)"); }
+  }
+
+  console.log("  23.4 signal-right: STOPPED AT THE LINE, ON A RED");
+  {
+    const pooled = pooledOf(RIGHT), rows = pooled.map((x) => ({ x, rs: frozen.get(sig(x)) }));
+    check(rows.length >= 1 && rows.every((r) => r.rs), `EXPOSURE: ${rows.filter((r) => r.rs).length} of ${rows.length} pooled signal-right seeds build a decision point`);
+    const bad = { stop: [], line: [], rest: [], red: [], right: [] }, off = [];
+    for (const { x, rs } of rows) {
+      if (!rs) continue;
+      const { path } = stateOf(rs), nose = rs.me.s + lenOf(rs.me) / 2;
+      if (rs.me.stoppedAt == null) bad.stop.push(sig(x));
+      if (!(Math.abs(path.stopAt - nose) <= AT_LINE)) bad.line.push(sig(x)); else off.push(path.stopAt - nose);
+      if (!(rs.me.v < AT_REST)) bad.rest.push(sig(x));
+      if (lightNow(rs) !== "red") bad.red.push(sig(x));
+      if (path.intent !== "right") bad.right.push(sig(x));
+    }
+    check(off.length >= 5, `EXPOSURE: ${off.length} frozen signal-right rounds were read`);
+    check(bad.stop.length === 0, `at every pooled freeze the stop is counted (stoppedAt set)${bad.stop.length ? ` -- not ${bad.stop.slice(0, 5).join(" ")}` : ""}`);
+    check(bad.line.length === 0, `...the car is at the line (front bumper ${off.length ? `${Math.min(...off).toFixed(2)} to ${Math.max(...off).toFixed(2)} m` : "-"} short of it, within AT_LINE ${AT_LINE} m [M, this run])${bad.line.length ? ` -- not ${bad.line.slice(0, 5).join(" ")}` : ""}`);
+    check(bad.rest.length === 0 && bad.right.length === 0, `...at rest, and on the right turn's path${bad.rest.length + bad.right.length ? ` -- not ${[...bad.rest, ...bad.right].slice(0, 5).join(" ")}` : ""}`);
+    check(bad.red.length === 0, `...and the player's own light is red (signal.js movementLight, asked here)${bad.red.length ? ` -- not ${bad.red.slice(0, 5).join(" ")}` : ""}`);
+    const oracleRows = pooled.map((x) => ({ x, r: driveDecision(x.type, x.seed, x.type.cars, oracle) })).filter((e) => e.r);
+    const oFail = oracleRows.filter(({ r }) => !(r.rs.end?.why === "through" && r.verdict.made === "right" && r.verdict.stars === 3 && r.verdict.faults.length === 0));
+    check(oracleRows.length >= 5, `EXPOSURE: the oracle drove ${oracleRows.length} pooled signal-right seeds`);
+    check(oFail.length === 0, `the oracle passes every pooled seed with 3 stars and no fault${oFail.length ? ` -- not ${oFail.slice(0, 5).map(({ x, r }) => `${sig(x)} ${r.verdict.stars}* [${r.verdict.faults.map((f) => f.id)}]`).join(" ")}` : ""}`);
+    /* A wait seed in which the light turns green during the hold. */
+    const turned = pooled.filter((x) => x.pool === "wait").filter((x) => {
+      let rs = frozen.get(sig(x)); if (!rs) return false;
+      rs = press(rs);
+      for (let i = 0; i < 12 * 20 && !rs.end; i++) { rs = roundTick(rs); if (lightNow(rs) === "green") return true; }
+      return false;
+    });
+    if (turned.length >= 1) check(true, `EXPOSURE: ${turned.length} signal-right wait seeds see the light turn green while the player holds (${turned.slice(0, 6).map((x) => x.seed).join(" ")}...) [M, this run]`);
+    else console.log("        CANNOT TELL: no signal-right wait seed sees the light turn green during a 12 s hold");
+    /* ...and in one of them the oracle goes on the green and finishes clean (the oracle pass above holds for every seed; this is the green one's own line). */
+    const greenOnes = turned.filter((x) => { const e = oracleRows.find((o) => sig(o.x) === sig(x)); return e && e.r.rs.decision.goAt != null; });
+    if (greenOnes.length) check(greenOnes.every((x) => { const r = oracleRows.find((e) => sig(e.x) === sig(x)).r; return r.rs.end?.why === "through" && r.verdict.faults.length === 0; }), `in the seeds where the light turns green the oracle goes and finishes with no fault (${greenOnes.length} seeds)`);
+  }
+
+  console.log("  23.5 THE HUD LIGHT IS movementLight FOR THE PLAYER'S MOVEMENT");
+  {
+    const seen = new Set(); let ticks = 0, off = 0; const mism = [];
+    for (const [type, pool] of [[LEFT, "now"], [RIGHT, "wait"], [RIGHT, "now"], [LEFT, "wait"]]) {
+      const seed = type.pools[pool][0];
+      if (seed == null) continue;
+      let rs = frozen.get(`${type.id}/${pool}#${seed}`);
+      if (!rs) continue;
+      rs = press(rs);
+      for (let i = 0; i < 40 * 20 && !rs.end; i++) {
+        rs = roundTick(rs); ticks++;
+        const hud = playerLight(rs), want = lightNow(rs);
+        seen.add(`${type.id}:${want}`);
+        if (hud !== want) mism.push(`${type.id}#${seed} t${rs.world.t.toFixed(2)} ${hud}/${want}`);
+        if (want == null) off++;
+      }
+    }
+    check(ticks >= 400 && off === 0, `EXPOSURE: ${ticks} ticks of sampled rounds, every one under a signal (none without)`);
+    const colours = new Set([...seen].map((s) => s.split(":")[1]));
+    check(colours.size >= 2, `EXPOSURE: the light was seen as ${[...colours].join(" and ")} (at least two colours), so a wrong approach's light could differ`);
+    check(mism.length === 0, `on every one of the ${ticks} ticks the HUD's light (round.js playerLight) equals signal.js movementLight for the player's own path${mism.length ? ` -- not ${mism.slice(0, 5).join(" ")}` : ""}`);
+    const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), rsrc = readFileSync(new URL("../src/game/round.js", import.meta.url), "utf8");
+    check(/if \(def\.light\) drawLight\(ctx, playerLight\(rs, drawMe, world\)\);/.test(src), "Game.jsx draws the light only on a type that has one (`def.light`), from round.js playerLight, on the drawn world and its player (source text)");
+    check(!/\blightAt\b|\barrowAt\b|\bmovementLight\b/.test(src), "Game.jsx reads the light from no call of its own: no lightAt, arrowAt or movementLight in the screen (source text)");
+    check(/movementLight\(L\.signal, L\.legs\[p\.from\]\?\.base, p\.intent, world\.t,/.test(rsrc) && (rsrc.match(/movementLight\(/g) ?? []).length === 2 && /playerLight\(null, me, world\)/.test(rsrc), "round.js has ONE reading of the PLAYER's light, movementLight on the player's own leg and intent (playerLight), and one other call, impededBy's, for a CROSS driver's own green (source text; slice 11's ruling added the second)");
+  }
+
+  console.log("  23.6 EAGER AND CREEP ON THE NEW TYPES");
+  for (const [name, make] of [["eager", eager], ["creep", creep]]) for (const type of SIGNAL_TYPES) {
+    const rows = pooledOf(type).map((x) => ({ x, r: driveDecision(x.type, x.seed, x.type.cars, make) })).filter((e) => e.r);
+    const contact = rows.filter((e) => e.r.rs.me.contacts > 0 || e.r.rs.end?.why === "contact");
+    const stars = [0, 1, 2, 3].map((n) => rows.filter((e) => e.r.verdict.stars === n).length), faults = {};
+    for (const e of rows) for (const f of e.r.verdict.faults) faults[f.id] = (faults[f.id] ?? 0) + 1;
+    console.log(`        ${name} ${type.id}: ${rows.length} seeds, stars 0/1/2/3 = ${stars.join("/")}, faults ${JSON.stringify(faults)}, contact ${contact.length}${contact.length ? ` (${contact.map((e) => sig(e.x)).join(" ")})` : ""}, ended ${JSON.stringify(rows.reduce((m, e) => ({ ...m, [e.r.rs.end?.why]: (m[e.r.rs.end?.why] ?? 0) + 1 }), {}))} [M, this run]`);
+    console.log(`          verdicts: ${rows.map((e) => `${e.x.pool[0]}${e.x.seed}:${e.r.verdict.stars}*${e.r.verdict.faults.length ? `[${e.r.verdict.faults.map((f) => f.id)}]` : ""}`).join(" ")}`);
+    check(rows.length >= 5, `EXPOSURE: ${name} drove ${rows.length} ${type.id} seeds (at least 5)`);
+    check(rows.every((e) => e.r.rs.end != null), `every ${name} ${type.id} run ended (none left running)`);
+  }
+}
 
 console.log(`\n${failed === 0 ? "ALL PASSED" : `${failed} FAILED`}`);
 process.exit(failed ? 1 : 0);

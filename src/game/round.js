@@ -29,7 +29,9 @@ import { detect, newEventState, TRIGGERS } from "../sim/events.js";
 import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 import { lenOf, HARSH_AT } from "../sim/traffic.js";
 import { REACTION_FLOOR } from "../core/perception.js";
+import { movementLight } from "../sim/signal.js";
 import { autoInput } from "./autopilot.js";
+import { boxPointOf } from "./box.js";
 import { TRAIL, TRAIL_MIN_M, REPLAY, chooseScreech } from "./stage.js";
 import { bandsAhead } from "../sim/peds.js";
 import { faultWords, praiseWords } from "./words.js";
@@ -70,6 +72,11 @@ export const STARS_AT = [1.0, 2.5];   // s of delay: at most the first is 3 star
    not anybody reacted (CLAUDE.md, "Encroachment is measured in seconds"). Here an early GO that nobody had to answer is threaded, and a GO
    that made somebody stand on the brakes is the fault: Jay's call for this game. Severity [invented]. */
 export const FORCED_BRAKE = 3;
+/* IMPEDED FROM THE BOX (slice 11; Jay, 26 November: "Sitting in the intersection after the light expires and impeding the cross traffic is a violation. Failure to
+   take own right of way resulting in impeding of traffic."). Its severity is the failure-to-yield fault's own (FAILED_TO_YIELD, 5): [Jay] that it is a violation of
+   that kind, [invented] that it weighs the same. A cross driver counts as HELD when they are waiting (at rest) or braking harder than this, m/s^2 [instrument]. */
+export const IMPEDED_BRAKING = 0.3;
+export const IMPEDED_SEVERITY = 5;
 const EPS = 1e-6;                     // [instrument] float slack on sums of DT
 
 /* The arguments `sceneFor` (apps/MapRoad.jsx) takes, positionally. */
@@ -144,6 +151,37 @@ function carAhead(rs) {
   });
 }
 
+/* THE LIGHT THE PLAYER'S OWN MOVEMENT IS UNDER, now (slice 11): "red", "amber", "green", or null where the intersection has no signal. The call the sim's drivers
+   obey (signal.js movementLight, which crossing.js controlOf reads), asked for the player's own path with the world's own lights: the HUD draws exactly this
+   (Game.jsx) and the round's own conditions read it. ONE implementation. */
+export function playerLight(rs, me = rs.me, world = rs.world) {
+  const L = layoutOf(world, me), p = pathOf(world, me);
+  if (!L?.signal || !p) return null;
+  return movementLight(L.signal, L.legs[p.from]?.base, p.intent, world.t, world.lights?.[me.k ?? 0]?.live ?? null);
+}
+
+/* WHERE A BOX ROUND FREEZES (slice 11): within this many metres of the box point (box.js), at rest. The car is held at the point by the autopilot; this is
+   the freeze's own tolerance, as AT_LINE is the line's. [instrument] */
+export const BOX_TOL = 0.5;
+/* m short of the stop line from which the front bumper is "at the line" for the arrival's light (slice 11) [instrument]. */
+export const ARRIVE_LINE = 1;
+
+/* IS THIS THE DECISION POINT -- "yes", "no", or "void" (the seed cannot be a round: the light is not the one the type is about). One implementation of
+   "where the freeze is", for every type: a LINE type is at rest with its stop counted and the front bumper within AT_LINE of the stop line (slice 2's);
+   a BOX type (`waitIn: "box"`) is at rest on the box point, short of where it would first touch the oncoming. A type with a `light` needs the player's light
+   to be that one at the freeze. */
+export function atDecision(rs) {
+  const { def, me, world } = rs, path = pathOf(world, me);
+  if (!path || me.v >= AT_REST || me.k !== rs.targetK) return "no";
+  let at;
+  if (def.waitIn === "box") {
+    const pt = boxPointOf(layoutOf(world, me), me.route);
+    at = path.intent === def.task && !!pt && Math.abs(me.s - pt.s) <= BOX_TOL && me.s < pt.meets;
+  } else at = me.stoppedAt != null && Math.abs(path.stopAt - (me.s + lenOf(me) / 2)) <= AT_LINE;
+  if (!at || carAhead(rs)) return "no";
+  return def.light && playerLight(rs) !== def.light ? "void" : "yes";
+}
+
 /* BUILDING TO THE DECISION POINT: the world for (def, seed, cars), the autopilot's approach until the car is at rest at its line, at
    the front, with its stop counted -- and the round frozen there. Null when the point is not reached inside APPROACH_CAP, or the car
    was touched or ended the round on the way: the seed is not a round. The approach's events are not the player's: the list starts
@@ -180,8 +218,17 @@ export function toDecisionFrom(rs0, k) {
     hist.push({ t: rs.world.t, me: rs.me });
     wh.push({ t: rs.world.t, world: rs.world });
     while (wh.length > 1 && rs.world.t - wh[0].t > REPLAY + 1e-6) wh.shift();
+    /* THE ARRIVAL'S LIGHT (slice 11): the player's own light on the first tick the front bumper is within ARRIVE_LINE of the stop line. A type with a `light`
+       is about an arrival at THAT light: a seed that meets another is not a round (the seed searches measure this, nothing is typed in). */
     const path = pathOf(rs.world, rs.me);
-    if (rs.me.v < AT_REST && rs.me.stoppedAt != null && Math.abs(path.stopAt - (rs.me.s + lenOf(rs.me) / 2)) <= AT_LINE && rs.me.k === rs.targetK && !carAhead(rs)) {
+    if (rs.def.light && rs.decision.arrival == null && rs.me.k === rs.targetK && path && rs.me.s + lenOf(rs.me) / 2 >= path.stopAt - ARRIVE_LINE) {
+      const arrival = { t: rs.world.t, light: playerLight(rs), v: rs.me.v };
+      if (arrival.light !== rs.def.light) return null;
+      rs = { ...rs, decision: { ...rs.decision, arrival } };
+    }
+    const at = atDecision(rs);
+    if (at === "void") return null;
+    if (at === "yes") {
       /* decision.trail: the drawn pose and speed of the player on each tick of the last TRAIL s; the LAST ENTRY IS THE FROZEN POSE. Entries on
          another node or route than the freeze's (a car only just arrived on this approach) are left out. */
       const own = hist.filter((h) => h.me.k === rs.me.k && h.me.route === rs.me.route);
@@ -282,6 +329,33 @@ function forcedBrakers(prev, world, me) {
   return out;
 }
 
+/* WHO THE PLAYER IS HOLDING UP FROM THE BOX (slice 11), derived and never authored: the first cross-traffic car for which ALL THREE hold on this tick --
+   1. the player's own light for its movement is red (playerLight, the call the sim's drivers obey);
+   2. the way through is open by the sim's own rule for a sound driver (crossing.js blockedBy asked of every car at the node, as openTo asks it: nothing past its line in the region, the oncoming stopped or clear), so
+      the car in the box may finish and nothing but its own waiting holds it;
+   3. the car has a GREEN of its own (movementLight for ITS path), is not yet going, must wait for the player (crossing.js blockedBy, the question the sim asks of
+      every driver) and is waiting or braking because of it (at rest, or slowing faster than IMPEDED_BRAKING over the tick).
+   Only for a round frozen in the box (def.waitIn "box"), only while the car is still in the box. Returns the car's id or null. `prev` and `now` are { me, world }. */
+export function impededBy(prev, now) {
+  const { me, world } = now, L = layoutOf(world, me), path = pathOf(world, me);
+  if (!L?.signal || !path || me.k == null || !(me.s > path.stopAt && me.s < path.clearAt)) return null;
+  if (playerLight(null, me, world) !== "red") return null;
+  /* The way is open: openTo's own last line, blockedBy asked of every car at the node -- WITHOUT its first line, which says a red holds a driver at the line; a car already
+     in the box is past that line, and the sim's own rule is that it finishes (crossing.js blockedBy, "Am I? Then I finish too"). */
+  if (atNode(world, world.actors, me.k).some((a) => a.id !== me.id && blockedBy({ ...me, caution: 1 }, a, L, 1, world.t ?? 0, world.lights?.[me.k]?.live ?? null))) return null;
+  const mineBase = L.legs[path.from]?.base, live = world.lights?.[me.k]?.live ?? null;
+  for (const a of atNode(world, world.actors, me.k)) {
+    if (a.id === me.id || a.shadow || a.player || a.route == null || (a.k ?? 0) !== me.k || a.going) continue;
+    const q = L.paths[a.route];
+    if (!q || L.legs[q.from]?.base === mineBase) continue;
+    if (movementLight(L.signal, L.legs[q.from]?.base, q.intent, world.t, live) !== "green") continue;
+    if (!blockedBy(a, me, L, 1, world.t ?? 0, live)) continue;
+    const before = prev.world.actors.find((x) => x.id === a.id);
+    if (a.v < AT_REST || (before && (before.v - a.v) / DT > IMPEDED_BRAKING)) return a.id;
+  }
+  return null;
+}
+
 /* One tick. In `frozen` it does nothing (the screen does not call it) and returns `rs`. `held === false` while waiting is a release
    (a screen that reads the button's state each tick can pass it instead of calling `release`). The autopilot drives the car: `hold` in
    waiting, `go` once gone, `approach` while building. */
@@ -292,7 +366,7 @@ export function roundTick(rs, { held } = {}) {
   const prev = { me: rs.me, world: rs.world };
   let me = rs.me, world = rs.world;
   const phase = rs.phase === "waiting" ? "hold" : rs.phase === "gone" ? "go" : "approach";
-  const inp = autoInput(me, world, { task: def.task, phase, target: rs.target, stop: rs.stop });
+  const inp = autoInput(me, world, { task: def.task, phase, target: rs.target, stop: rs.stop, waitIn: def.waitIn });
   me = stepDriver({ ...me, signal: inp.signal }, { steer: inp.steer, slider: inp.slider, assist: 0, power: inp.power }, world, DT);
   let w = step(withDriver(world, me));
   const c = playerContact(w, me);
@@ -316,6 +390,12 @@ export function roundTick(rs, { held } = {}) {
     }
   }
 
+  /* IMPEDED FROM THE BOX (above): once, the first tick it is so, from the freeze to the end. */
+  if (def.waitIn === "box" && !rs.events.some((e) => e.id === "impededFromBox")) {
+    const by = impededBy(prev, { me, world });
+    if (by) events.push({ id: "impededFromBox", t: world.t, severity: IMPEDED_SEVERITY, praise: false, by });
+  }
+
   /* THE TURN MADE, and FAILED TO YIELD: on the tick the line is crossed at the round's own intersection (events.js's own test). */
   let { made, crossedAt, launch } = rs.decision;
   const path = pathOf(world, me), pPath = pathOf(prev.world, prev.me);
@@ -325,7 +405,9 @@ export function roundTick(rs, { held } = {}) {
     const sound = { ...prev.me, caution: 1 }, open = openTo(sound, prev.world, 1);
     launch = { t: world.t, open, byStop: !open && waitingByStop(sound, prev.world) };
   }
-  const crossed = sameApproach && prev.me.s <= path.stopAt && me.s > path.stopAt;
+  /* A BOX ROUND (slice 11) crosses its line on the way in, before the freeze, where nothing is the player's: its "crossing" is the GO, the first tick the
+     car moves under the player's hand, from the box point. The questions are the same ones asked at that moment (below). */
+  const crossed = def.waitIn === "box" ? sameApproach && rs.phase === "gone" : sameApproach && prev.me.s <= path.stopAt && me.s > path.stopAt;
   if (crossed && made == null) {
     made = path.intent; crossedAt = world.t;
     /* FAILED TO YIELD (review, 24 November; slice 2: the pull-away is the GO, and this is unchanged). Each moment is read in the

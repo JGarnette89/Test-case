@@ -22,7 +22,8 @@
 
    usage: node tools/measure/round-seeds.mjs [typeId ...] [--cars=4,8,12] [--seeds=200] [--json]
    ===================================================================== */
-import { TYPES } from "../../src/game/rounds.js";
+import { TYPES as PLAIN_TYPES, SIGNAL_TYPES } from "../../src/game/rounds.js";
+const TYPES = [...PLAIN_TYPES, ...SIGNAL_TYPES];   // slice 11: the two traffic-light types are searched exactly as the plain ones
 import { toDecision, press, roundTick } from "../../src/game/round.js";
 import { driveDecision, oracle, tracker } from "../lib/round-drive.mjs";
 import { hazardRun } from "../lib/hazard-drive.mjs";
@@ -115,7 +116,7 @@ if (main) {
   const opt = (name, d) => (args.find((a) => a.startsWith(`--${name}=`)) ?? `--${name}=${d}`).split("=")[1];
   const COUNTS = opt("cars", "4,8,12").split(",").map(Number), SEEDS = Number(opt("seeds", 200)), FROM = Number(opt("from", 1));   // --from: the first seed of a --hazard search, so a long search can be split across processes (slice 9)
   if (args.includes("--hazard")) {
-    for (const type of TYPES.filter((t) => !ids.length || ids.includes(t.id))) {
+    for (const type of PLAIN_TYPES.filter((t) => !ids.length || ids.includes(t.id))) {
       const ht = type.hazardType, rows = [], why = {};
       for (let seed = FROM; seed <= SEEDS; seed++) { const r = classifyHazard(ht, ht.cars, seed); rows.push(r); if (!r.pool) why[r.reason] = (why[r.reason] ?? 0) + 1; }
       const pool = rows.filter((r) => r.pool === "hazard");

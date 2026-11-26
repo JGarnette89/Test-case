@@ -24,8 +24,8 @@ function crossroads(id, name, legs, walk = null) {
   const m = emptyMap(id, name);
   m.bounds = { x: 0, y: 0, w: 500, h: 500 };
   for (const side of ["S", "N", "W", "E"]) {
-    const { kind, control } = legs[side];
-    m.roads.push(road({ id: side, kind, points: [FAR[side], C], control: { start: "none", end: control }, ...(walk === side ? { crosswalk: { end: true } } : {}) }));
+    const { kind, control, lanes } = legs[side];
+    m.roads.push(road({ id: side, kind, ...(lanes ? { lanes } : {}), points: [FAR[side], C], control: { start: "none", end: control }, ...(walk === side ? { crosswalk: { end: true } } : {}) }));
   }
   return m;
 }
@@ -36,6 +36,12 @@ const twoWayStop = (walk = null) => crossroads("round-two-way", "A two-way stop"
   S: { kind: "residential", control: "stop" }, N: { kind: "residential", control: "stop" },
   W: { kind: "collector", control: "none" }, E: { kind: "collector", control: "none" },
 }, walk);
+/* A SIGNALLED CROSSROADS (slice 11): four collector legs (50 km/h, one lane each way), every leg's end under a signal, no protected-left arrow (no `leftArrow`
+   on any road, so a left is permissive on the green and yields to the oncoming), no turn bays, no crosswalk. The sim's default light is the ACTUATED one
+   (seedGraph's `actuated: true`, actuated.js: the loops call and extend a phase, a light rests with nobody waiting): it is the light every other map of the sim runs,
+   and a round that replaced it with a clock would be a second light. A round still replays identically from its seed, because the light is decided from the
+   traffic as it was and the traffic is seeded. */
+export const signalCrossroads = () => crossroads("round-signal", "A signalled crossroads", Object.fromEntries(["S", "N", "W", "E"].map((s) => [s, { kind: "collector", control: "signal", lanes: 1 }])));
 const START = { road: "S", end: "end" };   // the approach from the south, whose end is the intersection
 
 /* THE POOLS [M, tools/measure/round-seeds.mjs]: filled from the run named in POOLS_RUN. `now`: the way is open at the freeze and stays
@@ -73,7 +79,22 @@ const HAZARDS = {
   "two-way-left": { cars: 4, seeds: [17, 19, 42, 74, 84, 91, 103, 112, 118, 168, 213, 216, 252, 285, 297, 362, 397, 398, 400, 442, 499, 502, 510, 511, 528, 540, 542, 543, 567, 585] },
 };
 const hazardOf = (d) => ({ ...d, id: `${d.id}-hazard`, hazard: true, map: () => d.map(EXIT[d.task]), cars: HAZARDS[d.id].cars, pools: { hazard: HAZARDS[d.id].seeds } });
+/* THE TWO TRAFFIC-LIGHT TYPES (slice 11; Jay, 26 November: "traffic lights first"), on the signalled crossroads. `light` is the player's own light at the arrival and at
+   the freeze, which a seed must meet to be a round at all (round.js atDecision, toDecisionFrom); `waitIn: "box"` freezes the car IN the intersection on the box point
+   (box.js) instead of at the line. The pools are measured (tools/measure/round-seeds.mjs) exactly as the plain types'. */
+const SIGNAL_DEFS = [
+  { id: "signal-left", title: "Lights, left", task: "left", light: "green", waitIn: "box", brief: "A green light, no arrow. Pull in and turn left across the oncoming traffic.", say: "Turn left at the lights", map: signalCrossroads, start: START },
+  { id: "signal-right", title: "Lights, right on red", task: "right", light: "red", brief: "A red light. Stop, then turn right when the cross traffic leaves you a gap.", say: "Turn right on the red", map: signalCrossroads, start: START },
+];
+export const SIGNAL_POOLS_RUN = "[M, tools/measure/round-seeds.mjs signal-left signal-right --cars=4,8,12 --seeds=200, run 2026-11-26 (slice 11): signal-right at 8 cars now/wait 40/22 (4 cars 26/5, 12 cars 17/37); signal-left at 4 cars now/wait 145/0 (8 cars 94/1, 12 cars 56/0): THE LEFT HAS NO WAIT POOL, the first 30 of each pool kept]";
+const SIGNAL_POOLS = {
+  "signal-left": { cars: 4, now: [1, 2, 3, 5, 7, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 30, 34, 35, 36, 37, 38, 39, 41, 42, 43], wait: [] },
+  "signal-right": { cars: 8, now: [1, 5, 7, 10, 12, 14, 16, 22, 25, 27, 46, 48, 52, 63, 64, 95, 100, 110, 114, 116, 119, 122, 127, 129, 131, 132, 135, 136, 137, 140], wait: [29, 37, 45, 54, 56, 58, 70, 88, 96, 109, 121, 124, 143, 144, 146, 151, 152, 155, 167, 168, 171, 181] },
+};
 export const TYPES = DEFS.map((d) => ({ ...d, cars: POOLS[d.id].cars, pools: { now: POOLS[d.id].now, wait: POOLS[d.id].wait }, hazardType: hazardOf(d) }));
+/* THE SIGNAL TYPES are a separate list on purpose: every section of verify-rounds that iterates TYPES reads a round that freezes AT A STOP LINE under a STOP
+   (the stopping order, the stop counted, a hazard type), and a round frozen in the box, or under a light, is not that. Section 23 holds these two. */
+export const SIGNAL_TYPES = SIGNAL_DEFS.map((d) => ({ ...d, cars: SIGNAL_POOLS[d.id].cars, pools: { now: SIGNAL_POOLS[d.id].now, wait: SIGNAL_POOLS[d.id].wait } }));
 
 /* A SET is five rounds: one of each type, then one more from a random type. Each is drawn from its type's pools: `wait` with probability
    P_WAIT, `now` otherwise, so that "go at once" is sometimes right and waiting is not a free habit. From a seed taken when Play is
@@ -83,7 +104,20 @@ export const P_WAIT = 0.7;   // [invented, the spec's]
 /* A HAZARD POOL SMALLER THAN THIS IS NEVER DRAWN (slice 9 review): five seeds is the variety floor every pool is held to [invented]. The boost left
    four-way-straight one fair hazard seed in 6000 searched [M, slice 9's run], and one seed drawn every time is a memorised round, not a hazard. */
 export const HAZARD_MIN = 5;
-export function drawSet(setSeed, types = TYPES) {
+/* A SIGNAL TYPE IS DRAWN ONLY WITH AT LEAST THIS MANY SEEDS IN EACH OF ITS POOLS (slice 11) [invented: the floor every pool is held to]. A type with an empty
+   `wait` pool is a round where going at once is always right, and that is not the decision the game is about. */
+export const SIGNAL_MIN = 5;
+/* THE SET'S SIGNAL ROUND (slice 11; "every set includes at least one of the two signal types" [invented: Jay wants to see them]). The set is drawn exactly as it
+   was from the plain types -- the same stream, the same four rounds, one of each type -- and its FIFTH round, which was one more from a random plain type, is
+   a signal round instead, from its own stream (`setSeed ^ 0x7f4a7c15`): so every set seed draws its first four rounds as it always did, and only the fifth
+   differs. A signal type with a pool under SIGNAL_MIN is not drawn; with none drawable the set is as it was. */
+export function drawSet(setSeed, types = TYPES, signals = SIGNAL_TYPES) {
+  const plain = drawPlain(setSeed, types), drawable = signals.filter((t) => t.pools.now.length >= SIGNAL_MIN && t.pools.wait.length >= SIGNAL_MIN);
+  if (!plain.length || !drawable.length) return plain;
+  const rg = rng((setSeed ^ 0x7f4a7c15) >>> 0), type = drawable[Math.floor(rg() * drawable.length)], pool = rg() < P_WAIT ? "wait" : "now";
+  return [...plain.slice(0, SET_SIZE - 1), { type, pool, seed: type.pools[pool][Math.floor(rg() * type.pools[pool].length)], cars: type.cars }];
+}
+function drawPlain(setSeed, types) {
   const r = rng(setSeed), usable = types.filter((t) => t.pools.now.length || t.pools.wait.length);
   if (!usable.length) return [];
   const order = usable.slice();

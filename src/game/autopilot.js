@@ -33,10 +33,13 @@
                followed, and past the line everything is as normal.
    ===================================================================== */
 import { aheadOf } from "../sim/drive.js";
-import { sliderFor, ACCEL_MAX } from "../sim/player.js";
+import { sliderFor, stopBand, ACCEL_MAX } from "../sim/player.js";
 import { limitAt } from "../sim/graph.js";
 import { HARSH_AT } from "../sim/traffic.js";
 import { cornerOf } from "../sim/corner.js";
+import { stoppingRoom } from "../sim/traffic.js";
+import { movementLight } from "../sim/signal.js";
+import { boxPointOf, taskRoute } from "./box.js";
 import { BOOST } from "./boost.js";
 
 /* The acceleration the autopilot may ask for, m/s^2 (-1.5 is the braking floor, goodInput's own). Cruising and approaching: 1.2 (goodInput's). GONE (slice 4, section 3):
@@ -50,7 +53,11 @@ const HOLD = -0.3;          // the brake while standing [instrument: goodInput's
 /* m short of the line within which a car at rest and not yet counted is still held to count its stop (goodInput: 12). */
 const COUNT_SPAN = 12;
 
-export function autoInput(me, world, { task, phase, target, stop: stopped = false }) {
+/* SLICE 11, THE BOX (box.js): within this of the box point, at rest, the car is where it was sent and is held; short of it by more, it creeps up to it. [instrument] */
+const BOX_AT = 0.3;           // m
+const BOX_CREEP = 0.6;        // m/s^2 asked of the engine when stopped short of the point [instrument]
+
+export function autoInput(me, world, { task, phase, target, stop: stopped = false, waitIn = null }) {
   const course = world.course;
   const spot = course.at[me.k], path = spot.layout.paths[me.route];
   const steer = -(me.off ?? 0) * 0.25 - (me.psi ?? 0) * 2.5;
@@ -91,8 +98,27 @@ export function autoInput(me, world, { task, phase, target, stop: stopped = fals
   if (thumb && stopped) slider = me.v > 0.05 ? -1 : HOLD;
   let stop = ahead.stop;
   if (phase === "go" && stop?.line && me.s <= path.stopAt) stop = null;
+  /* SLICE 11, A ROUND THAT WAITS IN THE BOX (def.waitIn "box", box.js): on a GREEN for the player's own movement (the call the sim's drivers obey) the
+     sim's right-of-way hold at the line is not the car's -- it drives in, like a left-turner on a green -- and comes to rest on the box point, short of where it
+     would first touch the oncoming. On a red or an amber the sim's own stop at the line stands, and the car waits there and goes in when the light is green. A
+     car ahead in the lane (line false) is followed as always. */
+  let box = null;
+  if (waitIn === "box" && phase === "approach") {
+    const L = world.course.at[me.k].layout, r = path.intent === task ? me.route : taskRoute(L, path.from, task), q = r && L.paths[r];
+    const light = q && L.signal ? movementLight(L.signal, L.legs[q.from]?.base, q.intent, world.t, world.lights?.[me.k]?.live ?? null) : null;
+    const pt = r ? boxPointOf(L, r) : null;
+    if (pt && light === "green") box = { ...pt, d: pt.s - me.s };
+  }
+  if (box) {
+    if (stop?.line) stop = null;
+    if (box.d > BOX_AT && me.v >= 0.3 && box.d <= Math.max(15, 2.5 * stoppingRoom(me.v))) { const b = stopBand(me.v, box.d, me.grade ?? 0); if (b) slider = Math.min(slider, b.at); }
+    else if (box.d > BOX_AT && me.v < 0.3 && box.d <= COUNT_SPAN) slider = Math.min(slider, sliderFor(BOX_CREEP, me.v, me.grade ?? 0, 1));
+    else if (box.d <= BOX_AT) slider = me.v >= 0.3 ? -1 : HOLD;   // on the point (or past it): brake to rest here
+  }
   if (stop) slider = Math.min(slider, stop.at);
-  /* APPROACH: at rest near the line, hold until the stop is counted (and after: the round freezes here). */
-  if (phase === "approach" && me.v < 0.3 && me.s <= path.stopAt + 0.5 && me.s > path.stopAt - COUNT_SPAN) slider = HOLD;
+  /* APPROACH: at rest near the line, hold until the stop is counted (and after: the round freezes here). In a box round with the light green the hold is at
+     the box point instead. */
+  if (phase === "approach" && me.v < 0.3 && !box && me.s <= path.stopAt + 0.5 && me.s > path.stopAt - COUNT_SPAN) slider = HOLD;
+  if (box && me.v < 0.3 && box.d <= BOX_AT) slider = HOLD;
   return { steer, slider, signal, power };
 }

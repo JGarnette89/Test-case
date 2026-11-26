@@ -11,6 +11,7 @@ export const WORDS = {
   ranRed: "You entered the intersection on a red light.",
   rolledStop: "You didn't come to a complete stop at the stop sign.",
   failedToYield: "You went when someone else had the right of way.",
+  impededFromBox: "Failure to take your right of way: you held up the cross traffic",   // [Jay, 26 November, the ruling; the wording is the planner's]
   blockingBox: "You stopped inside the intersection.",
   harshBraking: "You braked hard to stop.",
   lateSignal: "Your turn signal came on less than two seconds before you turned.",
@@ -46,6 +47,10 @@ export const END_WORDS = {
 export const faultWords = (id) => WORDS[id] ?? id;
 /* Praise's words, or null: an unknown praise says nothing. */
 export const praiseWords = (id) => WORDS[id] ?? null;
+
+/* THE PLAYER'S LIGHT, said under the lamp on the screen (slice 11): the word for the lens that is lit. */
+export const LIGHT_WORDS = { red: "RED", amber: "AMBER", green: "GREEN" };
+export const LIGHT_LABEL = "YOUR LIGHT";
 
 /* The task in large words, on the intro. */
 export const TASK_WORDS = { straight: "Go straight", left: "Turn left", right: "Turn right" };
