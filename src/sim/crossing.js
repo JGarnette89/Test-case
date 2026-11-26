@@ -905,6 +905,25 @@ export function leftYields(mine, theirs, layout) {
   return null;
 }
 
+/* WHERE A LEFT TURN FIRST TOUCHES THE ONCOMING (slice 11b): the centre `s` along this route at which its footprint first meets a path it yields to by leftYields
+   -- the same `a` whatStops uses to stop a car in the box one metre short (`hit.a - me.s - 1`) -- or null for a route with no oncoming conflict (a straight, a
+   right). Read by drive.js (a car waiting short of it, at rest, is `waitingLeft`) and by the round game's box point (game/box.js): one implementation. */
+const touchCache = new WeakMap();
+export function firstOncomingTouch(layout, routeId) {
+  let m = touchCache.get(layout);
+  if (!m) touchCache.set(layout, (m = new Map()));
+  if (m.has(routeId)) return m.get(routeId);
+  const mine = layout.paths[routeId];
+  let meets = null;
+  if (mine) for (const [id, q] of Object.entries(layout.paths)) {
+    if (id === routeId || q.from === mine.from || leftYields(mine, q, layout) !== true) continue;
+    const hit = conflictOf(layout, routeId, id);
+    if (hit && (meets === null || hit.a < meets)) meets = hit.a;
+  }
+  m.set(routeId, meets);
+  return meets;
+}
+
 /* WHO GIVES WAY WHEN THE RULES HAVE RUN OUT.
 
    The right-hand rule decides adjacent legs and says NOTHING AT ALL
@@ -991,6 +1010,14 @@ export function blockedBy(me, them, layout, caution = me.caution, t = 0, live = 
      For a leg that never stops this is the ONLY commitment test, and it
      is the right one: a through car is committed once it reaches the
      line, because that is the point at which it can do nothing else. */
+  /* A LEFT-TURNER WAITING IN THE BOX FOR A GAP (slice 11b; drive.js `waitingLeft`, only the player's step sets it): on a plain green it waits IN the
+     intersection and yields to the oncoming -- it does not own the intersection by standing in it. So it holds only the driver whose path its body has
+     reached (their `back.a`, where the two footprints first touch, along ITS path): the oncoming, which its body stands short of, passes; a cross driver whose
+     path it stands across waits, and the car in the box finishes. */
+  if (them.waitingLeft) {
+    const back = conflictOf(layout, them.route, me.route);
+    if (!back || them.s < back.a) return false;
+  }
   if (them.going || them.s >= theirs.stopAt) return true;
   if (me.going || me.s >= mine.stopAt) return false;
 

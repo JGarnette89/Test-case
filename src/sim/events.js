@@ -157,7 +157,9 @@ export function detect(prev, now, state0 = newEventState()) {
   if (since != null && t - Math.max(since, st.dawdleFrom ?? -Infinity) >= DAWDLE && st.dawdleSince !== since) { st.dawdleSince = since; say("dawdling"); }
 
   /* BLOCKING THE BOX: standing between the line and the far side. */
-  if (path && (me.v ?? 0) < AT_REST && me.s > path.stopAt && me.s < path.clearAt) {
+  /* ...NOT while it is a left-turner waiting in the box for a gap (drive.js waitingLeft, slice 11b): that wait is the correct practice, and what is a violation is
+     staying after the light has ended and holding up the cross traffic (the game's impededFromBox). A car in the box for any other reason is counted as before. */
+  if (path && (me.v ?? 0) < AT_REST && me.s > path.stopAt && me.s < path.clearAt && !me.waitingLeft) {
     st.boxFor += DT;
     if (st.boxFor >= BLOCK && !st.boxSaid) { st.boxSaid = true; say("blockingBox"); }
   } else { st.boxFor = 0; st.boxSaid = false; }

@@ -31,7 +31,7 @@ import { lenOf, HARSH_AT } from "../sim/traffic.js";
 import { REACTION_FLOOR } from "../core/perception.js";
 import { movementLight } from "../sim/signal.js";
 import { autoInput } from "./autopilot.js";
-import { boxPointOf } from "./box.js";
+import { boxPointOf, lineTwin } from "./box.js";
 import { TRAIL, TRAIL_MIN_M, REPLAY, chooseScreech } from "./stage.js";
 import { bandsAhead } from "../sim/peds.js";
 import { faultWords, praiseWords } from "./words.js";
@@ -131,7 +131,13 @@ const pathOf = (w, me) => layoutOf(w, me)?.paths[me.route];
 
 /* THE OPENINGS: whether the road is the player's now, for a sound driver standing at the line -- the question the sim's undue-delay
    clock asks (crossing.js openTo, caution 1). The list holds stretches { from, to } in world.t; `to` is null while one is still open. */
-const wayOpen = (rs) => openTo({ ...rs.me, caution: 1 }, rs.world, 1);
+/* THE OPENING FOR A CAR WAITING IN THE BOX (slice 11b). A car past its line is COMMITTED to the sim (blockedBy: "they finish, you wait"), so openTo asked of it
+   reads only the cars already across; the approaching oncoming is not in that question at all. The decision of a left on a green is the GAP in the oncoming
+   traffic, and the sim asks that question of a left-turner standing at its LINE (hasGap, through blockedBy). So a box round asks openTo of the same driver at its
+   line -- the player as it stands, put back at the line at rest, not waiting -- and nothing else: the sim's own gap, for the sound driver (caution 1). A line
+   round asks it of the car as it is. One implementation: the openings, the GO's failure to yield and the timing all read it. */
+export const openFor = (def, me, world) => openTo({ ...(def.waitIn === "box" ? lineTwin(me, world) : me), caution: 1 }, world, 1);
+const wayOpen = (rs) => openFor(rs.def, rs.me, rs.world);
 function trackOpenings(rs) {
   const open = wayOpen(rs), t = rs.world.t, { openings } = rs.decision, last = openings[openings.length - 1];
   const set = (o) => ({ ...rs, decision: { ...rs.decision, openings: o } });
@@ -422,7 +428,7 @@ export function roundTick(rs, { held } = {}) {
        Read at the crossing alone it blamed the player for a rival who stopped after them and went out of turn, both already
        under way. Rolling in with no pull-away, the crossing is the commitment. All [invented] until Jay rules.
        On a red, ranRed already says it. */
-    const atEntry = openTo({ ...prev.me, caution: 1 }, prev.world, 1);
+    const atEntry = openFor(def, prev.me, prev.world);
     const failed = launch ? launch.byStop || (!launch.open && !atEntry) : !atEntry;
     if (!events.some((e) => e.id === "ranRed") && failed) {
       events.push({ id: "failedToYield", t: world.t, severity: FAILED_TO_YIELD, praise: false });

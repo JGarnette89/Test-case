@@ -1383,6 +1383,36 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
     const oFail = oracleRows.filter(({ r }) => !(r.rs.end?.why === "through" && r.verdict.made === "left" && r.verdict.stars === 3 && r.verdict.faults.length === 0));
     check(oracleRows.length >= 5, `EXPOSURE: the oracle drove ${oracleRows.length} pooled signal-left seeds`);
     check(oFail.length === 0, `the oracle passes every pooled seed with 3 stars and no fault${oFail.length ? ` -- not ${oFail.slice(0, 5).map(({ x, r }) => `${sig(x)} ${r.verdict.stars}* [${r.verdict.faults.map((f) => f.id)}]`).join(" ")}` : ""}`);
+    /* 11b: IN THE ORACLE'S RUNS no oncoming car stops or is held for the player waiting in the box (sim/drive.js waitingLeft, crossing.js blockedBy). Read tick by tick
+       while the player is waiting (the flag set): every oncoming straight or right car first seen short of its line, whether the sim says it must wait for the player
+       (blockedBy), and whether a car that was MOVING came to rest short of its line with nobody ahead of it (a queue, or a standing start from the red, is nobody yielding). */
+    {
+      const OPPOSITE = (L, a) => L.paths[a.route]?.from.startsWith("N|") && L.paths[a.route].intent !== "left";
+      let arrivals = 0, stops = 0, blockedTicks = 0, ticks = 0, runs = 0; const where = [];
+      /* The pooled seeds, and every other seed of 1-80 that has a decision point (the oracle's runs, for a bigger sample of oncoming arrivals: the pools keep 30 of each). */
+      const sample = [...pooled, ...[...Array(80)].map((_, i) => ({ type: LEFT, pool: "x", seed: i + 1 })).filter((x) => !pooled.some((p) => p.seed === x.seed))];
+      for (const x of sample) {
+        const seen = new Map();
+        driveDecision(x.type, x.seed, x.type.cars, oracle, { onTick: (before, after) => {
+          if (!after.me.waitingLeft) return;
+          runs++;
+          const L = after.world.course.at[0].layout;
+          for (const a of atNode(after.world, after.world.actors, 0)) {
+            if (a.player || a.shadow || !a.route || !OPPOSITE(L, a)) continue;
+            const q = L.paths[a.route], r = seen.get(a.id) ?? { short: a.s < q.stopAt, moved: false, stopped: false };
+            ticks++;
+            if (conflictOf(L, after.me.route, a.route) && blockedBy(a, after.me, L, 1, after.world.t)) blockedTicks++;
+            if (a.v > 1) r.moved = true;
+            if (r.moved && a.v < AT_REST && a.s < q.stopAt - 1 && !after.world.actors.some((b) => b.id !== a.id && !b.player && !b.shadow && b.route && L.paths[b.route].from === q.from && b.s > a.s && b.s - a.s < 25)) r.stopped = true;
+            seen.set(a.id, r);
+          }
+        } });
+        for (const [id, r] of seen) if (r.short) { arrivals++; if (r.stopped) { stops++; where.push(`${sig(x)}:${id}`); } }
+      }
+      check(arrivals >= 30, `EXPOSURE: ${arrivals} oncoming straight or right cars, short of their line when first seen, were read while the oracle's player waited in the box, over the pooled seeds and the other decision points of seeds 1-80 (${ticks} car-ticks over ${runs} waiting ticks; at least 30) [M, this run]`);
+      check(blockedTicks === 0, `no oncoming car is held by the waiting player: blockedBy(oncoming, player) is false on every one of the ${ticks} car-ticks (${blockedTicks} true)`);
+      check(stops === 0, `...and no oncoming car stopped short of its line for it: ${stops} of the ${arrivals}${where.length ? ` -- ${where.slice(0, 5).join(" ")}` : ""} (before the change, 9 of 41 rolling oncoming cars at the freeze did [M, a probe on the 46887fa tree])`);
+    }
   }
 
   console.log("  23.3 signal-left: THE LIGHT TURNS DURING THE HOLD");
@@ -1503,6 +1533,47 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
     check(/movementLight\(L\.signal, L\.legs\[p\.from\]\?\.base, p\.intent, world\.t,/.test(rsrc) && (rsrc.match(/movementLight\(/g) ?? []).length === 2 && /playerLight\(null, me, world\)/.test(rsrc), "round.js has ONE reading of the PLAYER's light, movementLight on the player's own leg and intent (playerLight), and one other call, impededBy's, for a CROSS driver's own green (source text; slice 11's ruling added the second)");
   }
 
+  console.log("  23.7 NO CLIPPING IN THE ARRIVAL, ON THE SIGNAL TYPES TOO (the section 17 property, restated here: the player's drawn footprint overlaps no other drawn road user's at any of 61 instants of the intro)");
+  {
+    const rows = SIGNAL_TYPES.flatMap((t) => pooledOf(t)).map((x) => ({ x, rs: frozen.get(sig(x)) })).filter((e) => e.rs);
+    const rectOf = (p) => { const h = (p.heading * Math.PI) / 180; return { cx: p.x, cy: p.y, ux: Math.cos(h), uy: Math.sin(h), hl: p.length / 2, hw: p.width / 2 }; };
+    const depthOf = (A, B) => {
+      const a = rectOf(A), b = rectOf(B); let least = Infinity;
+      for (const r of [a, b]) for (const [ax, ay] of [[r.ux, r.uy], [-r.uy, r.ux]]) {
+        const ext = (q) => q.hl * Math.abs(q.ux * ax + q.uy * ay) + q.hw * Math.abs(-q.uy * ax + q.ux * ay);
+        const pen = ext(a) + ext(b) - Math.abs((b.cx - a.cx) * ax + (b.cy - a.cy) * ay);
+        if (pen <= 0) return 0; least = Math.min(least, pen);
+      }
+      return least;
+    };
+    const gapBetween = (A, B) => {
+      if (depthOf(A, B) > 0) return 0;
+      let m = Infinity;
+      for (const [P, Q] of [[A, B], [B, A]]) { const q = rectOf(Q), p = rectOf(P);
+        for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) { if (i % 8 && j % 8) continue;
+          const lx = (i / 8 - 0.5) * 2 * p.hl, ly = (j / 8 - 0.5) * 2 * p.hw, wx = p.cx + p.ux * lx - p.uy * ly, wy = p.cy + p.uy * lx + p.ux * ly;
+          const dx = wx - q.cx, dy = wy - q.cy, along = dx * q.ux + dy * q.uy, across = -dx * q.uy + dy * q.ux;
+          m = Math.min(m, Math.hypot(Math.max(Math.abs(along) - q.hl, 0), Math.max(Math.abs(across) - q.hw, 0))); } }
+      return m;
+    };
+    const drawnAt = (rs, t) => {
+      const r = replayAt(rs.decision.replay, t), w = r.world, wc = carriedWorld(w, r.carry), others = [];
+      for (const a of w.actors) if (!a.shadow && !a.player) { const q = carriedPose(wc, a, r.carry); others.push({ x: q.x, y: q.y, heading: q.rot, length: q.length, width: q.width }); }
+      const me = w.actors.find((a) => a.player && !a.shadow), it = introAt(rs.decision.screech.trail, t), mp = it.pose ?? driverPose(carriedPlayer(me, r.carry), w.course);
+      return { me: { x: mp.x, y: mp.y, heading: mp.heading, length: lenOf(me), width: CAR.width }, others };
+    };
+    let worst = 0, nearest = Infinity; const bad = [], kinds = { full: 0, shortened: 0, own: 0 };
+    for (const { x, rs } of rows) {
+      kinds[rs.decision.screech.kind]++;
+      let w = 0;
+      for (let i = 0; i <= 60; i++) { const d = drawnAt(rs, (INTRO_END * i) / 60); for (const o of d.others) { w = Math.max(w, depthOf(d.me, o)); nearest = Math.min(nearest, gapBetween(d.me, o)); } }
+      worst = Math.max(worst, w); if (w > 0.01) bad.push(`${sig(x)}(${w.toFixed(2)} m)`);
+    }
+    console.log(`        the screech chosen: ${kinds.full} whole, ${kinds.shortened} shortened, ${kinds.own} drawn at the player's own pose; the nearest any other footprint came to the player's: ${nearest.toFixed(2)} m [M, this run]`);
+    check(rows.length >= 40 && rows.every((e) => e.rs.decision.replay.length > 1), `EXPOSURE: ${rows.length} frozen signal rounds, each with a replay, read at 61 instants (at least 40)`);
+    check(nearest <= 2, `EXPOSURE: another road user came within 2 m of the player's drawn footprint (nearest ${nearest.toFixed(2)} m), so the line below had a case to pass`);
+    check(bad.length === 0, `the player's drawn footprint overlaps no other drawn road user's at any instant of the intro, in every pooled signal seed (worst ${worst.toFixed(3)} m)${bad.length ? ` -- not ${bad.slice(0, 5).join(" ")}` : ""}`);
+  }
   console.log("  23.6 EAGER AND CREEP ON THE NEW TYPES");
   for (const [name, make] of [["eager", eager], ["creep", creep]]) for (const type of SIGNAL_TYPES) {
     const rows = pooledOf(type).map((x) => ({ x, r: driveDecision(x.type, x.seed, x.type.cars, make) })).filter((e) => e.r);

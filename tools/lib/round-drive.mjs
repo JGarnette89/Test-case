@@ -20,13 +20,16 @@ import { openTo, DT } from "../../src/sim/crossing.js";
 import { REACTION_FLOOR } from "../../src/core/perception.js";
 
 const EPS = 1e-6;
+const CAR_LEN = 4.5;   // CAR.length, crossing.js [the sim's own: the line is the bumper, the centre is half a car back]
 
 /* THE CHECK'S OWN READING OF THE ROAD: call `see(rs)` once per decision tick. `stretch` is the current open stretch { from } or null;
    `first` is the first stretch that has run REACTION_FLOOR (an opening); `history` holds every stretch, closed ones with `to`. */
 export function tracker() {
   const T = { stretches: [], stretch: null, first: null, seen: 0, freezeOpen: null };
   T.see = (rs) => {
-    const t = rs.world.t, open = openTo({ ...rs.me, caution: 1 }, rs.world, 1);
+    /* A BOX ROUND (slice 11b) asks the sim's gap question of the player put back at its line, at rest (the check's own statement of round.js lineTwin): a car in the box is committed to the sim and openTo of it never reads the approaching oncoming. */
+    const L = rs.world.course.at[rs.me.k ?? 0].layout, p = L.paths[rs.me.route], me = rs.def?.waitIn === "box" ? { ...rs.me, s: p.stopAt - CAR_LEN / 2, v: 0, going: false, waitingLeft: false, accepted: false, stoppedAt: rs.me.stoppedAt ?? rs.world.t } : rs.me;
+    const t = rs.world.t, open = openTo({ ...me, caution: 1 }, rs.world, 1);
     if (T.freezeOpen == null) T.freezeOpen = open;
     if (open && !T.stretch) { T.stretch = { from: t, to: null }; T.stretches.push(T.stretch); }
     else if (!open && T.stretch) { T.stretch.to = t; T.stretch = null; }

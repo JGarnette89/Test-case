@@ -22,7 +22,8 @@
    ===================================================================== */
 import { stepPlayerOn, newPlayer, cornerSpeedFor, stopBand, slowBand, holdBand, sliderFor, accelFor, PULL, INOPERABLE, damagedTop, reversePull, stepReverse, REV_DWELL } from "./player.js";
 import { inLaneOf } from "./occupancy.js";
-import { whatStops, poseOf, AT_LINE, entryOf } from "./crossing.js";
+import { whatStops, poseOf, AT_LINE, entryOf, firstOncomingTouch } from "./crossing.js";
+import { arrowAt } from "./signal.js";
 import { REACTION_FLOOR } from "../core/perception.js";
 import { HARSH_AT, wantedGap, stoppingRoom } from "./traffic.js";
 import { poseOnGraph, intentOf, normDeg, curbLegOf, exitRouteInto, exitAlong, exitSAt, approachAlong, approachSAt } from "./graph.js";
@@ -193,6 +194,20 @@ function laneChange(layout, me, path, course) {
    the current path, the signal read into the route while there is
    still time to change it, the handoff at the seam, and the fields the
    other drivers read (crossing.js: stopped when, committed yet). */
+/* A LEFT-TURNER WAITING IN THE BOX (slice 11b; the maintainer: on a plain green it waits IN the intersection and yields to the oncoming; it does not own the
+   intersection by being in it): the player on a LEFT at a SIGNAL, past its line (the same position as `going`), short of where its body first touches the
+   oncoming (crossing.js firstOncomingTouch), at rest, and NOT on a protected arrow. Red or amber still counts: the car in the box finishes, and what it holds up
+   after the light has ended is the game's `impededFromBox`. Not set for a straight or a right, and not once the car moves on (v at AT_REST or over, the rule `going`
+   uses). crossing.js blockedBy and events.js blockingBox read it. */
+function waitingLeftOf(world, me, path, waitAt) {
+  if (path.intent !== "left" || (me.v ?? 0) >= AT_REST || !(me.s > waitAt + 0.5)) return false;
+  const L = world.course.at[me.k ?? 0]?.layout;
+  if (!L?.signal) return false;
+  if (arrowAt(L.signal, L.legs[path.from]?.base, world.t, world.lights?.[me.k ?? 0]?.live ?? null)) return false;
+  const touch = firstOncomingTouch(L, me.route);
+  return touch != null && me.s < touch;
+}
+
 export function stepDriver(me, input, world, dt = DT) {
   if (!world.realPos) return stepOnRoute(me, input, world, dt);
   const next = me.noLane ? stepNoLane(me, input, world, dt) : settle(stepOnRoute(me, input, world, dt), world);
@@ -326,6 +341,7 @@ function stepOnRoute(me, input, world, dt = DT) {
   const nearLine = Math.abs(next.s - waitAt) < 2.5;
   const stoppedAt = next.stoppedAt ?? (next.v < AT_REST && nearLine ? world.t : null);
   const going = next.s > waitAt + 0.5 || (stoppedAt != null && next.v > LAUNCHED);
+  const waitingLeft = waitingLeftOf(world, next, path, waitAt);
 
   /* THE STOP, JUDGED -- the brake's version of the turn verdict. The
      hardest the car braked on the way in is carried until it comes to
@@ -349,7 +365,7 @@ function stepOnRoute(me, input, world, dt = DT) {
   if (next.v > 1.0) brakePeak = 0;
   /* What they entered under (crossing.js `entryOf`), for who owed whom. */
   const entry = (me.k === next.k && me.s <= path.stopAt && next.s > path.stopAt) ? entryOf(world, next.k, path, stoppedAt) : next.entry;
-  return { ...next, leg, atEdge, stoppedAt, going, accepted: going, yaw: (next.psi * 180) / Math.PI, brakePeak, lastStop, stops, ...(entry ? { entry } : {}) };
+  return { ...next, leg, atEdge, stoppedAt, going, accepted: going, waitingLeft, yaw: (next.psi * 180) / Math.PI, brakePeak, lastStop, stops, ...(entry ? { entry } : {}) };
 }
 
 /* =====================================================================
