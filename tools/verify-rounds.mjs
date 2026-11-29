@@ -27,7 +27,7 @@ import { gameLookChecks } from "./lib/game-look-check.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads } from "../src/game/rounds.js";
 import { movementLight } from "../src/sim/signal.js";
-import { playerLight, impededBy, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
+import { playerLight, impededBy, openFor, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
 import { DEAD, RANGE_OF, rangeOf, targetOf, offsetOf, thumbTarget, zoneRect, isTap, TAP_MS } from "../src/game/control.js";
 import { hazardRun, cwAheadOf } from "./lib/hazard-drive.mjs";
 import { crosswalksOf } from "../src/sim/peds.js";
@@ -39,7 +39,7 @@ import { autoInput } from "../src/game/autopilot.js";
 import { HARSH_AT } from "../src/sim/traffic.js";
 import { DT } from "../src/sim/crossing.js";
 import { pageMore, pageLeft, PAGE_STEPS } from "../src/sim/pace.js";
-import { driveDecision, oracle, eager, late, creep, tracker } from "./lib/round-drive.mjs";
+import { driveDecision, oracle, eager, late, creep, tracker, openOf } from "./lib/round-drive.mjs";
 import { loadMap } from "../src/map/load.js";
 import { openTo, AT_REST, atNode, blockedBy, conflictOf, CAR, poseOf, carriedWorld, carriedPose } from "../src/sim/crossing.js";
 import { viewOf } from "../src/iso/project.js";
@@ -1430,6 +1430,55 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
     check(turned.length > 0 && bad.length === 0, `after the light has turned the oracle's GO completes the turn: no contact, no forced braking, through${bad.length ? ` -- not ${bad.slice(0, 5).map((e) => sig(e.x)).join(" ")}` : ""}`);
   }
 
+  console.log("  23.3c signal-left: ONE READING OF \"THE WAY IS OPEN\" FOR THE CAR IN THE BOX, THROUGH THE LIGHT'S CHANGE (slice 11 review)");
+  {
+    const pooled = pooledOf(LEFT);
+    /* Every pooled seed held past the light's change with roundTick(rs, { held: true }): each tick, round.js openFor against the check's own statement (round-drive.mjs openOf);
+       and wherever impededBy names a car, openFor says the way is open. */
+    let ticks = 0, differ = 0, impeded = 0, impededShut = 0, ambers = 0, amberOpen = 0; const delays = [], never = [], notRed = []; let reached = 0;
+    for (const x of pooled) {
+      let rs = frozen.get(sig(x)); if (!rs) continue; rs = press(rs);
+      let redAt = null, opened = null;
+      for (let i = 0; i < 30 * 20 && !rs.end; i++) {
+        const prev = rs; rs = roundTick(rs, { held: true }); ticks++;
+        const light = lightNow(rs), mine = openFor(rs.def, rs.me, rs.world);
+        if (mine !== openOf(rs)) differ++;
+        if (light === "amber") { ambers++; if (mine) amberOpen++; }
+        if (impededBy(prev, rs)) { impeded++; if (!mine) impededShut++; }
+        if (light === "red" && redAt == null) redAt = rs.world.t;
+        if (redAt != null && opened == null && mine) { opened = rs.world.t - redAt; if (light !== "red") notRed.push(sig(x)); }
+      }
+      if (redAt != null) { reached++; if (opened == null) never.push(sig(x)); else delays.push(opened); }
+    }
+    delays.sort((a, b) => a - b);
+    console.log(`        ${ticks} ticks over ${pooled.length} held seeds; ${reached} reached red; seconds from the red to the opening: median ${delays.length ? delays[delays.length >> 1].toFixed(2) : "-"}, worst ${delays.length ? delays[delays.length - 1].toFixed(2) : "-"}; amber ticks ${ambers}, open on ${amberOpen} of them [M, this run]`);
+    check(ticks >= 3000 && ambers >= 100, `EXPOSURE: ${ticks} held ticks (at least 3000), ${ambers} of them under an amber (at least 100)`);
+    check(differ === 0, `on every one of the ${ticks} ticks round.js openFor equals the check's own statement of the way (round-drive.mjs openOf: the sim's gap at the line on a green, nobody holding the car in the box after it, and on an amber nobody still to enter that will come through) (${differ} differ)`);
+    check(impeded >= 1 && impededShut === 0, `impededBy names a held cross driver on ${impeded} ticks, and on every one openFor says the way is open (${impededShut} shut): one reading`);
+    check(reached >= 30, `EXPOSURE: ${reached} of ${pooled.length} held seeds reached red (at least 30)`);
+    check(never.length === 0, `after the red the way opens in every seed that reaches it (${delays.length} of ${reached})${never.length ? ` -- never in ${never.slice(0, 5).join(" ")}` : ""}`);
+    check(delays.length > 0 && notRed.length === 0, `...and it opens within the red: the light is still red on the tick it opens (${notRed.length} not)`);
+    { const src = readFileSync(new URL("../src/game/round.js", import.meta.url), "utf8"), bsrc = readFileSync(new URL("../src/game/box.js", import.meta.url), "utf8"), ssrc = readFileSync(new URL("../src/game/stage.js", import.meta.url), "utf8");
+      check(/wayOpenInBox\(me, world\)/.test(src) && /def\.waitIn === "box" \? wayOpenInBox\(me, world\)/.test(src) && /holdsBox\(me, world, a, playerLight/.test(ssrc) && (bsrc.match(/function wayOpenInBox/g) ?? []).length === 1 && !/atNode\(world, world\.actors, me\.k\)\.some/.test(src), "openFor and impededBy call box.js wayOpenInBox, stage.js calls holdsBox, and round.js restates no second reading of it (source text)"); }
+    /* THE ORACLE, past the green: it takes the first opening once the light has left green (the openings before it were not taken) and finishes. */
+    const rows = [];
+    for (const x of pooled) {
+      let rs = frozen.get(sig(x)); if (!rs) continue; rs = press(rs); let go = null;
+      for (let i = 0; i < 40 * 20 && !rs.end; i++) {
+        if (rs.phase !== "gone" && lightNow(rs) !== "green" && openFor(rs.def, rs.me, rs.world)) { go = lightNow(rs); rs = setTarget(rs, LIMIT); }
+        rs = roundTick(rs, { held: true });
+      }
+      if (go) rows.push({ x, go, rs, v: verdictOf(rs) });
+    }
+    const ids2 = (r) => r.v.faults.map((f) => f.id);
+    const bad = rows.filter((r) => r.rs.end?.why !== "through" || r.rs.me.contacts > 0 || ids2(r).some((f) => ["forcedBrake", "failedToYield", "ranRed", "collision", "impededFromBox", "blockingBox"].includes(f)));
+    const wait = {}; for (const r of rows) for (const f of ids2(r)) wait[f] = (wait[f] ?? 0) + 1;
+    console.log(`        the oracle past the green: ${rows.length} runs, went on ${JSON.stringify(rows.reduce((m, r) => ({ ...m, [r.go]: (m[r.go] ?? 0) + 1 }), {}))}; stars ${[0, 1, 2, 3].map((n) => rows.filter((r) => r.v.stars === n).length).join("/")}; faults ${JSON.stringify(wait)} [M, this run]`);
+    check(rows.length >= 30, `EXPOSURE: ${rows.length} runs in which the light left green and the oracle took the first opening after it (at least 30)`);
+    check(rows.length > 0 && bad.length === 0, `in every one the oracle finishes the turn through: no contact, no forced braking, no failure to yield, no red run, no impeding the cross traffic, no blockingBox${bad.length ? ` -- not ${bad.slice(0, 5).map((r) => sig(r.x)).join(" ")}` : ""}`);
+    check(rows.every((r) => ids2(r).every((f) => ["undueDelay", "honkedAt"].includes(f))), `...and its only marks are the waiting's own (undueDelay, honkedAt: it let the green go by) -- "3 stars and no fault" is not attainable for a player who did not take the green's opening`);
+  }
+
   console.log("  23.3b signal-left: IMPEDED FROM THE BOX (Jay, 26 November: sitting in the box after the light has ended and holding up the cross traffic is a violation)");
   {
     const nowX = pooledOf(LEFT).filter((x) => x.pool === "now");
@@ -1530,7 +1579,7 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
     const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), rsrc = readFileSync(new URL("../src/game/round.js", import.meta.url), "utf8");
     check(/if \(def\.light\) drawLight\(ctx, playerLight\(rs, drawMe, world\)\);/.test(src), "Game.jsx draws the light only on a type that has one (`def.light`), from round.js playerLight, on the drawn world and its player (source text)");
     check(!/\blightAt\b|\barrowAt\b|\bmovementLight\b/.test(src), "Game.jsx reads the light from no call of its own: no lightAt, arrowAt or movementLight in the screen (source text)");
-    check(/movementLight\(L\.signal, L\.legs\[p\.from\]\?\.base, p\.intent, world\.t,/.test(rsrc) && (rsrc.match(/movementLight\(/g) ?? []).length === 2 && /playerLight\(null, me, world\)/.test(rsrc), "round.js has ONE reading of the PLAYER's light, movementLight on the player's own leg and intent (playerLight), and one other call, impededBy's, for a CROSS driver's own green (source text; slice 11's ruling added the second)");
+    { const bsrc = readFileSync(new URL("../src/game/box.js", import.meta.url), "utf8"); check(/movementLight\(L\.signal, L\.legs\[p\.from\]\?\.base, p\.intent, world\.t,/.test(bsrc) && (bsrc.match(/movementLight\(/g) ?? []).length === 1 && (rsrc.match(/movementLight\(/g) ?? []).length === 1 && /export \{ playerLight \}/.test(rsrc), "ONE reading of the PLAYER's light: box.js playerLight calls movementLight on the player's own leg and intent (round.js re-exports it), and round.js has one other call, impededBy's, for a CROSS driver's own green (source text; the reading moved to box.js in the slice 11 review)"); }
   }
 
   console.log("  23.7 NO CLIPPING IN THE ARRIVAL, ON THE SIGNAL TYPES TOO (the section 17 property, restated here: the player's drawn footprint overlaps no other drawn road user's at any of 61 instants of the intro)");

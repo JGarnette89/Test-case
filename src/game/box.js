@@ -12,8 +12,9 @@
    `oncoming` is every path of the route's own kind of oncoming traffic, by the sim's own question (crossing.js leftYields: a left yields to the
    oncoming that is not itself turning left); the point is short of the NEAREST of their first touches.
    ===================================================================== */
-import { firstOncomingTouch } from "../sim/crossing.js";
-import { lenOf } from "../sim/traffic.js";
+import { firstOncomingTouch, openTo, atNode, blockedBy, conflictOf, AT_REST } from "../sim/crossing.js";
+import { lenOf, stoppingRoom } from "../sim/traffic.js";
+import { movementLight } from "../sim/signal.js";
 
 /* crossing.js's `hit.a - me.s - 1`. [the sim's own] */
 export const BOX_BACK = 1;
@@ -33,3 +34,37 @@ export function boxPointOf(layout, routeId) {
    the cars already across and never the approaching oncoming; the decision of a left on a green is that gap, asked of the same driver at its line. One
    implementation: round.js (the openings, the GO, the timing) and stage.js (the car that makes it a wait is shown) read it. */
 export const lineTwin = (me, world) => { const p = world.course.at[me.k ?? 0].layout.paths[me.route]; return { ...me, s: p.stopAt - lenOf(me) / 2, v: 0, going: false, waitingLeft: false, accepted: false, stoppedAt: me.stoppedAt ?? world.t }; };
+
+/* THE LIGHT THE PLAYER'S OWN MOVEMENT IS UNDER, now (slice 11): "red", "amber", "green", or null where the intersection has no signal. The call the sim's drivers obey (signal.js
+   movementLight, which crossing.js controlOf reads), asked for the player's own path with the world's own lights: the HUD draws exactly this (Game.jsx) and the round's own
+   conditions read it. ONE implementation (round.js re-exports it; moved here in the slice 11 review so the box's question and the light are read in one place). */
+export function playerLight(rs, me = rs.me, world = rs.world) {
+  const L = world.course.at[me.k ?? 0]?.layout, p = L?.paths[me.route];
+  if (!L?.signal || !p) return null;
+  return movementLight(L.signal, L.legs[p.from]?.base, p.intent, world.t, world.lights?.[me.k ?? 0]?.live ?? null);
+}
+
+/* DOES THIS CAR HOLD THE PLAYER WAITING IN THE BOX (slice 11 review). The ONE reading, per car, of "the way is open for the car in the box":
+   - on a GREEN for the player's movement it is the sim's gap question asked of the same driver at its line (lineTwin: the car in the box is committed to the sim and
+     blockedBy of it reads only the cars already across);
+   - once the light has LEFT green the car is finishing a turn it began on the green (Jay: it finishes once it is safe), and the question is its own: blockedBy asked of
+     every car with the player as it stands -- a car past its line or going holds it;
+   - on an AMBER, also an oncoming car still to enter that the sim says WILL come through (crossing.js amberGo: committed on the amber, or too close to stop
+     comfortably short of its line, the dilemma zone the amber is derived from): the oncoming does not yield to a waiting left (drive.js waitingLeft), so such a car is
+     a car the player must let go by. On a red nobody still to enter comes through: the light holds them (crossing.js controlUnder). */
+export function holdsBox(me, world, a, light) {
+  const L = world.course.at[me.k ?? 0].layout, live = world.lights?.[me.k ?? 0]?.live ?? null, t = world.t ?? 0;
+  if (light === "green") return blockedBy({ ...lineTwin(me, world), caution: 1 }, a, L, 1, t, live);
+  if (blockedBy({ ...me, caution: 1 }, a, L, 1, t, live)) return true;
+  if (light === "amber" && a.route != null && !a.going && conflictOf(L, me.route, a.route)) {
+    const q = L.paths[a.route], toLine = q.stopAt - lenOf(a) / 2 - a.s;
+    if (a.s < q.stopAt && (a.v ?? 0) > AT_REST && (a.amberGo || stoppingRoom(a.v ?? 0, a.brake ?? 2.7) > toLine)) return true;
+  }
+  return false;
+}
+/* IS THE WAY OPEN FOR THE CAR WAITING IN THE BOX: read by round.js (the openings, the GO, the timing), by impededBy (the fault) and by stage.js (the car that holds it is shown). */
+export function wayOpenInBox(me, world) {
+  const light = playerLight(null, me, world);
+  if (light === "green") return openTo({ ...lineTwin(me, world), caution: 1 }, world, 1);
+  return !atNode(world, world.actors, me.k ?? 0).some((a) => a.id !== me.id && holdsBox(me, world, a, light));
+}

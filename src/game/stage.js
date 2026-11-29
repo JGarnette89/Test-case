@@ -26,7 +26,7 @@ import { lenOf } from "../sim/traffic.js";
 import { driverPose, carriedPlayer } from "../sim/drive.js";
 import { limitAt } from "../sim/graph.js";
 import { fitK } from "../iso/freecam.js";
-import { lineTwin } from "./box.js";
+import { holdsBox, playerLight } from "./box.js";
 import { UP_HEADING } from "../iso/chase.js";
 
 /* THE TIMES, seconds. All [invented]. */
@@ -222,7 +222,7 @@ export function whyRelevant(world, me, a) {
      than ARRIVE_WITHIN out, and the player was asked to wait for something they were not shown. The car that makes it a wait round decides
      the decision, so it is shown, with its seconds (arrivalSeconds), and the player judges whether to thread the needle. */
   /* A car waiting in the box (slice 11b: the sim's `waitingLeft`) is asked at its line, as the round asks its opening (box.js lineTwin): the oncoming that makes it a wait is shown. */
-  if (blockedBy({ ...(me.waitingLeft ? lineTwin(me, world) : me), caution: 1 }, a, L, 1, world.t ?? 0, world.lights?.[me.k ?? 0]?.live ?? null)) return "holds";   // with the world's own actuated light (undefined on every map without a signal: the same call as before)
+  if (me.waitingLeft ? holdsBox(me, world, a, playerLight(null, me, world)) : blockedBy({ ...me, caution: 1 }, a, L, 1, world.t ?? 0, world.lights?.[me.k ?? 0]?.live ?? null)) return "holds";   // with the world's own actuated light (undefined on every map without a signal: the same call as before)
   return null;
 }
 

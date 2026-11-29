@@ -16,20 +16,40 @@
    Policies carry state (the tracker), so make a fresh one per run.
    ===================================================================== */
 import { toDecision, press, setTarget, roundTick, verdictOf, TIME_CAP, LIMIT } from "../../src/game/round.js";
-import { openTo, DT } from "../../src/sim/crossing.js";
+import { openTo, DT, atNode, blockedBy, conflictOf, AT_REST } from "../../src/sim/crossing.js";
+import { stoppingRoom } from "../../src/sim/traffic.js";
+import { movementLight } from "../../src/sim/signal.js";
 import { REACTION_FLOOR } from "../../src/core/perception.js";
 
 const EPS = 1e-6;
 const CAR_LEN = 4.5;   // CAR.length, crossing.js [the sim's own: the line is the bumper, the centre is half a car back]
+
+export function openOf(rs) {
+  /* A BOX ROUND (slices 11b, 11 review), the check's own statement of the question: on the player's GREEN the sim's gap question asked of the player put back at its line, at rest
+     (a car in the box is committed to the sim and openTo of it never reads the approaching oncoming); once the light has left green, no car at the node holds the player as it stands
+     (blockedBy), and on an amber none still to enter that is committed or too close to stop comfortably short. */
+  const w = rs.world, t = w.t;
+  let open;
+  if (rs.def?.waitIn === "box") {
+    const k = rs.me.k ?? 0, L = w.course.at[k].layout, p = L.paths[rs.me.route], live = w.lights?.[k]?.live ?? null;
+    const light = movementLight(L.signal, L.legs[p.from].base, p.intent, t, live);
+    if (light === "green") open = openTo({ ...rs.me, s: p.stopAt - CAR_LEN / 2, v: 0, going: false, waitingLeft: false, accepted: false, stoppedAt: rs.me.stoppedAt ?? t, caution: 1 }, w, 1);
+    else open = !atNode(w, w.actors, k).some((a) => {
+      if (a.id === rs.me.id) return false;
+      if (blockedBy({ ...rs.me, caution: 1 }, a, L, 1, t, live)) return true;
+      const q = a.route != null && L.paths[a.route];
+      return light === "amber" && !!q && !a.going && !!conflictOf(L, rs.me.route, a.route) && a.s < q.stopAt && a.v > AT_REST && (!!a.amberGo || stoppingRoom(a.v, a.brake ?? 2.7) > q.stopAt - CAR_LEN / 2 - a.s);
+    });
+  } else open = openTo({ ...rs.me, caution: 1 }, w, 1);
+  return open;
+}
 
 /* THE CHECK'S OWN READING OF THE ROAD: call `see(rs)` once per decision tick. `stretch` is the current open stretch { from } or null;
    `first` is the first stretch that has run REACTION_FLOOR (an opening); `history` holds every stretch, closed ones with `to`. */
 export function tracker() {
   const T = { stretches: [], stretch: null, first: null, seen: 0, freezeOpen: null };
   T.see = (rs) => {
-    /* A BOX ROUND (slice 11b) asks the sim's gap question of the player put back at its line, at rest (the check's own statement of round.js lineTwin): a car in the box is committed to the sim and openTo of it never reads the approaching oncoming. */
-    const L = rs.world.course.at[rs.me.k ?? 0].layout, p = L.paths[rs.me.route], me = rs.def?.waitIn === "box" ? { ...rs.me, s: p.stopAt - CAR_LEN / 2, v: 0, going: false, waitingLeft: false, accepted: false, stoppedAt: rs.me.stoppedAt ?? rs.world.t } : rs.me;
-    const t = rs.world.t, open = openTo({ ...me, caution: 1 }, rs.world, 1);
+    const t = rs.world.t, open = openOf(rs);
     if (T.freezeOpen == null) T.freezeOpen = open;
     if (open && !T.stretch) { T.stretch = { from: t, to: null }; T.stretches.push(T.stretch); }
     else if (!open && T.stretch) { T.stretch.to = t; T.stretch = null; }

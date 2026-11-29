@@ -31,7 +31,7 @@ import { lenOf, HARSH_AT } from "../sim/traffic.js";
 import { REACTION_FLOOR } from "../core/perception.js";
 import { movementLight } from "../sim/signal.js";
 import { autoInput } from "./autopilot.js";
-import { boxPointOf, lineTwin } from "./box.js";
+import { boxPointOf, playerLight, wayOpenInBox } from "./box.js";
 import { TRAIL, TRAIL_MIN_M, REPLAY, chooseScreech } from "./stage.js";
 import { bandsAhead } from "../sim/peds.js";
 import { faultWords, praiseWords } from "./words.js";
@@ -136,7 +136,7 @@ const pathOf = (w, me) => layoutOf(w, me)?.paths[me.route];
    traffic, and the sim asks that question of a left-turner standing at its LINE (hasGap, through blockedBy). So a box round asks openTo of the same driver at its
    line -- the player as it stands, put back at the line at rest, not waiting -- and nothing else: the sim's own gap, for the sound driver (caution 1). A line
    round asks it of the car as it is. One implementation: the openings, the GO's failure to yield and the timing all read it. */
-export const openFor = (def, me, world) => openTo({ ...(def.waitIn === "box" ? lineTwin(me, world) : me), caution: 1 }, world, 1);
+export const openFor = (def, me, world) => (def.waitIn === "box" ? wayOpenInBox(me, world) : openTo({ ...me, caution: 1 }, world, 1));
 const wayOpen = (rs) => openFor(rs.def, rs.me, rs.world);
 function trackOpenings(rs) {
   const open = wayOpen(rs), t = rs.world.t, { openings } = rs.decision, last = openings[openings.length - 1];
@@ -157,14 +157,8 @@ function carAhead(rs) {
   });
 }
 
-/* THE LIGHT THE PLAYER'S OWN MOVEMENT IS UNDER, now (slice 11): "red", "amber", "green", or null where the intersection has no signal. The call the sim's drivers
-   obey (signal.js movementLight, which crossing.js controlOf reads), asked for the player's own path with the world's own lights: the HUD draws exactly this
-   (Game.jsx) and the round's own conditions read it. ONE implementation. */
-export function playerLight(rs, me = rs.me, world = rs.world) {
-  const L = layoutOf(world, me), p = pathOf(world, me);
-  if (!L?.signal || !p) return null;
-  return movementLight(L.signal, L.legs[p.from]?.base, p.intent, world.t, world.lights?.[me.k ?? 0]?.live ?? null);
-}
+/* The player's own light (box.js playerLight, moved there in the slice 11 review): the HUD, the round's conditions and the box's question read this one. */
+export { playerLight };
 
 /* WHERE A BOX ROUND FREEZES (slice 11): within this many metres of the box point (box.js), at rest. The car is held at the point by the autopilot; this is
    the freeze's own tolerance, as AT_LINE is the line's. [instrument] */
@@ -346,9 +340,8 @@ export function impededBy(prev, now) {
   const { me, world } = now, L = layoutOf(world, me), path = pathOf(world, me);
   if (!L?.signal || !path || me.k == null || !(me.s > path.stopAt && me.s < path.clearAt)) return null;
   if (playerLight(null, me, world) !== "red") return null;
-  /* The way is open: openTo's own last line, blockedBy asked of every car at the node -- WITHOUT its first line, which says a red holds a driver at the line; a car already
-     in the box is past that line, and the sim's own rule is that it finishes (crossing.js blockedBy, "Am I? Then I finish too"). */
-  if (atNode(world, world.actors, me.k).some((a) => a.id !== me.id && blockedBy({ ...me, caution: 1 }, a, L, 1, world.t ?? 0, world.lights?.[me.k]?.live ?? null))) return null;
+  /* The way is open for the car in the box: the ONE reading (box.js wayOpenInBox), the same the openings and the GO read. */
+  if (!wayOpenInBox(me, world)) return null;
   const mineBase = L.legs[path.from]?.base, live = world.lights?.[me.k]?.live ?? null;
   for (const a of atNode(world, world.actors, me.k)) {
     if (a.id === me.id || a.shadow || a.player || a.route == null || (a.k ?? 0) !== me.k || a.going) continue;
