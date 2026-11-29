@@ -176,3 +176,45 @@ Report:
   - Say which checks did not finish and why.
   - Run any that timed out under load again ALONE.
   - verify-preroll is known red on the unchanged tree (slice 9's REVIEW OUTCOME). Show it is the same single failure, not a new one.
+
+---
+
+## REVIEW OUTCOME (planner, 29 November 2026)
+
+**Shipped:** the executor's 46887fa (the rounds), ec77e33 (11b, the sim change) and 4924a76 (one reading of the way out of the box), rebased onto 58edab5.
+
+**signal-right** worked from the first pass.
+- Pools at 8 cars: 40 now, 22 wait.
+- At every freeze: the stop is counted at the line, on a red.
+- The oracle passes all 52 pooled seeds. In 20 wait seeds the light turns green during the hold, and the oracle finishes clean in all 20.
+
+**signal-left** needed two rounds of review.
+1. **The executor stopped, correctly, on a sim defect.** A car standing in the box counted as committed, so oncoming traffic yielded to it on its own green: 9 of 41 cars `[M]`. `blockingBox` also fired on the correct wait. Both contradict Jay's rulings.
+   - Fixed narrowly (ADDENDUM 11b): drive.js `waitingLeft`; crossing.js `blockedBy`, where a waiting left-turner holds only a driver whose path its body reaches; events.js `blockingBox` is skipped while waiting.
+   - No-player traffic hashes equal those of the pre-change code on three signal runs.
+   - After the change: 0 of 31 oncoming cars stopped for it. verify-boxwait (i)-(iv) pass.
+   - Sabotages (d) and (e) fired their lines.
+   - The derived set on ec77e33 gave `68 of 70`: verify-rounds timed out under load and passed alone, and verify-preroll is the known pre-existing failure, reproduced on the pre-change tree.
+   - This run also covers slice 9's sim change; slice 9's own run was killed by a session restart at 40 of 70.
+2. **The planner found one quantity read two ways.** The opening for a car in the box was asked of a twin at the stop line, which never opens on a red, while `impededBy` read the way as open. In 7 probed seeds the way stayed shut for 18-25 s after the red `[M]`.
+   - Now there is ONE reading, `wayOpenInBox` in box.js. On a green it is the twin's gap; once the light has left green, it is the in-box car's own question.
+   - Consistency on 33000 held ticks; the way opens within the red in 51 of 51 seeds `[M]`.
+   - Sabotage (f) fired five lines.
+   - Its amber clause (oncoming cars that will still come through hold the player) never fired in 3175 amber ticks. That is unexercised, not proven.
+
+**Executor departures accepted:**
+- `lineTwin` on the green;
+- `SIGNAL_TYPES` kept apart from `TYPES`;
+- the set's fifth round is the signal round;
+- the oracle that holds through a real gap until the light changes is marked for its waiting (undueDelay, honkedAt) and for nothing else;
+- the sabotage (b) runtime line cannot fire on this map, because N and S share a phase.
+
+**For Jay:**
+- `impededFromBox` severity 5, `[invented]` weight on his `[Jay]` ruling;
+- the in-box wait point is only about 2.8 m past the line on these one-lane roads;
+- rival badges can overlap the title.
+
+**Checks at ship (frugal, at Jay's low usage):**
+- `node tools/verify-rounds.mjs` and `node tools/verify-boxwait.mjs`, each alone: ALL PASSED (507 ok).
+- verify-screens below.
+- No derived re-run after 4924a76, which touches only src/game and tools.
