@@ -240,7 +240,8 @@ export function runRound({ canvas, rs0, onEnd, raf: schedule = requestAnimationF
     /* The player as THAT world has them (the rings and the order are read for the moment drawn); the frozen car once the intro is over. */
     const drawMe = rp ? (world.actors.find((a) => a.player && !a.shadow) ?? me) : me;
     body.dt = dt * (rp ? REPLAY_RATE : speedOf(rs.phase, clearOfBox(rs)));
-    const actors = actorsOf(withGameBody(rp ? { ...sc, world } : sc), carry, body);   // the game's exaggerated body motion (look.js)
+    /* NO NAME TAGS (Jay, 29 November: "we don't need them for this, just visual clutter"): a rival is drawn as any car, its name dropped before drawFrame. */
+    const actors = actorsOf(withGameBody(rp ? { ...sc, world } : sc), carry, body).map((a) => (a.name ? { ...a, name: undefined } : a));   // the game's exaggerated body motion (look.js)
     const p = driverPose(carriedPlayer(me, owed), world.course);
     /* THE INTRO (stage.js): the player's drawn pose and body are the screech's, for as long as it plays; every other car keeps its own. */
     if (it?.pose) {

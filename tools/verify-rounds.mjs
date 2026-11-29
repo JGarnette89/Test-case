@@ -1636,6 +1636,9 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
   }
 }
 
+{ const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
+  check(/actorsOf\(withGameBody\([^\n]*\)\.map\(\(a\) => \(a\.name \? \{ \.\.\.a, name: undefined \} : a\)\)/.test(src), "no name tags: the game drops every actor's name before drawFrame (Jay, 29 November; source text)"); }
+
 console.log(`\n${failed === 0 ? "ALL PASSED" : `${failed} FAILED`}`);
 process.exit(failed ? 1 : 0);
 void REACTION_FLOOR; void tracker;
