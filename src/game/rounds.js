@@ -55,7 +55,7 @@ export function arterialSignal() {
     m.roads.push(road({ id: side, kind: "arterial", lanes: 2, points: [FAR[side], C], control: { start: "none", end: "signal" }, bays: { end: { left: 1, length: BAY_STORAGE } }, ...(side === "S" ? { leftArrow: { end: true } } : {}) }));
   return m;
 }
-/* A YIELD ENTRY (slice 14a; Jay: "I want to see this with complex intersections and merges", YIELD AND MERGE next after the lights): a one-way ARTERIAL of two lanes in
+/* A YIELD ENTRY (slice 14a; Jay: "I want to see this with complex intersections and merges", YIELD AND MERGE next after the lights): a one-way road of two lanes in
    the player's direction (a COLLECTOR, 50 km/h: the arterial's 60 gave a `wait` pool of 10 at its best count and the collector's 54 [M, round-seeds.mjs, 1 December 2026, both searched at 4, 6 and 8 cars, 200 seeds], and both clear the floor of 5; the collector's is the player's own limit, 20 m to 480 m along y = 250, split at the node C into the road IN and the road OUT), and a SLIP ROAD, a one-lane collector, that
    joins at C from the right of travel at SLIP_ANGLE degrees, SLIP_LEN m long, its end under the format's own YIELD control and with NO acceleration lane (map/accel.js:
    "a yield-controlled entry is still what a map gets without it"; the entry is the map's to say). The slip road's turn onto the road is a RIGHT to the sim (the loader's

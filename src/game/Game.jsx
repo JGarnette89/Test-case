@@ -113,7 +113,7 @@ export function drawLight(ctx, lit, arrow) {
 export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d");
   const def = rs0.def;
-  const sc = sceneFor(...sceneArgs(def));
+  const sc = gameScene(def);
   let rs = rs0;
   sc.world = rs.world; sc.me = rs.me;
   /* THE TAPE (slice 13): the world and the car on every tick from the freeze, kept as references to the world objects the sim already made (as round.js keeps the
@@ -436,7 +436,7 @@ export const REPLAY_TAIL = 1.5;   // s held on the last frame before it hands ba
 export const CLOSE_RECT = { w: 92, h: 44, margin: 10 };
 export function runReplay({ canvas, run, onDone, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame }) {
   const ctx = canvas.getContext("2d"), { tape, def } = run;
-  const sc = sceneFor(...sceneArgs(def)), body = newBody();
+  const sc = gameScene(def), body = newBody();
   const t0 = tape[0].t, t1 = tape[tape.length - 1].t;
   let start = 0, lastAt = 0, handle = 0, stopped = false, shown = null, i = 0;
   const closeRect = (size) => ({ x: size.w - CLOSE_RECT.w - CLOSE_RECT.margin, y: CLOSE_RECT.margin, w: CLOSE_RECT.w, h: CLOSE_RECT.h });
@@ -483,6 +483,15 @@ export function runReplay({ canvas, run, onDone, raf: schedule = requestAnimatio
   };
   handle = schedule(tick);
   return stop;
+}
+
+/* NO DO NOT ENTER WHERE NOBODY CAN ENTER (slice 14a review): graph.js posts DO NOT ENTER where a one-way road arrives at a node, for a driver at that node who might turn
+   into it the wrong way. Where EVERY road at the node is one-way -- a merge, a yield entry -- nobody at the node is ever heading against it, and under the game look (a face turned
+   to the camera) the sign stood beside the player's own yield sign reading "don't go". Dropped from what the game DRAWS only; the sim's signs are untouched. */
+function gameScene(def) {
+  const sc = sceneFor(...sceneArgs(def));
+  if (!def.map().roads.every((r) => r.oneWay)) return sc;
+  return { ...sc, junctions: sc.junctions.map((j) => (j.signs.some((s) => s.kind === "do-not-enter") ? { ...j, signs: j.signs.filter((s) => s.kind !== "do-not-enter") } : j)) };
 }
 
 export default function Game() {

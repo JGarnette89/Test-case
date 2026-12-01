@@ -90,3 +90,22 @@ Under 40 lines:
 - any line revised, with the reason.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 2 December)
+
+**14a accepted; 14b not built.**
+- Rebased onto 0ef059a (the mast arms) without conflict. On the combined tree the reviewer ran:
+  - verify-rounds, ALL PASSED, 635 ok `[M]`;
+  - `npx vite build` OK;
+  - verify-screens OK.
+
+**The freeze is always rolling** (55 of 55 seeds, 2.04 to 3.50 m/s `[M]`).
+- The sim's car at a yield slows to a crawl and goes on if it can, so an at-rest freeze cannot arise at this line.
+- This is accepted: a yield is the round where you need not stop.
+
+**Fix in review: DO NOT ENTER at a node where every road is one-way.**
+- graph.js posts DO NOT ENTER where a one-way road arrives at a node. At the yield entry one stood beside the player's own yield sign, turned to the camera by the game look, reading "don't go".
+- At a node where every road is one-way, nobody can be heading against the arriving roads, so `Game.jsx` `gameScene` drops those faces from what the game draws. The sim's signs are untouched.
+- Seen in a reviewer's render (scratchpad `yield.png`). Not held by a check line; it is drawing only.
+
+**14b is blocked on one word in the sim:** `export` on `gapFor` in src/sim/lanechange.js, so the round reads the sim's own gap test instead of a second implementation. It is the planner's to make, with the checks that import lanechange.js rerun.
