@@ -51,6 +51,8 @@ export const praiseWords = (id) => WORDS[id] ?? null;
 /* THE PLAYER'S LIGHT, said under the lamp on the screen (slice 11): the word for the lens that is lit. */
 export const LIGHT_WORDS = { red: "RED", amber: "AMBER", green: "GREEN" };
 export const LIGHT_LABEL = "YOUR LIGHT";
+/* Under the arrow lens while the protected left arrow is lit (slice 12). */
+export const ARROW_LABEL = "ARROW";
 
 /* The task in large words, on the intro. */
 export const TASK_WORDS = { straight: "Go straight", left: "Turn left", right: "Turn right" };

@@ -25,8 +25,9 @@ import { GAME_BODY, withGameBody } from "../src/game/look.js";
 import { readFileSync } from "node:fs";
 import { gameLookChecks } from "./lib/game-look-check.mjs";
 import { isDeepStrictEqual } from "node:util";
-import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads } from "../src/game/rounds.js";
-import { movementLight } from "../src/sim/signal.js";
+import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS } from "../src/game/rounds.js";
+import { movementLight, lightAt } from "../src/sim/signal.js";
+import { playerArrow, playerBall } from "../src/game/box.js";
 import { playerLight, impededBy, openFor, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
 import { DEAD, RANGE_OF, rangeOf, targetOf, offsetOf, thumbTarget, zoneRect, isTap, TAP_MS } from "../src/game/control.js";
 import { hazardRun, cwAheadOf } from "./lib/hazard-drive.mjs";
@@ -1327,6 +1328,7 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
   console.log("  23.0 THE POOLS");
   for (const t of SIGNAL_TYPES) {
     console.log(`        ${t.id}: ${t.cars} cars, now ${t.pools.now.length}, wait ${t.pools.wait.length}`);
+    if (POOL_REPORTS[t.id]) { console.log(`        ${t.id}: a REPORTED short pool (rounds.js POOL_REPORTS, held by section 24.2): ${POOL_REPORTS[t.id]}`); continue; }
     check(t.pools.now.length >= SIGNAL_MIN && t.pools.wait.length >= SIGNAL_MIN, `${t.id}: at least ${SIGNAL_MIN} seeds in each pool (now ${t.pools.now.length}, wait ${t.pools.wait.length})`);
   }
   { const drawn = new Set(); for (let s = 1; s <= 400; s++) for (const x of drawSet(s)) drawn.add(x.type.id);
@@ -1577,7 +1579,7 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
     check(colours.size >= 2, `EXPOSURE: the light was seen as ${[...colours].join(" and ")} (at least two colours), so a wrong approach's light could differ`);
     check(mism.length === 0, `on every one of the ${ticks} ticks the HUD's light (round.js playerLight) equals signal.js movementLight for the player's own path${mism.length ? ` -- not ${mism.slice(0, 5).join(" ")}` : ""}`);
     const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), rsrc = readFileSync(new URL("../src/game/round.js", import.meta.url), "utf8");
-    check(/if \(def\.light\) drawLight\(ctx, playerLight\(rs, drawMe, world\)\);/.test(src), "Game.jsx draws the light only on a type that has one (`def.light`), from round.js playerLight, on the drawn world and its player (source text)");
+    check(/if \(def\.light\) drawLight\(ctx, playerBall\(rs, drawMe, world\), playerArrow\(rs, drawMe, world\)\);/.test(src), "Game.jsx draws the light only on a type that has one (`def.light`), from box.js (the ball and the arrow), on the drawn world and its player (source text; slice 12 widened the call from playerLight alone, which is still the light the round reads)");
     check(!/\blightAt\b|\barrowAt\b|\bmovementLight\b/.test(src), "Game.jsx reads the light from no call of its own: no lightAt, arrowAt or movementLight in the screen (source text)");
     { const bsrc = readFileSync(new URL("../src/game/box.js", import.meta.url), "utf8"); check(/movementLight\(L\.signal, L\.legs\[p\.from\]\?\.base, p\.intent, world\.t,/.test(bsrc) && (bsrc.match(/movementLight\(/g) ?? []).length === 1 && (rsrc.match(/movementLight\(/g) ?? []).length === 1 && /export \{ playerLight \}/.test(rsrc), "ONE reading of the PLAYER's light: box.js playerLight calls movementLight on the player's own leg and intent (round.js re-exports it), and round.js has one other call, impededBy's, for a CROSS driver's own green (source text; the reading moved to box.js in the slice 11 review)"); }
   }
@@ -1633,6 +1635,154 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
     console.log(`          verdicts: ${rows.map((e) => `${e.x.pool[0]}${e.x.seed}:${e.r.verdict.stars}*${e.r.verdict.faults.length ? `[${e.r.verdict.faults.map((f) => f.id)}]` : ""}`).join(" ")}`);
     check(rows.length >= 5, `EXPOSURE: ${name} drove ${rows.length} ${type.id} seeds (at least 5)`);
     check(rows.every((e) => e.r.rs.end != null), `every ${name} ${type.id} run ended (none left running)`);
+  }
+}
+
+/* 24. THE ARTERIAL INTERSECTION (slice 12). */
+console.log(`\n24. A COMPLEX INTERSECTION (WORK-game-slice12): two arterials, a left bay on every approach, a protected arrow on the player's  ${ARTERIAL_POOLS_RUN}`);
+{
+  const byId = (id) => SIGNAL_TYPES.find((t) => t.id === id);
+  const [AL, AA, AR] = ["arterial-left", "arterial-arrow", "arterial-right"].map(byId);
+  const pooledOf = (type) => ["now", "wait"].flatMap((pool) => type.pools[pool].map((seed) => ({ type, pool, seed })));
+  const sig = (x) => `${x.type.id}/${x.pool}#${x.seed}`;
+  const frozen = new Map();
+  for (const type of [AL, AA, AR]) for (const x of pooledOf(type)) frozen.set(sig(x), toDecision(type, x.seed, type.cars));
+  /* THE CHECK'S OWN READINGS: the call the drivers obey, and the ball alone, both asked of the player's own path in the world as it stands. */
+  const at = (rs, me = rs.me, w = rs.world) => { const L = w.course.at[me.k ?? 0].layout, p = L.paths[me.route]; return { L, p, base: L.legs[p.from].base, live: w.lights?.[me.k ?? 0]?.live ?? null, t: w.t }; };
+  const moveLight = (rs, me, w) => { const s = at(rs, me, w); return movementLight(s.L.signal, s.base, s.p.intent, s.t, s.live); };
+  const ballOnly = (rs, me, w) => { const s = at(rs, me, w); return lightAt(s.L.signal, s.base, s.t, s.live); };
+  const lit = (rs, me, w) => { const m = moveLight(rs, me, w), b = ballOnly(rs, me, w); return m !== b ? m : null; };   // an arrow is lit exactly when the movement's light is not the ball's
+
+  console.log("  24.1 THE MAP");
+  {
+    const m = arterialSignal(), l = loadMap(m), roads = m.roads;
+    check(l.ok === true && (l.warnings ?? []).every((w) => w.code === "snapped-join"), "the map loads ok with no warning but the loader's note that roads end at the intersection");
+    check(roads.length === 4 && roads.every((r) => r.kind === "arterial" && r.lanes === 2 && r.control?.end === "signal"), "four arterial legs, two lanes each way, a signal on every approach (the map data)");
+    check(roads.every((r) => r.bays?.end?.left === 1), "a left-turn bay on every approach (the map data: bays.end.left is 1 on all four roads)");
+    check(roads.filter((r) => r.leftArrow?.end).map((r) => r.id).join() === "S", `a protected-left arrow on the player's approach, the south, and on no other (map data: ${roads.filter((r) => r.leftArrow).map((r) => r.id).join() || "none"})`);
+    const w = roundWorld({ ...AL, seed: 4, cars: AL.cars }).world, L = w.course.at[0].layout;
+    const bayLegs = Object.values(L.legs).filter((l2) => l2.bay);
+    check(bayLegs.length === 4 && ["S", "N", "W", "E"].every((r) => bayLegs.some((l2) => l2.road === r)), `the sim's graph has a bay leg on all four approaches (${bayLegs.map((l2) => l2.id).join(" ")})`);
+    check(!!L.signal && Object.entries(L.signal.arrows).filter(([, a]) => a).map(([b]) => b).length === 1 && L.signal.arrows[L.legs[bayLegs.find((l2) => l2.road === "S").id].base] === true, `signal.js plans an arrow for exactly one approach, the south's (arrows ${JSON.stringify(L.signal.arrows)}), ${L.signal.phases.length} phases`);
+    const legOf = (rs) => { const s = at(rs); return s.L.legs[s.p.from]; };
+    const leftFrozen = [...pooledOf(AL), ...pooledOf(AA)].map((x) => frozen.get(sig(x))).filter(Boolean), rightFrozen = pooledOf(AR).map((x) => frozen.get(sig(x))).filter(Boolean);
+    check(leftFrozen.length >= 10 && rightFrozen.length >= 10, `EXPOSURE: ${leftFrozen.length} left and ${rightFrozen.length} right frozen rounds read for the lane they stand in (at least 10 each)`);
+    check(leftFrozen.every((rs) => !!legOf(rs).bay && at(rs).p.intent === "left"), "every left round starts and freezes in the bay lane, on the left turn's path");
+    check(rightFrozen.every((rs) => !legOf(rs).bay && legOf(rs).curb === true && at(rs).p.intent === "right"), "every right round freezes in the curb lane, on the right turn's path");
+  }
+
+  console.log("  24.2 THE POOLS");
+  {
+    for (const t of [AL, AA, AR]) console.log(`        ${t.id}: ${t.cars} cars, now ${t.pools.now.length}, wait ${t.pools.wait.length}`);
+    check(AL.pools.now.length >= SIGNAL_MIN && AL.pools.wait.length >= SIGNAL_MIN, `arterial-left: at least ${SIGNAL_MIN} seeds in each pool (now ${AL.pools.now.length}, wait ${AL.pools.wait.length})`);
+    check(AR.pools.now.length >= SIGNAL_MIN && AR.pools.wait.length >= SIGNAL_MIN, `arterial-right: at least ${SIGNAL_MIN} seeds in each pool (now ${AR.pools.now.length}, wait ${AR.pools.wait.length})`);
+    check(AA.pools.wait.length >= SIGNAL_MIN, `arterial-arrow: at least ${SIGNAL_MIN} seeds in the wait pool (${AA.pools.wait.length})`);
+    /* THE REPORTED SHORT POOL: no seed of 600 searched (200 seeds at each of 4, 8 and 12 cars) had the arrow lit at the freeze, so the type has no `now` pool [M, the search]. The floor stays
+       where it was: the type is not drawn (rounds.js drawSet), and POOL_REPORTS says so in the data. */
+    check(AA.pools.now.length === 0 && !!POOL_REPORTS["arterial-arrow"] && Object.keys(POOL_REPORTS).join() === "arterial-arrow", `REPORTED: arterial-arrow has no now pool (${AA.pools.now.length}) and rounds.js POOL_REPORTS names exactly it`);
+    const drawn = new Set(); for (let s = 1; s <= 400; s++) for (const x of drawSet(s)) drawn.add(x.type.id);
+    check(drawn.has("arterial-left") && drawn.has("arterial-right"), `EXPOSURE: the arterial types with both pools are drawn in 400 sets (${[...drawn].filter((id) => id.startsWith("arterial")).join(", ")})`);
+    check(!drawn.has("arterial-arrow"), "...and arterial-arrow, with a pool under the floor, is drawn in none of them");
+  }
+
+  console.log("  24.3 THE FREEZES");
+  {
+    const rowsOf = (type) => pooledOf(type).map((x) => ({ x, rs: frozen.get(sig(x)) })).filter((e) => e.rs);
+    const nose = (rs) => rs.me.s + lenOf(rs.me) / 2;
+    /* arterial-left: in the box, at rest, on a PLAIN green. The first touch with ANY oncoming straight or right (from the north leg, any lane) is the check's own statement of "short of the conflict". */
+    {
+      const rows = rowsOf(AL), bad = { past: [], short: [], rest: [], plain: [] }, gaps = [];
+      for (const { x, rs } of rows) {
+        const s = at(rs), oncoming = Object.keys(s.L.paths).filter((k) => s.L.paths[k].from.startsWith("N|") && s.L.paths[k].intent !== "left");
+        const hits = oncoming.map((k) => conflictOf(s.L, rs.me.route, k)).filter(Boolean), first = Math.min(...hits.map((h) => h.a));
+        if (!(nose(rs) > s.p.stopAt)) bad.past.push(sig(x));
+        if (!(hits.length > 0 && rs.me.s < first)) bad.short.push(sig(x)); else gaps.push(first - rs.me.s);
+        if (!(rs.me.v < AT_REST)) bad.rest.push(sig(x));
+        if (!(moveLight(rs) === "green" && lit(rs) === null)) bad.plain.push(sig(x));
+      }
+      check(rows.length >= 20, `EXPOSURE: ${rows.length} pooled arterial-left freezes read (at least 20)`);
+      check(bad.past.length === 0, `arterial-left: at every freeze the front bumper is past the stop line, in the box${bad.past.length ? ` -- not ${bad.past.slice(0, 5).join(" ")}` : ""}`);
+      check(bad.short.length === 0, `...its centre short of where it first touches any oncoming straight or right (${gaps.length ? `${Math.min(...gaps).toFixed(2)} to ${Math.max(...gaps).toFixed(2)} m short` : "none"} [M, this run])${bad.short.length ? ` -- not ${bad.short.slice(0, 5).join(" ")}` : ""}`);
+      check(bad.rest.length === 0, `...at rest${bad.rest.length ? ` -- not ${bad.rest.slice(0, 5).join(" ")}` : ""}`);
+      check(bad.plain.length === 0, `...on a plain green: movementLight green and no arrow lit (the movement's light is the ball's)${bad.plain.length ? ` -- not ${bad.plain.slice(0, 5).join(" ")}` : ""}`);
+      /* THE TWO ONCOMING LANES: a car in the NEAR lane (N|end#0, beside the centre line) in front of one in the FAR lane (N|end#1), recorded in the wait seeds [M]. */
+      const waits = rows.filter((e) => e.x.pool === "wait");
+      const lanesAt = (rs) => { const ids2 = relevantIds(rs.world, rs.me).map((id) => rs.world.actors.find((a) => a.id === id)).filter((a) => a?.route?.startsWith("N|") && a.route.split("/")[0] !== "N|end#L0"); return { near: ids2.filter((a) => a.route.startsWith("N|end#0")).length, far: ids2.filter((a) => a.route.startsWith("N|end#1")).length }; };
+      const counts = waits.map((e) => lanesAt(e.rs));
+      console.log(`        wait seeds with an oncoming car relevant at the freeze: ${counts.filter((c) => c.near + c.far > 0).length} of ${waits.length}; in the near lane ${counts.filter((c) => c.near > 0).length}, in the far lane ${counts.filter((c) => c.far > 0).length}, in both (a near-lane car beside a far-lane one) ${counts.filter((c) => c.near > 0 && c.far > 0).length} [M, this run, relevantIds]`);
+      check(waits.length >= 5 && counts.every((c) => c.near + c.far > 0), `EXPOSURE and the line: in every one of the ${waits.length} arterial-left wait seeds an oncoming car is relevant at the freeze`);
+    }
+    /* arterial-arrow and arterial-right: at the line, the stop counted, at rest, the light red (or the arrow lit, for the arrow type). */
+    for (const [type, arrowOk] of [[AA, true], [AR, false]]) {
+      const rows = rowsOf(type), bad = { line: [], stop: [], rest: [], light: [] }; let red = 0, arrow = 0;
+      for (const { x, rs } of rows) {
+        const s = at(rs);
+        if (!(Math.abs(s.p.stopAt - nose(rs)) <= AT_LINE)) bad.line.push(sig(x));
+        if (!(rs.me.stoppedAt != null)) bad.stop.push(sig(x));
+        if (!(rs.me.v < AT_REST)) bad.rest.push(sig(x));
+        const l = moveLight(rs), a = lit(rs);
+        if (l === "red" && a === null) red++; else if (arrowOk && a) arrow++; else bad.light.push(sig(x));
+      }
+      check(rows.length >= 10, `EXPOSURE: ${rows.length} pooled ${type.id} freezes read (at least 10)`);
+      check(bad.line.length === 0 && bad.stop.length === 0 && bad.rest.length === 0, `${type.id}: at every freeze the car is at the line (within AT_LINE ${AT_LINE} m), at rest, with its stop counted${bad.line.length + bad.stop.length + bad.rest.length ? ` -- not ${[...bad.line, ...bad.stop, ...bad.rest].slice(0, 5).join(" ")}` : ""}`);
+      check(bad.light.length === 0 && red + arrow === rows.length, `...and the light is ${arrowOk ? "red or the arrow" : "red"}: ${red} on the red ball, ${arrow} on a lit arrow [M, this run]${bad.light.length ? ` -- not ${bad.light.slice(0, 5).join(" ")}` : ""}`);
+    }
+  }
+
+  console.log("  24.4 THE ORACLE, AND THE NO-CLIPPING PROPERTY (23.7 reads these seeds too)");
+  {
+    const oracleRows = [AL, AA, AR].flatMap((t) => pooledOf(t)).map((x) => ({ x, r: driveDecision(x.type, x.seed, x.type.cars, oracle) })).filter((e) => e.r);
+    const oFail = oracleRows.filter(({ x, r }) => !(r.rs.end?.why === "through" && r.verdict.made === x.type.task && r.verdict.stars === 3 && r.verdict.faults.length === 0));
+    check(oracleRows.length >= 60, `EXPOSURE: the oracle drove ${oracleRows.length} pooled arterial seeds (at least 60)`);
+    check(oFail.length === 0, `the oracle passes every pooled arterial seed with 3 stars and no fault${oFail.length ? ` -- not ${oFail.slice(0, 5).map(({ x, r }) => `${sig(x)} ${r.verdict.stars}* [${r.verdict.faults.map((f) => f.id)}]`).join(" ")}` : ""}`);
+    check([AL, AA, AR].every((t) => SIGNAL_TYPES.includes(t)), "the three arterial types are in SIGNAL_TYPES, so sections 23.6 (eager and creep) and 23.7 (no clipping in the arrival) read them");
+  }
+
+  console.log("  24.5 arterial-arrow: THE ARROW LIGHTS DURING THE HOLD");
+  {
+    /* Each wait seed held by `late(x)` -- go x seconds after the first opening -- with the arrow read tick by tick by the check's own call (movementLight against the ball). */
+    const run = (x) => AA.pools.wait.map((seed) => {
+      let litAny = false, litAtGo = null;
+      const make = () => { const l = late(x); return { ...l, policy: (rs) => { const g = l.policy(rs); if (g === "go" && litAtGo == null) litAtGo = lit(rs) !== null; return g; } }; };
+      const r = driveDecision(AA, seed, AA.cars, make, { onTick: (b, a) => { if (lit(a) !== null) litAny = true; } });
+      return r && { seed, litAny, litAtGo: !!litAtGo, r };
+    }).filter(Boolean);
+    const o = run(0), six = run(6), twelve = run(12);
+    check(o.length >= 5 && o.filter((e) => e.litAny).length >= 5, `EXPOSURE: the arrow lights during the hold in ${o.filter((e) => e.litAny).length} of ${o.length} arterial-arrow wait seeds (at least 5)`);
+    check(o.length > 0 && o.every((e) => e.litAny), `...in every one of them: the opening the wait pool is made of is the arrow`);
+    const sixAtArrow = six.filter((e) => e.litAtGo);
+    check(sixAtArrow.length >= 5, `EXPOSURE: ${sixAtArrow.length} runs went 6 s into the opening with the arrow still lit (at least 5)`);
+    /* THE SPEC'S "marked undue delay, or the report says what the detectors do": the marked runs are counted and the unmarked ones are NAMED in the report, not asserted away. */
+    const marked = sixAtArrow.filter((e) => e.r.verdict.faults.some((f) => f.id === "undueDelay")), unmarked = sixAtArrow.filter((e) => !marked.includes(e));
+    check(marked.length >= Math.ceil(sixAtArrow.length / 2), `a player who holds 6 s of the arrow is marked undue delay in ${marked.length} of ${sixAtArrow.length} runs (the sim's own detector, events.js, and the round's timing; the majority is the line, the rest are reported [invented floor]); NOT marked: ${unmarked.map((e) => `${e.seed} (${e.r.verdict.stars}*)`).join(" ") || "none"}`);
+    const tally = (rows) => { const m = {}; for (const e of rows) { const k = `${e.r.verdict.stars}*[${e.r.verdict.faults.map((f) => f.id)}]${e.litAtGo ? "" : " arrow over"}`; m[k] = (m[k] ?? 0) + 1; } return JSON.stringify(m); };
+    console.log(`        REPORT (what the detectors do), over the ${o.length} wait seeds [M, this run]: go at the first opening plus REACTION_FLOOR ${tally(o)}; plus 6 s ${tally(six)}; plus 12 s, past the arrow's end ${tally(twelve)}`);
+    check(twelve.some((e) => !e.litAtGo), `EXPOSURE: ${twelve.filter((e) => !e.litAtGo).length} runs held through the whole arrow (the go came after it had ended), so the report line above has its case`);
+  }
+
+  console.log("  24.6 THE HUD SHOWS THE ARROW EXACTLY WHEN movementLight GIVES IT");
+  {
+    let on = 0, off = 0, ballDiffers = 0; const mism = [];
+    for (const [type, pool] of [[AA, "wait"], [AL, "wait"], [AL, "now"]]) for (const seed of type.pools[pool].slice(0, 6)) {
+      let rs = frozen.get(`${type.id}/${pool}#${seed}`);
+      if (!rs) continue;
+      rs = press(rs);
+      for (let i = 0; i < 40 * 20 && !rs.end; i++) {
+        rs = roundTick(rs);
+        const want = lit(rs), got = playerArrow(rs);
+        if (want ? got !== want : got !== null) mism.push(`${type.id}#${seed} t${rs.world.t.toFixed(2)} ${got}/${want}`);
+        if (want) { on++; if (playerBall(rs) !== want) ballDiffers++; } else off++;
+        if (playerBall(rs) !== ballOnly(rs)) mism.push(`ball ${type.id}#${seed}`);
+      }
+    }
+    check(on >= 50 && off >= 50, `EXPOSURE: the arrow was lit on ${on} sampled ticks and unlit on ${off} (at least 50 each)`);
+    check(ballDiffers >= 1, `EXPOSURE: on ${ballDiffers} of the lit ticks the ball's own light differs from the arrow, so a HUD that drew the movement's light on the ball would be wrong there`);
+    check(mism.length === 0, `on every sampled tick the HUD's arrow (box.js playerArrow) is exactly the colour movementLight gives when it differs from the ball, and null otherwise; its ball is the ball alone${mism.length ? ` -- not ${mism.slice(0, 5).join(" ")}` : ""}`);
+    const SL = SIGNAL_TYPES.find((t) => t.id === "signal-left"), other = toDecision(SL, SL.pools.now[0], SL.cars);
+    check(!!other && playerArrow(other) === undefined, "on a map with no arrow (slice 11's) playerArrow is undefined, so the HUD draws no arrow lens there");
+    const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
+    check(/if \(def\.light\) drawLight\(ctx, playerBall\(rs, drawMe, world\), playerArrow\(rs, drawMe, world\)\);/.test(src), "Game.jsx hands drawLight the player's ball and arrow, from box.js, on the drawn world and its player (source text)");
+    check(/if \(arrow !== undefined\) \{/.test(src) && /ctx\.fillText\(arrow \? ARROW_LABEL : ""/.test(src) && /LENS\[arrow\]\[0\]/.test(src), "drawLight draws the arrow lens wherever the approach has an arrow, lit in the arrow's own colour (source text)");
   }
 }
 

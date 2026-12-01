@@ -23,9 +23,10 @@ import { Play, RotateCcw, ChevronRight } from "lucide-react";
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
 import { withGameBody } from "./look.js";
 import { drawSet, SET_SIZE } from "./rounds.js";
-import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, playerLight } from "./round.js";
+import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox } from "./round.js";
+import { playerBall, playerArrow } from "./box.js";
 import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD } from "./control.js";
-import { END_WORDS, TASK_WORDS, LIGHT_WORDS, LIGHT_LABEL, delayWords, reactionWords } from "./words.js";
+import { END_WORDS, TASK_WORDS, LIGHT_WORDS, LIGHT_LABEL, ARROW_LABEL, delayWords, reactionWords } from "./words.js";
 import { DT } from "../sim/crossing.js";
 import { pageMore, pageLeft } from "../sim/pace.js";
 import { driverPose, carriedPlayer } from "../sim/drive.js";
@@ -69,7 +70,7 @@ const ease = (b) => b * b * (3 - 2 * b);
    reading. Drawn only on the types that are about a light (`def.light`): the world's own signal heads are small at this zoom and there are four of them. */
 const LENS = { red: ["#ff3b30", "#3d1411"], amber: ["#ffb020", "#3d2d0e"], green: ["#34d27b", "#0e3322"] };
 const LAMP = { x: 16, y: 12, w: 36, pad: 9, gap: 5, r: 11 };
-export function drawLight(ctx, lit) {
+export function drawLight(ctx, lit, arrow) {
   const { x, y, w, pad, gap, r } = LAMP, h = 2 * pad + 6 * r + 2 * gap;
   ctx.save();
   ctx.fillStyle = "rgba(10,10,12,0.9)"; ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1.5;
@@ -81,6 +82,21 @@ export function drawLight(ctx, lit) {
     ctx.beginPath(); ctx.arc(x + w / 2, cy, r, 0, Math.PI * 2); ctx.fill();
   });
   ctx.shadowBlur = 0; ctx.shadowColor = "transparent";
+  /* THE ARROW LENS (slice 12): beside the three, on an approach that has a protected-left arrow (`arrow` is undefined where it has none: box.js playerArrow). Lit
+     green or amber exactly while the sim gives the arrow (box.js playerArrow); dim otherwise. A left-pointing arrow glyph on the lens. */
+  if (arrow !== undefined) {
+    const ax = x + w + 8, aw = 36, ay = y, ah = 2 * pad + 2 * r, on = !!arrow, col = on ? LENS[arrow][0] : LENS.green[1], cx = ax + aw / 2, cy = ay + pad + r;
+    ctx.fillStyle = "rgba(10,10,12,0.9)"; ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(ax, ay, aw, ah, 9); ctx.fill(); ctx.stroke();
+    ctx.shadowColor = on ? col : "transparent"; ctx.shadowBlur = on ? 16 : 0;
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.shadowColor = "transparent";
+    ctx.strokeStyle = on ? "#06130c" : "rgba(255,255,255,0.35)"; ctx.lineWidth = 2.4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath(); ctx.moveTo(cx + 5, cy + 5); ctx.lineTo(cx + 5, cy - 1); ctx.quadraticCurveTo(cx + 5, cy - 5, cx, cy - 5); ctx.lineTo(cx - 6, cy - 5);
+    ctx.moveTo(cx - 2, cy - 9); ctx.lineTo(cx - 6, cy - 5); ctx.lineTo(cx - 2, cy - 1); ctx.stroke();
+    ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillStyle = arrow ? LENS[arrow][0] : "#9AA3B2"; ctx.font = `700 11px ${FONT}`;
+    ctx.fillText(arrow ? ARROW_LABEL : "", ax, ay + ah + 5);
+  }
   ctx.textAlign = "left"; ctx.textBaseline = "top";
   ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.font = `700 11px ${FONT}`;
   ctx.fillText(LIGHT_LABEL, x, y + h + 5);
@@ -358,7 +374,7 @@ export function runRound({ canvas, rs0, onEnd, raf: schedule = requestAnimationF
     ctx.fillText(TASK_WORDS[def.task] ?? def.task, size.w / 2, 14);
     ctx.fillStyle = "rgba(230,232,236,0.8)"; ctx.font = `13px ${FONT}`;
     ctx.fillText(def.say, size.w / 2, 42);
-    if (def.light) drawLight(ctx, playerLight(rs, drawMe, world));   // the round is about a light: the player's own, from the call the sim's drivers obey (round.js)
+    if (def.light) drawLight(ctx, playerBall(rs, drawMe, world), playerArrow(rs, drawMe, world));   // the round is about a light: the player's own, from the call the sim's drivers obey (round.js)
     if (rs.phase === "frozen") {
       ctx.fillStyle = "rgba(20,22,26,0.7)"; ctx.fillRect(size.w - 92, 12, 80, 24);
       ctx.fillStyle = "#ffffff"; ctx.font = `700 12px ${FONT}`; ctx.textBaseline = "middle"; ctx.fillText("FROZEN", size.w - 52, 24); ctx.textBaseline = "top";

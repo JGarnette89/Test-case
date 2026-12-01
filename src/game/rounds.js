@@ -42,6 +42,19 @@ const twoWayStop = (walk = null) => crossroads("round-two-way", "A two-way stop"
    and a round that replaced it with a clock would be a second light. A round still replays identically from its seed, because the light is decided from the
    traffic as it was and the traffic is seeded. */
 export const signalCrossroads = () => crossroads("round-signal", "A signalled crossroads", Object.fromEntries(["S", "N", "W", "E"].map((s) => [s, { kind: "collector", control: "signal", lanes: 1 }])));
+/* AN ARTERIAL SIGNAL (slice 12; Jay, 29 November: "complex intersections and merges"): a signalised crossroads of two ARTERIALS, two lanes each way (`lanes: 2`, 60 km/h), a LEFT-TURN BAY
+   on every approach (map/bays.js: one bay, so three lanes at the line), and a PROTECTED-LEFT ARROW on the player's approach, the south leg's end (the format's own `leftArrow`,
+   sim/signal.js: the arrow leads the phase, then the ball is green and a left yields). The other three approaches have no arrow. Same light as every map: the actuated one. */
+/* The bay's storage in metres: the loader refuses (warns "bay-too-long") a bay whose storage and taper do not fit its road, and the default storage at 60 km/h (86.6 m, bays.js) plus the
+   taper (69.7 m) is 156 m on a 140 m leg. 60 m + 69.7 m = 129.7 m fits [D: bays.js taperFor and the leg length, as of 29 November]. */
+const BAY_STORAGE = 60;
+export function arterialSignal() {
+  const m = emptyMap("round-arterial-signal", "An arterial signal");
+  m.bounds = { x: 0, y: 0, w: 500, h: 500 };
+  for (const side of ["S", "N", "W", "E"])
+    m.roads.push(road({ id: side, kind: "arterial", lanes: 2, points: [FAR[side], C], control: { start: "none", end: "signal" }, bays: { end: { left: 1, length: BAY_STORAGE } }, ...(side === "S" ? { leftArrow: { end: true } } : {}) }));
+  return m;
+}
 const START = { road: "S", end: "end" };   // the approach from the south, whose end is the intersection
 
 /* THE POOLS [M, tools/measure/round-seeds.mjs]: filled from the run named in POOLS_RUN. `now`: the way is open at the freeze and stays
@@ -85,10 +98,23 @@ const hazardOf = (d) => ({ ...d, id: `${d.id}-hazard`, hazard: true, map: () => 
 const SIGNAL_DEFS = [
   { id: "signal-left", title: "Lights, left", task: "left", light: "green", waitIn: "box", brief: "A green light, no arrow. Pull in and turn left across the oncoming traffic.", say: "Turn left at the lights", map: signalCrossroads, start: START },
   { id: "signal-right", title: "Lights, right on red", task: "right", light: "red", brief: "A red light. Stop, then turn right when the cross traffic leaves you a gap.", say: "Turn right on the red", map: signalCrossroads, start: START },
+  /* THE THREE ARTERIAL TYPES (slice 12), on arterialSignal: two lanes each way, a left bay on every approach, a protected arrow on the player's. `bay`: the player starts
+     on the bay lane (round.js roundWorld). `plain`: the light is the ball alone, a lit arrow is not it (round.js lightOk). `arrowOk`: frozen on the red or on the arrow. */
+  { id: "arterial-left", title: "Arterial, left on the green", task: "left", light: "green", plain: true, bay: true, waitIn: "box", brief: "A green light, no arrow. Pull in from the left-turn lane and turn left across two lanes of oncoming traffic.", say: "Turn left across the arterial", map: arterialSignal, start: START },
+  { id: "arterial-arrow", title: "Arterial, left arrow", task: "left", light: "red", arrowOk: true, bay: true, brief: "A red light, and the green arrow is coming. Go on the arrow; once it ends the green is yours to take only when the way is clear.", say: "Turn left on the arrow", map: arterialSignal, start: START },
+  { id: "arterial-right", title: "Arterial, right on red", task: "right", light: "red", brief: "A red light. Stop, then turn right across two lanes of cross traffic when they leave you a gap.", say: "Turn right on the red", map: arterialSignal, start: START },
 ];
 export const SIGNAL_POOLS_RUN = "[M, tools/measure/round-seeds.mjs signal-left signal-right --cars=4,8,12 --seeds=200, run 2026-11-26 (slice 11, with 11b and the review: the waiting left-turner of sim/drive.js, and box.js wayOpenInBox for the opening; the search was re-run after the review and gave the same lists): signal-right at 8 cars now/wait 40/22 (4 cars 26/5, 12 cars 17/37); signal-left at 4 cars now/wait 93/25 (8 cars 52/8, 12 cars 26/4); the first 30 of each pool kept]";
+/* THE ARTERIAL POOLS (slice 12) [M, tools/measure/round-seeds.mjs arterial-left arterial-arrow arterial-right --cars=4,8,12 --seeds=200, run 2026-11-29, the first 30 of each pool kept]:
+   arterial-left at 4 cars now 41 / wait 10 (8 cars 22 / 5, 12 cars 19 / 3); arterial-arrow at 12 cars now 0 / wait 38 (4 cars 0 / 32, 8 cars 0 / 19): NO SEED had the arrow lit at the freeze,
+   because a car arriving on a red stops and is frozen before the arrow lights (the arrow came 1.0 to 10.0 s into the hold in every pooled seed, and under 1.0 s into it in 4 to 7 of 200);
+   arterial-right at 12 cars now 28 / wait 12 (4 cars 35 / 2, 8 cars 23 / 8). The oracle passes every pooled seed (3 stars, no fault). */
+export const ARTERIAL_POOLS_RUN = "[M, tools/measure/round-seeds.mjs arterial-left arterial-arrow arterial-right --cars=4,8,12 --seeds=200, run 2026-11-29 (slice 12); then, after the bay was shortened to fit its leg (BAY_STORAGE), re-run at the chosen counts only (arterial-left 4 cars, arterial-arrow 12, arterial-right 12, 200 seeds each): left now 41 / wait 10 and right now 28 / wait 12, the same lists; arrow now 0 / wait 37 (the first 30 differ from the first run by one seed). The other counts' figures above are from the first run, with the default bay]";
 const SIGNAL_POOLS = {
   "signal-left": { cars: 4, now: [2, 5, 9, 10, 11, 12, 13, 16, 17, 18, 21, 23, 24, 34, 36, 37, 42, 43, 46, 49, 50, 51, 53, 56, 60, 64, 69, 70, 75, 78], wait: [3, 7, 20, 22, 28, 30, 32, 35, 39, 48, 52, 54, 65, 66, 77, 114, 120, 138, 155, 157, 161, 162, 167, 192, 193] },
+  "arterial-left": { cars: 4, now: [14, 15, 18, 21, 22, 30, 36, 48, 67, 68, 75, 80, 86, 88, 89, 92, 93, 95, 103, 111, 113, 114, 115, 123, 129, 137, 138, 142, 143, 146], wait: [3, 4, 7, 45, 69, 97, 128, 148, 171, 196] },
+  "arterial-arrow": { cars: 12, now: [], wait: [1, 7, 21, 28, 35, 43, 51, 56, 59, 64, 68, 69, 71, 76, 80, 93, 95, 96, 109, 112, 122, 124, 131, 136, 146, 147, 149, 154, 155, 157] },
+  "arterial-right": { cars: 12, now: [1, 7, 21, 26, 33, 43, 51, 64, 65, 75, 76, 78, 93, 95, 96, 110, 112, 127, 134, 135, 136, 149, 154, 156, 158, 175, 180, 192], wait: [12, 28, 63, 70, 85, 106, 124, 130, 155, 176, 189, 198] },
   "signal-right": { cars: 8, now: [1, 5, 7, 10, 12, 14, 16, 22, 25, 27, 46, 48, 52, 63, 64, 95, 100, 110, 114, 116, 119, 122, 127, 129, 131, 132, 135, 136, 137, 140], wait: [29, 37, 45, 54, 56, 58, 70, 88, 96, 109, 121, 124, 143, 144, 146, 151, 152, 155, 167, 168, 171, 181] },
 };
 export const TYPES = DEFS.map((d) => ({ ...d, cars: POOLS[d.id].cars, pools: { now: POOLS[d.id].now, wait: POOLS[d.id].wait }, hazardType: hazardOf(d) }));
@@ -107,6 +133,11 @@ export const HAZARD_MIN = 5;
 /* A SIGNAL TYPE IS DRAWN ONLY WITH AT LEAST THIS MANY SEEDS IN EACH OF ITS POOLS (slice 11) [invented: the floor every pool is held to]. A type with an empty
    `wait` pool is a round where going at once is always right, and that is not the decision the game is about. */
 export const SIGNAL_MIN = 5;
+/* A SIGNAL TYPE WHOSE POOL IS REPORTED SHORT (slice 12): the search found no seed for it, the floor is not lowered, and the type is not drawn (drawSet). verify-rounds 23.0 skips the
+   floor line for a type named here and 24.2 asserts that the type named is exactly the one whose pool is empty. */
+export const POOL_REPORTS = {
+  "arterial-arrow": "no seed of 600 searched (200 at each of 4, 8 and 12 cars) had the arrow lit at the freeze, so there is no `now` pool [M, round-seeds.mjs, 29 November]: a car arriving on a red is at rest and frozen before the arrow lights",
+};
 /* THE SET'S SIGNAL ROUND (slice 11; "every set includes at least one of the two signal types" [invented: Jay wants to see them]). The set is drawn exactly as it
    was from the plain types -- the same stream, the same four rounds, one of each type -- and its FIFTH round, which was one more from a random plain type, is
    a signal round instead, from its own stream (`setSeed ^ 0x7f4a7c15`): so every set seed draws its first four rounds as it always did, and only the fifth

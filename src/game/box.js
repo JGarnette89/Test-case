@@ -14,7 +14,7 @@
    ===================================================================== */
 import { firstOncomingTouch, openTo, atNode, blockedBy, conflictOf, AT_REST } from "../sim/crossing.js";
 import { lenOf, stoppingRoom } from "../sim/traffic.js";
-import { movementLight } from "../sim/signal.js";
+import { movementLight, arrowAt, lightAt } from "../sim/signal.js";
 
 /* crossing.js's `hit.a - me.s - 1`. [the sim's own] */
 export const BOX_BACK = 1;
@@ -67,4 +67,22 @@ export function wayOpenInBox(me, world) {
   const light = playerLight(null, me, world);
   if (light === "green") return openTo({ ...lineTwin(me, world), caution: 1 }, world, 1);
   return !atNode(world, world.actors, me.k ?? 0).some((a) => a.id !== me.id && holdsBox(me, world, a, light));
+}
+
+/* THE PLAYER'S ARROW, now (slice 12): the arrow signal.js `movementLight` reads FIRST for a left (arrowAt, which movementLight returns while it is lit), for the player's
+   own approach. null where the approach has an arrow that is not lit; undefined where it has none (the map's other approaches, and every map of slices 1-11): the HUD draws an
+   arrow lens only where one exists. "green" or "amber" while lit. */
+export function playerArrow(rs, me = rs.me, world = rs.world) {
+  const L = world.course.at[me.k ?? 0]?.layout, p = L?.paths[me.route];
+  if (!L?.signal || !p || p.intent !== "left") return undefined;
+  const base = L.legs[p.from]?.base;
+  if (!L.signal.arrows?.[base]) return undefined;
+  return arrowAt(L.signal, base, world.t, world.lights?.[me.k ?? 0]?.live ?? null);
+}
+/* THE BALL, now: the light the player's movement would have with no arrow (signal.js lightAt, the second term of movementLight). The HUD's three lenses draw this where the
+   approach has an arrow, so a lit arrow does not light the ball's green. */
+export function playerBall(rs, me = rs.me, world = rs.world) {
+  const L = world.course.at[me.k ?? 0]?.layout, p = L?.paths[me.route];
+  if (!L?.signal || !p) return null;
+  return lightAt(L.signal, L.legs[p.from]?.base, world.t, world.lights?.[me.k ?? 0]?.live ?? null);
 }

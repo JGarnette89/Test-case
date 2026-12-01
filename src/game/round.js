@@ -31,7 +31,7 @@ import { lenOf, HARSH_AT } from "../sim/traffic.js";
 import { REACTION_FLOOR } from "../core/perception.js";
 import { movementLight } from "../sim/signal.js";
 import { autoInput } from "./autopilot.js";
-import { boxPointOf, playerLight, wayOpenInBox } from "./box.js";
+import { boxPointOf, playerLight, playerArrow, taskRoute, wayOpenInBox } from "./box.js";
 import { TRAIL, TRAIL_MIN_M, REPLAY, chooseScreech } from "./stage.js";
 import { bandsAhead } from "../sim/peds.js";
 import { faultWords, praiseWords } from "./words.js";
@@ -95,7 +95,16 @@ export const HAZARD_REACH = 40;                                   // m along the
 /* The same world `sceneFor` builds, through the one function it calls (sim/scene.js worldFor), with the trailing options it passes. A hazard round's
    world has its own people (HAZARD_RISK, HAZARD_EVERY): the world's two fields, set here and nowhere else. */
 export const roundWorld = (def) => {
-  const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: PREROLL });
+  const r0 = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: PREROLL });
+  /* A ROUND FROM THE LEFT-TURN BAY (slice 12, `def.bay`): the sim starts the player in the curb lane (drive.js playerOn), and a left on an arterial is made from the bay,
+     two lanes over. The round puts the player on the bay's left route at the start, before the first tick, at rest at the far end of the leg (s = 0, t = 0: no pre-roll on
+     these maps, so nothing has been seen and no car is beside it): the same car, on the lane the task is made from. One implementation of the route: box.js taskRoute. */
+  let r = r0;
+  if (def.bay) {
+    const L = r0.world.course.at[r0.me.k ?? 0].layout, bay = Object.values(L.legs).find((l) => l.road === def.start.road && l.end === def.start.end && l.bay);
+    const route = bay && taskRoute(L, bay.id, def.task);
+    if (route) r = { ...r0, me: { ...r0.me, route } };
+  }
   if (!def.hazard) return r;
   /* NO WALKERS IN A HAZARD WORLD: with them a crossing is "wanted" and waits (up to 90 s) for somebody walking by to take it, and the round maps' two
      walkers are seldom near the one crosswalk (2 of 40 seeds had a person step off at the default rate). Without them the sim creates the person at the
@@ -179,7 +188,18 @@ export function atDecision(rs) {
     at = path.intent === def.task && !!pt && Math.abs(me.s - pt.s) <= BOX_TOL && me.s < pt.meets;
   } else at = me.stoppedAt != null && Math.abs(path.stopAt - (me.s + lenOf(me) / 2)) <= AT_LINE;
   if (!at || carAhead(rs)) return "no";
-  return def.light && playerLight(rs) !== def.light ? "void" : "yes";
+  return lightOk(rs, playerLight(rs), playerArrow(rs)) ? "yes" : "void";
+}
+
+/* THE LIGHT A TYPE IS ABOUT, held at the arrival and at the freeze (slice 12 widens slice 11's one-word test). `def.light` is the player's light for its movement, read by
+   playerLight (movementLight: a lit arrow reads as green). A type that is `plain` is about the BALL alone, so a lit arrow (box.js playerArrow) is not its light: arterial-left
+   is a left on a plain green with no arrow in it. A type that is `arrowOk` freezes on its light or on a lit arrow: arterial-arrow arrives on a red and is frozen on the red
+   or on the arrow that has come (the arrow is the opening the round is about). */
+export function lightOk(rs, light, arrow) {
+  const def = rs.def;
+  if (!def.light) return true;
+  if (def.plain && arrow) return false;
+  return light === def.light || (!!def.arrowOk && !!arrow);
 }
 
 /* BUILDING TO THE DECISION POINT: the world for (def, seed, cars), the autopilot's approach until the car is at rest at its line, at
@@ -223,7 +243,7 @@ export function toDecisionFrom(rs0, k) {
     const path = pathOf(rs.world, rs.me);
     if (rs.def.light && rs.decision.arrival == null && rs.me.k === rs.targetK && path && rs.me.s + lenOf(rs.me) / 2 >= path.stopAt - ARRIVE_LINE) {
       const arrival = { t: rs.world.t, light: playerLight(rs), v: rs.me.v };
-      if (arrival.light !== rs.def.light) return null;
+      if (!lightOk(rs, arrival.light, playerArrow(rs))) return null;
       rs = { ...rs, decision: { ...rs.decision, arrival } };
     }
     const at = atDecision(rs);
