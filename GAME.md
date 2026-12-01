@@ -53,6 +53,10 @@ The decision point is the end of an acceleration lane, or the point where a merg
 - **Jay: "I feel like I'm being punished for gaps I can cleanly get through."** The cause: `failedToYield` fired whenever the sim's careful driver (`openTo`) would not have taken the gap, whether or not anybody had to answer it.
 - **RULED: going into a gap is a failure to yield ONLY IF A DRIVER WITH THE RIGHT OF WAY REACTS** (brakes, slows noticeably or swerves because of the player). A clean gap that nobody has to answer is fine, and earns "threaded".
   - The sim's own reason for that driver's slowing must name the player; nearness alone does not.
+- **RULED: TURN ORDER AT A STOP (Jay, 1 December).** "Without any obstruction though, the first to arrive should always go first." And: "It's possible to go out of turn and still be reasonably within your right of way, for example if another driver arrived first but they are blocked by crossers, and your way is clear it doesn't harm anyone if you go ahead of them."
+  - Built (slice 13 follow-up) as its own reading, not a reaction. A driver who stopped first and is just pulling away has almost no speed to lose. In four-way-straight seed 56, such a driver slowed from 1.07 to 0.21 m/s for the player, which is under both reaction thresholds `[M]`.
+  - It is a failure to yield when, at GO, the player owed the way to a driver standing at a stop sign's line who was free to go but for the player (the sim's `openTo` with the player removed: its sign, a crosswalk somebody holds, any other driver it must yield to).
+  - A driver who was blocked by crossers or by anybody else at GO is not counted.
 - **RULED: the game's reasoning is drawn over the scene, BOTH as a replay after every round AND as a live "learn" toggle.**
   - It shows each car's claim on the road ahead, where the player's path crosses theirs, and when the way opens and shuts.
   - It is a learning aid. Drawn live it gives the answer away, which is the player's choice.

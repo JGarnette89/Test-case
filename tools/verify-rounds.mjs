@@ -28,7 +28,7 @@ import { isDeepStrictEqual } from "node:util";
 import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS } from "../src/game/rounds.js";
 import { movementLight, lightAt } from "../src/sim/signal.js";
 import { playerArrow, playerBall } from "../src/game/box.js";
-import { playerLight, impededBy, openFor, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
+import { playerLight, impededBy, openFor, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, outOfTurn, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
 import { DEAD, RANGE_OF, rangeOf, targetOf, offsetOf, thumbTarget, zoneRect, isTap, TAP_MS } from "../src/game/control.js";
 import { hazardRun, cwAheadOf } from "./lib/hazard-drive.mjs";
 import { crosswalksOf } from "../src/sim/peds.js";
@@ -41,7 +41,7 @@ import { HARSH_AT } from "../src/sim/traffic.js";
 import { DT } from "../src/sim/crossing.js";
 import { pageMore, pageLeft, PAGE_STEPS } from "../src/sim/pace.js";
 import { driveDecision, oracle, eager, late, creep, tracker, openOf, offset } from "./lib/round-drive.mjs";
-import { readReactions, owedTo, SPEC } from "./lib/reaction-read.mjs";
+import { readReactions, owedTo, SPEC, turnAtGo } from "./lib/reaction-read.mjs";
 import { drawReasoning, claimsOf, whyWords, wayBar, BAR_PAST, BAR_FROM_BOTTOM, CLAIM_RED, CLAIM_GREY } from "../src/game/reason.js";
 import { poseOnGraph as poseOnGraphR } from "../src/sim/graph.js";
 import { loadMap } from "../src/map/load.js";
@@ -1906,6 +1906,30 @@ console.log("\n25. SCORING BY REACTION, AND THE REASONING DRAWN (WORK-game-slice
     check(!/useState|setState|useReducer/.test(replay) && replay.length > 2000 && /requestAnimationFrame/.test(replay), `no React state is written inside runReplay's frame loop (${replay.length} characters of source text read)`);
     check(/<Eye size=\{18\} \/> See why/.test(gsrc) && /setPhase\("replay"\)/.test(gsrc) && /runReplay\(\{ canvas: canvasRef\.current, run: runRef\.current/.test(gsrc), "the result card has a \"See why\" button that plays the replay of the round just played (source text)");
     check(/readJSON\(LEARN_KEY/.test(gsrc) && /writeJSON\(LEARN_KEY/.test(gsrc) && !/localStorage/.test(gsrc) && /Learn: \{learn \? "on" : "off"\}/.test(gsrc) && /canvas: canvasRef\.current, rs0: frozen\.current, learn,/.test(gsrc), "the Learn switch is on the title screen, kept through src/storage.js (readJSON and writeJSON, never localStorage), and handed to the round (source text)");
+  }
+
+  console.log("  25.7 TURN ORDER AT A STOP (Jay, 1 December): the first to arrive goes first, unless something else holds them");
+  {
+    /* "Without any obstruction though, the first to arrive should always go first" -- and "if another driver arrived first but they are blocked by crossers, and your way is clear
+       it doesn't harm anyone if you go ahead of them". Read by the check's own turnAtGo (tools/lib/reaction-read.mjs) and held against round.js, which raises it in reactionsOf. */
+    const took = runs.filter((e) => e.R.turn.taken.length > 0);
+    check(took.length >= 10, `EXPOSURE: ${took.length} GOs ahead of a driver who stopped first at a stop sign and was free to go but for the player (at least 10) [M, this run]`);
+    const miss = took.filter((e) => !e.R.turn.taken.every((id) => bys(e.R.r, "failedToYield").has(id)));
+    check(miss.length === 0, `each is a failedToYield attributed to that driver, with no reaction needed${miss.length ? ` -- not ${miss.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    check(took.every((e) => e.x.type.id.startsWith("four-way") || e.x.type.id.startsWith("two-way")), "every one is at a stop-sign round");
+    const blockedRuns = runs.filter((e) => e.R.turn.blocked.length > 0);
+    console.log(`        ${blockedRuns.length} runs in the pools where the driver who stopped first was blocked by somebody else at GO [M, this run]: the nuance is read on a constructed case below, not on these`);
+    /* THE NUANCE, ON A CONSTRUCTED CASE (the pools give none): the world at GO of a run where the turn was taken, with one car added -- a copy of the player, standing committed in the
+       box on the player's own route -- which the free driver must also wait for. Same world, one thing changed: the turn must no longer be counted, by round.js and the check alike. */
+    const e0 = took[0], g = e0?.R.atGo;
+    if (g) {
+      const L = g.world.course.at[g.targetK].layout, p = L.paths[g.me.route];
+      const crosser = { ...g.me, id: "crosser", player: false, s: (p.stopAt + p.clearAt) / 2, v: 0, going: true, accepted: true };
+      const w2 = { ...g.world, actors: [...g.world.actors, crosser] };
+      const ent = e0.R.entitled, id = e0.R.turn.taken[0];
+      check(outOfTurn(ent, g.me, g.world).includes(id) && turnAtGo(g, ent).taken.includes(id), `control: in ${tag(e0.x)}'s world at GO, ${id} is the turn taken, by round.js and by the check`);
+      check(!outOfTurn(ent, g.me, w2).includes(id) && turnAtGo({ ...g, world: w2 }, ent).blocked.includes(id), `with a car committed across its path as well, ${id} is blocked by somebody else and the turn is not counted (round.js outOfTurn and the check's turnAtGo agree)`);
+    } else check(false, "the constructed case needs a run where the turn was taken");
   }
 
   console.log("  25.6 WAITING THROUGH A WHOLE OPENING IS A MISSED GAP, THE PROTECTED ARROW INCLUDED");

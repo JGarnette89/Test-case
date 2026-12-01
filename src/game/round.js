@@ -379,9 +379,30 @@ export function entitledAtGo(def, me, world) {
    speed the slowing began at, and whether the fault has been given. A driver counts only if entitled at GO AND while the sim's reason for slowing names the player; a
    tick it does not, the episode is over. Returns { found: [{ id, fty, fb }], react }: `fb` is a tick harder than HARSH_AT (forcedBrake, which implies failedToYield:
    one driver, one failedToYield, never two). */
+/* TURN ORDER AT A STOP (Jay, 1 December): "Without any obstruction though, the first to arrive should always go first" -- and "if another driver arrived first but
+   they are blocked by crossers, and your way is clear it doesn't harm anyone if you go ahead of them". A driver who stopped first has little speed to lose (one
+   pulling away at a crawl slows by a fraction of REACT_LOSS), so here the turn itself is the fault, not a reaction: at GO, a driver the player owed the way, standing
+   at a stop sign's line (stopped, not yet past it), whose way is clear with the player taken out of the world -- the sim's own openTo: its control, a crosswalk
+   somebody holds, every other driver it must yield to. One blocked by crossers or another driver at GO is not counted. */
+export function freeButForPlayer(a, me, world) {
+  return openTo(a, { ...world, actors: world.actors.filter((x) => x.id !== me.id) }, a.caution);
+}
+export function outOfTurn(entitled, me, world) {
+  const k = me.k ?? 0, L = world.course?.at[k]?.layout;
+  if (!L) return [];
+  const byId = new Map(world.actors.map((a) => [a.id, a]));
+  return entitled.filter((id) => {
+    const a = byId.get(id), q = a && L.paths[a.route];
+    if (!q || a.stoppedAt == null || a.s > q.stopAt + 0.5) return false;
+    return (L.place.control?.[q.from] ?? L.legs[q.from]?.control) === "stop" && freeButForPlayer(a, me, world);
+  });
+}
+
 export function reactionsOf(prev, world, me, def, react, { reasonOf = namesPlayer } = {}) {
   const k = me.k ?? 0;
+  const first = react.entitled == null;
   const entitled = react.entitled ?? entitledAtGo(def, prev.me, prev.world);
+  const turn = first ? outOfTurn(entitled, prev.me, prev.world) : [];
   const after = new Map(world.actors.map((a) => [a.id, a])), next = { ...react.cars }, found = [];
   for (const a of atNode(prev.world, prev.world.actors, k)) {
     if (a.id === me.id || a.shadow || a.player || a.route == null || (a.k ?? 0) !== k || !entitled.includes(a.id)) continue;
@@ -391,6 +412,7 @@ export function reactionsOf(prev, world, me, def, react, { reasonOf = namesPlaye
     const decel = (a.v - b.v) / DT;
     const mine = decel > 0 && reasonOf(a, prev.me, prev.world);
     let fty = false, fb = false;
+    if (turn.includes(a.id)) fty = true;   // its turn, taken (above)
     if (mine) {
       st.run = decel > REACT_AT ? st.run + 1 : 0;
       st.top = st.top == null ? a.v : Math.max(st.top, a.v);

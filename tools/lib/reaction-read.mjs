@@ -5,7 +5,7 @@
    (whatStops: the player is what constrains it; or it is held at its line by blockedBy of the player) names the player. The numbers are restated HERE, not imported:
    a check that read the code's constants could not see them wrong.
    ===================================================================== */
-import { blockedBy, atNode, whatStops, DT } from "../../src/sim/crossing.js";
+import { blockedBy, atNode, whatStops, openTo, DT } from "../../src/sim/crossing.js";
 import { HARSH_AT } from "../../src/sim/traffic.js";
 import { movementLight } from "../../src/sim/signal.js";
 import { driveDecision } from "./round-drive.mjs";
@@ -27,15 +27,31 @@ export function reasonNames(rs, a) {
   return (ws.leader && ws.leader.id === rs.me.id) || (!!ws.held && blockedBy(a, rs.me, L, a.caution, w.t ?? 0, w.lights?.[k]?.live ?? null));
 }
 
+/* TURN ORDER AT A STOP (Jay, 1 December: "Without any obstruction though, the first to arrive should always go first"): at GO, a driver owed the way, stopped at a stop
+   sign's line and not past it by more than 0.5 m, that the sim would let go (openTo) in the world with the player removed. Blocked by anything else, it is not counted.
+   Returns { taken: [ids], blocked: [ids] } -- `blocked` the stopped, owed drivers at a stop who were NOT free: the nuance's own cases. */
+export function turnAtGo(rs, entitled) {
+  const w = rs.world, k = rs.me.k ?? 0, L = w.course.at[k].layout, taken = [], blocked = [];
+  const without = { ...w, actors: w.actors.filter((x) => x.id !== rs.me.id) };
+  for (const x of w.actors) {
+    if (!entitled.includes(x.id)) continue;
+    const q = L.paths[x.route];
+    if (x.stoppedAt == null || x.s - q.stopAt > 0.5 || (L.place.control?.[q.from] ?? L.legs[q.from]?.control) !== "stop") continue;
+    (openTo(x, without, x.caution) ? taken : blocked).push(x.id);
+  }
+  return { taken, blocked };
+}
+
 /* Drive a round with `make` and read every tick. Returns { r, entitled: [ids], reacted: Set, harsh: Set, slowedElse: Set, ticks }.
    `slowedElse`: entitled drivers that slowed past the thresholds on ticks where the reason did NOT name the player (their own red, a car ahead of them): never counted. */
 export function readReactions(type, seed, cars, make, { driven = null } = {}) {
-  let entitled = null; const st = new Map(), reacted = new Set(), harsh = new Set(), slowedElse = new Set(); let window = 0;
+  let entitled = null, turn = { taken: [], blocked: [] }, atGo = null; const st = new Map(), reacted = new Set(), harsh = new Set(), slowedElse = new Set(); let window = 0;
   const r = driveDecision(type, seed, cars, make, { onTick: (b, a) => {
     if (b.phase !== "gone" || b.decision.goAt == null || b.me.k !== b.targetK) return;
     const L = b.world.course.at[b.targetK].layout, q = L.paths[a.me.route];
     if (!(a.me.s < q.clearAt)) return;
     if (entitled == null) entitled = atNode(b.world, b.world.actors, b.targetK).filter((x) => x.id !== b.me.id && !x.shadow && !x.player && x.route != null && owedTo(b, x)).map((x) => x.id);
+    if (window === 0) { atGo = b; turn = turnAtGo(b, entitled); for (const id of turn.taken) reacted.add(id); }
     window++;
     const next = new Map(a.world.actors.map((x) => [x.id, x]));
     for (const x of atNode(b.world, b.world.actors, b.targetK)) {
@@ -56,5 +72,5 @@ export function readReactions(type, seed, cars, make, { driven = null } = {}) {
     }
   } });
   void driven;
-  return r && { r, entitled: entitled ?? [], reacted, harsh, slowedElse, window };
+  return r && { r, entitled: entitled ?? [], reacted, harsh, slowedElse, window, turn, atGo };
 }

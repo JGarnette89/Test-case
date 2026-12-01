@@ -75,3 +75,19 @@ Report which lines fired.
   - The reading that keeps his ruling: an entitled driver at rest who is HELD at their line by the player counts as reacting (they had to wait for someone who should have waited for them).
   - Not built until he rules.
 - **Unmeasured:** the replay tape's heap on a phone (one world reference per tick, capped at 70 s).
+
+## FOLLOW-UP: TURN ORDER AT A STOP (Jay, 1 December; built by the planner)
+
+- **Jay:** "Without any obstruction though, the first to arrive should always go first." With the nuance: "if another driver arrived first but they are blocked by crossers, and your way is clear it doesn't harm anyone if you go ahead of them."
+- **Why it is its own reading.** A reaction cannot see it: a driver who stopped first and is just pulling away has almost no speed to lose. In four-way-straight wait#56 the driver slowed from 1.07 to 0.21 m/s for the player, under both thresholds `[M]`.
+- **Built** in round.js as `outOfTurn` and `freeButForPlayer`. At GO, the player commits a failedToYield when the driver it was owed to:
+  - stands at a stop sign's line (stopped, not past it by more than 0.5 m `[invented]`); and
+  - is free to go with the player removed (the sim's `openTo`).
+- **Second reading:** `turnAtGo` in tools/lib/reaction-read.mjs.
+- **verify-rounds 25.7 (all ok, 598 ok overall, run by the planner)** `[M]`:
+  - 73 turns taken, each attributed;
+  - the pools give 0 cases of a blocked first-arriver, so the nuance is read on a constructed case: the same world at GO with a car committed across the driver's path.
+- **Sabotages** (on two runs, restored byte-identical):
+  - (a) `freeButForPlayer` always true: the nuance line fires.
+  - (b) the turn rule removed: the attribution line fires on wait#12.
+- **Gap:** no round has pedestrians at a four-way stop, so Jay's own example (crossers) arises only in the constructed case.
