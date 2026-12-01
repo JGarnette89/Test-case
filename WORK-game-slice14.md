@@ -1,0 +1,92 @@
+# WORK: game slice 14, merges (spec, 2 December 2026)
+
+**Read [GAME.md](GAME.md) first**: "The merge as the same test", and "Scoring a gap" with its turn-order ruling. Read WORK-game-slice13.md and both of its review sections, because this slice reuses `reactionsOf`.
+
+**Jay:** "Intersections still visually unappealing, we need a clearer vision. I'll come back to that. Instead work on the merges." Earlier he said "I want to see this with complex intersections and merges", and gave YIELD AND MERGE as the next intersections after traffic lights.
+
+**JAY IS LOW ON USAGE. Be frugal:**
+- no exploratory probes beyond what the spec needs;
+- each check run once, alone;
+- a report under 40 lines.
+
+**What not to do:**
+- No change under `src/sim/`, `src/core/`, `src/iso/` or `src/map/`. If one is needed, STOP at phase 0 and report it (see 2.0).
+- Do not touch `sceneFor`, `actorsOf` or `tools/lib/good-driver.mjs`.
+- No swerving. It is its own slice, with sim work (GAME.md, "Wanted later").
+
+## 1. Slice 14a: a yield-sign entry (build this first)
+
+A slip road controlled by a YIELD sign (no acceleration lane) joins a road of two lanes in the player's direction. The `map/accel.js` header says the entry is the map's choice: this, or an acceleration lane.
+
+- **The map:** `yieldEntry` in `src/game/rounds.js`, written in the map format. Use the format's own yield control on the slip road's end. The road's speed is the collector's or the arterial's; pick the one whose pools come out at least 5 each.
+- **The round type:** `yield-merge`, a LINE round (no `waitIn`), with a right turn onto the road.
+  - It freezes at the yield line: at rest if the sim's car stopped there, or rolling if it did not. Say which `[M]`.
+  - `openFor`, the timing, `reactionsOf` and the reasoning overlay are reused unchanged.
+  - Turn order at a stop (`outOfTurn`) is stop-only, and must stay so.
+- **Pools:** measured by `tools/measure/round-seeds.mjs`, with the oracle's existing criteria and the first 30 of each kept. There is a `POOL_REPORTS` entry if a pool is short.
+
+## 2. Slice 14b: an acceleration-lane merge
+
+### 2.0 Phase 0: trace the mechanism before building
+
+Find out how the PLAYER's car moves from an acceleration lane into the through lane: `sim/drive.js` (the signal, "lane changes by drifting"), `sim/lanechange.js` `mergePlan`/`mergeStep` for the traffic, and `map/accel.js`. Answer these three questions in the report:
+1. Can `src/game/` make the player's car change lanes, at a moment the player chooses, with the sim's existing calls?
+2. What does the sim do with a player who reaches the end of the taper without merging?
+3. Is there a sim call that says whether a gap beside the player is one a sound driver would take: `gapFor` through `mergePlan`, for a twin at caution 1?
+
+If any of 1-3 needs a sim change, do not build 14b. Report the smallest change, and finish 14a.
+
+### 2.1 The round, if phase 0 is clear
+
+- **The map:** `accelEntry`, a one-way road of two lanes (highway or arterial speed, whichever gives pools) with one entrance and its acceleration lane (`accel: { start: { from, length } }`, as `testLoop` does).
+- **The freeze:** the player's car is in the acceleration lane where the lane begins running beside the through lane, MOVING at its ramp speed, frozen. The ghosts and arrival replay are as at an intersection.
+- **The controls are the game's own, and nothing new beyond one button:**
+  - the thumb sets the speed, as now (drag up faster, drag down slower, STOP tap);
+  - a **SIGNAL** tap turns the indicator on;
+  - a **MERGE** tap moves the car over.
+  - The pressing is the decision, as GO is.
+- **Faults.** Each is derived, never authored; numbers are `[invented, for Jay]` unless marked.
+  - `failedToYield` and `forcedBrake`: a driver in the TARGET lane reacts to the player, read by `reactionsOf`. "Entitled" means the target-lane cars level with or behind the player when MERGE is pressed. The sim's reason must name the player. Jay's ruling as it stands: only a reaction makes a gap a fault.
+  - `noSignal` / `lateSignal`: the indicator not on at least 2 s before the move begins. This is the established rule (CLAUDE.md: "Proper signalling is 2-3 seconds before a change of direction"), so the 2 s is `[Jay]`.
+  - `ranOutOfLane`: the car reaches the end of the taper unmerged. Whatever the sim does there (phase 0, question 2) is the observable. Severity 5 if it stops the car, and say what it does.
+  - `undueDelay` and `missedGap`: from openings read by phase 0's question 3, the timing as at a line.
+- **Pools:** as in 1, with the oracle being the sound driver's own merge.
+
+## 3. The set
+
+**A set becomes SIX rounds** (`SET_SIZE` 6 `[invented, the planner's, so that Jay sees a merge in every set]`):
+- the four plain rounds;
+- the signal round;
+- one MERGE round, drawn from `yield-merge` and (if built) `accel-merge` by its own stream (`setSeed ^ 0x3c6ef372`).
+
+A type with a pool under 5 is not drawn. Revise only the old lines that state five, and say which.
+
+## 4. Checks: verify-rounds section 26
+
+Each negative line has its case-arose line.
+1. The maps load: a yield sign on the slip road's end, and (14b) an acceleration lane fed by the entrance.
+2. Pools of at least 5 each, unless the REPORT says why not.
+3. The freezes are where the spec says, `[M]` counts.
+4. The oracle is never marked on either type. Eager is marked by reaction only; reuse 25.1-25.3's readings over the new types' runs.
+5. (14b) Signal timing:
+   - a merge with the indicator on for 2 s or more is not `lateSignal`;
+   - one under 2 s is, on stated inputs.
+   - `ranOutOfLane` arises in a constructed run (never press MERGE) and is marked.
+6. The set: six rounds, the last from a merge type, over 80 sets; each merge type drawn.
+
+**Two sabotages, each restored byte-identical by SHA-1:**
+- (a) entitlement in the merge read as every car at the node, not the target lane;
+- (b) (14b) the signal rule's 2 s set to 0. Without 14b, sabotage `yield-merge`'s pool criteria instead.
+
+Name the lines that fired.
+
+## 5. Report
+
+Under 40 lines:
+- what was built;
+- the phase 0 answers;
+- the pools `[M]`;
+- the sabotages;
+- any line revised, with the reason.
+
+Commit in the worktree. Do not push.
