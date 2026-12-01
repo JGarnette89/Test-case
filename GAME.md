@@ -48,6 +48,15 @@ The decision point is the end of an acceleration lane, or the point where a merg
   - whether the lane ran out (`sim/lanechange.js`, `map/accel.js`, `verify-merge` hold the sim's side).
 - **Not built.** It waits on the intersection version being right.
 
+## Scoring a gap, and showing the game's reasoning (Jay, 1 December)
+
+- **Jay: "I feel like I'm being punished for gaps I can cleanly get through."** The cause: `failedToYield` fired whenever the sim's careful driver (`openTo`) would not have taken the gap, whether or not anybody had to answer it.
+- **RULED: going into a gap is a failure to yield ONLY IF A DRIVER WITH THE RIGHT OF WAY REACTS** (brakes, slows noticeably or swerves because of the player). A clean gap that nobody has to answer is fine, and earns "threaded".
+  - The sim's own reason for that driver's slowing must name the player; nearness alone does not.
+- **RULED: the game's reasoning is drawn over the scene, BOTH as a replay after every round AND as a live "learn" toggle.**
+  - It shows each car's claim on the road ahead, where the player's path crosses theirs, and when the way opens and shuts.
+  - It is a learning aid. Drawn live it gives the answer away, which is the player's choice.
+
 ## The next intersections (Jay, 26 November)
 
 - **"Adding roads more complex than a 2 or 4 way stop will bring this to the next level."** Jay's order: TRAFFIC LIGHTS first, then YIELD AND MERGE ("Id like to see 1 and 3 mostly"). A wide multi-lane road is not chosen yet.
