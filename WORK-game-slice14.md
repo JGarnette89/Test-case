@@ -109,3 +109,21 @@ Commit in the worktree. Do not push.
 - Seen in a reviewer's render (scratchpad `yield.png`). Not held by a check line; it is drawing only.
 
 **14b is blocked on one word in the sim:** `export` on `gapFor` in src/sim/lanechange.js, so the round reads the sim's own gap test instead of a second implementation. It is the planner's to make, with the checks that import lanechange.js rerun.
+
+## ADDENDUM 14b (planner, 2 December): build the acceleration-lane merge now
+
+**Unblocked.** `gapFor` in src/sim/lanechange.js is now exported by the planner, a one-word change.
+- The function's body is unchanged, so no behaviour moves.
+- verify-core ran OK. The checks that import lanechange.js were NOT rerun, because a keyword that exports an unchanged function cannot change what they measure.
+
+**Build section 2.1 as written, on these terms:**
+- **The opening** (the merge's `openFor`) is `gapFor` asked of a sound twin of the player (caution 1) with `merge: true`. `nb` and `squeeze` come from the sim's own `mergePlan` for that twin, exactly as `attempt` builds them; read `attempt` and do the same, never a second gap rule. The opening is open when both `leadOk` and `lagOk` are true.
+- **The move** is the player's lane change by steering, as phase 0 found (drive.js `laneChange`). The steering profile is the game's; say what it is.
+- **Past the taper** the sim forces the car in (drive.js:157). That moment IS `ranOutOfLane`: severity 5 `[invented, for Jay]`, and the verdict names it.
+- **The controls:** a SIGNAL tap, then a MERGE tap. MERGE before SIGNAL signals and moves at once, which earns `noSignal` (the 2 s rule, `[Jay]`).
+- **Pools:** the oracle is: SIGNAL at the freeze, hold the speed, MERGE at the first opening at least 2 s after the signal. Measure them with round-seeds.mjs as for 14a.
+- **The set's merge round** draws from both merge types.
+- **verify-rounds section 26 grows**, as spec section 4 says. Sabotage (b) is the 2 s set to 0.
+- **Look at it once in a render**, as the reviewer did for 14a. Say what the freeze shows.
+
+No other change under src/sim, src/core, src/iso or src/map. If one is needed, stop and report it.

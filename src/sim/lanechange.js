@@ -499,7 +499,7 @@ export function lagNeed(out, behind, kappa = kappaOf(out), tol = null) {
   if (tol) need = Math.min(need, tol * (behind?.v ?? 0));
   return Math.max(1.5 + stop, need);
 }
-function gapFor(out, nb, kappa, world = null, merge = false, squeeze = 1) {
+export function gapFor(out, nb, kappa, world = null, merge = false, squeeze = 1) {
   /* At the FOLLOWER's hardest braking: a truck behind stops longer. */
   const stopIn = (v, vl, who) => Math.max(0, (v * v - vl * vl) / (2 * vehicleOf(who).most));
   const leadGap = nb.ahead ? clearBetween(nb.da, out, nb.ahead) : Infinity;
