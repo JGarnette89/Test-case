@@ -299,8 +299,46 @@ function paintFace(ctx, view, canvas, s, j, scene, k, geom) {
   ctx.restore();
 }
 
+/* THE MAST ARM (Jay, 2 December, with a reference picture: "This is closer to how we need to arrange our lights"). A signal stands on the far right corner (draw.js farSideOf); from
+   its pole an arm reaches out over the road at ARM_Z, and a head hangs from it over each lane of the approach it governs, facing the drivers in that lane -- the North American
+   mast arm, with one more head on the pole itself at POLE_HEAD_Z (the arrow lens on it when the approach has one), all the same size (ARM_HEAD of a sign's S, so a head is
+   never under SIGN_MIN_PX tall) and lit by the same lightAt; the head over a lane that follows the arrow carries the arrow lens. A signal is no longer a face pushed off
+   the road on a leader (signItems): it stands where it stands. The heads hang over the road on purpose, which no other sign face does: they are painted with the faces,
+   before every car and person (layer 0.75), so a vehicle is never hidden by one. Heights and the head's size are map symbols [invented]. */
+export const ARM_Z = 6.0, ARM_HEAD = 0.72, POLE_HEAD_Z = 3.4;
+export function armItems(items, { s, near, j, ctx, view, scene, k, audit, depthOf }) {
+  const lanes = (j.lines ?? []).filter((l) => l.kind === "signal" && l.base === near.base);
+  if (!lanes.length) return;
+  const h = (near.heading * Math.PI) / 180, lx = Math.sin(h), ly = -Math.cos(h);   // to the LEFT of travel: the curb sign is offset by (-sin, cos)
+  const z = s.at.z ?? 0;
+  const heads = lanes.map((l) => {
+    const mx = (l.a.x + l.b.x) / 2, my = (l.a.y + l.b.y) / 2, e = (mx - near.at.x) * lx + (my - near.at.y) * ly;
+    return { e, arrow: l.intent === "left" && !!j.signal?.arrows?.[near.base] };
+  }).filter((q) => q.e > 0).sort((a, b) => a.e - b.e);
+  if (!heads.length) return;
+  const reach = heads[heads.length - 1].e + 0.9;
+  const at = (e, zz) => view.into(s.at.x + lx * e, s.at.y + ly * e, z + zz, [0, 0]);
+  const mid = { x: s.at.x + (lx * reach) / 2, y: s.at.y + (ly * reach) / 2 };
+  items.push({ layer: 0.75, key: depthOf(mid.x, mid.y, z) + 0.02, tag: audit && { kind: "signal-arm", at: s.at, heads: heads.length }, paint: () => {
+    const foot = at(0, 0), top = at(0, ARM_Z + 0.3), end = at(reach, ARM_Z);
+    const w = Math.max(2, 0.16 * k);
+    ctx.save(); ctx.lineCap = "round";
+    ctx.strokeStyle = "#6f737b"; ctx.lineWidth = w * 1.3; ctx.beginPath(); ctx.moveTo(foot[0], foot[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
+    ctx.strokeStyle = "#8a8e96"; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.lineTo(end[0], end[1]); ctx.stroke();
+    const S = signPx(k) * ARM_HEAD;
+    { const p = at(0, POLE_HEAD_Z), hasArrow = !!j.signal?.arrows?.[near.base], Hh = faceHeight("signal", S, { hasArrow });
+      paintSignal(ctx, view, near, j, scene, S, p[0], p[1] - Hh / 2, Hh, { hasArrow }); }
+    for (const q of heads) {
+      const p = at(q.e, ARM_Z), Hh = faceHeight("signal", S, { hasArrow: q.arrow });
+      ctx.strokeStyle = "#6f737b"; ctx.lineWidth = Math.max(1, w * 0.5); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0], p[1] + S * 0.12); ctx.stroke();
+      paintSignal(ctx, view, near, j, scene, S, p[0], p[1] + S * 0.12, Hh, { hasArrow: q.arrow }, { noSaw: true });
+    }
+    ctx.restore();
+  } });
+}
+
 /* A signal: a black housing, three round lenses (red on top), the lit one bright with a glow and the rest dim; a fourth small lens with a green arrow where the approach has a protected left. The light comes from lightAt/arrowAt, the calls the drivers obey. */
-function paintSignal(ctx, view, s, j, scene, S, cx, top, Hh, geom) {
+function paintSignal(ctx, view, s, j, scene, S, cx, top, Hh, geom, { noSaw = false } = {}) {
   const w = S * 0.46, lit = lightAt(j.signal, s.base, scene.t ?? 0, scene.lights?.[j.k]?.live), r = S * 0.17, step = S * 0.4;
   ctx.fillStyle = "#14161b"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx - w / 2, top, w, Hh, w * 0.28) : ctx.rect(cx - w / 2, top, w, Hh); ctx.fill();
   ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1; ctx.stroke();
@@ -315,7 +353,7 @@ function paintSignal(ctx, view, s, j, scene, S, cx, top, Hh, geom) {
     ctx.strokeStyle = a ? "#0d1a12" : "#2f5a40"; ctx.lineWidth = Math.max(1.5, ar * 0.3); ctx.beginPath(); ctx.moveTo(cx + ar * 0.5, y + ar * 0.4); ctx.lineTo(cx + ar * 0.5, y - ar * 0.1); ctx.lineTo(cx - ar * 0.4, y - ar * 0.1); ctx.stroke();
     poly(ctx, [[cx - ar * 0.75, y - ar * 0.1], [cx - ar * 0.3, y - ar * 0.5], [cx - ar * 0.3, y + ar * 0.3]], a ? "#0d1a12" : "#2f5a40");
   }
-  if (scene.lights?.[j.k]?.saw?.[s.base]) {
+  if (!noSaw && scene.lights?.[j.k]?.saw?.[s.base]) {
     const r2 = Math.max(3.5, S * 0.12), y = top - r2 - 2;
     ctx.fillStyle = "rgba(63,208,255,0.35)"; ctx.beginPath(); ctx.arc(cx, y, r2 * 1.7, 0, 2 * Math.PI); ctx.fill();
     ctx.fillStyle = "#3fd0ff"; ctx.beginPath(); ctx.arc(cx, y, r2, 0, 2 * Math.PI); ctx.fill();

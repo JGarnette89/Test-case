@@ -69,6 +69,13 @@ The decision point is the end of an acceleration lane, or the point where a merg
   - each corner still has exactly one head;
   - the sim's sign stays where `graph.js` puts it, because nothing in the sim reads a signal sign's position.
 - **Checked** in `tools/lib/game-look-check.mjs` (verify-rounds 20.3): the check computes the far-side position itself. Putting the heads back on the near side fails the new line and three others.
+- **MAST ARMS (Jay, 2 December, with a reference picture: "This is closer to how we need to arrange our lights").** BUILT (`src/iso/gamelook.js` `armItems`):
+  - a pole at each far right corner, with a head mounted on the pole;
+  - an arm reaching out over the approach's lanes, with a head hanging over each lane, facing the drivers in it;
+  - the head over the left-turn lane, and the pole's head, carry the arrow lens where the approach has a protected left.
+  - The heads hang over the road by design, so slice 10's "no face over the road" rule now excludes signals. Heights (pole head 3.4 m, arm 6.0 m) and head size are `[invented]`.
+  - Checked in 20.3, with the positions restated in the check. Sabotage (the arm swung toward the curb) fired 5 lines.
+  - **Exposed:** with the big pole faces gone, the dark asphalt squares at the corners beyond the curb show plainly. They are left for the intersection redesign Jay will lead.
 
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 

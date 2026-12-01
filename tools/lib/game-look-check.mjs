@@ -261,48 +261,53 @@ export async function gameLookChecks(check, { base = "9074f5e" } = {}) {
         check(bd.length === exp["one-way"] && words.length === exp["one-way"], `${scName(sc)}: every one-way sign (${exp["one-way"]}) is a black board with an arrow and the words ONE WAY (${bd.length}, ${words.length})`);
         for (let i = 0; i < exp["one-way"]; i++) bump("one-way");
       }
-      /* SIGNAL: a housing with three lenses, exactly the one lightAt returns bright */
+      /* SIGNAL (Jay, 2 December, a reference picture: "This is closer to how we need to arrange our lights"): a MAST ARM on the far right corner of each approach -- a head on
+         the pole and a head hanging over each of the approach's lanes -- each a housing with three lenses, exactly the one lightAt returns bright, and the arrow lens where the
+         approach has a protected left (on the pole's head and the head over the lane that follows the arrow). Where each head should be is restated here from the sign
+         (its heading, the far side across the centre, the lane lines' lateral offsets) and the stated heights, 3.4 m for the pole's head and 6.0 m for the arm [restated,
+         invented in the code]; draw.js's own geometry is not read. */
       if (exp.signal) {
         const housings = g.fills.filter((f) => f.style === HOUSING);
         const sigs = js.flatMap((j) => j.signs.filter((s) => s.kind === "signal").map((s) => ({ j, s })));
-        check(housings.length === sigs.length, `${scName(sc)}: every signal head (${sigs.length}) paints a housing (${housings.length})`);
-        let litOk = 0, threeOk = 0, arrowOk = 0, arrowHeads = 0, tall = 0;
-        const dispo = (sig) => ({ lit: lightAt(sig.j.signal, sig.s.base, sc.scene.t ?? 0, sc.scene.lights?.[sig.j.k]?.live), arrow: sig.j.signal?.arrows?.[sig.s.base] ? arrowAt(sig.j.signal, sig.s.base, sc.scene.t ?? 0, sc.scene.lights?.[sig.j.k]?.live) : undefined, has: !!sig.j.signal?.arrows?.[sig.s.base] });
-        const byAt = [...housings].sort((x, y) => x.at - y.at);
         const view = viewOf(sc.scene.k, sc.scene.cam, sc.scene.rot, SIZE);
-        /* FAR-SIDE SIGNALS (Jay, 2 December: "on the other side of the intersection, not hanging above the heads of drivers"). The head the check looks for stands ACROSS
-           the intersection: the graph's sign (at the approach's own right-hand corner, level with its line) carried along the approach's travel to the same distance
-           past the centre, its side of the road kept. Restated here from the sign's heading, not read from draw.js. */
-        const farOf = (sig) => { const h = (sig.s.heading * Math.PI) / 180, ux = Math.cos(h), uy = Math.sin(h), d = (sig.j.at.x - sig.s.at.x) * ux + (sig.j.at.y - sig.s.at.y) * uy; return { x: sig.s.at.x + 2 * d * ux, y: sig.s.at.y + 2 * d * uy, z: sig.s.at.z ?? 0, past: d }; };
-        check(sigs.every((sig) => farOf(sig).past > 0), `${scName(sc)}: every signal's own sign is short of the intersection's centre along its travel (so the far side is across it)`);
-        let found = 0;
+        const lit = (sig) => lightAt(sig.j.signal, sig.s.base, sc.scene.t ?? 0, sc.scene.lights?.[sig.j.k]?.live), arrowOf = (sig) => arrowAt(sig.j.signal, sig.s.base, sc.scene.t ?? 0, sc.scene.lights?.[sig.j.k]?.live);
+        const want = [];
         for (const sig of sigs) {
-          const at = farOf(sig);
-          /* the face stands on its post: its housing's bottom edge is the post top's screen point (a signal's post is 2.6 m, restated here) and it is centred on it */
-          let pt = view.P(at.x, at.y, at.z + 2.6);
-          /* a face moved off the road has a leader from the post's foot to the face's bottom edge */
-          const foot = view.P(at.x, at.y, at.z), lead = g.strokes.find((q) => q.style === LEADER && Math.hypot(q.pts[0][0] - foot[0], q.pts[0][1] - foot[1]) < 0.6);
-          if (lead) pt = lead.pts[1];
-          const h = byAt.find((q) => { const bb = bboxOf([q]); return Math.abs((bb.x0 + bb.x1) / 2 - pt[0]) < 0.6 && Math.abs(bb.y1 - pt[1]) < 0.6; });
-          if (!h) continue;
+          const h = (sig.s.heading * Math.PI) / 180, ux = Math.cos(h), uy = Math.sin(h), lx = Math.sin(h), ly = -Math.cos(h);
+          const d = (sig.j.at.x - sig.s.at.x) * ux + (sig.j.at.y - sig.s.at.y) * uy, fx = sig.s.at.x + 2 * d * ux, fy = sig.s.at.y + 2 * d * uy, z = sig.s.at.z ?? 0;
+          check(d > 0, `${scName(sc)}: a signal's own sign is short of the intersection's centre along its travel (so the far side is across it)`);
+          const hasArrow = !!sig.j.signal?.arrows?.[sig.s.base];
+          want.push({ sig, p: view.P(fx, fy, z + 3.4), pole: true, arrow: hasArrow });
+          for (const l of sig.j.lines.filter((q) => q.kind === "signal" && q.base === sig.s.base)) {
+            const e = ((l.a.x + l.b.x) / 2 - sig.s.at.x) * lx + ((l.a.y + l.b.y) / 2 - sig.s.at.y) * ly;
+            if (e > 0) want.push({ sig, p: view.P(fx + lx * e, fy + ly * e, z + 6.0), pole: false, arrow: l.intent === "left" && hasArrow });
+          }
+        }
+        check(housings.length === want.length, `${scName(sc)}: every signal paints a head on its pole and one over each lane of its approach (${want.length} heads for ${sigs.length} signals), and no other housing (${housings.length})`);
+        const byAt = [...housings].sort((x, y) => x.at - y.at);
+        let found = 0, threeOk = 0, litOk = 0, arrowOk = 0, arrowHeads = 0, tall = 0;
+        for (const w of want) {
+          /* the pole's head is centred on its height; a hanging head's top is just below the arm (within one housing width) */
+          const hh = byAt.find((q) => { const bb = bboxOf([q]); return Math.abs((bb.x0 + bb.x1) / 2 - w.p[0]) < 0.6 && (w.pole ? Math.abs((bb.y0 + bb.y1) / 2 - w.p[1]) < 0.6 : bb.y0 - w.p[1] >= 0 && bb.y0 - w.p[1] <= bb.w); });
+          if (!hh) continue;
           found++;
-          const next = byAt[byAt.indexOf(h) + 1]?.at ?? Infinity, bb = bboxOf([h]);
-          const lenses = g.fills.filter((f) => f.at > h.at && f.at < next && f.pts.length === 1 && f.pts[0].arc && (Object.values(LENS).includes(f.style) || Object.values(DARK).includes(f.style)));
+          const next = byAt[byAt.indexOf(hh) + 1]?.at ?? Infinity, bb = bboxOf([hh]);
+          const lenses = g.fills.filter((f) => f.at > hh.at && f.at < next && f.pts.length === 1 && f.pts[0].arc && (Object.values(LENS).includes(f.style) || Object.values(DARK).includes(f.style)));
           const main = lenses.filter((f) => Math.abs(f.pts[0].arc[0] - (bb.x0 + bb.x1) / 2) < 0.5).sort((x, y) => x.pts[0].arc[1] - y.pts[0].arc[1]);
           if (bb.h >= SIGN_MIN_PX) tall++;
           sizes.push(["signal", Math.max(bb.w, bb.h)]);
           const top3 = main.slice(0, 3);
           if (top3.length === 3) threeOk++;
-          const lit = top3.filter((f) => Object.values(LENS).includes(f.style)), d = dispo(sig);
-          if (lit.length === 1 && top3.indexOf(lit[0]) === ["red", "amber", "green"].indexOf(d.lit) && lit[0].style === LENS[d.lit]) litOk++;
-          if (d.has) { arrowHeads++; const a = main[3]; if (a && a.style === (d.arrow ? LENS[d.arrow] : DARK.green)) arrowOk++; }
+          const on = top3.filter((f) => Object.values(LENS).includes(f.style)), L0 = lit(w.sig);
+          if (on.length === 1 && top3.indexOf(on[0]) === ["red", "amber", "green"].indexOf(L0) && on[0].style === LENS[L0]) litOk++;
+          if (w.arrow) { arrowHeads++; const a = main[3], ar = arrowOf(w.sig); if (a && a.style === (ar ? LENS[ar] : DARK.green)) arrowOk++; }
         }
-        check(found === sigs.length, `${scName(sc)}: every signal head stands across the intersection from the approach it governs, on its post there (${found} of ${sigs.length})`);
-        check(threeOk === sigs.length, `${scName(sc)}: every signal face has three lenses (${threeOk} of ${sigs.length})`);
-        check(litOk === sigs.length, `${scName(sc)}: on every signal face exactly the lens lightAt returns is bright, at its own position (${litOk} of ${sigs.length}); the others are the dim colour`);
-        if (arrowHeads) check(arrowOk === arrowHeads, `${scName(sc)}: a protected-left head carries its fourth lens in arrowAt's colour (${arrowOk} of ${arrowHeads})`);
+        check(found === want.length, `${scName(sc)}: every head is where it should be -- on its pole at the far right corner, or hanging from the arm over its lane (${found} of ${want.length})`);
+        check(threeOk === want.length, `${scName(sc)}: every signal head has three lenses (${threeOk} of ${want.length})`);
+        check(litOk === want.length, `${scName(sc)}: on every head exactly the lens lightAt returns is bright, at its own position (${litOk} of ${want.length}); the others are the dim colour`);
+        if (arrowHeads) check(arrowOk === arrowHeads, `${scName(sc)}: a protected-left head (the pole's, and the one over the lane that follows the arrow) carries its fourth lens in arrowAt's colour (${arrowOk} of ${arrowHeads})`);
         else console.log(`        ${scName(sc)}: no protected-left head in view`);
-        check(tall === sigs.length, "every signal face is at least 26 px across (its height)");
+        check(tall === want.length, "every signal head is at least 26 px tall");
         for (let i = 0; i < sigs.length; i++) bump("signal");
       }
     }
@@ -424,11 +429,15 @@ function roadPolys(scene) {
 
 export async function faceChecks(check, scenes) {
   console.log("\n  20.5 SIGN FACES NEVER COVER THE ROAD OR A CAR");
-  let faces = 0, moved = 0, worst = 0, worstWhere = "", pairs = 0, stacked = 0;
+  let faces = 0, moved = 0, worst = 0, worstWhere = "", pairs = 0, stacked = 0, signalGroups = 0;
   const decision = scenes.filter((x) => x.decision);
   for (const sc of scenes) {
     const g = draw(sc.scene, { look: "game" }), polys = roadPolys(sc.scene);
-    const face = g.groups.map((gr) => { const f = g.fills.filter((q) => q.at > gr.start && q.at <= gr.end); return f.length ? bboxOf(f) : null; }).filter(Boolean);
+    /* A SIGNAL IS NOT HELD OFF THE ROAD (Jay, 2 December, a reference picture of mast arms: "This is closer to how we need to arrange our lights"): its heads hang over
+       the lanes by design. Every other sign face is (slice 10's rule, unchanged); a group carrying a signal housing is counted apart and kept out of the overlap line. */
+    const all = g.groups.map((gr) => { const f = g.fills.filter((q) => q.at > gr.start && q.at <= gr.end); return f.length ? { b: bboxOf(f), signal: f.some((q) => q.style === HOUSING) } : null; }).filter(Boolean);
+    signalGroups += all.filter((x) => x.signal).length;
+    const face = all.filter((x) => !x.signal).map((x) => x.b);
     moved += g.strokes.filter((q) => q.style === LEADER).length;
     const inView = face.filter((b) => !(b.x1 < 0 || b.x0 > SIZE.w || b.y1 < 0 || b.y0 > SIZE.h));
     for (let i = 0; i < inView.length; i++) for (let m = i + 1; m < inView.length; m++) { pairs++; const u = inView[i], v = inView[m]; if (!(u.x1 <= v.x0 || v.x1 <= u.x0 || u.y1 <= v.y0 || v.y1 <= u.y0)) stacked++; }
@@ -437,7 +446,7 @@ export async function faceChecks(check, scenes) {
   console.log(`        [M, this run] ${faces} sign faces in view on ${scenes.length} scenes; worst overlap of a face's painted rectangle with a junction surface or road ribbon polygon: ${worst.toFixed(2)} px${worst > 0 ? ` (${worstWhere})` : ""}`);
   check(faces >= 100 && decision.length >= 10, `EXPOSURE: ${faces} faces on ${scenes.length} scenes (${decision.length} decision scenes), ${moved} of them moved off the road by the search and given a leader`);
   check(moved >= 8, `EXPOSURE: at least 8 faces stood over the road at their post and were moved (${moved}), so the overlap line is not true for want of a case`);
-  check(worst === 0, "no sign face overlaps a junction surface or a road ribbon, on any scene (worst overlap 0 px)");
+  check(worst === 0, `no sign face but a signal's overlaps a junction surface or a road ribbon, on any scene (worst overlap 0 px); ${signalGroups} signal groups, whose heads hang over the lanes by design, are not in this line`);
   check(pairs >= 100 && stacked === 0, `no two sign faces overlap each other (${stacked} of ${pairs} pairs in view overlap)`);
   /* every face before every car and person */
   let fCount = 0, cCount = 0, pCount = 0, bad = 0;

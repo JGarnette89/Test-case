@@ -926,7 +926,7 @@ export function drawFrame(ctx, canvas, scene, { audit = false, batchMarkings = t
         SIGN_GEOM.set(s, geom);
       }
       const { isLight, postH, post, lens, housing, arrowLens, face, speedBoard, oneWay, oneWayBar, band, plate } = geom;
-      if (game) { GL.signItems(items, GAME_HELPERS, { s, j, geom, ctx, view, canvas, scene, k, audit, depthOf }); continue; }
+      if (game) { if (s.farSide) GL.armItems(items, { s, near: s0, j, ctx, view, scene, k, audit, depthOf }); else GL.signItems(items, GAME_HELPERS, { s, j, geom, ctx, view, canvas, scene, k, audit, depthOf }); continue; }
       items.push({ layer: 1, key: depthOf(s.at.x, s.at.y, s.at.z ?? 0) + 0.01, tag: audit && { kind: "sign", at: s.at }, paint: () => {
         paintBox(ctx, view, post, "#9a9da3");
         if (s.kind === "speed-limit") {
