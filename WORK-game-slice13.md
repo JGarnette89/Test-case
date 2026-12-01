@@ -18,6 +18,11 @@
 4. **"Threaded"** is praised when GO came while `openFor` was shut and nobody reacted.
 5. **Re-measure the pools.** The oracle's criteria now use the new fault. List every pooled seed whose oracle, eager or creep verdict changed `[M]`.
 
+6. **WAITING THROUGH THE ARROW (found in slice 12).** A player who holds through a whole protected arrow, then goes in a later gap, scored 3 stars in 26 of 30 arterial-arrow seeds `[M, slice 12's report]`. That is because undue delay is measured only against the opening in force at the GO.
+   - **The rule:** an opening of at least `MISSED_GAP` that the player let pass is a missed gap, and the protected arrow counts as one. Mark the existing `undueDelay` or the missed-gap reading, whichever round.js already has, and say which.
+   - **The check:** holding through the whole arrow is marked in every arterial-arrow wait seed where the arrow lasted at least MISSED_GAP, with its case-arose line. The oracle, going on the arrow, is never marked.
+   - Find out and say why seeds 56 and 76 are not marked at a 6 s delay.
+
 ## 2. THE REASONING, DRAWN
 
 Canvas only, no React state from the frame loop. One drawing function, `drawReasoning(ctx, view, rs, world)`, in `src/game/reason.js`, used by both modes below.
