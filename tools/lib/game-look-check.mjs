@@ -270,14 +270,22 @@ export async function gameLookChecks(check, { base = "9074f5e" } = {}) {
         const dispo = (sig) => ({ lit: lightAt(sig.j.signal, sig.s.base, sc.scene.t ?? 0, sc.scene.lights?.[sig.j.k]?.live), arrow: sig.j.signal?.arrows?.[sig.s.base] ? arrowAt(sig.j.signal, sig.s.base, sc.scene.t ?? 0, sc.scene.lights?.[sig.j.k]?.live) : undefined, has: !!sig.j.signal?.arrows?.[sig.s.base] });
         const byAt = [...housings].sort((x, y) => x.at - y.at);
         const view = viewOf(sc.scene.k, sc.scene.cam, sc.scene.rot, SIZE);
+        /* FAR-SIDE SIGNALS (Jay, 2 December: "on the other side of the intersection, not hanging above the heads of drivers"). The head the check looks for stands ACROSS
+           the intersection: the graph's sign (at the approach's own right-hand corner, level with its line) carried along the approach's travel to the same distance
+           past the centre, its side of the road kept. Restated here from the sign's heading, not read from draw.js. */
+        const farOf = (sig) => { const h = (sig.s.heading * Math.PI) / 180, ux = Math.cos(h), uy = Math.sin(h), d = (sig.j.at.x - sig.s.at.x) * ux + (sig.j.at.y - sig.s.at.y) * uy; return { x: sig.s.at.x + 2 * d * ux, y: sig.s.at.y + 2 * d * uy, z: sig.s.at.z ?? 0, past: d }; };
+        check(sigs.every((sig) => farOf(sig).past > 0), `${scName(sc)}: every signal's own sign is short of the intersection's centre along its travel (so the far side is across it)`);
+        let found = 0;
         for (const sig of sigs) {
+          const at = farOf(sig);
           /* the face stands on its post: its housing's bottom edge is the post top's screen point (a signal's post is 2.6 m, restated here) and it is centred on it */
-          let pt = view.P(sig.s.at.x, sig.s.at.y, (sig.s.at.z ?? 0) + 2.6);
+          let pt = view.P(at.x, at.y, at.z + 2.6);
           /* a face moved off the road has a leader from the post's foot to the face's bottom edge */
-          const foot = view.P(sig.s.at.x, sig.s.at.y, sig.s.at.z ?? 0), lead = g.strokes.find((q) => q.style === LEADER && Math.hypot(q.pts[0][0] - foot[0], q.pts[0][1] - foot[1]) < 0.6);
+          const foot = view.P(at.x, at.y, at.z), lead = g.strokes.find((q) => q.style === LEADER && Math.hypot(q.pts[0][0] - foot[0], q.pts[0][1] - foot[1]) < 0.6);
           if (lead) pt = lead.pts[1];
           const h = byAt.find((q) => { const bb = bboxOf([q]); return Math.abs((bb.x0 + bb.x1) / 2 - pt[0]) < 0.6 && Math.abs(bb.y1 - pt[1]) < 0.6; });
           if (!h) continue;
+          found++;
           const next = byAt[byAt.indexOf(h) + 1]?.at ?? Infinity, bb = bboxOf([h]);
           const lenses = g.fills.filter((f) => f.at > h.at && f.at < next && f.pts.length === 1 && f.pts[0].arc && (Object.values(LENS).includes(f.style) || Object.values(DARK).includes(f.style)));
           const main = lenses.filter((f) => Math.abs(f.pts[0].arc[0] - (bb.x0 + bb.x1) / 2) < 0.5).sort((x, y) => x.pts[0].arc[1] - y.pts[0].arc[1]);
@@ -289,6 +297,7 @@ export async function gameLookChecks(check, { base = "9074f5e" } = {}) {
           if (lit.length === 1 && top3.indexOf(lit[0]) === ["red", "amber", "green"].indexOf(d.lit) && lit[0].style === LENS[d.lit]) litOk++;
           if (d.has) { arrowHeads++; const a = main[3]; if (a && a.style === (d.arrow ? LENS[d.arrow] : DARK.green)) arrowOk++; }
         }
+        check(found === sigs.length, `${scName(sc)}: every signal head stands across the intersection from the approach it governs, on its post there (${found} of ${sigs.length})`);
         check(threeOk === sigs.length, `${scName(sc)}: every signal face has three lenses (${threeOk} of ${sigs.length})`);
         check(litOk === sigs.length, `${scName(sc)}: on every signal face exactly the lens lightAt returns is bright, at its own position (${litOk} of ${sigs.length}); the others are the dim colour`);
         if (arrowHeads) check(arrowOk === arrowHeads, `${scName(sc)}: a protected-left head carries its fourth lens in arrowAt's colour (${arrowOk} of ${arrowHeads})`);

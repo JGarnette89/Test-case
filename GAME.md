@@ -61,6 +61,15 @@ The decision point is the end of an acceleration lane, or the point where a merg
   - It shows each car's claim on the road ahead, where the player's path crosses theirs, and when the way opens and shuts.
   - It is a learning aid. Drawn live it gives the answer away, which is the player's choice.
 
+## Signal heads stand across the intersection (Jay, 2 December; BUILT)
+
+- **Jay:** "The Red/yellow/green stop line works great, but the positioning of the lights themselves should be on the other side of the intersection, not hanging above the heads of drivers."
+- **Built** in `src/iso/draw.js`, under the game look only:
+  - each signal head is drawn across the intersection from the approach it governs, at the far right corner, facing the approaching driver;
+  - each corner still has exactly one head;
+  - the sim's sign stays where `graph.js` puts it, because nothing in the sim reads a signal sign's position.
+- **Checked** in `tools/lib/game-look-check.mjs` (verify-rounds 20.3): the check computes the far-side position itself. Putting the heads back on the near side fails the new line and three others.
+
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
 - **Jay: "Noted that cars dont ever swerve... Look into adding this at an opportune time, would add some good visual flare and maybe even cause some pileups from a poor merge."**

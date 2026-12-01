@@ -436,6 +436,17 @@ function segAdd(ctx, P, a, b) {
 const piecesOf = new WeakMap();
 /* Geometry that never changes, kept on the object it belongs to: a sign's
    boxes, a building's, a bus stop's. */
+const FAR_SIDE = new WeakMap();
+function farSideOf(s, j) {
+  let f = FAR_SIDE.get(s);
+  if (!f) {
+    const h = (s.heading * Math.PI) / 180, ux = Math.cos(h), uy = Math.sin(h);
+    const d = (s.at.x - j.at.x) * ux + (s.at.y - j.at.y) * uy;
+    f = { ...s, at: { ...s.at, x: s.at.x - 2 * d * ux, y: s.at.y - 2 * d * uy }, farSide: true };
+    FAR_SIDE.set(s, f);
+  }
+  return f;
+}
 const SIGN_GEOM = new WeakMap(), PROP_BOX = new WeakMap(), STOP_BOX = new WeakMap();
 function sidewalkPiece(w, i0, i1) {
   let byStart = piecesOf.get(w);
@@ -862,7 +873,13 @@ export function drawFrame(ctx, canvas, scene, { audit = false, batchMarkings = t
         }
       } });
     }
-    if (!flat) for (const s of j.signs) {
+    if (!flat) for (const s0 of j.signs) {
+      /* FAR-SIDE SIGNALS, under the game look (Jay, 2 December: "the positioning of the lights themselves should be on the other side of the intersection, not hanging
+         above the heads of drivers"). A North American signal head stands across the intersection, facing the driver it governs. The sim's sign stays where graph.js
+         put it, at the approach's own corner (it is the rule at that approach, and nothing in the sim reads its position for a signal); only the drawn head moves: the
+         same point reflected across the line through the intersection's centre square to the approach's travel, so it keeps its side of the road and lands past the
+         box. One head per corner still: each approach's far-right corner is a different one. */
+      const s = game && s0.kind === "signal" ? farSideOf(s0, j) : s0;
       /* A post and a face: the face a flat box at eye height, red for a
          stop, turned to the driver it faces. Drawn as a map symbol, a
          little larger than life, as every sign here is.
