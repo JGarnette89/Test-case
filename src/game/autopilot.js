@@ -57,14 +57,15 @@ const COUNT_SPAN = 12;
 const BOX_AT = 0.3;           // m
 const BOX_CREEP = 0.6;        // m/s^2 asked of the engine when stopped short of the point [instrument]
 
-export function autoInput(me, world, { task, phase, target, stop: stopped = false, waitIn = null }) {
+export function autoInput(me, world, { task, phase, target, stop: stopped = false, waitIn = null, rolling = false }) {
   const course = world.course;
   const spot = course.at[me.k], path = spot.layout.paths[me.route];
   const steer = -(me.off ?? 0) * 0.25 - (me.psi ?? 0) * 2.5;
   /* The signal for the task, from the start; straight is no signal (drive.js routeForSignal). Kept on while the car is inside this
      intersection's own path, so the lamp does not go out at the line in the middle of the turn. */
   const signal = task && task !== "straight" && me.s <= path.clearAt ? task : null;
-  if (phase === "hold") return { steer, slider: HOLD, signal, power: 1 };
+  /* SLICE 14a: a round frozen ROLLING at a yield line (round.js YIELD_ROLL) is held with the comfortable brake (half the harsh threshold, the sim's own BRAKE) until it is at rest, and with the ordinary hold after; every other round is at rest when it is held, and reads HOLD as before. */
+  if (phase === "hold") return { steer, slider: rolling && me.v >= 0.3 ? sliderFor(-HARSH_AT / 2, me.v, me.grade ?? 0, 1) : HOLD, signal, power: 1 };
 
   const posted = limitAt(course, me) ?? 13.9;
   /* SLICE 8: AFTER GO THE AUTOPILOT DOES NOT STOP FOR A PERSON ON ITS OWN -- that is the player's job now (STOP). Until slice 8 it did: the sim's

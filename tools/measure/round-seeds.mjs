@@ -22,8 +22,8 @@
 
    usage: node tools/measure/round-seeds.mjs [typeId ...] [--cars=4,8,12] [--seeds=200] [--json]
    ===================================================================== */
-import { TYPES as PLAIN_TYPES, SIGNAL_TYPES } from "../../src/game/rounds.js";
-const TYPES = [...PLAIN_TYPES, ...SIGNAL_TYPES];   // slice 11: the two traffic-light types are searched exactly as the plain ones
+import { TYPES as PLAIN_TYPES, SIGNAL_TYPES, MERGE_TYPES } from "../../src/game/rounds.js";
+const TYPES = [...PLAIN_TYPES, ...SIGNAL_TYPES, ...MERGE_TYPES];   // slice 11: the two traffic-light types are searched exactly as the plain ones
 import { toDecision, press, roundTick } from "../../src/game/round.js";
 import { driveDecision, oracle, tracker } from "../lib/round-drive.mjs";
 import { hazardRun } from "../lib/hazard-drive.mjs";

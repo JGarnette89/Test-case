@@ -25,10 +25,10 @@ import { GAME_BODY, withGameBody } from "../src/game/look.js";
 import { readFileSync } from "node:fs";
 import { gameLookChecks } from "./lib/game-look-check.mjs";
 import { isDeepStrictEqual } from "node:util";
-import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS } from "../src/game/rounds.js";
+import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS, MERGE_TYPES, MERGE_POOLS_RUN, yieldEntry } from "../src/game/rounds.js";
 import { movementLight, lightAt } from "../src/sim/signal.js";
 import { playerArrow, playerBall } from "../src/game/box.js";
-import { playerLight, impededBy, openFor, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, outOfTurn, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
+import { playerLight, impededBy, openFor, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, outOfTurn, freeButForPlayer, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
 import { DEAD, RANGE_OF, rangeOf, targetOf, offsetOf, thumbTarget, zoneRect, isTap, TAP_MS } from "../src/game/control.js";
 import { hazardRun, cwAheadOf } from "./lib/hazard-drive.mjs";
 import { crosswalksOf } from "../src/sim/peds.js";
@@ -1303,7 +1303,8 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
     check(under.length === 0 ? true : under.every((t) => !drawn.has(t.id)), `a signal type with a non-empty pool under ${SIGNAL_MIN} is never drawn${under.length ? ` (under, not drawn: ${under.map((t) => `${t.id} now ${t.pools.now.length} wait ${t.pools.wait.length}`).join(", ")})` : ""}`);
     /* The plain rounds are what they were: the first four of every set are drawn from the plain types by the old stream. */
     const plainOnly = (s) => drawSet(s, TYPES, []);
-    check([...Array(200)].every((_, i) => isDeepStrictEqual(drawSet(i + 1).slice(0, SET_SIZE - 1).map((x) => [x.type.id, x.pool, x.seed]), plainOnly(i + 1).slice(0, SET_SIZE - 1).map((x) => [x.type.id, x.pool, x.seed]))), "the first four rounds of every one of 200 sets are the rounds the plain draw gives (only the fifth is a signal round)"); }
+    /* REVISED IN SLICE 14 (the set is six: the plain four, the signal round, the merge round): the line compared `SET_SIZE - 1` rounds, which was the four plain ones when the set was five. It compares FOUR now, as it always meant to. */
+    check([...Array(200)].every((_, i) => isDeepStrictEqual(drawSet(i + 1).slice(0, 4).map((x) => [x.type.id, x.pool, x.seed]), plainOnly(i + 1).slice(0, 4).map((x) => [x.type.id, x.pool, x.seed]))), "the first four rounds of every one of 200 sets are the rounds the plain draw gives (the fifth is the signal round, the sixth the merge round)"); }
 
   console.log("  23.1 THE MAP");
   {
@@ -1967,6 +1968,119 @@ console.log("\n25. SCORING BY REACTION, AND THE REASONING DRAWN (WORK-game-slice
       console.log(`        seed ${seed} at a 6 s delay [M, this run]: openings ${d.openings.map((o) => `${(o.from - d.decideAt).toFixed(2)}..${o.to == null ? "open" : (o.to - d.decideAt).toFixed(2)}`).join(" ")} s after the freeze, GO at +${(d.goAt - d.decideAt).toFixed(2)} s, timing ${d.timing.kind}${d.timing.missedGap ? ` with a missed gap, ${d.timing.sinceOpening.toFixed(1)} s since the opening` : ""}; verdict ${r.verdict.stars}* [${ids(r.verdict)}]`);
       check(d.timing.kind === "early" && d.timing.missedGap && ids(r.verdict).includes("undueDelay"), `seed ${seed}: the 6 s go fell into a road that had shut after the arrow's opening, so it was "early" with no clock; with the missed gap it is timed from the opening and marked undue delay`);
     }
+  }
+}
+
+console.log(`\n26. A YIELD ENTRY, AND A SET OF SIX (WORK-game-slice14a; Jay: "work on the merges")  ${MERGE_POOLS_RUN}`);
+{
+  const YM = MERGE_TYPES.find((t) => t.id === "yield-merge");
+  const pooledOf = (type) => ["now", "wait"].flatMap((pool) => type.pools[pool].map((seed) => ({ type, pool, seed })));
+  const MP = pooledOf(YM), WP = MP.filter((x) => x.pool === "wait");
+  const evs = (r, id) => r.rs.events.filter((e) => e.id === id);
+  const bys = (r, id) => new Set(evs(r, id).map((e) => e.by));
+  const same = (p, q) => p.size === q.size && [...p].every((v) => q.has(v));
+  const stateOf = (rs) => { const L = rs.world.course.at[rs.me.k].layout; return { L, p: L.paths[rs.me.route] }; };
+
+  console.log("  26.1 THE MAP");
+  {
+    const m = yieldEntry(), l = loadMap(m), roads = m.roads, slip = roads.find((r) => r.id === "R");
+    check(l.ok === true && (l.warnings ?? []).every((w) => w.code === "snapped-join"), "the map loads ok with no warning but the loader's note that roads end at the intersection");
+    check(!!slip && slip.control?.end === "yield" && roads.filter((r) => r.control?.end === "yield").length === 1, "a yield sign on the slip road's end, and on no other road (the map data: control.end is \"yield\")");
+    check(roads.every((r) => !r.accel) && roads.filter((r) => r.lanes === 2).length === 2, "no acceleration lane anywhere (no road carries `accel`), and the road in and the road out are of two lanes each");
+    const rs0 = toDecision(YM, YM.pools.now[0], YM.cars), { L, p } = stateOf(rs0);
+    check(L.legs[p.from]?.control === "yield" && p.intent === "right", `the loaded layout agrees: the player's approach is governed by a yield (${L.legs[p.from]?.control}) and the path out is a ${p.intent} onto the road [M, this run]`);
+    check(!TYPES.some((t) => t.id === YM.id) && !SIGNAL_TYPES.some((t) => t.id === YM.id) && !YM.waitIn, "yield-merge is a LINE round (no waitIn) and in its own list, so the sections that read a stop-line round at rest do not read it");
+  }
+
+  console.log("  26.2 THE POOLS");
+  {
+    console.log(`        ${YM.id}: ${YM.cars} cars, now ${YM.pools.now.length}, wait ${YM.pools.wait.length}`);
+    check(YM.pools.now.length >= SIGNAL_MIN && YM.pools.wait.length >= SIGNAL_MIN, `yield-merge: at least ${SIGNAL_MIN} seeds in each pool (now ${YM.pools.now.length}, wait ${YM.pools.wait.length})`);
+  }
+
+  console.log("  26.3 THE FREEZE: AT THE YIELD LINE, AT REST IF THE SIM'S CAR STOPPED, ROLLING IF IT DID NOT");
+  const frozen = new Map(MP.map((x) => [`${x.pool}#${x.seed}`, toDecision(YM, x.seed, YM.cars)]));
+  {
+    const all = MP.map((x) => ({ x, rs: frozen.get(`${x.pool}#${x.seed}`) }));
+    check(all.length >= 2 * SIGNAL_MIN && all.every((e) => e.rs), `EXPOSURE: all ${all.length} pooled seeds build a decision point`);
+    /* the check's own statement of the freeze: the front bumper (centre + half a car, CAR.length / 2) within AT_LINE of the stop line, the car's speed under the roll limit restated here (3.5 m/s). */
+    const wrong = all.filter((e) => { const { p } = stateOf(e.rs); return !(Math.abs(p.stopAt - (e.rs.me.s + CAR.length / 2)) <= 2 + 1e-9 && e.rs.me.v < 3.5 && e.rs.phase === "frozen"); });
+    check(wrong.length === 0, `every freeze is at the yield line, frozen, and under 3.5 m/s${wrong.length ? ` -- not ${wrong.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    const rest = all.filter((e) => e.rs.me.v < AT_REST), roll = all.filter((e) => e.rs.me.v >= AT_REST);
+    console.log(`        the sim's car, at the freeze: ${rest.length} at rest and ${roll.length} rolling, of ${all.length} [M, this run]; rolling speeds ${stat(roll.map((e) => e.rs.me.v))} m/s. THE AT-REST CASE DOES NOT ARISE: the freeze is the first tick the bumper is within ${AT_LINE} m of the line, before a car braking for that line has stopped [D: atDecision's own first-tick rule, assuming the sim's yield slow-down to about 2 m/s there, M, the probe of 40 seeds]`);
+    check(roll.length >= SIGNAL_MIN, `EXPOSURE: ${roll.length} freezes are ROLLING (at least ${SIGNAL_MIN}): the yield round freezes a moving car, which no stop-line round does`);
+    const held = all.filter((e) => e.x.pool === "wait").map((e) => { const r = driveDecision(YM, e.x.seed, YM.cars, oracle); return r; });
+    check(held.length >= SIGNAL_MIN && held.every((r) => r && r.rs.decision.goAt - r.rs.decision.decideAt > 0), `the held car comes to rest and waits: the oracle's hold is positive in all ${held.length} wait seeds, and it is held with no hard braking (no harshBraking, no stoppedShort in its verdict)`);
+    check(held.every((r) => !ids(r.verdict).includes("harshBraking") && !ids(r.verdict).includes("stoppedShort")), "no oracle run in the wait pool has harshBraking or stoppedShort (the rolling freeze is held at the comfortable rate, autopilot.js)");
+  }
+
+  console.log("  26.4 THE ORACLE IS NEVER MARKED; THE EAGER AND THE EARLY ARE MARKED BY REACTION ONLY");
+  {
+    const oracleRuns = MP.map((x) => ({ x, r: driveDecision(YM, x.seed, YM.cars, oracle) }));
+    const bad = oracleRuns.filter((e) => !e.r || e.r.verdict.stars !== 3 || e.r.verdict.faults.length || e.r.verdict.made !== "right" || e.r.rs.end?.why !== "through" || e.r.verdict.notes.length);
+    check(oracleRuns.length >= 2 * SIGNAL_MIN, `EXPOSURE: the oracle drove ${oracleRuns.length} yield-merge seeds (at least ${2 * SIGNAL_MIN})`);
+    check(bad.length === 0, `the oracle goes through on the right turn with 3 stars, no fault and no note (no failedToYield, no missedGap, no undueDelay) in every one${bad.length ? ` -- not ${bad.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+
+    /* THE POOLS' OWN CASES, by the check's own reading of the road (openOf, in the oracle's tracker): `now` is open at the freeze; `wait` is shut at it and the first opening begins 1.0 to 10.0 s into the wait
+       (the search's WAIT_FROM and WAIT_TO, restated here [invented, the spec's]). */
+    const nowRuns = oracleRuns.filter((e) => e.x.pool === "now" && e.r), waitRuns = oracleRuns.filter((e) => e.x.pool === "wait" && e.r);
+    const opensAt = (e) => (e.r.T.first ? e.r.T.first.from - e.r.rs.decision.decideAt : null);
+    check(nowRuns.length >= SIGNAL_MIN && waitRuns.length >= SIGNAL_MIN, `EXPOSURE: ${nowRuns.length} now and ${waitRuns.length} wait seeds read (at least ${SIGNAL_MIN} each)`);
+    const badNow = nowRuns.filter((e) => e.r.T.freezeOpen !== true), badWait = waitRuns.filter((e) => e.r.T.freezeOpen !== false || opensAt(e) == null || opensAt(e) < 1.0 - 1e-6 || opensAt(e) > 10.0 + 1e-6);
+    check(badNow.length === 0, `every now seed has the way open at the freeze${badNow.length ? ` -- not ${badNow.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    check(badWait.length === 0, `every wait seed has the way shut at the freeze and its first opening 1.0 to 10.0 s into the wait (${stat(waitRuns.map(opensAt).filter((v) => v != null))} s [M, this run])${badWait.length ? ` -- not ${badWait.slice(0, 5).map((e) => `${tag(e.x)}@${opensAt(e)?.toFixed(1)}`).join(" ")}` : ""}`);
+    const eagerR = MP.map((x) => ({ x, R: readReactions(YM, x.seed, YM.cars, eager) })).filter((e) => e.R);
+    const offR = WP.map((x) => ({ x, R: readReactions(YM, x.seed, YM.cars, () => offset(1.0)) })).filter((e) => e.R);
+    /* MORE OF THE SAME READING, so the case "an entitled driver slowed for something other than the player" has the runs it needs to arise: a GO 3 s after the freeze over every pooled seed. */
+    const lateR = MP.map((x) => ({ x, R: readReactions(YM, x.seed, YM.cars, () => offset(3.0)) })).filter((e) => e.R);
+    const runs = [...eagerR, ...offR, ...lateR];
+    const shut = (e) => (e.R.r.T.goOpen !== undefined ? e.R.r.T.goOpen === false : e.R.r.T.freezeOpen === false);
+    const fids = (e) => ids(e.R.r.verdict);
+    console.log(`        ${runs.length} runs read: eager over the ${eagerR.length} pooled seeds, a GO 1.0 s after the freeze over the ${offR.length} wait seeds and a GO 3.0 s after it over the ${lateR.length} pooled seeds [M, this run]`);
+    const clean = runs.filter((e) => shut(e) && e.R.reacted.size === 0 && e.R.r.rs.end?.why === "through" && !fids(e).some((f) => f === "collision" || f === "struckPerson"));
+    check(clean.length >= SIGNAL_MIN, `EXPOSURE: ${clean.length} GOs into a shut road that no entitled driver reacted to (at least ${SIGNAL_MIN}) [M, this run]`);
+    const wrongClean = clean.filter((e) => fids(e).includes("failedToYield") || fids(e).includes("forcedBrake") || !e.R.r.verdict.praise.some((q) => q.id === "threaded"));
+    check(wrongClean.length === 0, `none of them has failedToYield or forcedBrake, and each is praised "threaded"${wrongClean.length ? ` -- not ${wrongClean.slice(0, 5).map((e) => `${tag(e.x)}[${fids(e)}]`).join(" ")}` : ""}`);
+    const reacting = runs.filter((e) => e.R.reacted.size > 0);
+    check(reacting.length >= SIGNAL_MIN, `EXPOSURE: ${reacting.length} GOs where an entitled driver reacted, read by the check itself (at least ${SIGNAL_MIN}) [M, this run]`);
+    const noAttr = reacting.filter((e) => !same(bys(e.R.r, "failedToYield"), e.R.reacted));
+    check(noAttr.length === 0, `each gets failedToYield, attributed to exactly the drivers the check read reacting${noAttr.length ? ` -- not ${noAttr.slice(0, 5).map((e) => `${tag(e.x)} read ${[...e.R.reacted]} gave ${[...bys(e.R.r, "failedToYield")]}`).join("; ")}` : ""}`);
+    const extra = runs.filter((e) => !same(bys(e.R.r, "failedToYield"), e.R.reacted));
+    check(extra.length === 0, `and failedToYield is raised by no driver the check did not read reacting, in all ${runs.length} runs${extra.length ? ` -- not ${extra.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    const elseRuns = runs.filter((e) => [...e.R.slowedElse].some((id) => !e.R.reacted.has(id)));
+    console.log(`        ${elseRuns.length} runs had an entitled driver slow for something other than the player [M, this run]`);
+    /* THE ATTRIBUTION NEGATIVE (25.3's) CAN BE TOLD ONLY WHERE ITS CASE ARISES. On this map at 4 cars no entitled driver slows for anything but the player in any read run (0 of the 140 runs read [M, this run]: a car
+       on the road in has the road to itself, and the only one that slows is the one the player pulled in front of), so the line is reported as CANNOT TELL, not as a pass; 25.3 holds it on the stop-line and signal types. */
+    if (elseRuns.length >= 1) check(elseRuns.every((e) => [...e.R.slowedElse].filter((id) => !e.R.reacted.has(id)).every((id) => !bys(e.R.r, "failedToYield").has(id) && !bys(e.R.r, "forcedBrake").has(id))), `EXPOSURE ${elseRuns.length} runs: none of the drivers who slowed for something other than the player has failedToYield or forcedBrake`);
+    else console.log(`        CANNOT TELL (not a pass): no yield-merge run has an entitled driver slowing for something other than the player, so "such a driver is never counted" has no case here (0 of ${runs.length} runs [M, this run])`);
+    /* TURN ORDER IS A STOP'S: round.js outOfTurn reads a stop sign's line only. Constructed, since no pooled yield seed holds a stopped car free but for the player: a through car of the
+       road in, put AT REST at its line, with the player removed from the world it would go (the other two conditions of outOfTurn hold), is still not out of turn here: its control is not "stop". */
+    const rs = frozen.get(`wait#${WP[0].seed}`), { L } = stateOf(rs);
+    const car = rs.world.actors.find((a) => a.id !== rs.me.id && a.route != null && !a.shadow && L.legs[L.paths[a.route].from]?.control !== "yield");
+    const q = car && L.paths[car.route], stood = car && { ...car, s: q.stopAt - 2.25, v: 0, stoppedAt: rs.world.t, going: false };
+    const world2 = car && { ...rs.world, actors: rs.world.actors.map((a) => (a.id === car.id ? stood : a)) };
+    check(!!car && stood.stoppedAt != null && stood.s <= q.stopAt + 0.5 && freeButForPlayer(stood, rs.me, world2), "EXPOSURE: a through car at rest at its line, free to go with the player removed, so every condition of outOfTurn but the sign's holds");
+    check(!!car && (L.place.control?.[q.from] ?? L.legs[q.from]?.control) !== "stop" && outOfTurn([car.id], rs.me, world2).length === 0, "and outOfTurn does not name it: turn order stays a stop sign's (its control is not \"stop\")");
+  }
+
+  console.log("  26.5 THE SET: SIX ROUNDS, THE LAST A MERGE");
+  {
+    const sets = [...Array(80)].map((_, i) => drawSet(i + 1));
+    check(SET_SIZE === 6 && sets.every((s) => s.length === 6), "over 80 sets, every set holds six rounds (SET_SIZE 6)");
+    check(sets.every((s) => MERGE_TYPES.some((t) => t.id === s[5].type.id)), "and the sixth of every one is from a merge type");
+    check(MERGE_TYPES.every((t) => sets.some((s) => s[5].type.id === t.id)), `EXPOSURE: each merge type is drawn over the 80 sets (${MERGE_TYPES.map((t) => `${t.id} ${sets.filter((s) => s[5].type.id === t.id).length}`).join(", ")})`);
+    check(sets.every((s) => SIGNAL_TYPES.some((t) => t.id === s[4].type.id)) && sets.every((s) => s.slice(0, 4).every((x) => TYPES.some((t) => t.id === x.type.id || t.hazardType?.id === x.type.id))), "the fifth is a signal round and the first four are plain rounds (a hazard round counts as its type)");
+    check(sets.every((s) => s[5].type.pools[s[5].pool].includes(s[5].seed)), "each merge round's seed is from its own pool");
+    const own = readFileSync(new URL("../src/game/rounds.js", import.meta.url), "utf8");
+    check(/0x3c6ef372/.test(own) && /rng\(\(setSeed \^ 0x3c6ef372\) >>> 0\)/.test(own), "the merge round has its own stream (setSeed ^ 0x3c6ef372), source text");
+    /* A MERGE TYPE WITH A POOL UNDER THE FLOOR IS NOT DRAWN: a stand-in with 3 seeds in its wait pool (and the real now pool), against one with 5. */
+    const small = { ...YM, id: "stand-in-small", pools: { now: YM.pools.now, wait: YM.pools.wait.slice(0, SIGNAL_MIN - 2) } }, fair = { ...YM, id: "stand-in-fair", pools: { now: YM.pools.now, wait: YM.pools.wait.slice(0, SIGNAL_MIN) } };
+    const drawnSmall = [...Array(80)].some((_, i) => drawSet(i + 1, TYPES, SIGNAL_TYPES, [small]).some((x) => x.type.id === small.id));
+    const drawnFair = [...Array(80)].some((_, i) => drawSet(i + 1, TYPES, SIGNAL_TYPES, [fair]).some((x) => x.type.id === small.id || x.type.id === fair.id));
+    check(drawnFair, `EXPOSURE: a stand-in merge type with ${SIGNAL_MIN} seeds in each pool is drawn`);
+    check(!drawnSmall, `a stand-in merge type with ${SIGNAL_MIN - 2} seeds in its wait pool is never drawn over 80 sets`);
+    const firstFour = (s, merges) => drawSet(s, TYPES, SIGNAL_TYPES, merges).slice(0, 5).map((x) => [x.type.id, x.pool, x.seed]);
+    check([...Array(200)].every((_, i) => isDeepStrictEqual(firstFour(i + 1, MERGE_TYPES), firstFour(i + 1, []))), "the merge round leaves the first five rounds of every one of 200 sets as the draw without it gives them (its own stream)");
   }
 }
 

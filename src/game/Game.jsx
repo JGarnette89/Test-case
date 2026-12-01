@@ -494,7 +494,7 @@ export default function Game() {
   const runRef = useRef(null);                      // the last round's tape, for "See why" (set when the round ends)
   useEffect(() => { let off = false; readJSON(LEARN_KEY, false).then((v) => { if (!off) setLearn(v === true); }).catch(() => {}); return () => { off = true; }; }, []);
   const flipLearn = () => { const v = !learn; setLearn(v); writeJSON(LEARN_KEY, v).catch(() => {}); };
-  const [plan, setPlan] = useState([]);              // the set: five { type, pool, seed, cars }
+  const [plan, setPlan] = useState([]);              // the set: six { type, pool, seed, cars }
   const [ix, setIx] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [verdict, setVerdict] = useState(null);

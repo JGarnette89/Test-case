@@ -52,6 +52,10 @@ export const FRONT_CLEAR = 10;    // m of clear road ahead in the player's own l
    but `me.s` is the car's centre and a sound driver stops with the bumper at the line, so the centre is half a car length (2.25 m [M,
    a probe: s 132.1 at rest, stopAt 134.35]) short of it, always. The bumper is the quantity the spec means. */
 export const AT_LINE = 2;
+/* A YIELD ROUND'S FREEZE (slice 14a): the sim's car at a yield sign slows to a crawl and goes on if the road is clear, and stops only if it must (crossing.js yield), so a
+   `def.yieldLine` round freezes at the line ROLLING if the car arrives under this speed, m/s [invented: the sim's own crawl reads 2.04 m/s 2 m short of the line in most seeds, M,
+   tools/scratch probe of 40 seeds at 8 cars; a car that carries speed past the line (4 m/s and up there) did not yield at all, and that seed is not a round]. */
+export const YIELD_ROLL = 3.5;
 export const FAILED_TO_YIELD = 5;  // severity of going when the way was not open [invented]
 export const WRONG_TURN = 2;      // severity of making another turn than the one asked [invented] (TRIGGERS gives missedTurn 2)
 /* m short of the stop line within which a pull-away from rest is THE pull-away from the line, the moment a stop-and-go driver
@@ -189,9 +193,10 @@ export const ARRIVE_LINE = 1;
    to be that one at the freeze. */
 export function atDecision(rs) {
   const { def, me, world } = rs, path = pathOf(world, me);
-  if (!path || me.v >= AT_REST || me.k !== rs.targetK) return "no";
+  if (!path || me.v >= (def.yieldLine ? YIELD_ROLL : AT_REST) || me.k !== rs.targetK) return "no";
   let at;
-  if (def.waitIn === "box") {
+  if (def.yieldLine) at = Math.abs(path.stopAt - (me.s + lenOf(me) / 2)) <= AT_LINE;   // slice 14a: rolling or at rest, the bumper at the yield line
+  else if (def.waitIn === "box") {
     const pt = boxPointOf(layoutOf(world, me), me.route);
     at = path.intent === def.task && !!pt && Math.abs(me.s - pt.s) <= BOX_TOL && me.s < pt.meets;
   } else at = me.stoppedAt != null && Math.abs(path.stopAt - (me.s + lenOf(me) / 2)) <= AT_LINE;
@@ -464,7 +469,7 @@ export function roundTick(rs, { held } = {}) {
   const prev = { me: rs.me, world: rs.world };
   let me = rs.me, world = rs.world;
   const phase = rs.phase === "waiting" ? "hold" : rs.phase === "gone" ? "go" : "approach";
-  const inp = autoInput(me, world, { task: def.task, phase, target: rs.target, stop: rs.stop, waitIn: def.waitIn });
+  const inp = autoInput(me, world, { task: def.task, phase, target: rs.target, stop: rs.stop, waitIn: def.waitIn, rolling: !!def.yieldLine });
   me = stepDriver({ ...me, signal: inp.signal }, { steer: inp.steer, slider: inp.slider, assist: 0, power: inp.power }, world, DT);
   let w = step(withDriver(world, me));
   const c = playerContact(w, me);
