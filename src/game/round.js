@@ -12,8 +12,9 @@
    WHAT HAPPENED IN A ROUND IS WHAT THE SIM'S TRAFFIC DID AND WHAT THE
    PLAYER'S DETECTORS (sim/events.js) NOTICED (GAME.md rule 1). Two things
    are added here, each the sim's own question asked at one moment:
-   - failedToYield: crossing.js openTo, asked at the pull-away and the entry
-     (slice 1, unchanged);
+   - failedToYield (slice 13; Jay, 1 December): an ENTITLED driver REACTS to the player between GO and the player clearing the box (reactionsOf,
+     below). It is no longer read from the way having been shut at the pull-away or the entry: openFor still decides the openings, the timing and
+     the overlay, and only the fault changed;
    - the TIMING: when the road became the player's (openTo, asked every
      tick from the freeze) against when they went.
 
@@ -22,7 +23,7 @@
    use is not public and stays out.
    ===================================================================== */
 import { worldFor, playerContact, PREROLL } from "../sim/scene.js";
-import { step, DT, openTo, AT_REST, atNode, blockedBy, conflictOf, CAR } from "../sim/crossing.js";
+import { step, DT, openTo, AT_REST, atNode, blockedBy, conflictOf, whatStops, CAR } from "../sim/crossing.js";
 import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { detect, newEventState, TRIGGERS } from "../sim/events.js";
@@ -31,7 +32,7 @@ import { lenOf, HARSH_AT } from "../sim/traffic.js";
 import { REACTION_FLOOR } from "../core/perception.js";
 import { movementLight } from "../sim/signal.js";
 import { autoInput } from "./autopilot.js";
-import { boxPointOf, playerLight, playerArrow, taskRoute, wayOpenInBox } from "./box.js";
+import { boxPointOf, playerLight, playerArrow, taskRoute, wayOpenInBox, holdsBox, lineTwin } from "./box.js";
 import { TRAIL, TRAIL_MIN_M, REPLAY, chooseScreech } from "./stage.js";
 import { bandsAhead } from "../sim/peds.js";
 import { faultWords, praiseWords } from "./words.js";
@@ -72,6 +73,13 @@ export const STARS_AT = [1.0, 2.5];   // s of delay: at most the first is 3 star
    not anybody reacted (CLAUDE.md, "Encroachment is measured in seconds"). Here an early GO that nobody had to answer is threaded, and a GO
    that made somebody stand on the brakes is the fault: Jay's call for this game. Severity [invented]. */
 export const FORCED_BRAKE = 3;
+/* A FAILURE TO YIELD IS A REACTION (slice 13; Jay, 1 December: "I feel like I'm being punished for gaps I can cleanly get through"). It is read from what an
+   ENTITLED driver DOES because of the player: a deceleration above REACT_AT held for REACT_HOLD, or a loss of REACT_LOSS of speed, over ticks in which the
+   sim's own reason for that driver's slowing names the player. All three numbers [invented, for Jay]. The sim's drivers brake and never swerve (GAME.md,
+   "Wanted later: drivers who swerve"), so a swerve is not modelled and cannot be read here. */
+export const REACT_AT = 1.5;           // m/s^2
+export const REACT_HOLD = 0.3;         // s
+export const REACT_LOSS = 5 / 3.6;     // m/s: 5 km/h
 /* IMPEDED FROM THE BOX (slice 11; Jay, 26 November: "Sitting in the intersection after the light expires and impeding the cross traffic is a violation. Failure to
    take own right of way resulting in impeding of traffic."). Its severity is the failure-to-yield fault's own (FAILED_TO_YIELD, 5): [Jay] that it is a violation of
    that kind, [invented] that it weighs the same. A cross driver counts as HELD when they are waiting (at rest) or braking harder than this, m/s^2 [instrument]. */
@@ -120,7 +128,7 @@ export const roundWorld = (def) => {
 export const newDecision = () => ({ hazard: null, peopleAtGo: null, decideAt: null, goAt: null, openings: [], timing: null, trail: null, replay: null, screech: null, launch: null, made: null, crossedAt: null });
 
 export function startRound(def, { world, me }) {
-  return { def, world, me, ev: newEventState(), events: [], t0: world.t, targetK: me.k, end: null, phase: "approach", target: 0, stop: false, decision: newDecision() };
+  return { def, world, me, ev: newEventState(), events: [], t0: world.t, targetK: me.k, end: null, phase: "approach", target: 0, stop: false, decision: newDecision(), react: { entitled: null, cars: {} } };
 }
 
 /* WHO HOLDS THE WAY, BY THE STOP RULE: a driver the sim says this one must yield to (crossing.js blockedBy, the same call openTo
@@ -223,7 +231,7 @@ export function toDecisionFrom(rs0, k) {
   if (!at) return null;
   if ((rs0.me.k ?? 0) > k) return null;
   if ((rs0.me.k ?? 0) === k) { const p = at.layout.paths[rs0.me.route]; if (p && rs0.me.s > p.stopAt) return null; }
-  let rs = { ...rs0, targetK: k, phase: "approach", target: 0, decision: newDecision(), events: [] };
+  let rs = { ...rs0, targetK: k, phase: "approach", target: 0, decision: newDecision(), events: [], react: { entitled: null, cars: {} } };
   const t0 = rs.world.t;
   /* THE ARRIVAL, RECORDED (slice 3): the car as it stood on each of the last TRAIL seconds of ticks (the car objects themselves; their
      poses are worked out once, at the freeze). Nothing here is read by the sim. */
@@ -290,6 +298,15 @@ export function timingOf(openings, decideAt, now) {
     const first = openings.find((o) => o.from === decideAt || (o.to ?? now) - o.from >= REACTION_FLOOR - EPS) ?? cur;
     return { kind: "inside", delay: now - first.from, from: first.from, missedGap: earlier.some((o) => o.to - o.from >= MISSED_GAP - EPS), atFreeze };
   }
+  /* WAITING THROUGH A WHOLE OPENING IS A MISSED GAP, GO OR NO GO IN ONE (slice 13; the protected arrow is one). A GO into a shut road is "early", and it used to say
+     nothing of an opening the player had let pass: holding through a whole arrow, then going later, scored 3 stars in 26 of 30 arterial-arrow seeds [M, slice 12's
+     report]. An opening that CLOSED while the player held, at least MISSED_GAP long, is a missed gap, and the clock the sim reads (the time since the first opening
+     appeared) runs to this GO: `sinceOpening`. The cost is the timing's own (timingStars, undueDelay at UNDUE): no new number. */
+  const missed = openings.filter((o) => o.to != null && o.to - o.from >= MISSED_GAP - EPS);
+  if (missed.length) {
+    const first = openings.find((o) => o.from === decideAt || (o.to ?? now) - o.from >= REACTION_FLOOR - EPS) ?? missed[0];
+    return { kind: "early", delay: null, from: first.from, missedGap: true, sinceOpening: now - first.from, atFreeze: false };
+  }
   return { kind: "early", delay: null, from: null, missedGap: false, atFreeze: false };
 }
 
@@ -330,23 +347,63 @@ export function clearOfBox(rs) {
   return rs.me.k !== rs.targetK || !p || rs.me.s >= p.clearAt;
 }
 
-/* THE ENTITLED CARS, by the round's own statement: another road user at the player's node whose path CONFLICTS with the player's route, that
-   is not yet past that conflict (blockedBy's own test) and has not yet stopped at its line (`stoppedAt` null -- a car standing at its line
-   brakes for nobody). Read on the world BEFORE a tick, with the speeds of the world after it: the deceleration is the change in speed from
-   one tick to the next, in the round's own tick. Returns the ids braking harder than HARSH_AT. */
-function forcedBrakers(prev, world, me) {
+/* ENTITLED (slice 13): the player owed THIS driver the way, by the sim's own reading -- the question openFor asks, asked of one car. A line round asks
+   crossing.js blockedBy of the player put back at its line at rest (box.js lineTwin: a car that has gone is committed and blockedBy of it would read nobody);
+   a box round asks the box's own question (box.js holdsBox). It is the same call that shuts openFor, never a nearness. */
+export function owesWay(def, me, world, a) {
   const k = me.k ?? 0, L = world.course?.at[k]?.layout;
-  if (!L) return [];
-  const after = new Map(world.actors.map((a) => [a.id, a]));
-  const out = [];
+  if (!L || a.route == null) return false;
+  if (def.waitIn === "box") return holdsBox(me, world, a, playerLight(null, me, world));
+  return blockedBy({ ...lineTwin(me, world), caution: 1 }, a, L, 1, world.t ?? 0, world.lights?.[k]?.live ?? null);
+}
+/* THE SIM'S REASON NAMES THE PLAYER (slice 13), never nearness: whatStops asked of THAT driver names the player as what constrains it most (the car in front in its
+   lane, the car already across its path, the car straddling its lane -- all `leader`), or the driver is held at its line (`held`) by blockedBy of the player. */
+export function namesPlayer(a, me, world) {
+  const k = me.k ?? 0, L = world.course?.at[k]?.layout;
+  if (!L) return false;
+  const w = whatStops(a, world);
+  if (w.leader && w.leader.id === me.id) return true;
+  return !!w.held && blockedBy(a, me, L, a.caution, world.t ?? 0, world.lights?.[k]?.live ?? null);
+}
+
+/* WHO THE PLAYER OWED THE WAY AT GO (slice 13): the ids of every car at the node for which owesWay is true in the world the player is released in. "At that moment" is
+   THE GO, fixed once: asked every tick of a stationary twin at the line it flips the moment the traffic closes up (a car the player had a clean gap on becomes
+   "owed" as it comes nearer), which faulted the oracle in 2 of 445 pooled runs [M, this slice's first run] -- exactly the gap Jay says he got through cleanly. */
+export function entitledAtGo(def, me, world) {
+  const k = me.k ?? 0;
+  return atNode(world, world.actors, k).filter((a) => a.id !== me.id && !a.shadow && !a.player && a.route != null && (a.k ?? 0) === k && owesWay(def, me, world, a)).map((a) => a.id);
+}
+
+/* THE REACTIONS of one tick (slice 13), read on the world BEFORE the tick and the speeds of the world after it (the deceleration is the change in speed from
+   one tick to the next, in the round's own tick). `react` is { entitled: [ids] | null, cars: { id: { run, top, fty, fb } } }: the ticks in a row slowing past REACT_AT, the
+   speed the slowing began at, and whether the fault has been given. A driver counts only if entitled at GO AND while the sim's reason for slowing names the player; a
+   tick it does not, the episode is over. Returns { found: [{ id, fty, fb }], react }: `fb` is a tick harder than HARSH_AT (forcedBrake, which implies failedToYield:
+   one driver, one failedToYield, never two). */
+export function reactionsOf(prev, world, me, def, react, { reasonOf = namesPlayer } = {}) {
+  const k = me.k ?? 0;
+  const entitled = react.entitled ?? entitledAtGo(def, prev.me, prev.world);
+  const after = new Map(world.actors.map((a) => [a.id, a])), next = { ...react.cars }, found = [];
   for (const a of atNode(prev.world, prev.world.actors, k)) {
-    if (a.id === me.id || a.shadow || a.player || a.route == null || (a.k ?? 0) !== k || a.stoppedAt != null) continue;
-    const hit = conflictOf(L, me.route, a.route);
-    if (!hit || a.s > hit.clearOf + CAR.length / 2 + (lenOf(a) - CAR.length)) continue;
+    if (a.id === me.id || a.shadow || a.player || a.route == null || (a.k ?? 0) !== k || !entitled.includes(a.id)) continue;
     const b = after.get(a.id);
-    if (b && (a.v - b.v) / DT > HARSH_AT) out.push(a.id);
+    if (!b) continue;
+    const st = { run: 0, top: null, fty: false, fb: false, ...(next[a.id] ?? {}) };
+    const decel = (a.v - b.v) / DT;
+    const mine = decel > 0 && reasonOf(a, prev.me, prev.world);
+    let fty = false, fb = false;
+    if (mine) {
+      st.run = decel > REACT_AT ? st.run + 1 : 0;
+      st.top = st.top == null ? a.v : Math.max(st.top, a.v);
+      if (!st.fty && (st.run * DT >= REACT_HOLD - EPS || st.top - b.v >= REACT_LOSS - EPS)) fty = true;
+      if (!st.fb && decel > HARSH_AT) fb = true;
+    } else { st.run = 0; st.top = null; }
+    if (fb && !st.fty) fty = true;   // forcedBrake implies failedToYield, for this driver, once
+    if (fty) st.fty = true;
+    if (fb) st.fb = true;
+    next[a.id] = st;
+    if (fty || fb) found.push({ id: a.id, fty, fb });
   }
-  return out;
+  return { found, react: { entitled, cars: next } };
 }
 
 /* WHO THE PLAYER IS HOLDING UP FROM THE BOX (slice 11), derived and never authored: the first cross-traffic car for which ALL THREE hold on this tick --
@@ -399,12 +456,17 @@ export function roundTick(rs, { held } = {}) {
   const { events: found, state } = detect(prev, { me, world, hit: c.hit, contact: c }, rs.ev);
   const events = found.slice();
 
-  /* FORCED BRAKING: from GO until the player has cleared the box, once per car. */
+  /* THE REACTIONS (slice 13): from GO until the player has cleared the box, per entitled driver the sim says is slowing for the player: failedToYield once
+     (a reaction past REACT_AT / REACT_HOLD / REACT_LOSS), forcedBrake once on a tick harder than HARSH_AT, which implies it. */
+  let react = rs.react ?? { entitled: null, cars: {} };
   if (rs.phase === "gone" && rs.decision.goAt != null && me.k === rs.targetK) {
     const pp = pathOf(world, me);
     if (pp && me.s < pp.clearAt) {
-      for (const id of forcedBrakers(prev, world, me)) {
-        if (!rs.events.some((e) => e.id === "forcedBrake" && e.by === id)) events.push({ id: "forcedBrake", t: world.t, severity: FORCED_BRAKE, praise: false, by: id });
+      const r = reactionsOf(prev, world, me, def, react);
+      react = r.react;
+      for (const f of r.found) {
+        if (f.fty) events.push({ id: "failedToYield", t: world.t, severity: FAILED_TO_YIELD, praise: false, by: f.id });
+        if (f.fb) events.push({ id: "forcedBrake", t: world.t, severity: FORCED_BRAKE, praise: false, by: f.id });
       }
     }
   }
@@ -429,23 +491,9 @@ export function roundTick(rs, { held } = {}) {
   const crossed = def.waitIn === "box" ? sameApproach && rs.phase === "gone" : sameApproach && prev.me.s <= path.stopAt && me.s > path.stopAt;
   if (crossed && made == null) {
     made = path.intent; crossedAt = world.t;
-    /* FAILED TO YIELD (review, 24 November; slice 2: the pull-away is the GO, and this is unchanged). Each moment is read in the
-       world before the move, for a sound driver in the player's place (crossing.js openTo, the undue-delay clock's own question).
-       Two kinds of right of way, judged two ways:
-       - THE TURN AT A STOP: pulling away from the line while a driver at a stop sign who has the right of way is still
-         waiting for it (they stopped first, or are on the right). A rule with no judgment in it, so the pull-away alone is it.
-       - A GAP IN MOVING TRAFFIC: the sound driver's gap is conservative (one pull-away it refused had the car 87 m and 9.6 s
-         off), so it counts only if the way was ALSO shut as the player entered -- by which time only a car already committed
-         to the intersection shuts it. The proper measure is the time margin to the entitled car (post-encroachment time,
-         the encroachment ruling): not built.
-       Read at the crossing alone it blamed the player for a rival who stopped after them and went out of turn, both already
-       under way. Rolling in with no pull-away, the crossing is the commitment. All [invented] until Jay rules.
-       On a red, ranRed already says it. */
-    const atEntry = openFor(def, prev.me, prev.world);
-    const failed = launch ? launch.byStop || (!launch.open && !atEntry) : !atEntry;
-    if (!events.some((e) => e.id === "ranRed") && failed) {
-      events.push({ id: "failedToYield", t: world.t, severity: FAILED_TO_YIELD, praise: false });
-    }
+    /* NO FAILED TO YIELD HERE (slice 13). Slices 1 to 12 read it at this tick, from the way having been shut at the pull-away or the entry (openFor); it is now
+       an ENTITLED driver's REACTION between GO and the box cleared (reactionsOf, above), so a gap nobody has to answer is threaded. The pull-away (`launch`) is
+       still recorded: the decision frame and the launch checks read it. */
   }
 
   me = afterContact(me, c, world).me;
@@ -486,7 +534,7 @@ export function roundTick(rs, { held } = {}) {
   else if (me.atEdge) end = { why: "edge" };
   else if (rs.decision.decideAt != null && world.t - rs.decision.decideAt > TIME_CAP) end = { why: "time" };
 
-  let next = { ...rs, me, world, ev: state, events: [...rs.events, ...events], decision: { ...rs.decision, made, crossedAt, launch, hazard }, end };
+  let next = { ...rs, me, world, ev: state, events: [...rs.events, ...events], decision: { ...rs.decision, made, crossedAt, launch, hazard }, react, end };
   /* The openings are kept from the freeze until the car is released. */
   if (next.phase === "waiting") next = trackOpenings(next);
   return next;
@@ -495,8 +543,9 @@ export function roundTick(rs, { held } = {}) {
 /* The stars the TIMING alone earns. */
 export function timingStars(t) {
   if (!t) return 3;
-  if (t.kind === "early") return 3;   // going early is not a timing fault; what it did to the traffic is the verdict's (forcedBrake, failedToYield, contact)
-  return t.delay <= STARS_AT[0] + EPS ? 3 : t.delay <= STARS_AT[1] + EPS ? 2 : 1;
+  if (t.kind === "early" && !t.missedGap) return 3;   // going early is not a timing fault; what it did to the traffic is the verdict's (forcedBrake, failedToYield, contact)
+  const d = t.kind === "early" ? t.sinceOpening : t.delay;   // an early GO after a missed gap is late by the clock of the opening it let pass (timingOf)
+  return d <= STARS_AT[0] + EPS ? 3 : d <= STARS_AT[1] + EPS ? 2 : 1;
 }
 
 /* The verdict. Each id appears once, with a count. */
@@ -520,11 +569,11 @@ export function verdictOf(rs) {
   if (D.made != null && D.made !== def.task) faults.push({ id: "wrongTurn", count: 1, severity: WRONG_TURN, words: faultWords("wrongTurn") });
   /* THE TIMING, once the player has let go. */
   const t = D.timing ?? null;
-  const delay = t?.kind === "inside" ? t.delay : null;
+  const delay = t?.kind === "inside" ? t.delay : t?.missedGap ? t.sinceOpening : null;
   const tStars = timingStars(t);
   if (delay != null && delay >= UNDUE - EPS) faults.push({ id: "undueDelay", count: 1, severity: UNDUE_SEVERITY, words: faultWords("undueDelay") });
   /* THREADED: went before the first opening and nobody had to answer it: no forced braking, no failure to yield, no contact. */
-  if (t?.kind === "early" && rs.end?.why === "through" && !faults.some((f) => ["forcedBrake", "failedToYield", "collision", "struckPerson"].includes(f.id)) && praiseWords("threaded")) praise.push({ id: "threaded", count: 1, words: praiseWords("threaded") });
+  if (t?.kind === "early" && !t.missedGap && rs.end?.why === "through" && !faults.some((f) => ["forcedBrake", "failedToYield", "collision", "struckPerson"].includes(f.id)) && praiseWords("threaded")) praise.push({ id: "threaded", count: 1, words: praiseWords("threaded") });
   if (t?.missedGap) notes.push({ id: "missedGap", count: 1, words: faultWords("missedGap") });
   /* THE HAZARD'S VERDICT (slice 8): a strike is the sim's own struckPerson (stars 0 below: the round ends in contact); a stop short of the person is
      the praise, whatever the reaction time, which is information and not a fault [invented, for Jay]. The reaction runs from the tick the person

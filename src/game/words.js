@@ -10,7 +10,7 @@ export const WORDS = {
   struckBy: "Another driver hit you. Not your fault.",
   ranRed: "You entered the intersection on a red light.",
   rolledStop: "You didn't come to a complete stop at the stop sign.",
-  failedToYield: "You went when someone else had the right of way.",
+  failedToYield: "You went when someone else had the right of way, and they had to react.",   // slice 13: it is read from the other driver's reaction (round.js reactionsOf)
   impededFromBox: "Failure to take your right of way: you held up the cross traffic",   // [Jay, 26 November, the ruling; the wording is the planner's]
   blockingBox: "You stopped inside the intersection.",
   harshBraking: "You braked hard to stop.",

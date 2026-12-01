@@ -19,11 +19,13 @@
    by round.js toDecision, replaces it.
    ===================================================================== */
 import React, { useEffect, useRef, useState } from "react";
-import { Play, RotateCcw, ChevronRight } from "lucide-react";
+import { Play, RotateCcw, ChevronRight, Eye } from "lucide-react";
+import { readJSON, writeJSON } from "../storage.js";
+import { drawReasoning } from "./reason.js";
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
 import { withGameBody } from "./look.js";
 import { drawSet, SET_SIZE } from "./rounds.js";
-import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox } from "./round.js";
+import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
 import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD } from "./control.js";
 import { END_WORDS, TASK_WORDS, LIGHT_WORDS, LIGHT_LABEL, ARROW_LABEL, delayWords, reactionWords } from "./words.js";
@@ -41,6 +43,7 @@ import { CAR } from "../sim/traffic.js";
 import { newBoost, boostStep, isHard, lagOf, shakeOf, streaksOf, spawnPuffs, PUFF_S } from "./boost.js";
 
 const DPR_CAP = 2;
+const LEARN_KEY = "yourturn.learn";   // the "Learn" switch, through src/storage.js
 const AFTER_END = 600;    // ms the round keeps drawing after it ends, so the player sees what happened [invented; slice 4: from 1000]
 const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", BG = "#1A1C20";
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -107,12 +110,15 @@ export function drawLight(ctx, lit, arrow) {
 
 /* ONE ROUND ON A CANVAS. The world, the player and the camera are this function's own variables, never React state. `rs0` is the frozen
    round (round.js toDecision); `onEnd(verdict)` is called once, AFTER the loop has been stopped. Returns a stop. */
-export function runRound({ canvas, rs0, onEnd, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d");
   const def = rs0.def;
   const sc = sceneFor(...sceneArgs(def));
   let rs = rs0;
   sc.world = rs.world; sc.me = rs.me;
+  /* THE TAPE (slice 13): the world and the car on every tick from the freeze, kept as references to the world objects the sim already made (as round.js keeps the
+     arrival's), for the "See why" replay and the way bar of the live "Learn" reasoning. A closure variable, never React state; capped at a round's own time cap. */
+  const tape = [{ t: rs.world.t, world: rs.world, me: rs.me }], TAPE_MAX = Math.ceil((TIME_CAP + 10) / DT);
   /* BODY MOTION: on, as MapRoad's default (settings.js bodyMotion: true). Its saved setting is async to load and is not read here. */
   const body = newBody();
   let owed = 0, lastAt = 0, handle = 0, endAt = null, goneAt = null, stopped = false;
@@ -235,6 +241,7 @@ export function runRound({ canvas, rs0, onEnd, raf: schedule = requestAnimationF
       for (let steps = 0; pageMore(owed, steps, performance.now() - sp0); steps++) {
         owed -= DT;
         rs = roundTick(rs);
+        if (tape.length < TAPE_MAX) tape.push({ t: rs.world.t, world: rs.world, me: rs.me });
         if (rs.end && endAt == null) endAt = now;
       }
       owed = pageLeft(owed);
@@ -242,7 +249,7 @@ export function runRound({ canvas, rs0, onEnd, raf: schedule = requestAnimationF
     sc.world = rs.world; sc.me = rs.me;
 
     /* THE END: keep drawing for a second, THEN stop the loop, THEN tell the screen. */
-    if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(verdictOf(rs)); return; }
+    if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(verdictOf(rs), { tape, def, targetK: rs.targetK, decision: rs.decision }); return; }
 
     const me = rs.me;
     /* THE BOOST's state for this frame: hard acceleration after GO, and only then (boost.js isHard). */
@@ -368,6 +375,10 @@ export function runRound({ canvas, rs0, onEnd, raf: schedule = requestAnimationF
       for (const r of arrivalSeconds(world, drawMe)) badge(r.id, `${r.secs}s`, false);
     }
 
+    /* THE REASONING, LIVE (slice 13, the "Learn" switch on the title screen): the claims, the conflict rings, the way bar and the words, over the freeze, the hold
+       and the go (reason.js drawReasoning, the one function the replay uses too). Not during the arrival's replay, whose worlds are earlier ones. */
+    if (learn && !rp && intro >= INTRO_END) drawReasoning(ctx, { ...view, size }, { def, me: rs.me, decision: rs.decision, tape }, rs.world);
+
     /* THE HUD, all on the canvas. */
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     ctx.fillStyle = AMBER; ctx.font = `700 22px ${FONT}`;
@@ -418,10 +429,71 @@ export function runRound({ canvas, rs0, onEnd, raf: schedule = requestAnimationF
   return stop;
 }
 
+/* THE REPLAY, "See why" (slice 13; Jay, 1 December): the decision from the freeze to the end at 1x, from the tape runRound kept, drawn in the game's look with the
+   reasoning over it (reason.js drawReasoning, the same function the live "Learn" switch uses). The camera is the decision frame, eased, the whole way. It plays
+   once and hands back to the result card; a tap on CLOSE (top right) ends it at once. Closure variables only, never React state. */
+export const REPLAY_TAIL = 1.5;   // s held on the last frame before it hands back [invented]
+export const CLOSE_RECT = { w: 92, h: 44, margin: 10 };
+export function runReplay({ canvas, run, onDone, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame }) {
+  const ctx = canvas.getContext("2d"), { tape, def } = run;
+  const sc = sceneFor(...sceneArgs(def)), body = newBody();
+  const t0 = tape[0].t, t1 = tape[tape.length - 1].t;
+  let start = 0, lastAt = 0, handle = 0, stopped = false, shown = null, i = 0;
+  const closeRect = (size) => ({ x: size.w - CLOSE_RECT.w - CLOSE_RECT.margin, y: CLOSE_RECT.margin, w: CLOSE_RECT.w, h: CLOSE_RECT.h });
+  const stop = () => { stopped = true; cancel(handle); canvas.removeEventListener("pointerdown", onDown); };
+  const finish = () => { if (stopped) return; stop(); onDone(); };
+  function onDown(e) {
+    const b = canvas.getBoundingClientRect(), q = { x: e.clientX - b.left, y: e.clientY - b.top };
+    if (inRect(closeRect({ w: canvas.clientWidth, h: canvas.clientHeight }), q.x, q.y)) finish();
+  }
+  canvas.addEventListener("pointerdown", onDown);
+  const tick = (now) => {
+    if (stopped) return;
+    const dpr = Math.min(DPR_CAP, window.devicePixelRatio || 1), size = { w: canvas.clientWidth, h: canvas.clientHeight };
+    if (canvas.width !== Math.round(size.w * dpr) || canvas.height !== Math.round(size.h * dpr)) { canvas.width = Math.round(size.w * dpr); canvas.height = Math.round(size.h * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!start) start = now;
+    const dt = lastAt ? Math.min(0.25, Math.max(0, (now - lastAt) / 1000)) : 0;
+    lastAt = now;
+    const simT = Math.min(t1, t0 + (now - start) / 1000);
+    if ((now - start) / 1000 > t1 - t0 + REPLAY_TAIL) { finish(); return; }
+    while (i < tape.length - 1 && tape[i + 1].t <= simT + 1e-9) i++;
+    const e = tape[i], world = e.world, me = e.me, carry = i === tape.length - 1 ? 0 : Math.min(DT, Math.max(0, simT - e.t));
+    sc.world = world; sc.me = me;
+    body.dt = dt;
+    const actors = actorsOf(withGameBody({ ...sc, world }), carry, body).map((a) => (a.name ? { ...a, name: undefined } : a));
+    const p = driverPose(carriedPlayer(me, carry), world.course);
+    const fr = frameCamera(decisionFrame({ world, me, targetK: run.targetK }), p, size), a = shown ? 1 - Math.exp(-FOLLOW * dt) : 1;
+    shown = shown ? { x: shown.x + (fr.cam.x - shown.x) * a, y: shown.y + (fr.cam.y - shown.y) * a, z: 0, k: shown.k + (fr.k - shown.k) * a, rot: fr.rot } : { ...fr.cam, k: fr.k, rot: fr.rot };
+    const cam = { x: shown.x, y: shown.y, z: 0, rot: shown.rot }, k = shown.k;
+    drawFrame(ctx, size, { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t: world.t + carry, lights: world.lights }, { look: "game" });
+    const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
+    drawReasoning(ctx, { ...view, size }, { def, me, decision: run.decision, tape }, world);
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillStyle = AMBER; ctx.font = `700 22px ${FONT}`;
+    ctx.fillText("SEE WHY", size.w / 2, 14);
+    ctx.fillStyle = "rgba(230,232,236,0.8)"; ctx.font = `13px ${FONT}`;
+    ctx.fillText(`${(simT - t0).toFixed(1)} s from the freeze`, size.w / 2, 42);
+    if (def.light) drawLight(ctx, playerBall(null, me, world), playerArrow(null, me, world));
+    const r = closeRect(size);
+    ctx.fillStyle = "rgba(20,22,26,0.85)"; ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.font = `700 15px ${FONT}`; ctx.textBaseline = "middle"; ctx.fillText("CLOSE", r.x + r.w / 2, r.y + r.h / 2);
+    handle = schedule(tick);
+  };
+  handle = schedule(tick);
+  return stop;
+}
+
 export default function Game() {
   const canvasRef = useRef(null);
   const frozen = useRef(null);                      // the frozen round the loop starts from
-  const [phase, setPhase] = useState("title");      // title | building | round | result | summary
+  const [phase, setPhase] = useState("title");      // title | building | round | result | replay | summary
+  /* THE "LEARN" SWITCH (slice 13): draws the game's reasoning live. Stored through src/storage.js, read once on mount, changed on the title screen only. */
+  const [learn, setLearn] = useState(false);
+  const runRef = useRef(null);                      // the last round's tape, for "See why" (set when the round ends)
+  useEffect(() => { let off = false; readJSON(LEARN_KEY, false).then((v) => { if (!off) setLearn(v === true); }).catch(() => {}); return () => { off = true; }; }, []);
+  const flipLearn = () => { const v = !learn; setLearn(v); writeJSON(LEARN_KEY, v).catch(() => {}); };
   const [plan, setPlan] = useState([]);              // the set: five { type, pool, seed, cars }
   const [ix, setIx] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -447,19 +519,25 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     return runRound({
-      canvas: canvasRef.current, rs0: frozen.current,
+      canvas: canvasRef.current, rs0: frozen.current, learn,
       /* The loop has stopped; only now does React hear of the round. */
-      onEnd: (v) => { setVerdict(v); setStars((s) => { const n = s.slice(); n[ix] = v.stars; return n; }); setPhase("result"); },
+      onEnd: (v, run) => { runRef.current = run; setVerdict(v); setStars((s) => { const n = s.slice(); n[ix] = v.stars; return n; }); setPhase("result"); },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, ix, attempt]);
+
+  /* "SEE WHY": the replay of the round just played, over the same canvas; it hands back to the result card when it ends or is closed. */
+  useEffect(() => {
+    if (phase !== "replay" || !canvasRef.current || !runRef.current) return undefined;
+    return runReplay({ canvas: canvasRef.current, run: runRef.current, onDone: () => setPhase("result") });
+  }, [phase]);
 
   const total = stars.reduce((s, n) => s + (n ?? 0), 0);
   const isLast = ix >= plan.length - 1;
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
   const play = () => { const p = drawSet((Math.random() * 2 ** 31) >>> 0); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "title"); };
 
-  if (phase === "round") {
+  if (phase === "round" || phase === "replay") {
     return (
       <div style={S.fill}>
         <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block", touchAction: "none" }} />
@@ -474,6 +552,8 @@ export default function Game() {
           <div style={S.big}>Your Turn</div>
           <div style={S.sub}>{SET_SIZE} intersections. At each, decide: go now, or wait for your turn.</div>
           <button style={S.btn} onClick={play}><Play size={18} /> Play</button>
+          <button style={learn ? S.btn : S.btnGhost} onClick={flipLearn} aria-pressed={learn}><Eye size={18} /> Learn: {learn ? "on" : "off"}</button>
+          <div style={S.dim}>Learn draws the game's reasoning over the road while you play: who has the way, and when it opens.</div>
           <div style={S.stamp}>{BUILD}</div>
         </div>
       )}
@@ -499,6 +579,7 @@ export default function Game() {
           {verdict.praise.map((f) => <div key={f.id} style={S.praise}>{f.words}{f.count > 1 ? ` (×${f.count})` : ""}</div>)}
           {verdict.why === "through" && !verdict.faults.length && !verdict.praise.length && <div style={S.praise}>A clean round.</div>}
           <div style={S.row}>
+            {runRef.current?.tape?.length > 1 && <button style={S.btnGhost} onClick={() => setPhase("replay")}><Eye size={18} /> See why</button>}
             <button style={S.btnGhost} onClick={() => { setAttempt((a) => a + 1); setPhase("building"); }}><RotateCcw size={18} /> Try again</button>
             <button style={S.btn} onClick={() => { if (isLast) setPhase("summary"); else { setIx(ix + 1); setPhase("building"); } }}>{isLast ? "See your set" : "Next"} <ChevronRight size={18} /></button>
           </div>

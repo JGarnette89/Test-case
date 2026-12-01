@@ -82,6 +82,17 @@ export function late(x) {
   } };
 }
 
+/* offset(x): go at a FIXED offset after the freeze, whatever the road is doing (slice 13: a GO at a fixed early moment, the clean-thread and reaction samples). `T.goOpen` records
+   whether the way was open at that moment by the check's own reading (openOf), `T.goAt` when. */
+export function offset(x) {
+  const T = tracker();
+  return { T, policy: (rs) => {
+    T.see(rs);
+    if (rs.world.t - rs.decision.decideAt >= x - EPS) { T.goOpen = openOf(rs); T.goAt = rs.world.t; return "go"; }
+    return "hold";
+  } };
+}
+
 /* creep: hold until the first opening has run REACTION_FLOOR (as the oracle does), then go at a THIRD of the limit. */
 export const CREEP_OF = 1 / 3;
 export function creep() {

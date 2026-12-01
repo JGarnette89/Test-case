@@ -40,7 +40,10 @@ import { autoInput } from "../src/game/autopilot.js";
 import { HARSH_AT } from "../src/sim/traffic.js";
 import { DT } from "../src/sim/crossing.js";
 import { pageMore, pageLeft, PAGE_STEPS } from "../src/sim/pace.js";
-import { driveDecision, oracle, eager, late, creep, tracker, openOf } from "./lib/round-drive.mjs";
+import { driveDecision, oracle, eager, late, creep, tracker, openOf, offset } from "./lib/round-drive.mjs";
+import { readReactions, owedTo, SPEC } from "./lib/reaction-read.mjs";
+import { drawReasoning, claimsOf, whyWords, wayBar, BAR_PAST, BAR_FROM_BOTTOM, CLAIM_RED, CLAIM_GREY } from "../src/game/reason.js";
+import { poseOnGraph as poseOnGraphR } from "../src/sim/graph.js";
 import { loadMap } from "../src/map/load.js";
 import { openTo, AT_REST, atNode, blockedBy, conflictOf, CAR, poseOf, carriedWorld, carriedPose } from "../src/sim/crossing.js";
 import { viewOf } from "../src/iso/project.js";
@@ -177,7 +180,7 @@ function orderScan(rs, acc, name, atFreeze) {
 }
 
 console.log("\n2. THE ORACLE (hold until the first opening has run REACTION_FLOOR, then go) PASSES EVERY POOLED SEED");
-const holds = [], oracleForced = [], goToEnd = [];
+const holds = [], oracleForced = [], oracleFty = [], oracleNotes = [], goToEnd = [];
 {
   const bad = [];
   for (const x of POOLED) {
@@ -187,6 +190,8 @@ const holds = [], oracleForced = [], goToEnd = [];
     const v = r.verdict;
     if (!(r.rs.end?.why === "through" && v.made === x.type.task && v.stars === 3 && v.faults.length === 0)) bad.push(`${tag(x)}(${r.rs.end?.why},${v.stars}*,[${ids(v)}])`);
     if (ids(v).includes("forcedBrake")) oracleForced.push(tag(x));
+    if (ids(v).includes("failedToYield")) oracleFty.push(tag(x));
+    if (v.notes.some((n) => n.id === "missedGap") || ids(v).includes("undueDelay")) oracleNotes.push(tag(x));
     if (x.pool === "wait") holds.push(r.rs.decision.goAt - r.rs.decision.decideAt);
   }
   check(bad.length === 0, `all ${POOLED.length} end through, make the task, earn 3 stars with no fault${bad.length ? ` -- not ${bad.slice(0, 6).join(" ")}` : ""}`);
@@ -285,49 +290,18 @@ console.log("\n7. DETERMINISTIC");
   check(all === 80 * SET_SIZE && n + hz === all && Math.abs(w / n - 0.7) < 0.08, `over 80 sets, the wait pool is drawn ${((100 * w) / n).toFixed(0)}% of the plain draws (0.7 asked; ${hz} of ${all} draws were hazard rounds, ${(100 * hz / all).toFixed(0)}% against HAZARD_P 35% from the types that have a pool), every seed from its own pool [M, this run]`);
 }
 
-console.log("\n8. failedToYield (SLICE 1's RULE): THE EAGER POLICY IS THE GO");
+console.log("\n8. failedToYield IS A REACTION (SLICE 13; Jay, 1 December): slice 1's pull-away and entry lines are retired, the rule itself is section 25");
 {
-  /* The rule, stated here from the sim's own calls, on every pooled seed (and the extra seeds of each type, so the stop rule and the gap rule
-     are each exposed): read tick by tick -- the last pull-away from rest within LAUNCH_SPAN of the line before the crossing: whether a
-     sound driver standing there had an opening (openTo), who the sim says it had to yield to, each with the control their road POSTS in
-     the round's own map data -- and whether the way was open on the crossing tick. */
-  const postedOf = (type) => Object.fromEntries(type.map().roads.map((r) => [r.id, r.control?.end ?? "none"]));
-  const seeds = [...POOLED.map((x) => ({ type: x.type, seed: x.seed }))];
-  for (const type of TYPES) for (let s = 1; s <= 40; s++) if (!type.pools.now.includes(s) && !type.pools.wait.includes(s)) seeds.push({ type, seed: s });
-  const rows = [];
-  for (const x of seeds) {
-    const posted = postedOf(x.type);
-    let cross = null, launch = null;
-    const r = driveDecision(x.type, x.seed, x.type.cars, eager, {
-      onTick: (before, after) => {
-        if (!before.me || before.decision.crossedAt != null || before.phase !== "gone") return;
-        const L = before.world.course.at[before.me.k].layout, p = L.paths[before.me.route];
-        if (before.me.k === before.targetK && (before.me.v ?? 0) < AT_REST && (after.me.v ?? 0) >= AT_REST && before.me.s <= p.stopAt && p.stopAt - before.me.s < LAUNCH_SPAN) {
-          const sound = { ...before.me, caution: 1 };
-          const holders = atNode(before.world, before.world.actors, before.me.k).filter((a) => a.id !== before.me.id && blockedBy(sound, a, L, 1, before.world.t));
-          launch = { open: openTo(sound, before.world, 1), byStop: holders.some((a) => !a.going && posted[L.legs[L.paths[a.route].from].road] === "stop") };
-        }
-        if (after.decision.crossedAt != null) {
-          const open = openTo({ ...before.me, caution: 1 }, before.world, 1);
-          cross = { open, launchOpen: launch?.open ?? null, byStop: !!launch?.byStop, launched: !!launch, expected: launch ? launch.byStop || (!launch.open && !open) : !open };
-        }
-      },
-    });
-    if (r) rows.push({ ...x, r, cross });
-  }
-  const crossed = rows.filter((x) => x.cross), flagged = (x) => ids(x.r.verdict).includes("failedToYield");
-  const byStop = crossed.filter((x) => x.cross.byStop), bothShut = crossed.filter((x) => !x.cross.byStop && x.cross.launched && x.cross.launchOpen === false && !x.cross.open);
-  const gapOnly = crossed.filter((x) => !x.cross.byStop && x.cross.launchOpen === false && x.cross.open), openBoth = crossed.filter((x) => x.cross.launchOpen === true && x.cross.open);
-  console.log(`        eager runs that crossed: ${crossed.length} of ${rows.length}; held by a waiting driver at a stop sign at the pull-away ${byStop.length}; shut by a gap at the pull-away and still at the entry ${bothShut.length}; shut at the pull-away and open by the entry ${gapOnly.length}; open at both ${openBoth.length} [M, this run]`);
-  check(byStop.length >= 3, `eager: EXPOSURE the stop rule held the way at the pull-away in ${byStop.length} runs, at least 3`);
-  check(byStop.every(flagged), `eager: failedToYield in every one of them${byStop.filter((x) => !flagged(x)).length ? ` -- not ${byStop.filter((x) => !flagged(x)).slice(0, 6).map(tag).join(" ")}` : ""}`);
-  check(gapOnly.length >= 3 && openBoth.length >= 3, `eager: EXPOSURE a gap shut at the pull-away but open by the entry in ${gapOnly.length} runs and open at both in ${openBoth.length}, at least 3 each`);
-  check(![...gapOnly, ...openBoth].some(flagged), `eager: failedToYield in none of those ${gapOnly.length + openBoth.length}${[...gapOnly, ...openBoth].filter(flagged).length ? ` -- in ${[...gapOnly, ...openBoth].filter(flagged).slice(0, 6).map(tag).join(" ")}` : ""}`);
-  const disagree = crossed.filter((x) => x.cross.expected !== flagged(x));
-  check(disagree.length === 0, `eager: the verdict is the rule, run by run, in all ${crossed.length} (shut-at-both cases: ${bothShut.length})${disagree.length ? ` -- not ${disagree.slice(0, 6).map(tag).join(" ")}` : ""}`);
+  /* SLICE 13 RETIRES THIS SECTION'S SLICE 1 LINES, it does not loosen them: Jay ruled that going into a gap is a failure to yield only if a driver with the right of way
+     REACTS ("I feel like I'm being punished for gaps I can cleanly get through"). The lines that held `failedToYield` to the way having been shut at the pull-away or
+     at the entry (the stop rule's "pulling away from a stop sign while somebody who stopped first waits" among them) asserted the rule Jay replaced; what replaces each is
+     in section 25, which reads the rule from the sim's own calls with a second statement of it. What stays here is what was never about the rule's shape. */
   const oracleRuns = POOLED.slice(0, 60).map((x) => driveDecision(x.type, x.seed, x.type.cars, oracle));
   const pulled = oracleRuns.filter((r) => r.rs.decision.launch != null);
   check(pulled.length >= 30 && pulled.every((r) => !ids(r.verdict).includes("failedToYield")), `oracle control: it pulled away from rest at the line in ${pulled.length} of ${oracleRuns.length} runs, at least 30, and has failedToYield in none`);
+  /* The fault is raised in ONE place, the reaction. Source text: a second `id: "failedToYield"` is a second rule. */
+  const src = readFileSync(new URL("../src/game/round.js", import.meta.url), "utf8");
+  check((src.match(/id: "failedToYield"/g) ?? []).length === 1 && /for \(const f of r\.found\) \{\s*if \(f\.fty\) events\.push\(\{ id: "failedToYield"/.test(src), "round.js raises failedToYield in exactly one place, from reactionsOf's findings, and nowhere at the pull-away or the entry (source text)");
 }
 
 console.log("\n9. THE VERDICT TABLE, ON STATED INPUTS");
@@ -603,28 +577,17 @@ console.log("\n13. THE STOPPING ORDER (slice 5): numbered from stoppedAt, held t
   check(secsWrong.length === 0, `each is labelled with its own distance to the conflict over its speed, in whole seconds, and no other car is${secsWrong.length ? ` -- not ${secsWrong.slice(0, 5).join(" ")}` : ""}`);
 }
 
-console.log("\n14. FORCED BRAKING AND THREADING THE NEEDLE (slice 5): the traffic's own tick-to-tick braking, past HARSH_AT");
+console.log("\n14. FORCED BRAKING AND THREADING THE NEEDLE (slice 5, slice 13): the traffic's own tick-to-tick braking, past HARSH_AT, by an entitled driver the sim's reason says is braking for the player");
+const eagerRead = [];
 {
-  /* THE CHECK'S OWN READING, tick by tick on every eager run: from GO until the player is clear of the box, any other road user at the node
-     whose path conflicts with the player's, not yet past the conflict and not yet stopped at its line, whose speed fell by more than HARSH_AT
-     over one tick (the speed before the tick minus the speed after it, over DT). */
+  /* THE CHECK'S OWN READING (tools/lib/reaction-read.mjs), tick by tick on every eager run: from GO until the player is clear of the box, an ENTITLED driver (owed the way at GO)
+     whose speed fell by more than HARSH_AT over one tick on a tick the sim's own reason (whatStops) names the player. Slice 13: forcedBrake is the severe reading of the
+     SAME reaction failedToYield is, so a hard stop for a red light or the car ahead is not one. */
   const rows = [];
   for (const x of POOLED) {
-    let hard = false;
-    const r = driveDecision(x.type, x.seed, x.type.cars, eager, { onTick: (before, after) => {
-      if (before.phase !== "gone" || before.me.k !== before.targetK) return;
-      const L = before.world.course.at[before.targetK].layout, q = L.paths[after.me.route];
-      if (!(after.me.s < q.clearAt)) return;
-      const next = new Map(after.world.actors.map((a) => [a.id, a]));
-      for (const a of atNode(before.world, before.world.actors, before.targetK)) {
-        if (a.id === before.me.id || a.shadow || a.player || a.route == null || a.stoppedAt != null) continue;
-        const hit = conflictOf(L, before.me.route, a.route);
-        if (!hit || a.s > hit.clearOf + CAR.length / 2 + (lenOf(a) - CAR.length)) continue;
-        const b = next.get(a.id);
-        if (b && (a.v - b.v) / DT > HARSH_AT) hard = true;
-      }
-    } });
-    rows.push({ x, r, hard });
+    const R = readReactions(x.type, x.seed, x.type.cars, eager);
+    eagerRead.push({ x, R });
+    rows.push({ x, r: R.r, hard: R.harsh.size > 0 });
   }
   const has = (e, id) => ids(e.r.verdict).includes(id), wait = rows.filter((e) => e.x.pool === "wait");
   const hardRuns = rows.filter((e) => e.hard), calm = rows.filter((e) => !e.hard);
@@ -1757,7 +1720,7 @@ console.log(`\n24. A COMPLEX INTERSECTION (WORK-game-slice12): two arterials, a 
     check(sixAtArrow.length >= 5, `EXPOSURE: ${sixAtArrow.length} runs went 6 s into the opening with the arrow still lit (at least 5)`);
     /* THE SPEC'S "marked undue delay, or the report says what the detectors do": the marked runs are counted and the unmarked ones are NAMED in the report, not asserted away. */
     const marked = sixAtArrow.filter((e) => e.r.verdict.faults.some((f) => f.id === "undueDelay")), unmarked = sixAtArrow.filter((e) => !marked.includes(e));
-    check(marked.length >= Math.ceil(sixAtArrow.length / 2), `a player who holds 6 s of the arrow is marked undue delay in ${marked.length} of ${sixAtArrow.length} runs (the sim's own detector, events.js, and the round's timing; the majority is the line, the rest are reported [invented floor]); NOT marked: ${unmarked.map((e) => `${e.seed} (${e.r.verdict.stars}*)`).join(" ") || "none"}`);
+    check(marked.length === sixAtArrow.length, `a player who holds 6 s of the arrow is marked undue delay in ${marked.length} of ${sixAtArrow.length} runs, ALL of them since slice 13 (a GO into a shut road after an opening let pass is timed from that opening: round.js timingOf; slice 12 asserted a majority and named seeds 56 and 76); NOT marked:${unmarked.map((e) => `${e.seed} (${e.r.verdict.stars}*)`).join(" ") || "none"}`);
     const tally = (rows) => { const m = {}; for (const e of rows) { const k = `${e.r.verdict.stars}*[${e.r.verdict.faults.map((f) => f.id)}]${e.litAtGo ? "" : " arrow over"}`; m[k] = (m[k] ?? 0) + 1; } return JSON.stringify(m); };
     console.log(`        REPORT (what the detectors do), over the ${o.length} wait seeds [M, this run]: go at the first opening plus REACTION_FLOOR ${tally(o)}; plus 6 s ${tally(six)}; plus 12 s, past the arrow's end ${tally(twelve)}`);
     check(twelve.some((e) => !e.litAtGo), `EXPOSURE: ${twelve.filter((e) => !e.litAtGo).length} runs held through the whole arrow (the go came after it had ended), so the report line above has its case`);
@@ -1791,6 +1754,197 @@ console.log(`\n24. A COMPLEX INTERSECTION (WORK-game-slice12): two arterials, a 
 
 { const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
   check(/actorsOf\(withGameBody\([^\n]*\)\.map\(\(a\) => \(a\.name \? \{ \.\.\.a, name: undefined \} : a\)\)/.test(src), "no name tags: the game drops every actor's name before drawFrame (Jay, 29 November; source text)"); }
+
+console.log("\n25. SCORING BY REACTION, AND THE REASONING DRAWN (WORK-game-slice13; Jay, 1 December)");
+{
+  /* The rule is read TWICE: round.js reactionsOf, and tools/lib/reaction-read.mjs, a second statement from the sim's calls and the spec's numbers (REACT_AT 1.5 m/s^2 held 0.3 s, or 5 km/h
+     lost, over ticks in which whatStops names the player, for a driver the player owed the way at GO). The two must name the SAME drivers, run by run. [invented, for Jay: all three numbers.] */
+  const WAIT = [...TYPES, ...SIGNAL_TYPES].flatMap((type) => type.pools.wait.map((seed) => ({ type, pool: "wait", seed })));
+  const evs = (r, id) => r.rs.events.filter((e) => e.id === id);
+  const bys = (r, id) => new Set(evs(r, id).map((e) => e.by));
+  const same = (p, q) => p.size === q.size && [...p].every((v) => q.has(v));
+  const offRead = WAIT.map((x) => ({ x, R: readReactions(x.type, x.seed, x.type.cars, () => offset(1.0)) }));
+  const runs = [...eagerRead, ...offRead].filter((e) => e.R);
+  const shut = (e) => (e.R.r.T.goOpen !== undefined ? e.R.r.T.goOpen === false : e.R.r.T.freezeOpen === false);
+  const faultIds = (e) => ids(e.R.r.verdict), praised = (e, id) => e.R.r.verdict.praise.some((p) => p.id === id);
+  console.log(`        ${runs.length} runs read: eager over the ${eagerRead.length} plain pooled seeds, and a GO ${1.0} s after the freeze over the ${offRead.filter((e) => e.R).length} wait seeds of every type [M, this run]; SPEC ${JSON.stringify({ accel: SPEC.accel, hold: SPEC.hold, lossKmh: +(SPEC.loss * 3.6).toFixed(2) })}`);
+
+  console.log("  25.1 A GAP NOBODY HAS TO ANSWER IS THREADED");
+  {
+    const clean = runs.filter((e) => shut(e) && e.R.reacted.size === 0 && e.R.r.rs.end?.why === "through" && !faultIds(e).some((f) => f === "collision" || f === "struckPerson"));
+    check(clean.length >= 10, `EXPOSURE: ${clean.length} GOs while the way was shut (the check's own openOf) that no entitled driver reacted to, the round through and no contact (at least 10) [M, this run]`);
+    const wrong = clean.filter((e) => faultIds(e).includes("failedToYield") || faultIds(e).includes("forcedBrake") || !praised(e, "threaded") || e.R.r.rs.decision.timing?.kind !== "early");
+    check(wrong.length === 0, `none of them has failedToYield or forcedBrake, and every one is praised "threaded" on an early GO${wrong.length ? ` -- not ${wrong.slice(0, 5).map((e) => `${tag(e.x)}[${faultIds(e)}]`).join(" ")}` : ""}`);
+    const types = new Set(clean.map((e) => e.x.type.id));
+    check(types.size >= 3, `EXPOSURE: the clean threads come from ${types.size} round types (at least 3): ${[...types].join(", ")}`);
+  }
+
+  console.log("  25.2 A DRIVER WHO REACTS IS THE FAULT, AND THE HARD BRAKE IS THE SAME DRIVER'S");
+  {
+    const reacting = runs.filter((e) => e.R.reacted.size > 0), harsh = runs.filter((e) => e.R.harsh.size > 0);
+    check(reacting.length >= 10, `EXPOSURE: ${reacting.length} GOs where an entitled driver reacted, read by the check itself (at least 10) [M, this run]`);
+    const noAttr = reacting.filter((e) => !same(bys(e.R.r, "failedToYield"), e.R.reacted));
+    check(noAttr.length === 0, `each gets failedToYield, attributed to exactly the drivers the check read reacting${noAttr.length ? ` -- not ${noAttr.slice(0, 5).map((e) => `${tag(e.x)} read ${[...e.R.reacted]} gave ${[...bys(e.R.r, "failedToYield")]}`).join("; ")}` : ""}`);
+    const noCount = reacting.filter((e) => { const f = e.R.r.verdict.faults.find((q) => q.id === "failedToYield"); return !f || f.count !== e.R.reacted.size || f.severity !== 5 || evs(e.R.r, "failedToYield").length !== e.R.reacted.size; });
+    check(noCount.length === 0, `one failedToYield per driver, never two (count = the drivers read, severity 5)${noCount.length ? ` -- not ${noCount.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    check(harsh.length >= 1, `EXPOSURE: ${harsh.length} runs where an entitled driver, named by the sim's reason, braked past HARSH_AT (at least 1) [M, this run]`);
+    const noHarsh = runs.filter((e) => !same(bys(e.R.r, "forcedBrake"), e.R.harsh) || ![...e.R.harsh].every((id) => bys(e.R.r, "failedToYield").has(id)));
+    check(noHarsh.length === 0, `forcedBrake is exactly the drivers read braking harder than HARSH_AT, and each of them has failedToYield too, in all ${runs.length} runs${noHarsh.length ? ` -- not ${noHarsh.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    const extra = runs.filter((e) => !same(bys(e.R.r, "failedToYield"), e.R.reacted));
+    check(extra.length === 0, `and failedToYield is raised by no driver the check did not read reacting, in all ${runs.length} runs${extra.length ? ` -- not ${extra.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    check(reacting.every((e) => e.R.r.verdict.stars === 0 || e.R.r.rs.end?.why !== "through"), "a failedToYield (severity 5) is 0 stars in every run that has one");
+  }
+
+  console.log("  25.3 ATTRIBUTION: A DRIVER WHO SLOWED FOR SOMETHING ELSE IS NEVER COUNTED");
+  {
+    /* An entitled driver slowing past the thresholds on ticks where the sim's reason does NOT name the player: its own red, the car ahead of it. Each run with such a driver, read apart from
+       any tick on which the reason did name the player. */
+    const elseRuns = runs.filter((e) => [...e.R.slowedElse].some((id) => !e.R.reacted.has(id)));
+    check(elseRuns.length >= 3, `EXPOSURE: ${elseRuns.length} runs where an entitled driver slowed past the thresholds for something other than the player (the sim's reason did not name it) and was never named (at least 3) [M, this run]`);
+    const counted = elseRuns.filter((e) => [...e.R.slowedElse].filter((id) => !e.R.reacted.has(id)).some((id) => bys(e.R.r, "failedToYield").has(id) || bys(e.R.r, "forcedBrake").has(id)));
+    check(counted.length === 0, `none of those drivers has failedToYield or forcedBrake${counted.length ? ` -- counted in ${counted.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    /* ...and nearness is not the reason: those drivers were at the player's node, with a path that conflicts, in the world the player was released in. */
+    check(elseRuns.every((e) => e.R.entitled.length > 0), "every one of them was an entitled driver: near the player and owed the way at GO, and still not counted");
+  }
+
+  console.log("  25.4 THE ORACLE IS NEVER MARKED");
+  {
+    check(POOLED.length >= 100, `EXPOSURE: section 2 drove the oracle through ${POOLED.length} plain pooled seeds (at least 100)`);
+    check(oracleFty.length === 0 && oracleNotes.length === 0, `the oracle has no failedToYield, no missedGap and no undueDelay in any of them${oracleFty.length || oracleNotes.length ? ` -- in ${[...oracleFty, ...oracleNotes].slice(0, 8).join(" ")}` : ""} (section 2 holds the 3 stars; 24.4 the arterial seeds)`);
+  }
+
+  console.log("  25.5 THE REASONING DRAWN: THE WAY EQUALS openFor ON EVERY TICK, THE CLAIM IS THE SIM'S CONFLICT GEOMETRY");
+  const tapes = [];
+  {
+    const SAMPLE = [...TYPES, ...SIGNAL_TYPES].flatMap((t) => t.pools.wait.slice(0, 2).map((seed) => ({ type: t, seed })));
+    for (const x of SAMPLE) {
+      const tape = [];
+      const r = driveDecision(x.type, x.seed, x.type.cars, () => offset(1.0), { onTick: (b, a) => { if (!tape.length) tape.push({ t: b.world.t, world: b.world, me: b.me }); tape.push({ t: a.world.t, world: a.world, me: a.me }); } });
+      if (r) tapes.push({ x, r, tape });
+    }
+    check(tapes.length >= 12, `EXPOSURE: ${tapes.length} sampled rounds recorded tick by tick (at least 12), ${tapes.reduce((n, e) => n + e.tape.length, 0)} ticks`);
+    let nOpen = 0, nShut = 0, bad = [], cellsBad = 0;
+    for (const { x, tape } of tapes) {
+      const last = tape[tape.length - 1].t;
+      for (let now = tape[0].t; now < last + BAR_PAST / 2; now += BAR_PAST / 2) {
+        const at = Math.min(now, last), cells = wayBar(x.type, tape, at);
+        if (cells.length !== tape.filter((e) => e.t <= at + 1e-9 && e.t >= at - BAR_PAST - 1e-9).length) cellsBad++;
+      }
+      for (const e of tape) {
+        const want = !!openOf({ def: x.type, me: e.me, world: e.world });
+        if (e.open === undefined || e.open !== want) bad.push(`${tag(x)}@${e.t.toFixed(2)}`);
+        if (want) nOpen++; else nShut++;
+      }
+    }
+    check(nOpen >= 30 && nShut >= 100, `EXPOSURE: the sampled ticks have the way open ${nOpen} times and shut ${nShut} (at least 30 and 100) [M, this run]`);
+    check(bad.length === 0 && cellsBad === 0, `the way bar's cell for every one of those ${nOpen + nShut} ticks is the check's own openOf of that tick's world and car, and the bar holds one cell per recorded tick${bad.length ? ` -- not ${bad.slice(0, 5).join(" ")}` : ""}`);
+
+    /* THE CLAIMS, against the sim's conflict geometry stated here from conflictOf, and the drawing against them. */
+    let nClaims = 0, nRest = 0, nMove = 0, nIn = 0; const badClaim = [];
+    for (const { x, tape } of tapes) for (let i = 0; i < tape.length; i += 3) {
+      const { me, world } = tape[i], L = world.course.at[me.k ?? 0].layout, claims = claimsOf(x.type, me, world), rel = relevantIds(world, me);
+      if (claims.length !== rel.length) { badClaim.push(`${tag(x)}@${i}: ${claims.length} claims for ${rel.length} relevant`); continue; }
+      for (const c of claims) {
+        const a = world.actors.find((q) => q.id === c.id), meet = conflictOf(L, a.route, me.route), back = conflictOf(L, me.route, a.route);
+        const moving = a.v > AT_REST || !!a.going, inside = a.s >= meet.a, to = inside ? back.clearOf : meet.a, claims2 = moving && to > a.s;
+        nClaims++; if (!moving) nRest++; else nMove++; if (inside) nIn++;
+        const ok = c.claims === claims2 && c.ring === meet.b && Math.abs(c.nose[0] - (a.s + lenOf(a) / 2)) < 1e-9 && (claims2 ? Math.abs(c.to - to) < 1e-9 : c.to === a.s && c.nose[1] === c.nose[0]);
+        if (!ok) badClaim.push(`${tag(x)}@${i} ${c.id}`);
+      }
+    }
+    check(nRest >= 10 && nMove >= 30 && nIn >= 3, `EXPOSURE: ${nClaims} claims read: ${nRest} cars at rest, ${nMove} moving, ${nIn} already inside the conflict (at least 10, 30 and 3) [M, this run]`);
+    check(badClaim.length === 0, `every claim is the sim's own: a car at rest at its line claims nothing; one moving claims from its nose to conflictOf's first touch (to its last, once inside); its ring is the player's s at that touch${badClaim.length ? ` -- not ${badClaim.slice(0, 5).join("; ")}` : ""}`);
+
+    /* THE DRAWING, on a recording canvas. */
+    const mk = () => {
+      const rec = { strokes: [], arcs: [], rects: [], texts: [] }; let cur = [], arcs = [];
+      const ctx = { fillStyle: "", strokeStyle: "", lineWidth: 1, font: "", textAlign: "", textBaseline: "", lineCap: "", lineJoin: "",
+        save() {}, restore() {}, beginPath() { cur = []; arcs = []; }, moveTo(px, py) { cur.push([px, py]); }, lineTo(px, py) { cur.push([px, py]); }, arc(px, py, r) { arcs.push({ x: px, y: py, r }); },
+        stroke() { if (cur.length) rec.strokes.push({ style: ctx.strokeStyle, pts: cur }); for (const q of arcs) rec.arcs.push({ ...q, style: ctx.strokeStyle }); cur = []; arcs = []; }, fill() {},
+        fillRect(px, py, w, h) { rec.rects.push({ x: px, y: py, w, h, style: ctx.fillStyle }); }, fillText(t, px, py) { rec.texts.push({ t, x: px, y: py }); }, measureText(t) { return { width: 7 * t.length }; } };
+      return { ctx, rec };
+    };
+    const size = { w: 400, h: 760 }, badDraw = []; let frames = 0, red = 0, grey = 0, restRings = 0, barOpen = 0, barShut = 0, wordsMoving = 0;
+    for (const { x, r, tape } of tapes) for (let i = 0; i < tape.length; i += 4) {
+      const e = tape[i], at = e.world.course.at[e.me.k ?? 0].layout.place.at, view = { ...viewOf(8, { x: at.x, y: at.y, z: 0 }, 0, size), size };
+      const { ctx, rec } = mk(), rs = { def: x.type, me: e.me, decision: r.rs.decision, tape: tape.slice(0, i + 1) };
+      const out = drawReasoning(ctx, view, rs, e.world), L = e.world.course.at[e.me.k ?? 0].layout, k = e.me.k ?? 0;
+      frames++;
+      const probe = { def: x.type, me: e.me, world: e.world }, P = (route, s) => { const q = poseOnGraphR(e.world.course, k, route, s); return view.P(q.x, q.y, q.z ?? 0); };
+      const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
+      const claimStrokes = rec.strokes.filter((s2) => s2.style === CLAIM_RED || s2.style === CLAIM_GREY);
+      let want = 0;
+      for (const id of relevantIds(e.world, e.me)) {
+        const a = e.world.actors.find((q) => q.id === id), meet = conflictOf(L, a.route, e.me.route), back = conflictOf(L, e.me.route, a.route);
+        const moving = a.v > AT_REST || !!a.going, inside = a.s >= meet.a, to = inside ? back.clearOf : meet.a, owed = owedTo(probe, a);
+        if (moving && to > a.s) {
+          want++;
+          const s0 = P(a.route, a.s + lenOf(a) / 2), s1 = P(a.route, to + lenOf(a) / 2), st = claimStrokes.find((s2) => near(s2.pts[0], s0) && near(s2.pts[s2.pts.length - 1], s1));
+          if (!st || st.style !== (owed ? CLAIM_RED : CLAIM_GREY)) badDraw.push(`${tag(x)}@${i} claim ${id}${st ? " colour" : ""}`); else if (owed) red++; else grey++;
+        } else restRings++;
+        const ring = rec.arcs.find((q) => near([q.x, q.y], P(e.me.route, meet.b)) && q.style === (owed ? "#ff6a5e" : "#cfd5df"));
+        if (!ring) badDraw.push(`${tag(x)}@${i} ring ${id}`);
+      }
+      if (claimStrokes.length !== want) badDraw.push(`${tag(x)}@${i} ${claimStrokes.length} claim strokes for ${want} claims`);
+      const barY = size.h - BAR_FROM_BOTTOM, cells = rec.rects.filter((q) => q.y === barY && q.h === 12 && (q.style === "#34d27b" || q.style === "#ff3b30")), openNow = !!openOf(probe);
+      if (!cells.length || cells[cells.length - 1].style !== (openNow ? "#34d27b" : "#ff3b30")) badDraw.push(`${tag(x)}@${i} bar`); else if (openNow) barOpen++; else barShut++;
+      const why = whyWords(x.type, e.me, e.world);
+      if (out.words !== (why ?? "The way is open") || !rec.texts.some((q) => q.t === out.words)) badDraw.push(`${tag(x)}@${i} words`);
+      if (openNow !== (why === null)) badDraw.push(`${tag(x)}@${i} words vs way`);
+      for (const c of claimsOf(x.type, e.me, e.world)) if (why && c.holds && c.moving && !c.inside && c.secs != null && why.includes(`${c.secs.toFixed(1)} s away`)) { wordsMoving++; break; }
+    }
+    check(frames >= 60 && red >= 5 && grey >= 5 && restRings >= 10 && barOpen >= 5 && barShut >= 20, `EXPOSURE: ${frames} frames drawn on a recording canvas: ${red} red claims, ${grey} grey, ${restRings} cars at rest with a ring and no band, the bar's last cell open ${barOpen} times and shut ${barShut} (at least 60, 5, 5, 10, 5, 20) [M, this run]`);
+    check(badDraw.length === 0, `in every frame the drawing is the sim's: each claim's band runs from the car's nose to conflictOf's first touch in the colour of whether the player owes the car the way, each ring sits on the player's path at that touch, the bar's last cell is openFor now, and the words are whyWords${badDraw.length ? ` -- not ${badDraw.slice(0, 6).join("; ")}` : ""}`);
+    check(wordsMoving >= 3, `EXPOSURE + words: ${wordsMoving} frames say a moving holder's seconds ("... s away") and the number is the car's distance to the conflict over its speed (at least 3) [M, this run]`);
+
+    /* ONE drawReasoning, used by the replay and by the live toggle: source text. */
+    const gsrc = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), rsrc = readFileSync(new URL("../src/game/reason.js", import.meta.url), "utf8");
+    const others = ["round.js", "rounds.js", "stage.js", "box.js", "words.js", "look.js", "control.js", "boost.js", "autopilot.js"].filter((f) => /function drawReasoning|drawReasoning\s*=/.test(readFileSync(new URL(`../src/game/${f}`, import.meta.url), "utf8")));
+    const live = gsrc.slice(gsrc.indexOf("export function runRound"), gsrc.indexOf("export const REPLAY_TAIL")), replay = gsrc.slice(gsrc.indexOf("export function runReplay"), gsrc.indexOf("export default function"));
+    check((rsrc.match(/export function drawReasoning/g) ?? []).length === 1 && others.length === 0 && !/function drawReasoning/.test(gsrc) && /import \{ drawReasoning \} from "\.\/reason\.js"/.test(gsrc), "there is ONE drawReasoning, in reason.js, and Game.jsx imports it rather than drawing its own (source text)");
+    check(/learn && !rp && intro >= INTRO_END\) drawReasoning\(ctx,/.test(live) && /drawReasoning\(ctx, \{ \.\.\.view, size \}/.test(replay) && (gsrc.match(/drawReasoning\(ctx/g) ?? []).length === 2, "the live toggle (runRound, while `learn`, after the arrival's replay) and the replay (runReplay) call it, and nothing else does (source text)");
+    check(!/useState|setState|useReducer/.test(replay) && replay.length > 2000 && /requestAnimationFrame/.test(replay), `no React state is written inside runReplay's frame loop (${replay.length} characters of source text read)`);
+    check(/<Eye size=\{18\} \/> See why/.test(gsrc) && /setPhase\("replay"\)/.test(gsrc) && /runReplay\(\{ canvas: canvasRef\.current, run: runRef\.current/.test(gsrc), "the result card has a \"See why\" button that plays the replay of the round just played (source text)");
+    check(/readJSON\(LEARN_KEY/.test(gsrc) && /writeJSON\(LEARN_KEY/.test(gsrc) && !/localStorage/.test(gsrc) && /Learn: \{learn \? "on" : "off"\}/.test(gsrc) && /canvas: canvasRef\.current, rs0: frozen\.current, learn,/.test(gsrc), "the Learn switch is on the title screen, kept through src/storage.js (readJSON and writeJSON, never localStorage), and handed to the round (source text)");
+  }
+
+  console.log("  25.6 WAITING THROUGH A WHOLE OPENING IS A MISSED GAP, THE PROTECTED ARROW INCLUDED");
+  {
+    const AA = SIGNAL_TYPES.find((t) => t.id === "arterial-arrow"), MISSED_GAP_ROUND = 1.5;   // the spec's MISSED_GAP, restated: an opening this long let pass is a missed gap [invented, the spec's]
+    const litOf =(rs) => { const w = rs.world, kk = rs.me.k ?? 0, L = w.course.at[kk].layout, p = L.paths[rs.me.route], b = L.legs[p.from].base, live = w.lights?.[kk]?.live ?? null; return movementLight(L.signal, b, p.intent, w.t, live) !== lightAt(L.signal, b, w.t, live); };
+    /* THE HOLD-THROUGH POLICY: wait until the arrow has been lit AND is over, then go at the next opening; the seconds the arrow was lit are counted by the check, tick by tick. */
+    const rows = AA.pools.wait.map((seed) => {
+      let held = null;
+      const make = () => { const T = tracker(); held = { T, litFor: 0, was: false }; return { T, policy: (rs) => { T.see(rs); const l = litOf(rs); if (l) { held.was = true; held.litFor += DT; } return held.was && !l && openOf(rs) ? "go" : "hold"; } }; };
+      const r = driveDecision(AA, seed, AA.cars, make);
+      return r && { seed, r, litFor: held.litFor, went: r.rs.decision.goAt != null };
+    }).filter(Boolean);
+    const long = rows.filter((e) => e.litFor >= MISSED_GAP_ROUND), went = long.filter((e) => e.went);
+    check(long.length >= 10 && went.length >= 5, `EXPOSURE: the arrow was lit at least ${MISSED_GAP_ROUND} s (the check's own tick count) in ${long.length} of ${rows.length} arterial-arrow wait seeds, and the player went after it in ${went.length} (at least 10 and 5) [M, this run]`);
+    const unmarked = went.filter((e) => !e.r.verdict.notes.some((n) => n.id === "missedGap") || e.r.verdict.stars > 2 || !e.r.rs.decision.timing?.missedGap);
+    check(unmarked.length === 0, `holding through the whole arrow, then going, is marked in all ${went.length}: the missed-gap reading (a note, round.js timingOf) with the timing's own stars, 2 or fewer${unmarked.length ? ` -- not ${unmarked.slice(0, 5).map((e) => `${e.seed} ${e.r.verdict.stars}*`).join(" ")}` : ""}`);
+    const never = long.filter((e) => !e.went);
+    console.log(`        the arrow held through, never gone in the time cap: ${never.length} (seeds ${never.map((e) => e.seed).join(" ") || "none"}): ended ${never.map((e) => `${e.r.rs.end?.why} ${e.r.verdict.stars}*`).join(", ") || "-"} [M, this run]`);
+    /* the oracle, going on the arrow, is never marked */
+    let onArrow = 0; const orBad = [];
+    for (const seed of AA.pools.wait) {
+      let litAtGo = null;
+      const make = () => { const o = oracle(); return { ...o, policy: (rs) => { const g = o.policy(rs); if (g === "go" && litAtGo == null) litAtGo = litOf(rs); return g; } }; };
+      const r = driveDecision(AA, seed, AA.cars, make);
+      if (r && litAtGo) onArrow++;
+      if (r && (r.verdict.notes.some((n) => n.id === "missedGap") || ids(r.verdict).includes("undueDelay") || r.verdict.stars !== 3)) orBad.push(seed);
+    }
+    check(onArrow >= 5, `EXPOSURE: the oracle went with the arrow lit in ${onArrow} arterial-arrow wait seeds (at least 5) [M, this run]`);
+    check(orBad.length === 0, `the oracle is never marked there: no missedGap, no undueDelay and 3 stars${orBad.length ? ` -- not ${orBad.slice(0, 5).join(" ")}` : ""}`);
+    /* WHY SEEDS 56 AND 76 WERE NOT MARKED AT 6 s (slice 12): the opening the arrow made closed with the arrow still lit, and the go at +6 s fell into the shut road. */
+    for (const seed of [56, 76]) {
+      const r = driveDecision(AA, seed, AA.cars, () => late(6)), d = r?.rs.decision;
+      if (!d) continue;
+      console.log(`        seed ${seed} at a 6 s delay [M, this run]: openings ${d.openings.map((o) => `${(o.from - d.decideAt).toFixed(2)}..${o.to == null ? "open" : (o.to - d.decideAt).toFixed(2)}`).join(" ")} s after the freeze, GO at +${(d.goAt - d.decideAt).toFixed(2)} s, timing ${d.timing.kind}${d.timing.missedGap ? ` with a missed gap, ${d.timing.sinceOpening.toFixed(1)} s since the opening` : ""}; verdict ${r.verdict.stars}* [${ids(r.verdict)}]`);
+      check(d.timing.kind === "early" && d.timing.missedGap && ids(r.verdict).includes("undueDelay"), `seed ${seed}: the 6 s go fell into a road that had shut after the arrow's opening, so it was "early" with no clock; with the missed gap it is timed from the opening and marked undue delay`);
+    }
+  }
+}
 
 console.log(`\n${failed === 0 ? "ALL PASSED" : `${failed} FAILED`}`);
 process.exit(failed ? 1 : 0);
