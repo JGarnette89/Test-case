@@ -58,3 +58,20 @@ Report which lines fired.
 - Two screenshots: the replay with the reasoning, and the live toggle at the freeze. Look at them.
 - Commit in your worktree, runner records reverted. Do not push.
 - Report under 40 lines: what changed in the verdicts, what the overlay looks like, the sabotages, and departures, plainly.
+
+## REVIEW OUTCOME (planner, 1 December)
+
+- **Accepted as built.** It is on the same base (84781d5), so no rebase was needed. The reviewer's own runs on the final tree all passed:
+  - verify-rounds run alone: ALL PASSED, 593 ok `[M]`;
+  - verify-core: OK;
+  - verify-screens: OK;
+  - `npx vite build`: OK.
+  - The derived set is exactly those three checks (`affected.mjs`). round.js is at SHA-1 58fa0306…, the same as the executor's restore.
+- **Both departures are accepted.**
+  - Entitlement is fixed at GO. Asking it every tick faulted the oracle on clean gaps, which is Jay's complaint itself.
+  - forcedBrake needs entitlement and the sim's reason. A hard stop for a red or for the car ahead is not the player's fault.
+- **The sabotages were run on a derived copy (sections 2, 14 and 25), not on a full run.** Both fired on the lines the spec named. This is accepted for cost, and recorded.
+- **OPEN, FOR JAY (a traffic-law question): going out of turn at a stop sign is no longer a fault.** A driver already at rest at their line cannot "react" by slowing.
+  - The reading that keeps his ruling: an entitled driver at rest who is HELD at their line by the player counts as reacting (they had to wait for someone who should have waited for them).
+  - Not built until he rules.
+- **Unmeasured:** the replay tape's heap on a phone (one world reference per tick, capped at 70 s).
