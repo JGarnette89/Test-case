@@ -1333,10 +1333,11 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
   }
   { const drawn = new Set(); for (let s = 1; s <= 400; s++) for (const x of drawSet(s)) drawn.add(x.type.id);
     const every = [...Array(400)].every((_, i) => drawSet(i + 1).some((x) => SIGNAL_TYPES.some((t) => t.id === x.type.id)));
-    const under = SIGNAL_TYPES.filter((t) => t.pools.now.length < SIGNAL_MIN || t.pools.wait.length < SIGNAL_MIN);
+    /* SLICE 12 REVIEW: "under" is a NON-EMPTY pool under the floor (rounds.js poolsDrawable); an empty pool is a type with one shape, drawn from the other. */
+    const under = SIGNAL_TYPES.filter((t) => [t.pools.now, t.pools.wait].some((p) => p.length > 0 && p.length < SIGNAL_MIN) || (!t.pools.now.length && !t.pools.wait.length));
     check(SIGNAL_TYPES.some((t) => drawn.has(t.id)), `EXPOSURE: a signal round is drawn in the sets (types drawn over 400 sets: ${SIGNAL_TYPES.filter((t) => drawn.has(t.id)).map((t) => t.id).join(", ") || "none"})`);
     check(every, "every one of 400 sets holds a signal round (the set's fifth round, from its own stream)");
-    check(under.length === 0 ? true : under.every((t) => !drawn.has(t.id)), `a signal type with a pool under ${SIGNAL_MIN} is never drawn${under.length ? ` (under, not drawn: ${under.map((t) => `${t.id} now ${t.pools.now.length} wait ${t.pools.wait.length}`).join(", ")})` : ""}`);
+    check(under.length === 0 ? true : under.every((t) => !drawn.has(t.id)), `a signal type with a non-empty pool under ${SIGNAL_MIN} is never drawn${under.length ? ` (under, not drawn: ${under.map((t) => `${t.id} now ${t.pools.now.length} wait ${t.pools.wait.length}`).join(", ")})` : ""}`);
     /* The plain rounds are what they were: the first four of every set are drawn from the plain types by the old stream. */
     const plainOnly = (s) => drawSet(s, TYPES, []);
     check([...Array(200)].every((_, i) => isDeepStrictEqual(drawSet(i + 1).slice(0, SET_SIZE - 1).map((x) => [x.type.id, x.pool, x.seed]), plainOnly(i + 1).slice(0, SET_SIZE - 1).map((x) => [x.type.id, x.pool, x.seed]))), "the first four rounds of every one of 200 sets are the rounds the plain draw gives (only the fifth is a signal round)"); }
@@ -1678,11 +1679,13 @@ console.log(`\n24. A COMPLEX INTERSECTION (WORK-game-slice12): two arterials, a 
     check(AR.pools.now.length >= SIGNAL_MIN && AR.pools.wait.length >= SIGNAL_MIN, `arterial-right: at least ${SIGNAL_MIN} seeds in each pool (now ${AR.pools.now.length}, wait ${AR.pools.wait.length})`);
     check(AA.pools.wait.length >= SIGNAL_MIN, `arterial-arrow: at least ${SIGNAL_MIN} seeds in the wait pool (${AA.pools.wait.length})`);
     /* THE REPORTED SHORT POOL: no seed of 600 searched (200 seeds at each of 4, 8 and 12 cars) had the arrow lit at the freeze, so the type has no `now` pool [M, the search]. The floor stays
-       where it was: the type is not drawn (rounds.js drawSet), and POOL_REPORTS says so in the data. */
+       where it was for every pool that exists; the type is drawn from its wait pool (slice 12 review, rounds.js poolsDrawable), and POOL_REPORTS says why in the data. */
     check(AA.pools.now.length === 0 && !!POOL_REPORTS["arterial-arrow"] && Object.keys(POOL_REPORTS).join() === "arterial-arrow", `REPORTED: arterial-arrow has no now pool (${AA.pools.now.length}) and rounds.js POOL_REPORTS names exactly it`);
     const drawn = new Set(); for (let s = 1; s <= 400; s++) for (const x of drawSet(s)) drawn.add(x.type.id);
     check(drawn.has("arterial-left") && drawn.has("arterial-right"), `EXPOSURE: the arterial types with both pools are drawn in 400 sets (${[...drawn].filter((id) => id.startsWith("arterial")).join(", ")})`);
-    check(!drawn.has("arterial-arrow"), "...and arterial-arrow, with a pool under the floor, is drawn in none of them");
+    /* SLICE 12 REVIEW: a wait-only type is drawn, from its wait pool (rounds.js poolsDrawable). */
+    const arrowRounds = []; for (let s = 1; s <= 400; s++) for (const x of drawSet(s)) if (x.type.id === "arterial-arrow") arrowRounds.push(x);
+    check(arrowRounds.length > 0 && arrowRounds.every((x) => x.pool === "wait" && AA.pools.wait.includes(x.seed)), `arterial-arrow, wait-only, is drawn from its wait pool (${arrowRounds.length} rounds in 400 sets, all wait)`);
   }
 
   console.log("  24.3 THE FREEZES");

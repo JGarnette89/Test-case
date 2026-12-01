@@ -133,7 +133,7 @@ export const HAZARD_MIN = 5;
 /* A SIGNAL TYPE IS DRAWN ONLY WITH AT LEAST THIS MANY SEEDS IN EACH OF ITS POOLS (slice 11) [invented: the floor every pool is held to]. A type with an empty
    `wait` pool is a round where going at once is always right, and that is not the decision the game is about. */
 export const SIGNAL_MIN = 5;
-/* A SIGNAL TYPE WHOSE POOL IS REPORTED SHORT (slice 12): the search found no seed for it, the floor is not lowered, and the type is not drawn (drawSet). verify-rounds 23.0 skips the
+/* A SIGNAL TYPE WHOSE POOL IS REPORTED SHORT (slice 12): the search found no seed for it, the floor is not lowered, and the type is drawn from its wait pool alone (drawSet, poolsDrawable). verify-rounds 23.0 skips the
    floor line for a type named here and 24.2 asserts that the type named is exactly the one whose pool is empty. */
 export const POOL_REPORTS = {
   "arterial-arrow": "no seed of 600 searched (200 at each of 4, 8 and 12 cars) had the arrow lit at the freeze, so there is no `now` pool [M, round-seeds.mjs, 29 November]: a car arriving on a red is at rest and frozen before the arrow lights",
@@ -142,10 +142,14 @@ export const POOL_REPORTS = {
    was from the plain types -- the same stream, the same four rounds, one of each type -- and its FIFTH round, which was one more from a random plain type, is
    a signal round instead, from its own stream (`setSeed ^ 0x7f4a7c15`): so every set seed draws its first four rounds as it always did, and only the fifth
    differs. A signal type with a pool under SIGNAL_MIN is not drawn; with none drawable the set is as it was. */
+/* DRAWABLE (slice 12 review): every pool the type HAS holds at least SIGNAL_MIN seeds, and it has one. The floor is variety, and it holds for each pool that exists;
+   a type whose decision has only one shape (arterial-arrow: you arrive on a red and the arrow comes, never lit at the freeze) is drawn from that pool. */
+const poolsDrawable = (t) => (t.pools.now.length || t.pools.wait.length) > 0 && [t.pools.now, t.pools.wait].every((p) => p.length === 0 || p.length >= SIGNAL_MIN);
 export function drawSet(setSeed, types = TYPES, signals = SIGNAL_TYPES) {
-  const plain = drawPlain(setSeed, types), drawable = signals.filter((t) => t.pools.now.length >= SIGNAL_MIN && t.pools.wait.length >= SIGNAL_MIN);
+  const plain = drawPlain(setSeed, types), drawable = signals.filter(poolsDrawable);
   if (!plain.length || !drawable.length) return plain;
-  const rg = rng((setSeed ^ 0x7f4a7c15) >>> 0), type = drawable[Math.floor(rg() * drawable.length)], pool = rg() < P_WAIT ? "wait" : "now";
+  const rg = rng((setSeed ^ 0x7f4a7c15) >>> 0), type = drawable[Math.floor(rg() * drawable.length)], want = rg() < P_WAIT ? "wait" : "now";
+  const pool = type.pools[want].length ? want : want === "wait" ? "now" : "wait";   // a wait-only type (arterial-arrow) plays its wait pool
   return [...plain.slice(0, SET_SIZE - 1), { type, pool, seed: type.pools[pool][Math.floor(rg() * type.pools[pool].length)], cars: type.cars }];
 }
 function drawPlain(setSeed, types) {

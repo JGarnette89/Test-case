@@ -53,3 +53,42 @@ Each negative line has its case-arose line.
 - One screenshot of each type at the freeze, in `tools/scratch/slice12/`, looked at.
 - Commit in your worktree, runner records reverted. Do not push.
 - Report: the pools, the freezes, what the arrow round does, the sabotage, and departures, plainly.
+
+---
+
+## REVIEW OUTCOME (planner, 1 December 2026)
+
+**Shipped:** the executor's ddc096f, plus this review's change.
+
+**Built:**
+- `arterialSignal`: two arterials, 2 lanes each way, left bays (`BAY_STORAGE` 60 m, after the loader's bay-too-long warning), and the format's `leftArrow` on the player's approach.
+- Three types:
+
+  | type | cars | now | wait |
+  |---|---|---|---|
+  | arterial-left | 4 | 41 | 10 |
+  | arterial-arrow | 12 | 0 | 37 |
+  | arterial-right | 12 | 28 | 12 |
+
+  `[M, round-seeds.mjs, 200 seeds at the chosen count]`
+- The oracle passes all 110 pooled seeds with 3 stars and no fault. No-clipping (23.7) covers them.
+- The HUD's arrow lens reads `playerArrow`.
+
+**Review change: a wait-only type is drawn.** arterial-arrow has no `now` pool, because a car arriving on a red is frozen before the arrow ever lights (0 of 600 seeds). The executor kept the floor and left the type undrawn, correctly not loosening a check. The planner rules:
+- the floor is variety, and it holds for every pool that EXISTS;
+- a type with one shape is drawn from its one pool (rounds.js `poolsDrawable`);
+- arterial-arrow is now 76 of 2000 rounds over 400 sets, all from its wait pool `[M]`;
+- the old line "a signal type with a pool under 5 is never drawn" now reads "a NON-EMPTY pool under 5", and a new line holds the arrow to its wait pool.
+
+**Known gap, moved to slice 13:** a player who holds through the whole arrow is not reliably marked. Holding past it then going gave 3 stars in 26 of 30 `[M, executor]`, because undue delay is read only against the opening at the GO.
+
+**Accepted departures:**
+- the player is started on the bay's route at t=0, so no sim change is needed;
+- section 24.5's undue-delay line asserts a majority (seeds 56 and 76 unmarked, named), until slice 13;
+- the 23.5 regex follows the new draw call;
+- the sabotage (the HUD arrow branch disabled) was verified against the section's source-text lines, not a full run: the arrow-lens line fires. The SHA-1 is byte-identical.
+
+**Checks:**
+- `node tools/verify-rounds.mjs` alone on the review's tree: ALL PASSED, 563 ok.
+- verify-screens: OK.
+- No derived run (src/game and tools only; Jay's usage is low).
