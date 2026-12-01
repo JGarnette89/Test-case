@@ -57,6 +57,13 @@ The decision point is the end of an acceleration lane, or the point where a merg
   - It shows each car's claim on the road ahead, where the player's path crosses theirs, and when the way opens and shuts.
   - It is a learning aid. Drawn live it gives the answer away, which is the player's choice.
 
+## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
+
+- **Jay: "Noted that cars dont ever swerve... Look into adding this at an opportune time, would add some good visual flare and maybe even cause some pileups from a poor merge."**
+- The sim's drivers only brake. A swerve is a car leaving its lane's line to avoid somebody, then returning or not. A swerve into the next lane can then cause a second conflict, and that is the pileup Jay means.
+- **It depends on sim work already scoped and not built** (CLAUDE.md, DECISIONS 10.67-10.68): a car's real position off its lane (`world.realPos`, built behind a switch and off by default), and traffic that perceives by geometry rather than lane membership. Without those, a car that swerved would be seen by nobody.
+- **The opportune time:** with the merge rounds, since a poor merge is the case Jay names. It is to be scoped then as its own slice, with its sim work named.
+
 ## The next intersections (Jay, 26 November)
 
 - **"Adding roads more complex than a 2 or 4 way stop will bring this to the next level."** Jay's order: TRAFFIC LIGHTS first, then YIELD AND MERGE ("Id like to see 1 and 3 mostly"). A wide multi-lane road is not chosen yet.
