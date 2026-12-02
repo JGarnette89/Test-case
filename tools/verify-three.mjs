@@ -11,6 +11,11 @@
    4. THE LIGHTS: at 20 sampled ticks the lit lens of each head is the one lightAt returns (the call the 2D look lights it by), the arrow lens likewise, and a
       signal's stop line is in movementLight's colour.
 
+   5. THE SURROUNDINGS (slice 18): the scenery is deterministic per map and the sim is identical with it built and without; scenery never hides a road user the
+      player needs (no relevant road user nor the player more than 20% covered on screen, at every round freeze at four rotations and every 0.5 s of the oracle's
+      run); no map-edge road end is in view without its continuation covering it (every 0.1 s of the oracle's run, and at a zoomed-out stress view where ends do
+      arise); and the traffic has its own paint, with the player's not among it.
+
    Every negative assertion carries its own line asserting the case arose.
    ===================================================================== */
 import * as THREE from "three";
@@ -30,6 +35,10 @@ import { pedPose } from "../src/sim/peds.js";
 import { walkerPose } from "../src/sim/walkers.js";
 import { driverPose, carriedPlayer } from "../src/sim/drive.js";
 import { lightAt, arrowAt, movementLight } from "../src/sim/signal.js";
+import { driveDecision, oracle } from "./lib/round-drive.mjs";
+import { relevantIds } from "../src/game/stage.js";
+import { VEHICLES } from "../src/sim/traffic.js";
+import { TRAFFIC_PALETTE, PLAYER_PAINT } from "../src/game/three/actors.js";
 
 let failed = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "ok  " : "FAIL:"} ${msg}`); if (!ok) failed++; };
@@ -214,6 +223,178 @@ console.log("\n4. THE LIGHTS: THE LENS LIT IS THE ONE THE 2D LOOK WOULD LIGHT");
   check(arrowSamples > 0 && arrowOk === arrowSamples, `the arrow lens is lit exactly when arrowAt gives an arrow (${arrowOk} of ${arrowSamples})`);
   check(lines.size === 2, `EXPOSURE: the arrow was both on and off over the samples (${[...lines].join(", ")}), so a lens stuck either way would show`);
   check(lineTotal > 0 && lineOk === lineTotal, `every signal's stop line is in movementLight's colour (${lineOk} of ${lineTotal})`);
+}
+
+/* ---- 5. THE SURROUNDINGS ---- */
+console.log("\n5. THE SURROUNDINGS: DETERMINISTIC, DRAWING ONLY, NEVER IN THE WAY, THE ROAD NEVER ENDS, THE TRAFFIC IN ITS OWN PAINT");
+{
+  const COVER_MAX = 0.2;   // [invented, for Jay: "no relevant road user or the player more than 20% covered on screen by scenery"]
+  const caster = new THREE.Raycaster(), cam3 = newCamera();
+
+  /* 5.1 DETERMINISTIC PER MAP, AND DRAWING ONLY */
+  {
+    let same = 0, builds = 0, lots = 0, untouched = 0, simSame = 0, simRuns = 0, tickSamples = 0;
+    const ids = new Set(), sigs = new Set(), seenType = new Set();
+    const roadsOf = (scene) => JSON.stringify(scene.roads.map((q) => q.road.pts)) + JSON.stringify(scene.junctions.map((j) => j.at));
+    for (const r of rounds) {
+      if (seenType.has(r.type.id)) continue;
+      seenType.add(r.type.id);
+      const before = roadsOf(r.scene);
+      const a = buildWorld(r.scene), b = buildWorld(r.scene), sig = (w) => JSON.stringify(w.surroundings.lots.map((l) => [l.kind, +l.x.toFixed(3), +l.y.toFixed(3), +l.h.toFixed(3)]));
+      builds++; lots += a.surroundings.lots.length;
+      if (sig(a) === sig(b)) same++;
+      sigs.add(`${r.type.map().id}|${sig(a)}`); ids.add(r.type.map().id);
+      if (roadsOf(r.scene) === before) untouched++;
+      /* the sim with the world built and drawn every sampled tick, and without: the same actors at the same poses */
+      let w0 = r.rs.world, w1 = r.rs.world;
+      const built = buildWorld(r.scene), A = newActors(new THREE.Group());
+      let same20 = true;
+      const pose = (w) => JSON.stringify(w.actors.map((x) => { const p = poseOf(w, x); return [x.id, p.x, p.y, x.v, x.s]; }));
+      for (let n = 0; n < 20; n++) {
+        for (let i = 0; i < 5; i++) { w0 = step(w0); w1 = step(w1); }
+        updateActors(A, w1.actors.filter((x) => !x.shadow).map((x) => { const p = poseOf(w1, x); return { id: x.id, x: p.x, y: p.y, z: p.z ?? 0, heading: p.rot, kind: x.kind, length: p.length, width: p.width, height: p.height }; }), w1.t);
+        setLights(built, w1.t, w1.lights);
+        tickSamples++;
+        if (pose(w0) !== pose(w1)) same20 = false;
+      }
+      simRuns++; if (same20) simSame++;
+    }
+    console.log(`        [M, this run] ${builds} maps built twice, ${lots} lots, ${ids.size} distinct map ids, ${sigs.size} distinct scenery layouts; sim compared at ${tickSamples} sampled ticks`);
+    check(builds === types.size && builds >= 8 && lots >= builds * 20, `EXPOSURE: scenery arose on every map built (${builds} maps, ${lots} lots)`);
+    check(same === builds, `a map's scenery is the same on every build (${same} of ${builds})`);
+    check(sigs.size >= 3, `EXPOSURE: different maps get different scenery (${sigs.size} layouts), so a scenery that ignored the map would show`);
+    check(untouched === builds, `building the world writes nothing into the roads and junctions the sim's own scene holds (${untouched} of ${builds})`);
+    check(simRuns === types.size && simSame === simRuns, `the sim is identical, same actors at the same poses over 20 sampled ticks, with the 3D world built and drawn each tick and without (${simSame} of ${simRuns} rounds)`);
+  }
+
+  /* the bodies and the rays */
+  const BODY = [[-0.4, -0.4], [0, -0.4], [0.4, -0.4], [-0.4, 0.4], [0, 0.4], [0.4, 0.4]];
+  const bodiesOf = (rs) => {
+    const w = rs.world, ids = new Set(relevantIds(w, rs.me)), out = [];
+    for (const a of w.actors) {
+      if (a.shadow || a.player || !ids.has(a.id)) continue;
+      const p = poseOf(w, a); out.push({ x: p.x, y: p.y, h: p.rot, L: p.length ?? VEHICLES.car.length, W: p.width ?? VEHICLES.car.width, H: p.height ?? VEHICLES.car.height });
+    }
+    const m = driverPose(carriedPlayer(rs.me, 0), w.course);
+    out.push({ x: m.x, y: m.y, h: m.heading, L: VEHICLES.car.length, W: VEHICLES.car.width, H: VEHICLES.car.height, player: true });
+    return { out, relevant: ids.size };
+  };
+  const dirOf = (rot, k, cam) => { applyView(cam3, { k, cam: { x: cam.x, y: cam.y, z: 0 }, rot, size: SIZE }); return cam3.userData.view.B.clone(); };
+  const covered = (world, B, bodies) => {
+    let worst = 0, who = null;
+    const occ = world.surroundings.meshes;
+    for (const b of bodies) {
+      const c = Math.cos((b.h * Math.PI) / 180), s = Math.sin((b.h * Math.PI) / 180);
+      let hit = 0, n = 0;
+      for (const [u, v] of BODY) for (const zz of [0.25, 0.75]) {
+        const lu = u * b.L, lv = v * b.W;
+        caster.set(new THREE.Vector3(b.x + c * lu - s * lv, zz * b.H, b.y + s * lu + c * lv), B); caster.far = 800;
+        n++; if (caster.intersectObjects(occ, false).length) hit++;
+      }
+      if (hit / n > worst) { worst = hit / n; who = b.player ? "player" : "relevant"; }
+    }
+    return { worst, who };
+  };
+  /* the dangling ends from the map's own strokes: an endpoint no other stroke's line comes within 3 m of (the check's own statement, not surroundings.js's) */
+  const endsOf = (type) => {
+    const strokes = type.map().roads.map((q) => q.points), out = [];
+    const segD = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t); };
+    strokes.forEach((pts, i) => { for (const e of [pts[0], pts[pts.length - 1]]) if (!strokes.some((o, j) => j !== i && o.some((_, k) => k + 1 < o.length && segD(e, o[k], o[k + 1]) < 3))) out.push(e); });
+    return out;
+  };
+
+  /* 5.2 NOTHING THE PLAYER NEEDS IS HIDDEN, and 5.3 NO ROAD END IN VIEW WITHOUT ITS CONTINUATION, over the oracle's runs */
+  let towers = 0, towersWanted = 0, towerWish = 0, towerHeight = 0, towersCapped = 0, worstTow = 0, worstTowWhere = "";
+  let freezes = 0, frames05 = 0, framesRun = 0, worstOcc = 0, worstWho = "", worstWhere = "", relSeen = 0, playerSeen = 0, runs = 0;
+  let endsTotal = 0, endsWithCont = 0, inViewDefault = 0, inViewStress = 0, badDefault = 0, badStress = 0, endCountOk = 0, rounds5 = 0;
+  const rotsUsed = new Set(), done = new Set();
+  for (const r of rounds) {
+    if (done.has(r.type.id)) continue;
+    done.add(r.type.id);
+    rounds5++;
+    /* THE TOWERS: the same map with a tall wish (16 m) at each corner of every junction, which the cap must clamp: a positive control for 5.2, since the natural scenery
+       keeps clear of the road by where it is placed and a cap removed from it changes little (the sabotage, below) */
+    const centres = r.scene.junctions.map((j) => j.at), TW = 16;
+    const towersAt = centres.flatMap((c) => [[14, 14], [-14, 14], [14, -14], [-14, -14]].map(([a, b]) => ({ x: c.x + a, y: c.y + b, wish: TW })));
+    const w3 = buildWorld(r.scene), w3T = buildWorld(r.scene, { towers: towersAt }), indep = endsOf(r.type), mine = w3.surroundings.continuations;
+    if (indep.length === w3.surroundings.ends.length) endCountOk++;
+    endsTotal += indep.length;
+    towers += w3T.surroundings.towers.length; towersWanted += towersAt.length;
+    for (const t of w3T.surroundings.towers) { towerWish += t.wish; towerHeight += t.h; if (t.h < t.wish - 1) towersCapped++; }
+    for (const e of indep) if (mine.find((q) => Math.hypot(q.x - e.x, q.y - e.y) < 0.5)) endsWithCont++;
+    const p0 = driverPose(carriedPlayer(r.rs.me, 0), r.rs.world.course), fr0 = frameCamera(decisionFrame(r.rs), p0, SIZE);
+    /* the stress zoom: out until the map's ends are in the picture, the one view where the case arises */
+    const inside = (q) => q[0] >= 0 && q[0] <= SIZE.w && q[1] >= 0 && q[1] <= SIZE.h;
+    let kS = fr0.k;
+    for (let n = 0; n < 60; n++) { applyView(cam3, { k: kS, cam: { x: fr0.cam.x, y: fr0.cam.y, z: 0 }, rot: fr0.rot, size: SIZE }); if (indep.some((e) => inside(screenOf(cam3, SIZE, e.x, e.y, 0)))) break; kS *= 0.9; }
+    kS *= 0.8;   // [instrument] one step wider than the first view that shows an end, so the ends are inside the picture and not on its edge
+    const roadEnds = (rot, cam, k, stress) => {
+      applyView(cam3, { k, cam: { x: cam.x, y: cam.y, z: 0 }, rot, size: SIZE });
+      for (const e of indep) {
+        if (!inside(screenOf(cam3, SIZE, e.x, e.y, 0))) continue;
+        stress ? inViewStress++ : inViewDefault++;
+        const c = mine.find((z) => Math.hypot(z.x - e.x, z.y - e.y) < 0.5), f = c && screenOf(cam3, SIZE, c.far.x, c.far.y, 0);
+        if (!(c && !inside(f))) stress ? badStress++ : badDefault++;
+      }
+    };
+    /* the freeze, at four rotations and the game's own */
+    const B0 = bodiesOf(r.rs); relSeen += B0.relevant; playerSeen++;
+    for (const rot of [fr0.rot, ...[0, 90, 180, 270].map((h) => UP_HEADING - h)]) {
+      const c = covered(w3, dirOf(rot, fr0.k, fr0.cam), B0.out); freezes++; rotsUsed.add(Math.round(rot));
+      const cT = covered(w3T, dirOf(rot, fr0.k, fr0.cam), B0.out);
+      if (cT.worst > worstTow) { worstTow = cT.worst; worstTowWhere = `${r.id} freeze, rot ${Math.round(rot)}`; }
+      if (c.worst > worstOcc) { worstOcc = c.worst; worstWho = c.who; worstWhere = `${r.id} freeze, rot ${Math.round(rot)}`; }
+      roadEnds(rot, fr0.cam, fr0.k, false); roadEnds(rot, fr0.cam, kS, true);
+    }
+    /* the oracle's run: 0.1 s for the road ends, 0.5 s for the occlusion */
+    let i = 0;
+    const res = driveDecision(r.type, r.seed, r.type.cars, oracle, { onTick: (before, rs) => {
+      i++; framesRun++;
+      if (i % 2 && i % 10) return;
+      const pose = driverPose(carriedPlayer(rs.me, 0), rs.world.course), ch = newChase({ x: pose.x, y: pose.y, z: 0 }, pose.heading);
+      if (i % 2 === 0) { roadEnds(ch.rot, pose, fr0.k, false); roadEnds(ch.rot, pose, kS, true); }
+      if (i % 10 === 0) {
+        const B = bodiesOf(rs); relSeen += B.relevant; frames05++; rotsUsed.add(Math.round(ch.rot));
+        const c = covered(w3, dirOf(ch.rot, fr0.k, pose), B.out);
+        const cT = covered(w3T, dirOf(ch.rot, fr0.k, pose), B.out);
+        if (cT.worst > worstTow) { worstTow = cT.worst; worstTowWhere = `${r.id} t+${(rs.world.t - r.rs.world.t).toFixed(1)}s`; }
+        if (c.worst > worstOcc) { worstOcc = c.worst; worstWho = c.who; worstWhere = `${r.id} t+${(rs.world.t - r.rs.world.t).toFixed(1)}s`; }
+      }
+    } });
+    if (res) runs++;
+  }
+  console.log(`        [M, this run] ${freezes} freeze views and ${frames05} run frames (every 0.5 s) over ${runs} oracle runs: the worst share of a body covered by scenery is ${(worstOcc * 100).toFixed(0)}% (${worstWho}, ${worstWhere}); ${relSeen} relevant road users cast`);
+  check(freezes >= 4 * types.size && frames05 >= 100 && rotsUsed.size >= 6, `EXPOSURE: views arose (${freezes} freezes at four rotations and the game's, ${frames05} run frames, ${rotsUsed.size} distinct rotations)`);
+  check(relSeen >= 20 && playerSeen === types.size, `EXPOSURE: relevant road users arose in the frames (${relSeen}) with the player in every one (${playerSeen} rounds)`);
+  check(worstOcc <= COVER_MAX, `5.2 no relevant road user or the player is more than ${COVER_MAX * 100}% covered by scenery at any freeze or run frame (worst ${(worstOcc * 100).toFixed(0)}%)`);
+  console.log(`        [M, this run] with a ${16} m tower wished at each corner: ${towers} of ${towersWanted} placed, ${towersCapped} clamped by the cap (mean ${(towerWish / towers).toFixed(1)} m wished, ${(towerHeight / towers).toFixed(1)} m built); the worst share of a body covered is ${(worstTow * 100).toFixed(0)}% (${worstTowWhere})`);
+  check(towers >= 8 && towersCapped >= towers * 0.9, `EXPOSURE: tall buildings arose at corners (${towers} placed) and the cap is what held them down (${towersCapped} clamped well under their 16 m wish)`);
+  check(worstTow <= COVER_MAX, `5.2 and with a tall building wished at every corner, no relevant road user or the player is more than ${COVER_MAX * 100}% covered (worst ${(worstTow * 100).toFixed(0)}%)`);
+  console.log(`        [M, this run] ${endsTotal} map-edge road ends over ${rounds5} maps, ${endsWithCont} with a continuation; in view: ${inViewDefault} at the game's zoom, ${inViewStress} at the stress zoom; ${framesRun} run ticks`);
+  check(endsTotal >= 3 * 8 && endCountOk === rounds5, `EXPOSURE: road ends arose (${endsTotal}) and the world's own list has as many as the map's strokes leave (${endCountOk} of ${rounds5} maps)`);
+  check(inViewStress >= 3 * 8 && framesRun >= 400, `EXPOSURE: road ends in view arose at the stress zoom (${inViewStress}), so a road that stopped would show; ${framesRun} run ticks scanned`);
+  check(endsWithCont === endsTotal, `5.3 every map-edge road end has its continuation (${endsWithCont} of ${endsTotal})`);
+  check(badDefault === 0 && badStress === 0, `5.3 no road end is in view without its continuation running out of the picture (${badDefault} at the game's zoom and the run frames, ${badStress} at the stress zoom)`);
+
+  /* 5.4 THE PAINT */
+  {
+    const lum = (hex) => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+    let busiest = null, most = 0;
+    for (const r of rounds) { const n = r.rs.world.actors.filter((a) => !a.shadow && !a.player && a.kind !== "bus" && a.kind !== "truck").length; if (n > most) { most = n; busiest = r; } }
+    const world = busiest.rs.world, list = [];
+    for (const a of world.actors) { if (a.shadow) continue; const p = poseOf(world, a); list.push({ id: a.id, x: p.x, y: p.y, z: 0, heading: p.rot, colour: a.player ? PLAYER_PAINT : a.colour, kind: a.kind, length: p.length, width: p.width, height: p.height }); }
+    const A = newActors(new THREE.Group()); updateActors(A, list, world.t);
+    const hexOf = (id) => A.byId.get(id).paintParts[0]?.material.color.getHexString();
+    const traffic = list.filter((a) => a.colour !== PLAYER_PAINT && a.kind !== "bus").map((a) => hexOf(a.id)).filter(Boolean);
+    const distinct = new Set(traffic), mine = list.find((a) => a.colour === PLAYER_PAINT), lightest = Math.max(...TRAFFIC_PALETTE.map(lum));
+    const pale = traffic.filter((h) => lum(`#${h}`) > 0.8).length;
+    console.log(`        [M, this run] busiest freeze ${busiest.id}: ${traffic.length} traffic cars in ${distinct.size} colours; the lightest paint's luminance ${lightest.toFixed(3)} against the player's ${lum(PLAYER_PAINT).toFixed(3)}`);
+    check(traffic.length >= 8 && !!mine, `EXPOSURE: a busy freeze arose (${traffic.length} traffic cars) with the player on it`);
+    check(distinct.size >= 6, `5.4 at least 6 distinct colours among traffic at a busy freeze (${distinct.size})`);
+    check(!TRAFFIC_PALETTE.some((c) => c.toLowerCase() === PLAYER_PAINT) && !traffic.includes(PLAYER_PAINT.slice(1)), `the player's colour is not in the traffic palette and no traffic car has it`);
+    check(pale === 0 && lightest < lum(PLAYER_PAINT) - 0.25, `no traffic car is pale: the lightest paint is well under the player's (${pale} cars over luminance 0.8)`);
+    check(traffic.every((h) => TRAFFIC_PALETTE.some((c) => c.slice(1).toLowerCase() === h)), `every traffic car's paint is one of the palette's (${traffic.length} cars)`);
+  }
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

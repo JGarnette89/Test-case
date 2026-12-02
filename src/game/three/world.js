@@ -11,13 +11,14 @@ import { cornersOf } from "../../iso/gamelook.js";
 import { lightAt, arrowAt, movementLight } from "../../sim/signal.js";
 import { signalMast } from "./signals.js";
 import * as TX from "./textures.js";
+import { buildSurroundings } from "./surroundings.js";
 
 export const CURB_H = 0.15;             // sidewalks are raised 0.15 m with a curb face [the spec's]
 const Y_JUNCTION = 0.012, Y_PAINT = 0.024;   // layers above the road, against z-fighting [instrument]
 const UP = [0, 0, 1];
 
 /* ---- a geometry built from flat pieces, with explicit normals (the pieces are double-sided, so winding does not matter) ---- */
-class Buf {
+export class Buf {
   constructor(uvScale = 0) { this.pos = []; this.nor = []; this.uv = []; this.idx = []; this.us = uvScale; }
   vert(p, n) { const i = this.pos.length / 3; this.pos.push(p.x, p.z ?? 0, p.y); this.nor.push(n[0], n[2], n[1]); this.uv.push(p.x * this.us, p.y * this.us); return i; }
   /* Each triangle is wound so that its geometric normal agrees with the one given: the pieces are double-sided, and a back face is lit with its normal turned round (so a road wound the wrong way was lit from below and black). */
@@ -57,7 +58,7 @@ const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 
 export const LENS_ON = { red: 0xff3b2b, amber: 0xffb21c, green: 0x2fff8a }, LENS_OFF = 0.04;
 export const SIGNAL_LINE = { red: 0xff3b30, amber: 0xffa600, green: 0x2fd468 };   // a signal's stop line, in its light (draw.js LINE_LIT)
 
-export function buildWorld(sc) {
+export function buildWorld(sc, opts = {}) {
   const group = new THREE.Group(), world = { group, roads: [], junctions: [], heads: [], sigLines: [], sidewalks: [], props: [], trees: [], signs: [], stats: {} };
   const texAsphalt = TX.asphalt(), texConcrete = TX.concrete(), texGrass = TX.grass();
   const mat = {
@@ -250,24 +251,14 @@ export function buildWorld(sc) {
     m.userData = { kind: "building", index: i }; add(m); world.props.push(m);
   });
 
-  /* ---- trees on ground the map leaves empty: well clear of every road, sidewalk and building, so one never hides a car (seeded from the map) ---- */
-  { const r = seeded(hash(x0, y0) ^ roads.length * 977), pts = [];
-    for (const road of roads) for (const q of road.pts) pts.push(q);
-    const near = (x, y, lim) => { for (const q of pts) if (Math.hypot(q.x - x, q.y - y) < lim) return true; return false; };
-    const inBox = (x, y) => props.some((p) => { const h = (p.heading * Math.PI) / 180, dx = x - p.x, dy = y - p.y, u = dx * Math.cos(h) + dy * Math.sin(h), v = -dx * Math.sin(h) + dy * Math.cos(h); return Math.abs(u) < p.l / 2 + 3 && Math.abs(v) < p.w / 2 + 3; });
-    const leaf = [0x3f6b34, 0x4c7a3a, 0x355e2e, 0x5b7f36].map((c) => std({ color: c, flatShading: true })), trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6), crownGeo = new THREE.IcosahedronGeometry(1.5, 0);
-    const span = Math.max(x1 - x0, y1 - y0), want = Math.min(60, Math.round(span / 6));
-    for (let tries = 0, n = 0; n < want && tries < 800; tries++) {
-      const x = x0 - 40 + r() * (x1 - x0 + 80), y = y0 - 40 + r() * (y1 - y0 + 80);
-      if (near(x, y, 16) || inBox(x, y)) continue;
-      const g = new THREE.Group(), s = 0.9 + r() * 0.5;
-      const tr = new THREE.Mesh(trunkGeo, mat.trunk); tr.position.y = 1.2; tr.castShadow = true; g.add(tr);
-      const cr = new THREE.Mesh(crownGeo, leaf[Math.floor(r() * 4)]); cr.position.y = 3.6; cr.scale.set(1, 1.1, 1); cr.castShadow = true; g.add(cr);
-      g.position.set(x, 0, y); g.scale.setScalar(s); g.userData = { kind: "tree" }; add(g); world.trees.push(g); n++;
-    } }
+  /* The slice 16 scatter of random trees is gone: the frontage below places trees with the lots (they would have stood inside a house). */
+
+  /* ---- the world around the road (slice 18): the road ends gone on, the frontage, the corners; drawing only, seeded by the map ---- */
+  world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add }, opts);
+  add(world.surroundings.group);
 
   world.extent = { x0, y0, x1, y1 };
-  world.stats = { roads: world.roads.length, junctions: world.junctions.length, heads: world.heads.length, props: world.props.length, trees: world.trees.length, signs: world.signs.length };
+  world.stats = { roads: world.roads.length, junctions: world.junctions.length, heads: world.heads.length, props: world.props.length, trees: world.trees.length, ...world.surroundings.stats, signs: world.signs.length };
   return world;
 }
 const ARM_POLE_H = 6.3;
