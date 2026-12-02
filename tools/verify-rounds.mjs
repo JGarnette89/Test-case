@@ -592,6 +592,12 @@ const eagerRead = [];
     eagerRead.push({ x, R });
     rows.push({ x, r: R.r, hard: R.harsh.size > 0 });
   }
+  /* THE SIGNAL ROUNDS' WAIT POOLS WIDEN THE HARD-BRAKE SAMPLE (planner, slice 17 review): slice 17's path rule took one hard-brake run out of the plain pools (2 left, the floor
+     is 3), and the floor is held by finding more exposure, never by lowering it. These rows join this section only; eagerRead, which later sections read, stays the plain pools. */
+  for (const type of SIGNAL_TYPES) for (const seed of type.pools.wait) {
+    const x = { type, pool: "wait", seed }, R = readReactions(type, seed, type.cars, eager);
+    rows.push({ x, r: R.r, hard: R.harsh.size > 0 });
+  }
   const has = (e, id) => ids(e.r.verdict).includes(id), wait = rows.filter((e) => e.x.pool === "wait");
   const hardRuns = rows.filter((e) => e.hard), calm = rows.filter((e) => !e.hard);
   check(wait.length >= 20 && rows.length >= 40, `EXPOSURE: ${rows.length} eager runs, ${wait.length} in the wait pools`);
