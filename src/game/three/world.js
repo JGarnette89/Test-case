@@ -1,0 +1,289 @@
+/* =====================================================================
+   THE STATIC WORLD IN 3D (WORK-game-slice16 section 1): built once per scene from the scene's own geometry -- the road ribbons, the junction surfaces, the
+   paint, the sidewalks and their curbs, the corner returns, the buildings, the bus stops and the signs -- and nothing the map does not hold, but grass and
+   trees on ground it leaves empty. Every mesh is built in code; no model and no image file. The sim's (x, y, z) is Three's (x, z, y).
+
+   `sc` is { roads: [{ road }], junctions, sidewalks, stops, props } as sceneFor (apps/MapRoad.jsx) makes them. Nothing here writes to any of it.
+   Built without a document (a check in Node) the same graph is made with flat colours: textures.js answers null.
+   ===================================================================== */
+import * as THREE from "three";
+import { cornersOf } from "../../iso/gamelook.js";
+import { lightAt, arrowAt, movementLight } from "../../sim/signal.js";
+import { signalMast } from "./signals.js";
+import * as TX from "./textures.js";
+
+export const CURB_H = 0.15;             // sidewalks are raised 0.15 m with a curb face [the spec's]
+const Y_JUNCTION = 0.012, Y_PAINT = 0.024;   // layers above the road, against z-fighting [instrument]
+const UP = [0, 0, 1];
+
+/* ---- a geometry built from flat pieces, with explicit normals (the pieces are double-sided, so winding does not matter) ---- */
+class Buf {
+  constructor(uvScale = 0) { this.pos = []; this.nor = []; this.uv = []; this.idx = []; this.us = uvScale; }
+  vert(p, n) { const i = this.pos.length / 3; this.pos.push(p.x, p.z ?? 0, p.y); this.nor.push(n[0], n[2], n[1]); this.uv.push(p.x * this.us, p.y * this.us); return i; }
+  /* Each triangle is wound so that its geometric normal agrees with the one given: the pieces are double-sided, and a back face is lit with its normal turned round (so a road wound the wrong way was lit from below and black). */
+  poly(pts, n = UP) {
+    const f = pts.map((p) => this.vert(p, n)), P = this.pos, N = [n[0], n[2], n[1]];
+    for (let i = 1; i + 1 < f.length; i++) {
+      const a = f[0] * 3, b = f[i] * 3, c = f[i + 1] * 3;
+      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      const gx = uy * vz - uz * vy, gy = uz * vx - ux * vz, gz = ux * vy - uy * vx;
+      if (gx * N[0] + gy * N[1] + gz * N[2] >= 0) this.idx.push(f[0], f[i], f[i + 1]); else this.idx.push(f[0], f[i + 1], f[i]);
+    }
+  }
+  /* A flat strip along a segment, `w` wide, at height z above the segment's own. */
+  line(a, b, w, lift, n = UP) {
+    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy);
+    if (l < 1e-6) return;
+    const nx = (-dy / l) * (w / 2), ny = (dx / l) * (w / 2);
+    this.poly([{ x: a.x + nx, y: a.y + ny, z: (a.z ?? 0) + lift }, { x: b.x + nx, y: b.y + ny, z: (b.z ?? 0) + lift }, { x: b.x - nx, y: b.y - ny, z: (b.z ?? 0) + lift }, { x: a.x - nx, y: a.y - ny, z: (a.z ?? 0) + lift }], n);
+  }
+  get count() { return this.idx.length / 3; }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.idx);
+    return g;
+  }
+}
+const centroid = (pts) => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length, z: pts.reduce((s, p) => s + (p.z ?? 0), 0) / pts.length });
+/* A convex surface as a fan round its centroid, so a mildly star-shaped one still fills. */
+const fanOf = (buf, pts, lift) => { const c = centroid(pts), L = (p) => ({ x: p.x, y: p.y, z: (p.z ?? 0) + lift }); const ring = pts.map(L), mid = L(c); for (let i = 0; i < ring.length; i++) buf.poly([mid, ring[i], ring[(i + 1) % ring.length]]); };
+const hash = (x, y) => { let h = (Math.imul(Math.round(x * 7), 73856093) ^ Math.imul(Math.round(y * 7), 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0; return h; };
+const seeded = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+
+const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide, ...o });
+export const LENS_ON = { red: 0xff3b2b, amber: 0xffb21c, green: 0x2fff8a }, LENS_OFF = 0.04;
+export const SIGNAL_LINE = { red: 0xff3b30, amber: 0xffa600, green: 0x2fd468 };   // a signal's stop line, in its light (draw.js LINE_LIT)
+
+export function buildWorld(sc) {
+  const group = new THREE.Group(), world = { group, roads: [], junctions: [], heads: [], sigLines: [], sidewalks: [], props: [], trees: [], signs: [], stats: {} };
+  const texAsphalt = TX.asphalt(), texConcrete = TX.concrete(), texGrass = TX.grass();
+  const mat = {
+    asphalt: std({ color: texAsphalt ? 0xffffff : 0x3c3f45, map: texAsphalt, roughness: 0.92 }),
+    walk: std({ color: texConcrete ? 0xffffff : 0xb8b4ab, map: texConcrete }),
+    curb: std({ color: 0xd2cec4 }),
+    ground: std({ color: texGrass ? 0xffffff : 0x56743a, map: texGrass, roughness: 1 }),
+    white: std({ color: 0xeeeeea, roughness: 0.6 }),
+    yellow: std({ color: 0xf0c23a, roughness: 0.6 }),
+    pole: std({ color: 0x8a9097, metalness: 0.55, roughness: 0.45 }),
+    housing: std({ color: 0x17181b, roughness: 0.5 }),
+    post: std({ color: 0x9a9da3, metalness: 0.3, roughness: 0.5 }),
+    trunk: std({ color: 0x5a4130, flatShading: true }),
+    cyan: new THREE.MeshBasicMaterial({ color: 0x3fd0ff }),
+  };
+  world.materials = mat;
+  const add = (o, parent = group) => { parent.add(o); return o; };
+  const mesh = (geo, m, { cast = false, recv = true, kind, data } = {}) => { const o = new THREE.Mesh(geo, m); o.castShadow = cast; o.receiveShadow = recv; o.userData = { kind, ...data }; return o; };
+  const roads = (sc.roads ?? []).map((r) => r.road ?? r), junctions = sc.junctions ?? [], sidewalks = sc.sidewalks ?? [], props = sc.props ?? [], stops = sc.stops ?? [];
+
+  /* ---- the extent: every road point and building, plus a margin the camera can sweep ---- */
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, zLow = 0;
+  for (const r of roads) for (const q of [...r.left, ...r.right]) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; zLow = Math.min(zLow, q.z ?? 0); }
+  if (!isFinite(x0)) { x0 = y0 = -50; x1 = y1 = 50; }
+  const MARGIN = 400;
+  { const g = new THREE.PlaneGeometry(x1 - x0 + 2 * MARGIN, y1 - y0 + 2 * MARGIN); g.rotateX(-Math.PI / 2);
+    const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * (x1 - x0 + 2 * MARGIN) / 4, u.getY(i) * (y1 - y0 + 2 * MARGIN) / 4);
+    const m = add(mesh(g, mat.ground, { kind: "ground" })); m.position.set((x0 + x1) / 2, zLow - 0.05, (y0 + y1) / 2); }
+  /* the textures tile by world metres: asphalt every 9 m, concrete every 3, grass every 4 */
+  const S_ASPH = 1 / 9, S_WALK = 1 / 3;
+
+  /* ---- road ribbons: one mesh a road, a quad a segment ---- */
+  const white = new Buf(), yellow = new Buf();
+  for (const road of roads) {
+    const { pts, left, right } = road, b = new Buf(S_ASPH);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = left[i], c = left[i + 1], d = right[i + 1], e = right[i];
+      if (a && c && d && e) b.poly([a, c, d, e]);
+      /* THE PAINT, as iso/draw.js lays it: the edges; a centre line by kind (solid double yellow on an arterial or highway, broken yellow on a collector, none on a residential street or a one-way); the lane lines between lanes going the same way. */
+      if (!(a && c && d && e)) continue;
+      const inset = (p, q) => { const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1; return { x: p.x + (dx / l) * 0.12, y: p.y + (dy / l) * 0.12, z: p.z }; };
+      const edge = (p, q, ctr, buf) => buf.line(inset(p, ctr[0]), inset(q, ctr[1]), 0.15, Y_PAINT);
+      const mid = road.centre ?? pts;
+      if (road.oneWay) { edge(e, d, [pts[i], pts[i + 1]], white); edge(a, c, [pts[i], pts[i + 1]], yellow); }
+      else {
+        edge(a, c, [pts[i], pts[i + 1]], white); edge(e, d, [pts[i], pts[i + 1]], white);
+        if (road.kind === "arterial" || road.kind === "highway") {
+          const p0 = mid[i], p1 = mid[i + 1], len = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1, ox = (-(p1.y - p0.y) / len) * 0.14, oy = ((p1.x - p0.x) / len) * 0.14;
+          for (const s of [-1, 1]) yellow.line({ x: p0.x + s * ox, y: p0.y + s * oy, z: p0.z }, { x: p1.x + s * ox, y: p1.y + s * oy, z: p1.z }, 0.12, Y_PAINT);
+        } else if (road.kind !== "residential" && i % 3 !== 2) yellow.line(mid[i], mid[i + 1], 0.15, Y_PAINT);
+      }
+      if (road.laneLines && i % 2 === 0) for (const line of road.laneLines) if (line[i] && line[i + 1]) white.line(line[i], line[i + 1], 0.12, Y_PAINT);
+    }
+    world.roads.push(add(mesh(b.geometry(), mat.asphalt, { kind: "road", data: { id: road.id, segments: Math.max(0, pts.length - 1), triangles: b.count } })));
+  }
+
+  /* ---- junction surfaces, their painted lines, the lane arrows ---- */
+  const dyn = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
+  for (const j of junctions) {
+    if (!j.surface?.length) continue;
+    const b = new Buf(S_ASPH);
+    fanOf(b, j.surface, Y_JUNCTION);
+    world.junctions.push(add(mesh(b.geometry(), mat.asphalt, { kind: "junction", data: { node: j.node, k: j.k } })));
+    for (const l of j.lines ?? []) {
+      const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, len = Math.hypot(dx, dy) || 1;
+      if (l.kind === "signal") {
+        const lb = new Buf(); lb.line(l.a, l.b, 0.6, Y_PAINT + 0.004);
+        const m = add(mesh(lb.geometry(), std({ color: SIGNAL_LINE.red, emissive: SIGNAL_LINE.red, emissiveIntensity: 0.35 }), { kind: "signal-line", data: { base: l.base } }));
+        world.sigLines.push({ mesh: m, j, l });
+      } else if (l.kind === "stop") white.line(l.a, l.b, 0.6, Y_PAINT);
+      else if (l.kind === "yield") {
+        /* the shark's teeth: triangles pointing at the driver who yields, away from the intersection's middle */
+        let nx = -dy / len, ny = dx / len;
+        if (nx * ((l.a.x + l.b.x) / 2 - j.at.x) + ny * ((l.a.y + l.b.y) / 2 - j.at.y) < 0) { nx = -nx; ny = -ny; }
+        const n = Math.max(1, Math.floor(len / 0.9)), bw = len / n, z = (l.a.z ?? 0) + Y_PAINT;
+        for (let i = 0; i < n; i++) {
+          const p = { x: l.a.x + (dx / len) * bw * i, y: l.a.y + (dy / len) * bw * i, z }, q = { x: p.x + (dx / len) * bw, y: p.y + (dy / len) * bw, z };
+          white.poly([p, q, { x: (p.x + q.x) / 2 + nx * 0.8, y: (p.y + q.y) / 2 + ny * 0.8, z }]);
+        }
+      } else white.line(l.a, l.b, 0.5, Y_PAINT);   // a crosswalk bar: half a metre of paint
+    }
+    /* lane arrows: a stem, and a head for each movement the lane may make */
+    for (const ar of j.arrows ?? []) {
+      const h = (ar.heading * Math.PI) / 180, fx = Math.cos(h), fy = Math.sin(h), rx = -Math.sin(h), ry = Math.cos(h), z = ar.at.z ?? 0;
+      const pt = (f, r) => ({ x: ar.at.x + fx * f + rx * r, y: ar.at.y + fy * f + ry * r, z });
+      white.line(pt(-2.2, 0), pt(0.6, 0), 0.22, Y_PAINT);
+      for (const m of ar.moves) {
+        const side = m === "left" ? -1 : m === "right" ? 1 : 0, tip = side ? pt(1.6, side * 1.1) : pt(2.4, 0);
+        white.line(pt(0.6, 0), tip, 0.22, Y_PAINT);
+        const dx = tip.x - pt(0.6, 0).x, dy = tip.y - pt(0.6, 0).y, l2 = Math.hypot(dx, dy) || 1, ux = dx / l2, uy = dy / l2;
+        for (const a of [0.6, -0.6]) white.line(tip, { x: tip.x - (ux * Math.cos(a) - uy * Math.sin(a)) * 0.7, y: tip.y - (uy * Math.cos(a) + ux * Math.sin(a)) * 0.7, z }, 0.22, Y_PAINT);
+      }
+    }
+  }
+  if (white.count) add(mesh(white.geometry(), mat.white, { kind: "paint-white" }));
+  if (yellow.count) add(mesh(yellow.geometry(), mat.yellow, { kind: "paint-yellow" }));
+
+  /* ---- sidewalks: raised 0.15 m, a curb face on each edge ---- */
+  const top = new Buf(S_WALK), face = new Buf();
+  for (const w of sidewalks) {
+    const n = Math.min(w.inner.length, w.outer.length);
+    for (let i = 0; i + 1 < n; i++) {
+      const a = w.inner[i], b = w.inner[i + 1], c = w.outer[i + 1], d = w.outer[i], L = (p) => ({ x: p.x, y: p.y, z: (p.z ?? 0) + CURB_H });
+      top.poly([L(a), L(b), L(c), L(d)]);
+      for (const [p, q, o] of [[a, b, d], [d, c, a]]) {   // the inner face looks to the road, the outer to the lawn
+        const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1;
+        let nx = -dy / l, ny = dx / l;
+        if (nx * (p.x - o.x) + ny * (p.y - o.y) < 0) { nx = -nx; ny = -ny; }
+        face.poly([{ x: p.x, y: p.y, z: p.z ?? 0 }, { x: q.x, y: q.y, z: q.z ?? 0 }, L(q), L(p)], [nx, ny, 0]);
+      }
+    }
+    world.sidewalks.push(w.id);
+  }
+  if (top.count) add(mesh(top.geometry(), mat.walk, { kind: "sidewalk", recv: true }));
+  if (face.count) add(mesh(face.geometry(), mat.curb, { kind: "curb", cast: true }));
+  /* the curb returns, from the same corners the 2D look finds: the asphalt fillet (over the sidewalk's corner) and a curb round its arc */
+  { const fil = new Buf(S_ASPH), arc = new Buf();
+    for (const c of cornersOf(sidewalks)) {
+      const z = (c.C.z ?? 0) + CURB_H + 0.004;
+      fil.poly([c.C, c.T1, ...c.arc, c.T2].map((p) => ({ x: p.x, y: p.y, z })));
+      for (let i = 0; i + 1 < c.arc.length; i++) arc.line({ ...c.arc[i], z: z + 0.004 }, { ...c.arc[i + 1], z: z + 0.004 }, 0.3, 0);
+    }
+    if (fil.count) add(mesh(fil.geometry(), mat.asphalt, { kind: "curb-return" }));
+    if (arc.count) add(mesh(arc.geometry(), mat.curb, { kind: "curb-arc" })); }
+
+  /* ---- signals on mast arms, and the other signs ---- */
+  const housingGeo = (arrow) => { const g = new THREE.BoxGeometry(0.55, arrow ? 1.95 : 1.5, 0.4); return g; };
+  const lensGeo = new THREE.CircleGeometry(0.17, 20);
+  for (const j of junctions) for (const s of j.signs ?? []) {
+    if (s.kind === "signal") {
+      const mast = signalMast(j, s);
+      if (!mast) continue;
+      const z0 = mast.pole.z, g = new THREE.Group();
+      add(g);
+      g.userData = { kind: "signal-mast", node: j.node, base: s.base };
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, ARM_POLE_H, 10), mat.pole); pole.position.set(mast.pole.x, z0 + ARM_POLE_H / 2, mast.pole.y); pole.castShadow = true; g.add(pole);
+      const len = mast.reach, arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, len, 8), mat.pole);
+      arm.castShadow = true;
+      /* the arm lies along the left of travel, from the pole at the arm's height */
+      arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(mast.left.x, 0, mast.left.y));
+      arm.position.set(mast.pole.x + (mast.left.x * len) / 2, z0 + 6.0 + 0.2, mast.pole.y + (mast.left.y * len) / 2); g.add(arm);
+      const hh = (mast.heading * Math.PI) / 180, face = Math.atan2(-Math.cos(hh), -Math.sin(hh));   // front (local +z) toward the driver coming
+      for (const hd of mast.heads) {
+        const head = new THREE.Group(), body = new THREE.Mesh(housingGeo(hd.arrow), mat.housing), lenses = {};
+        body.castShadow = true;
+        const drop = hd.pole ? 0 : -(hd.arrow ? 1.95 : 1.5) / 2 - 0.02;   // a hanging head's anchor is its top; the pole's is its centre
+        body.position.y = drop; head.add(body);
+        const lensAt = (name, y) => { const m = std({ color: 0x222222, emissive: LENS_ON[name], emissiveIntensity: LENS_OFF, roughness: 0.3 }); const l = new THREE.Mesh(lensGeo, m); l.position.set(0, drop + y, 0.205); head.add(l); lenses[name] = m; };
+        const oy = hd.arrow ? 0.22 : 0;
+        lensAt("red", 0.45 + oy); lensAt("amber", oy); lensAt("green", -0.45 + oy);
+        let arrowMat = null;
+        if (hd.arrow) { arrowMat = std({ color: 0x222222, emissive: LENS_ON.green, emissiveIntensity: LENS_OFF }); const l = new THREE.Mesh(lensGeo, arrowMat); l.position.set(0, drop - 0.7, 0.205); head.add(l); }
+        head.position.set(hd.x, hd.z, hd.y); head.rotation.y = face;
+        head.userData = { kind: "signal-head", pole: hd.pole, arrow: hd.arrow, node: j.node, base: s.base, anchor: { x: hd.x, y: hd.y, z: hd.z } };
+        let saw = null;
+        if (hd.pole) { saw = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), mat.cyan); saw.position.y = drop + 0.95; saw.visible = false; head.add(saw); }
+        g.add(head);
+        world.heads.push({ group: head, lenses, arrowMat, saw, j, s, hd });
+      }
+    } else if (s.kind) {
+      const kind = ["stop", "yield", "speed-limit", "one-way", "do-not-enter", "no-left-turn"].includes(s.kind) ? s.kind : "yield";
+      const z = s.at.z ?? 0, topY = 2.5;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, topY, 8), mat.post); post.position.set(s.at.x, z + topY / 2, s.at.y); post.castShadow = true; add(post);
+      const t = TX.faceTexture(kind, { allWay: !!s.allWay, kmh: s.kmh });
+      const W = (TX.FACE_W / TX.FACE_S) * 1.2, H = (TX.FACE_H / TX.FACE_S) * 1.2;
+      const fm = t ? new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide }) : std({ color: kind === "stop" || kind === "do-not-enter" ? 0xc8322b : kind === "yield" ? 0xf2b84b : 0xf4f4ee });
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(W, H), fm);
+      const hh = (s.heading * Math.PI) / 180;
+      pl.position.set(s.at.x - Math.cos(hh) * 0.06, z + topY - H / 2 + (6 / TX.FACE_S) * 1.2 + 0.1, s.at.y - Math.sin(hh) * 0.06);
+      pl.rotation.y = Math.atan2(-Math.cos(hh), -Math.sin(hh));
+      pl.userData = { kind: "sign-face", sign: kind }; add(pl); world.signs.push(pl);
+    }
+  }
+  /* bus stops: a post with a flag at the curb */
+  for (const st of stops) {
+    const z = st.at.z ?? 0, p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.6, 8), mat.post); p.position.set(st.at.x, z + 1.3, st.at.y); p.castShadow = true; add(p);
+    const f = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.45, 0.6), std({ color: 0x2d7fd4 })); f.position.set(st.at.x, z + 2.35, st.at.y); f.rotation.y = -(st.heading * Math.PI) / 180; add(f);
+  }
+
+  /* ---- buildings: the map's props, with windows lit at dusk ---- */
+  const PAL = [0xd8c9a6, 0x6d8aa3, 0xb5604a, 0x8fa185, 0xe7e1d2, 0xc59a52, 0x9b8c78, 0xb7c3c8, 0xc8b38a, 0x7f6d5f];
+  props.forEach((p, i) => {
+    const z = p.z ?? 0, hsh = hash(p.x, p.y), fac = TX.facade(hsh);
+    const geo = new THREE.BoxGeometry(p.l, p.h, p.w);
+    const side = std({ color: fac.map ? 0xffffff : PAL[hsh % PAL.length], map: fac.map, emissive: 0xffffff, emissiveMap: fac.emissive, emissiveIntensity: fac.emissive ? 0.9 : 0, flatShading: true });
+    if (fac.map) { const cl = (t) => { const c = t.clone(); c.needsUpdate = true; return c; }; side.map = cl(fac.map); side.emissiveMap = cl(fac.emissive); for (const t of [side.map, side.emissiveMap]) t.repeat.set(Math.max(1, Math.round(p.l / 3)), Math.max(1, Math.round(p.h / 3.2))); }
+    const roof = std({ color: 0x4b3b33, flatShading: true });
+    const m = new THREE.Mesh(geo, [side, side, roof, roof, side, side]);   // +x, -x, +y (roof), -y, +z, -z
+    m.position.set(p.x, z + p.h / 2, p.y); m.rotation.y = -(p.heading * Math.PI) / 180; m.castShadow = true; m.receiveShadow = true;
+    m.userData = { kind: "building", index: i }; add(m); world.props.push(m);
+  });
+
+  /* ---- trees on ground the map leaves empty: well clear of every road, sidewalk and building, so one never hides a car (seeded from the map) ---- */
+  { const r = seeded(hash(x0, y0) ^ roads.length * 977), pts = [];
+    for (const road of roads) for (const q of road.pts) pts.push(q);
+    const near = (x, y, lim) => { for (const q of pts) if (Math.hypot(q.x - x, q.y - y) < lim) return true; return false; };
+    const inBox = (x, y) => props.some((p) => { const h = (p.heading * Math.PI) / 180, dx = x - p.x, dy = y - p.y, u = dx * Math.cos(h) + dy * Math.sin(h), v = -dx * Math.sin(h) + dy * Math.cos(h); return Math.abs(u) < p.l / 2 + 3 && Math.abs(v) < p.w / 2 + 3; });
+    const leaf = [0x3f6b34, 0x4c7a3a, 0x355e2e, 0x5b7f36].map((c) => std({ color: c, flatShading: true })), trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6), crownGeo = new THREE.IcosahedronGeometry(1.5, 0);
+    const span = Math.max(x1 - x0, y1 - y0), want = Math.min(60, Math.round(span / 6));
+    for (let tries = 0, n = 0; n < want && tries < 800; tries++) {
+      const x = x0 - 40 + r() * (x1 - x0 + 80), y = y0 - 40 + r() * (y1 - y0 + 80);
+      if (near(x, y, 16) || inBox(x, y)) continue;
+      const g = new THREE.Group(), s = 0.9 + r() * 0.5;
+      const tr = new THREE.Mesh(trunkGeo, mat.trunk); tr.position.y = 1.2; tr.castShadow = true; g.add(tr);
+      const cr = new THREE.Mesh(crownGeo, leaf[Math.floor(r() * 4)]); cr.position.y = 3.6; cr.scale.set(1, 1.1, 1); cr.castShadow = true; g.add(cr);
+      g.position.set(x, 0, y); g.scale.setScalar(s); g.userData = { kind: "tree" }; add(g); world.trees.push(g); n++;
+    } }
+
+  world.extent = { x0, y0, x1, y1 };
+  world.stats = { roads: world.roads.length, junctions: world.junctions.length, heads: world.heads.length, props: world.props.length, trees: world.trees.length, signs: world.signs.length };
+  return world;
+}
+const ARM_POLE_H = 6.3;
+
+/* THE LIGHT, every frame: each head's lit lens from lightAt and arrowAt (the calls the drivers obey), each signal line in its light from movementLight, the loop's
+   mark on the pole's head. `t` and `lights` are what drawFrame is given (the world's clock carried, `world.lights`). Writes materials only. */
+export function setLights(world, t, lights) {
+  for (const h of world.heads) {
+    const live = lights?.[h.j.k]?.live, lit = lightAt(h.j.signal, h.s.base, t, live);
+    for (const name of ["red", "amber", "green"]) h.lenses[name].emissiveIntensity = name === lit ? 2.4 : LENS_OFF;
+    if (h.arrowMat) h.arrowMat.emissiveIntensity = arrowAt(h.j.signal, h.s.base, t, live) ? 2.4 : LENS_OFF;
+    if (h.saw) h.saw.visible = !!lights?.[h.j.k]?.saw?.[h.s.base];
+  }
+  for (const q of world.sigLines) {
+    const lit = movementLight(q.j.signal, q.l.base, q.l.intent ?? "straight", t, lights?.[q.j.k]?.live) ?? "red";
+    q.mesh.material.color.setHex(SIGNAL_LINE[lit] ?? SIGNAL_LINE.red); q.mesh.material.emissive.setHex(SIGNAL_LINE[lit] ?? SIGNAL_LINE.red);
+    q.lit = lit;
+  }
+}

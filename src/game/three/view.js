@@ -1,0 +1,57 @@
+/* =====================================================================
+   THE 3D CAMERA IS TODAY'S CAMERA (WORK-game-slice16 section 0).
+
+   iso/project.js `viewOf` is an affine map from the world to the screen, so an orthographic Three camera reproduces it exactly, derived and not fitted:
+
+     px = cx + k (u - v)                 u = dx c - dy s,  v = dx s + dy c   (the world turned by `rot` about the camera point)
+     py = cy + k ((u + v) g - dz h)      g, h = lensOf(elev)
+
+   so the screen's right is (c - s, -(s + c), 0) / sqrt 2 and its up is (-g (c + s), -g (c - s), h) / n, n = sqrt (2 g^2 + h^2), in the sim's frame, with a
+   horizontal scale of sqrt 2 k and a vertical one of n k (the 2:1 look is not a square-pixel view, so the frustum's two extents are set apart; that is the
+   whole of the trick). The sim's (x east, y south, z up) is Three's (x, z, y): a swap, which is a mirror, of a left-handed frame, so the result is
+   right-handed. The depth axis is the line of sight (1, 1, tz) turned by `rot`, which is the camera's `back`.
+
+   Pure but for Three's own classes: no canvas, so the check runs it in Node.
+   ===================================================================== */
+import { OrthographicCamera, Vector3, Matrix4 } from "three";
+import { lensOf } from "../../iso/project.js";
+
+/* How far back along the line of sight the camera stands, and the depth range around it [instrument: only the ordering of depths matters, and a map is a few hundred metres across]. */
+const BACK = 600, NEAR = 1, FAR = 2400;
+
+export function newCamera() {
+  const cam = new OrthographicCamera(-1, 1, 1, -1, NEAR, FAR);
+  cam.matrixAutoUpdate = false;
+  return cam;
+}
+
+/* Set `camera` to the view of one frame. `p` = { k, cam: { x, y, z }, rot, size: { w, h }, centreY = 0.55, elev = 30, offset: { x, y } in px (the shake) }. */
+export function applyView(camera, p) {
+  const { k, cam, rot = 0, size, centreY = 0.55, elev = 30, offset } = p;
+  const { g, h } = lensOf(elev), a = (rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const n = Math.sqrt(2 * g * g + h * h), root2 = Math.SQRT2;
+  /* The screen's right and up, in the sim's frame (rx, ry, rz), then in Three's (rx, rz, ry). */
+  const R = new Vector3((c - s) / root2, 0, -(s + c) / root2);
+  const U = new Vector3((-g * (c + s)) / n, h / n, (-g * (c - s)) / n);
+  const B = new Vector3().crossVectors(R, U);
+  const ox = offset?.x ?? 0, oy = offset?.y ?? 0;
+  /* The frustum: ndc x = (px - w/2) / (w/2) and ndc y = 1 - 2 py / h, with the camera point at py = h * centreY. */
+  const hw = size.w / 2 / (k * root2), shiftX = ox / (k * root2);
+  const span = size.h / (k * n), mid = (2 * size.h * centreY - size.h) / (k * n), shiftY = oy / (k * n);   // t - b, t + b, and the shake
+  camera.left = -hw - shiftX; camera.right = hw - shiftX;
+  camera.top = (span + mid) / 2 + shiftY; camera.bottom = (mid - span) / 2 + shiftY;
+  camera.updateProjectionMatrix();
+  const at = new Vector3(cam.x, cam.z ?? 0, cam.y);
+  camera.matrixWorld.makeBasis(R, U, B).setPosition(at.addScaledVector(B, BACK));
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  camera.userData.view = { R, U, B };
+  return camera;
+}
+
+/* Where a world point lands on the canvas through this camera, in pixels: the camera's own answer, for the check and for anything drawn in 2D over the 3D. */
+const V = new Vector3(), M = new Matrix4();
+export function screenOf(camera, size, x, y, z, out = [0, 0]) {
+  V.set(x, z, y).applyMatrix4(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  out[0] = ((V.x + 1) / 2) * size.w; out[1] = ((1 - V.y) / 2) * size.h;
+  return out;
+}

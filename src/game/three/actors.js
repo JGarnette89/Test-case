@@ -1,0 +1,148 @@
+/* =====================================================================
+   THE ROAD USERS IN 3D (WORK-game-slice16 section 1): one group of code-built meshes for every vehicle and person the 2D path already draws, placed from the
+   poses `actorsOf` (apps/MapRoad.jsx) hands drawFrame -- the same array, so a car is where the 2D look puts it, at the same heading, with the same body motion
+   (a.body = { roll, pitch, pivot }), the same colours, brake lamps and indicators. Sized from `VEHICLES` (sim/traffic.js) through the pose's own length,
+   width and height. One group per actor, kept and reused by id; one that is not in the list is hidden, never rebuilt.
+   ===================================================================== */
+import * as THREE from "three";
+import { VEHICLES } from "../../sim/traffic.js";
+import { PERSON_COLOURS } from "../../iso/gamelook.js";
+
+/* The reference cars the sizes fall back to when a pose carries none (a car is 4.5 by 1.8). */
+const CAR = VEHICLES.car;
+const GEO = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  wheel: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14),
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 10),
+  sphere: new THREE.SphereGeometry(1, 12, 9),
+};
+GEO.wheel.rotateX(Math.PI / 2);
+const MATS = new Map();
+const matOf = (hex, extra = {}) => { const k = hex + JSON.stringify(extra); let m = MATS.get(k); if (!m) { m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.55, metalness: 0.25, flatShading: false, ...extra }); MATS.set(k, m); } return m; };
+const GLASS = new THREE.MeshStandardMaterial({ color: 0x1b2632, metalness: 0.5, roughness: 0.15 });
+const TIRE = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.9 });
+const HEAD = new THREE.MeshStandardMaterial({ color: 0xfff1cf, emissive: 0xffd9a0, emissiveIntensity: 1.1 });
+const TAIL_OFF = new THREE.MeshStandardMaterial({ color: 0x4a0c0c, emissive: 0xff2a1a, emissiveIntensity: 0.25 });
+const TAIL_ON = new THREE.MeshStandardMaterial({ color: 0xff2a1e, emissive: 0xff2a1a, emissiveIntensity: 2.6 });
+const AMBER_OFF = new THREE.MeshStandardMaterial({ color: 0x3a2a08, emissive: 0xffb020, emissiveIntensity: 0.0 });
+const AMBER_ON = new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xffb020, emissiveIntensity: 2.4 });
+const SKIN = matOf(0xf1c8a0, { roughness: 0.8, metalness: 0 }), TROUSER = matOf(0x262a36, { roughness: 0.9, metalness: 0 });
+const WRECK = ["#ff8a1e", "#5a2a08"];
+
+const part = (geo, mat, sx, sy, sz, x, y, z, cast = true) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; return m; };
+
+/* A vehicle's meshes, built to its own length, width and height. Local axes: +x forward, +y up, +z the right of travel. Returns { root, body, lamps }. */
+function buildVehicle(a) {
+  const L = a.length ?? CAR.length, W = a.width ?? CAR.width, H = a.height ?? CAR.height, kind = a.kind ?? "car";
+  const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group(), paintParts = [];
+  tilt.add(body); root.add(tilt);
+  const paint = matOf(new THREE.Color(a.colour ?? "#cccccc").getHex());
+  const lamps = { tail: [], blink: [] };
+  const wheelsAt = (xs) => { for (const x of xs) for (const s of [-1, 1]) root.add(part(GEO.wheel, TIRE, 1, 1, 1, x, 0.34, (s * (W - 0.22)) / 2)); };
+  if (kind === "truck") {
+    const cabL = 2.2, boxL = L - cabL - 0.2;
+    body.add(part(GEO.box, matOf(0xe9e6df, { metalness: 0.05 }), boxL, H - 0.5, W, -L / 2 + boxL / 2, 0.5 + (H - 0.5) / 2, 0));
+    paintParts.push(body.add(part(GEO.box, paint, cabL, H * 0.8 - 0.4, W - 0.1, L / 2 - cabL / 2, 0.4 + (H * 0.8 - 0.4) / 2, 0)).children.at(-1));
+    body.add(part(GEO.box, GLASS, 0.1, H * 0.28, W - 0.35, L / 2 - 0.05, H * 0.55, 0));
+    wheelsAt([L / 2 - 0.9, -L / 2 + 1.2, -L / 2 + 2.6]);
+  } else if (kind === "bus") {
+    body.add(part(GEO.box, matOf(new THREE.Color(a.colour && a.crashed ? a.colour : "#e8b32a").getHex(), { metalness: 0.05 }), L, H - 0.35, W, 0, 0.35 + (H - 0.35) / 2, 0));
+    body.add(part(GEO.box, GLASS, L - 0.6, 0.9, W + 0.04, 0, H - 0.75, 0));
+    wheelsAt([L / 2 - 1.5, -L / 2 + 2.4]);
+  } else {
+    const h0 = 0.3, bodyH = 0.58, cabH = H - h0 - bodyH;
+    paintParts.push(body.add(part(GEO.box, paint, L, bodyH, W, 0, h0 + bodyH / 2, 0)).children.at(-1));
+    body.add(part(GEO.box, GLASS, L * 0.5, cabH, W * 0.88, -L * 0.04, h0 + bodyH + cabH / 2, 0));
+    paintParts.push(body.add(part(GEO.box, paint, L * 0.46, 0.05, W * 0.8, -L * 0.04, h0 + bodyH + cabH + 0.02, 0)).children.at(-1));
+    wheelsAt([L / 2 - 0.95, -L / 2 + 0.95]);
+  }
+  /* The lamps: white at the front, red at the back (bright when braking), amber at the four corners (lit while an indicator blinks). Low, as the 2D look sets them. */
+  const ly = kind === "car" ? 0.62 : 1.0;
+  for (const s of [-1, 1]) {
+    body.add(part(GEO.box, HEAD, 0.08, 0.16, 0.34, L / 2 - 0.02, ly, (s * (W - 0.7)) / 2, false));
+    const tail = part(GEO.box, TAIL_OFF, 0.08, 0.16, 0.38, -L / 2 + 0.02, ly, (s * (W - 0.7)) / 2, false); body.add(tail); lamps.tail.push(tail);
+    for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) { const b = part(GEO.box, AMBER_OFF, 0.07, 0.12, 0.2, x, ly - 0.02, (s * (W - 0.22)) / 2, false); b.userData.side = s; body.add(b); lamps.blink.push(b); }
+  }
+  return { root, tilt, body, lamps, L, W, H, kind, paintParts, colour: a.colour };
+}
+
+/* A person: legs that swing, a hi-vis torso, a head; life size times a lift for the phone [invented, as the 2D look's minimum]. */
+const PERSON_LIFT = 1.3;
+function buildPerson(a) {
+  const root = new THREE.Group(), body = new THREE.Group(), s = PERSON_LIFT;
+  root.add(body);
+  const col = new THREE.Color(PERSON_COLOURS[(a.n ?? 0) % PERSON_COLOURS.length]).getHex();
+  const legs = [-1, 1].map((side) => { const l = part(GEO.box, TROUSER, 0.28 * s, 0.8 * s, 0.26 * s, 0, 0.4 * s, 0.17 * s * side); l.geometry = GEO.box; body.add(l); return l; });
+  const torso = part(GEO.box, matOf(col, { roughness: 0.7, metalness: 0, emissive: col, emissiveIntensity: 0.18 }), 0.5 * s, 0.9 * s, 0.62 * s, 0, 0.8 * s + 0.45 * s, 0); body.add(torso);
+  const head = part(GEO.sphere, SKIN, 0.17 * s, 0.17 * s, 0.17 * s, 0, 1.8 * s + 0.1 * s, 0); body.add(head);
+  return { root, body, legs, torso, s, kind: "ped" };
+}
+
+export function newActors(parent) {
+  const group = new THREE.Group();
+  group.userData.kind = "actors";
+  parent.add(group);
+  return { group, byId: new Map(), shown: 0, ids: [] };
+}
+
+/* Place every actor of one frame. `t` is the sim's clock carried (the stride, the indicators). Returns the number placed. `limit` is for the check's sabotage (the update skipping the last actor is a defect it must see; it is not a setting). */
+export function updateActors(A, actors, t, limit = actors.length) {
+  const seen = new Set();
+  A.ids.length = 0;
+  for (let i = 0; i < limit; i++) {
+    const a = actors[i], id = a.id ?? `n${i}`;
+    let e = A.byId.get(id);
+    const kind = a.ped ? "ped" : a.kind ?? "car";
+    if (!e || e.kind !== kind || (kind !== "ped" && (e.L !== (a.length ?? CAR.length) || e.W !== (a.width ?? CAR.width)))) {
+      if (e) A.group.remove(e.root);
+      e = a.ped ? buildPerson(a) : buildVehicle(a);
+      e.root.userData = { kind: "actor", id };
+      A.group.add(e.root); A.byId.set(id, e);
+    }
+    seen.add(id); A.ids.push(id);
+    const r = e.root;
+    r.visible = true;
+    r.position.set(a.x, (a.z ?? 0), a.y);
+    r.rotation.y = -(a.heading * Math.PI) / 180;
+    if (a.ped) poseOfPerson(e, a, t);
+    else poseOfVehicle(e, a, t);
+  }
+  for (const [id, e] of A.byId) if (!seen.has(id)) e.root.visible = false;
+  A.shown = seen.size;
+  return seen.size;
+}
+
+function poseOfVehicle(e, a, t) {
+  const colour = a.colour ?? "#cccccc";
+  if (e.colour !== colour && e.kind !== "bus") { e.colour = colour; const m = matOf(new THREE.Color(colour).getHex()); for (const p of e.paintParts) p.material = m; }
+  /* the body leans about its roll centre: roll (right side down positive) about the forward axis, pitch (nose up positive) about the lateral axis, and lifted so its low point rests on the road (iso/draw.js dropFor) */
+  const bm = a.body;
+  if (bm) {
+    const drop = Math.abs(Math.sin(bm.pitch)) * e.L * 0.5 + Math.abs(Math.sin(bm.roll)) * e.W * 0.5 - (1 - Math.cos(bm.pitch)) * 0.2;
+    const pv = bm.pivot ?? 0.35;
+    e.tilt.position.set(0, pv + Math.max(0, drop), 0);
+    e.tilt.rotation.set(bm.roll, 0, bm.pitch, "XYZ");
+    e.body.position.y = -pv;
+  } else { e.tilt.position.set(0, 0, 0); e.tilt.rotation.set(0, 0, 0); e.body.position.y = 0; }
+  /* lamps */
+  for (const l of e.lamps.tail) l.material = a.brakeLamp ? TAIL_ON : TAIL_OFF;
+  const on = a.blinker && Math.floor((t + ((a.n ?? 0) % 7) * 0.09) * 3) % 2 === 0, side = a.blinker === "right" ? 1 : -1;
+  for (const b of e.lamps.blink) b.material = on && b.userData.side === side ? AMBER_ON : AMBER_OFF;
+  e.root.userData.struck = false;
+}
+
+function poseOfPerson(e, a, t) {
+  const s = e.s;
+  if (a.struck) {
+    /* lying on the road, flashing like a wreck's hazards */
+    e.body.rotation.set(0, 0, Math.PI / 2); e.body.position.set(-0.4 * s, 0.35 * s, 0);
+    const hex = new THREE.Color(WRECK[Math.floor(t * 2) % 2]).getHex();
+    if (e.flash !== hex) { e.flash = hex; e.torso.material = matOf(hex, { roughness: 0.7, metalness: 0, emissive: hex, emissiveIntensity: 0.5 }); }
+    return;
+  }
+  e.body.rotation.set(0, 0, 0);
+  const phase = t * 8 + (a.n ?? 0) * 1.7, swing = Math.sin(phase) * 0.28 * s, bob = Math.abs(Math.sin(phase)) * 0.07 * s;
+  e.body.position.set(0, bob, 0);
+  e.legs[0].position.x = swing; e.legs[1].position.x = -swing;
+  if (e.flash) { e.flash = null; const col = new THREE.Color(PERSON_COLOURS[(a.n ?? 0) % PERSON_COLOURS.length]).getHex(); e.torso.material = matOf(col, { roughness: 0.7, metalness: 0, emissive: col, emissiveIntensity: 0.18 }); }
+}

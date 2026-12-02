@@ -35,6 +35,8 @@ import { DT } from "../sim/crossing.js";
 import { pageMore, pageLeft } from "../sim/pace.js";
 import { driverPose, carriedPlayer } from "../sim/drive.js";
 import { drawFrame } from "../iso/draw.js";
+import { createStage, hasWebGL } from "./three/stage.js";
+import { overlayContext, drawOverlays } from "./three/overlay.js";
 import { viewOf } from "../iso/project.js";
 import { newChase, chaseStep, zoomFor } from "../iso/chase.js";
 import { INTRO_END, RING_MIN_PX, REPLAY_RATE, introAt, frameCamera, decisionFrame, skidLines, relevantIds, stopOrder, arrivalSeconds, speedOf, replayAt, ghostOf, ghostBox } from "./stage.js";
@@ -47,6 +49,7 @@ import { newBoost, boostStep, isHard, lagOf, shakeOf, streaksOf, spawnPuffs, PUF
 const DPR_CAP = 2;
 const LEVEL_KEY = "yourturn.level";   // the chosen level, through src/storage.js (slice 15)
 const LEVEL_NAMES = { easy: "EASY", medium: "MEDIUM", hard: "HARD" };
+const LOOK_KEY = "yourturn.look";   // "3d" or "classic", through src/storage.js (slice 16); 3D by default
 const LEARN_KEY = "yourturn.learn";   // the "Learn" switch, through src/storage.js
 const AFTER_END = 600;    // ms the round keeps drawing after it ends, so the player sees what happened [invented; slice 4: from 1000]
 const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", BG = "#1A1C20";
@@ -116,10 +119,13 @@ export function drawLight(ctx, lit, arrow) {
 
 /* ONE ROUND ON A CANVAS. The world, the player and the camera are this function's own variables, never React state. `rs0` is the frozen
    round (round.js toDecision); `onEnd(verdict)` is called once, AFTER the loop has been stopped. Returns a stop. */
-export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d");
   const def = rs0.def;
   const sc = gameScene(def);
+  /* THE 3D LOOK (slice 16): a WebGL canvas under this one, when the screen gave one and the device can. With none, or when the context cannot be made, drawFrame (the classic look) paints the whole frame and covers it. */
+  const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
+  if (stage) stage.setScene(sc);
   let rs = rs0;
   sc.world = rs.world; sc.me = rs.me;
   /* THE TAPE (slice 13): the world and the car on every tick from the freeze, kept as references to the world objects the sim already made (as round.js keeps the
@@ -240,6 +246,7 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
   const stop = () => {
     stopped = true;
     cancel(handle);
+    stage?.dispose();
     canvas.removeEventListener("pointerdown", onDown);
     canvas.removeEventListener("pointermove", onMove);
     canvas.removeEventListener("pointerup", onUp);
@@ -312,9 +319,15 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
     }
     /* THE SHAKE: while the launch's shake lasts (at most 2 px, ~0.4 s) the whole world frame is offset; the HUD below is drawn after the restore, steady. */
     const shk = boost.shake > 0 ? shakeOf(boost, now / 1000) : null;
+    if (stage) ctx.clearRect(0, 0, size.w, size.h);   // 3D: the 2D canvas is transparent over the WebGL one, and only the overlays below are drawn on it
     ctx.save();
     if (shk) ctx.translate(shk.x, shk.y);
-    drawFrame(ctx, size, { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t: world.t + carry, lights: world.lights }, { look: "game" });   // the game's own paint for people, signs and intersections (iso/gamelook.js)
+    const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t: world.t + carry, lights: world.lights };
+    if (stage) {
+      /* THE 3D LOOK: the same camera, actors, clock and lights the classic frame is given (the camera is derived from the projector, three/view.js), the shake carried as a pixel offset; then what drawFrame draws OVER the world, by drawFrame itself (three/overlay.js). */
+      stage.frame({ size, k, cam, rot: cam.rot, offset: shk, actors, t: frameScene.t, lights: world.lights });
+      drawOverlays(over, size, frameScene);
+    } else drawFrame(ctx, size, frameScene, { look: "game" });   // the game's own paint for people, signs and intersections (iso/gamelook.js)
 
     /* THE SKID MARKS: over the road, AFTER the cars (drawFrame is one painter's pass this slice may not edit, so they cannot go under
        the cars). Low alpha dark lines; they stop short of the player's own footprint (stage.js SKID_REAR), so nothing is drawn across
@@ -467,13 +480,15 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
    once and hands back to the result card; a tap on CLOSE (top right) ends it at once. Closure variables only, never React state. */
 export const REPLAY_TAIL = 1.5;   // s held on the last frame before it hands back [invented]
 export const CLOSE_RECT = { w: 92, h: 44, margin: 10 };
-export function runReplay({ canvas, run, onDone, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame }) {
+export function runReplay({ canvas, gl = null, run, onDone, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame }) {
   const ctx = canvas.getContext("2d"), { tape, def } = run;
   const sc = gameScene(def), body = newBody();
+  const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
+  if (stage) stage.setScene(sc);
   const t0 = tape[0].t, t1 = tape[tape.length - 1].t;
   let start = 0, lastAt = 0, handle = 0, stopped = false, shown = null, i = 0;
   const closeRect = (size) => ({ x: size.w - CLOSE_RECT.w - CLOSE_RECT.margin, y: CLOSE_RECT.margin, w: CLOSE_RECT.w, h: CLOSE_RECT.h });
-  const stop = () => { stopped = true; cancel(handle); canvas.removeEventListener("pointerdown", onDown); };
+  const stop = () => { stopped = true; cancel(handle); stage?.dispose(); canvas.removeEventListener("pointerdown", onDown); };
   const finish = () => { if (stopped) return; stop(); onDone(); };
   function onDown(e) {
     const b = canvas.getBoundingClientRect(), q = { x: e.clientX - b.left, y: e.clientY - b.top };
@@ -499,7 +514,9 @@ export function runReplay({ canvas, run, onDone, raf: schedule = requestAnimatio
     const fr = frameCamera(decisionFrame({ world, me, targetK: run.targetK }), p, size), a = shown ? 1 - Math.exp(-FOLLOW * dt) : 1;
     shown = shown ? { x: shown.x + (fr.cam.x - shown.x) * a, y: shown.y + (fr.cam.y - shown.y) * a, z: 0, k: shown.k + (fr.k - shown.k) * a, rot: fr.rot } : { ...fr.cam, k: fr.k, rot: fr.rot };
     const cam = { x: shown.x, y: shown.y, z: 0, rot: shown.rot }, k = shown.k;
-    drawFrame(ctx, size, { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t: world.t + carry, lights: world.lights }, { look: "game" });
+    const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t: world.t + carry, lights: world.lights };
+    if (stage) { ctx.clearRect(0, 0, size.w, size.h); stage.frame({ size, k, cam, rot: cam.rot, actors, t: frameScene.t, lights: world.lights }); drawOverlays(over, size, frameScene); }
+    else drawFrame(ctx, size, frameScene, { look: "game" });
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     drawReasoning(ctx, { ...view, size }, { def, me, decision: run.decision, tape }, world);
     ctx.textAlign = "center"; ctx.textBaseline = "top";
@@ -533,6 +550,14 @@ export default function Game() {
   const [phase, setPhase] = useState("title");      // title | building | round | result | replay | summary
   /* THE "LEARN" SWITCH (slice 13): draws the game's reasoning live. Stored through src/storage.js, read once on mount, changed on the title screen only. */
   const [learn, setLearn] = useState(false);
+  /* THE LOOK (slice 16): 3D or Classic, chosen on the title screen and remembered through src/storage.js, 3D by default. `glOk` is whether the device can make a WebGL context (null until asked, once, on mount); where it cannot, the game is Classic and the title says so. */
+  const [look, setLook] = useState("3d");
+  const [glOk, setGlOk] = useState(null);
+  useEffect(() => { setGlOk(hasWebGL()); }, []);
+  useEffect(() => { let off = false; readJSON(LOOK_KEY, "3d").then((v) => { if (!off && (v === "3d" || v === "classic")) setLook(v); }).catch(() => {}); return () => { off = true; }; }, []);
+  const pickLook = (v) => { setLook(v); writeJSON(LOOK_KEY, v).catch(() => {}); };
+  const use3d = look === "3d" && glOk === true;
+  const glRef = useRef(null);
   /* THE LEVEL (slice 15): chosen on the title screen, remembered through src/storage.js, read once on mount. */
   const [level, setLevel] = useState(DEFAULT_LEVEL);
   useEffect(() => { let off = false; readJSON(LEVEL_KEY, DEFAULT_LEVEL).then((v) => { if (!off && isLevel(v)) setLevel(v); }).catch(() => {}); return () => { off = true; }; }, []);
@@ -565,7 +590,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     return runRound({
-      canvas: canvasRef.current, rs0: frozen.current, learn,
+      canvas: canvasRef.current, gl: use3d ? glRef.current : null, rs0: frozen.current, learn,
       /* The loop has stopped; only now does React hear of the round. */
       onEnd: (v, run) => { runRef.current = run; setVerdict(v); setStars((s) => { const n = s.slice(); n[ix] = v.stars; return n; }); setPhase("result"); },
     });
@@ -575,7 +600,7 @@ export default function Game() {
   /* "SEE WHY": the replay of the round just played, over the same canvas; it hands back to the result card when it ends or is closed. */
   useEffect(() => {
     if (phase !== "replay" || !canvasRef.current || !runRef.current) return undefined;
-    return runReplay({ canvas: canvasRef.current, run: runRef.current, onDone: () => setPhase("result") });
+    return runReplay({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, run: runRef.current, onDone: () => setPhase("result") });
   }, [phase]);
 
   const total = stars.reduce((s, n) => s + (n ?? 0), 0);
@@ -586,7 +611,8 @@ export default function Game() {
   if (phase === "round" || phase === "replay") {
     return (
       <div style={S.fill}>
-        <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block", touchAction: "none" }} />
+        {use3d && <canvas ref={glRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", pointerEvents: "none" }} />}
+        <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", touchAction: "none" }} />
       </div>
     );
   }
@@ -600,6 +626,10 @@ export default function Game() {
           <div style={S.row} role="group" aria-label="Level">
             {LEVELS.map((L) => <button key={L} style={{ ...(level === L ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLevel(L)} aria-pressed={level === L}>{LEVEL_NAMES[L]}</button>)}
           </div>
+          <div style={S.row} role="group" aria-label="Look">
+            {[["3d", "3D"], ["classic", "Classic"]].map(([v, name]) => <button key={v} style={{ ...(look === v ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLook(v)} aria-pressed={look === v}>Look: {name}</button>)}
+          </div>
+          {glOk === false && <div style={S.hint}>3D is not available on this device, so the game uses the Classic look.</div>}
           <button style={S.btn} onClick={play}><Play size={18} /> Play {LEVEL_NAMES[level]}</button>
           <button style={learn ? S.btn : S.btnGhost} onClick={flipLearn} aria-pressed={learn}><Eye size={18} /> Learn: {learn ? "on" : "off"}</button>
           <div style={S.dim}>Learn draws the game's reasoning over the road while you play: who has the way, and when it opens.</div>
