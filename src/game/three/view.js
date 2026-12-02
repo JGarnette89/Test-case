@@ -17,7 +17,8 @@ import { OrthographicCamera, Vector3, Matrix4 } from "three";
 import { lensOf } from "../../iso/project.js";
 
 /* How far back along the line of sight the camera stands, and the depth range around it [instrument: only the ordering of depths matters, and a map is a few hundred metres across]. */
-const BACK = 600, NEAR = 1, FAR = 2400;
+export const BACK = 600;
+const NEAR = 1, FAR = 2400;
 
 export function newCamera() {
   const cam = new OrthographicCamera(-1, 1, 1, -1, NEAR, FAR);

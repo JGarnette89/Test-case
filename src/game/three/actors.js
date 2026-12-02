@@ -29,6 +29,16 @@ const AMBER_ON = new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xf
 const SKIN = matOf(0xf1c8a0, { roughness: 0.8, metalness: 0 }), TROUSER = matOf(0x262a36, { roughness: 0.9, metalness: 0 });
 const WRECK = ["#ff8a1e", "#5a2a08"];
 
+/* THE TRAFFIC'S PAINT (slice 18). The sim gives traffic cars no colour at all (`actorsOf` passes `a.colour`, which only a rival, a crash or the player sets), so the
+   first 3D look painted every one #cccccc, and under the dusk's bright light that read as near-white. The 2D look names a car by its number from CAR_COLOURS (iso/draw.js,
+   five hues); the 3D look does the same with the sketch's range, chosen by the car's id so a car keeps its colour for the whole round. The player's car is #f4f4f2 and
+   nothing here is within reach of it: the lightest paint is the cream, at a lightness well under the player's. */
+export const TRAFFIC_PALETTE = ["#8e1b22", "#1d3557", "#2d5a3d", "#c9b98a", "#8d939a", "#c99a2e", "#6b4428", "#5f9bd0", "#1a1c20"];   // deep red, navy, forest, cream, silver, mustard, brown, sky blue, black
+export const PLAYER_PAINT = "#f4f4f2";
+const idHash = (a) => { const s = String(a.id ?? a.n ?? 0); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
+/* The player keeps theirs and a wreck keeps its hazard flash (both carry meaning); every other car is painted from the palette. A rival's own colour (sim/rivals.js; Brenda's is a pale pink) is not used: the game strips rivals' names, so the colour would be an anonymous pale car beside the player. */
+export const paintOf = (a) => (a.player || a.crashed ? a.colour ?? PLAYER_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
+
 const part = (geo, mat, sx, sy, sz, x, y, z, cast = true) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; return m; };
 
 /* A vehicle's meshes, built to its own length, width and height. Local axes: +x forward, +y up, +z the right of travel. Returns { root, body, lamps }. */
@@ -36,7 +46,7 @@ function buildVehicle(a) {
   const L = a.length ?? CAR.length, W = a.width ?? CAR.width, H = a.height ?? CAR.height, kind = a.kind ?? "car";
   const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group(), paintParts = [];
   tilt.add(body); root.add(tilt);
-  const paint = matOf(new THREE.Color(a.colour ?? "#cccccc").getHex());
+  const paint = matOf(new THREE.Color(paintOf(a)).getHex());
   const lamps = { tail: [], blink: [] };
   const wheelsAt = (xs) => { for (const x of xs) for (const s of [-1, 1]) root.add(part(GEO.wheel, TIRE, 1, 1, 1, x, 0.34, (s * (W - 0.22)) / 2)); };
   if (kind === "truck") {
@@ -63,7 +73,7 @@ function buildVehicle(a) {
     const tail = part(GEO.box, TAIL_OFF, 0.08, 0.16, 0.38, -L / 2 + 0.02, ly, (s * (W - 0.7)) / 2, false); body.add(tail); lamps.tail.push(tail);
     for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) { const b = part(GEO.box, AMBER_OFF, 0.07, 0.12, 0.2, x, ly - 0.02, (s * (W - 0.22)) / 2, false); b.userData.side = s; body.add(b); lamps.blink.push(b); }
   }
-  return { root, tilt, body, lamps, L, W, H, kind, paintParts, colour: a.colour };
+  return { root, tilt, body, lamps, L, W, H, kind, paintParts, colour: paintOf(a) };
 }
 
 /* A person: legs that swing, a hi-vis torso, a head; life size times a lift for the phone [invented, as the 2D look's minimum]. */
@@ -113,7 +123,7 @@ export function updateActors(A, actors, t, limit = actors.length) {
 }
 
 function poseOfVehicle(e, a, t) {
-  const colour = a.colour ?? "#cccccc";
+  const colour = paintOf(a);
   if (e.colour !== colour && e.kind !== "bus") { e.colour = colour; const m = matOf(new THREE.Color(colour).getHex()); for (const p of e.paintParts) p.material = m; }
   /* the body leans about its roll centre: roll (right side down positive) about the forward axis, pitch (nose up positive) about the lateral axis, and lifted so its low point rests on the road (iso/draw.js dropFor) */
   const bm = a.body;

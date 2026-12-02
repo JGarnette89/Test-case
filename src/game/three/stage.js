@@ -8,7 +8,7 @@
    The light is the sketch's dusk: a low warm sun with shadows, a cool sky, lit windows, headlamps. Time of day is not a control this slice.
    ===================================================================== */
 import * as THREE from "three";
-import { newCamera, applyView } from "./view.js";
+import { newCamera, applyView, BACK } from "./view.js";
 import { buildWorld, setLights } from "./world.js";
 import { newActors, updateActors } from "./actors.js";
 
@@ -37,6 +37,8 @@ export function createStage(canvas, { dpr = 2 } = {}) {
   renderer.toneMappingExposure = 1.05;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
+  /* The far horizon closes in fog: depth is measured from the camera, which stands BACK from the point it looks at, and the frame is a few tens of metres across [invented, slice 18]. */
+  scene.fog = new THREE.Fog(SKY, BACK + 120, BACK + 320);
   const camera = newCamera();
   scene.add(new THREE.HemisphereLight(0x8fa4d0, 0x3a3326, 2.3));
   const sun = new THREE.DirectionalLight(SUN, 5.6);

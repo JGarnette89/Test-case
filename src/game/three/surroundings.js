@@ -1,0 +1,280 @@
+/* =====================================================================
+   THE WORLD AROUND THE ROAD, IN 3D (WORK-game-slice18). Drawing only: nothing here is read by the sim, and nothing here is in `sceneFor`'s scene.
+
+   1. THE ROAD GOES ON. Every road end the map leaves dangling (a leg that stops at the map's edge) continues as drawn road, CONT_LEN metres straight on, with its
+      paint, its sidewalks and its scenery, so the car that has turned never drives toward an end. Fog and the ground's margin close the far horizon.
+   2. THE FRONTAGE. Along both sides of every road and its continuation: houses on residential and collector roads, larger lots and shops on arterials, set back
+      from the sidewalk, with a lawn, trees, hedges, fences and a driveway; at some corners of a crossroads a shop or a parking lot.
+
+   THE RULE: scenery never hides a road user the player needs. The iso camera looks down at a fixed elevation, so a building of height H hides the ground for
+   COT_EL * H metres behind it, whichever way the view is turned. A thing whose road-facing face stands d metres from the road's edge is therefore capped at
+   CAP_FRAC * d / COT_EL: its shadow on the picture stops short of the road. The cap clamps a building's WISH height (a house wants 5 to 8 m, a corner shop 9 to
+   18 m); it is the one place the rule lives, and tools/verify-three.mjs section 5 measures it by casting rays from points of each body toward the camera.
+
+   Everything is seeded by the map and merged into a few meshes (a wall mesh, which carries the windows, and a plain one, per 80 m cell), so a lot costs triangles and
+   not draw calls. Walls and roofs are built in code; no model, no image.
+   ===================================================================== */
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import * as TX from "./textures.js";
+
+/* Horizontal metres hidden per metre of height: the eye is (1, 1/cos 30, 1) in Three's axes (iso/project.js TOWARD_EYE), so the run is sqrt 2 over 1/cos 30 [D: from the projection's lens, cos 30 = 0.866]. */
+export const COT_EL = Math.SQRT2 * Math.cos(Math.PI / 6);
+export const CAP_FRAC = 0.9;       // share of the hiding limit a building may use [invented]
+export const WALK = 2.6;           // m of sidewalk between a road's edge and a lot's front [invented; the map's own sidewalk is read where there is one]
+export const CONT_LEN = 300;       // m a dangling road end goes on [invented; the camera's whole view is about a tenth of it]
+const CONTINUE = true;
+const capFor = (d) => (CAP_FRAC * d) / COT_EL;
+
+const ni = (g) => (g.index ? g.toNonIndexed() : g);
+const hash = (x, y) => { let h = (Math.imul(Math.round(x * 7), 73856093) ^ Math.imul(Math.round(y * 7), 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0; return h; };
+const seeded = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
+const range = (r, a, b) => a + r() * (b - a);
+
+const WALLS = [0xf1e3c4, 0xd9a58f, 0xb9c8d6, 0xc9d6b4, 0xefe9dc, 0xe3c47a, 0xcfa98a, 0xa9bccb];
+const ROOFS = [0x5a3b32, 0x44464d, 0x6b2f2a, 0x3a4a3c, 0x59524a];
+const TRIM = [0xb23a2e, 0x1f4a7a, 0x2f6b3c, 0xd6a73a, 0x7a3b1e];
+const LEAF = [0x3f6b34, 0x4c7a3a, 0x355e2e, 0x5b7f36];
+
+function paint(g, hex) {
+  const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[3 * i] = c.r; a[3 * i + 1] = c.g; a[3 * i + 2] = c.b; }
+  g.setAttribute("color", new THREE.BufferAttribute(a, 3));
+  return g;
+}
+/* the frame of a lot: x along the road (or the shop's front), z away from the front, y up; right-handed so nothing mirrors */
+function frameOf(cx, cy, z0, Xx, Xy) {
+  const M = new THREE.Matrix4().makeBasis(new THREE.Vector3(Xx, 0, Xy), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Xy, 0, Xx)).setPosition(cx, z0, cy);
+  return { M, X: { x: Xx, y: Xy }, Z: { x: -Xy, y: Xx }, cx, cy };
+}
+const worldOf = (F, lx, lz) => ({ x: F.cx + F.X.x * lx + F.Z.x * lz, y: F.cy + F.X.y * lx + F.Z.y * lz });
+
+class Cells {
+  constructor() { this.cells = new Map(); }
+  of(x, y) { const k = `${Math.floor(x / 80)},${Math.floor(y / 80)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, c = { wall: [], plain: [] }); return c; }
+}
+
+/* A road's half width at each of its points, from its own edges and the wider side, so a lane that opens beside it (an acceleration lane, a bay) counts: scenery is kept clear of the widest the road is there. */
+const halfAt = (road) => road.pts.map((c, i) => { const l = road.left?.[i], r = road.right?.[i]; return Math.max(l ? Math.hypot(l.x - c.x, l.y - c.y) : 3.6, r ? Math.hypot(r.x - c.x, r.y - c.y) : 3.6); });
+const halfOf = (road) => Math.max(...halfAt(road));
+
+/* Road ends the map leaves dangling: no junction within the box's reach and no other road near. Outward is the direction the road was going. */
+export function danglingEnds(roads, junctions) {
+  const out = [];
+  for (const road of roads) {
+    const pts = road.pts;
+    if (!pts || pts.length < 2) continue;
+    for (const [i, j] of [[0, 1], [pts.length - 1, pts.length - 2]]) {
+      const e = pts[i];
+      if (junctions.some((q) => Math.hypot(q.at.x - e.x, q.at.y - e.y) < 25)) continue;
+      if (roads.some((o) => o !== road && o.pts.some((q) => Math.hypot(q.x - e.x, q.y - e.y) < 6))) continue;
+      const dx = e.x - pts[j].x, dy = e.y - pts[j].y, l = Math.hypot(dx, dy) || 1;
+      out.push({ road, index: i, x: e.x, y: e.y, z: e.z ?? 0, dx: dx / l, dy: dy / l });
+    }
+  }
+  return out;
+}
+
+export function buildSurroundings(sc, ctx, opts = {}) {
+  const { Buf, mat, CURB_H, S_ASPH, add } = ctx;
+  const roads = (sc.roads ?? []).map((r) => r.road ?? r), junctions = sc.junctions ?? [], props = sc.props ?? [];
+  const group = new THREE.Group();
+  group.userData.kind = "surroundings";
+  const out = { group, continuations: [], ends: [], lots: [], stats: {}, meshes: [] };
+
+  /* ---- the strips scenery stands along: every road, and every continuation ---- */
+  const strips = roads.filter((r) => r.pts?.length >= 2).map((r) => ({ pts: r.pts, hwAt: halfAt(r), hw: halfOf(r), kind: r.kind, road: r }));
+  const walkOf = sc.sidewalks?.length ? Math.max(1.5, Math.min(4, Math.hypot(sc.sidewalks[0].inner[0].x - sc.sidewalks[0].outer[0].x, sc.sidewalks[0].inner[0].y - sc.sidewalks[0].outer[0].y))) : WALK;
+  const ends = danglingEnds(roads, junctions);
+  out.ends = ends.map((e) => ({ x: e.x, y: e.y, dx: e.dx, dy: e.dy }));
+  const WK = Math.abs(walkOf - WALK) < 0.01 ? WALK : walkOf;
+
+  /* ---- 1. the continuations: a ribbon, its paint and its walks, straight on from the dangling end's own edges ---- */
+  if (CONTINUE) for (const e of ends) {
+    const road = e.road, L = road.left?.[e.index], R = road.right?.[e.index];
+    if (!L || !R) continue;
+    const far = (p) => ({ x: p.x + e.dx * CONT_LEN, y: p.y + e.dy * CONT_LEN, z: p.z ?? 0 });
+    const hw = Math.hypot(L.x - R.x, L.y - R.y) / 2, centre = { x: e.x, y: e.y, z: e.z };
+    const asph = new Buf(S_ASPH), white = new Buf(), yellow = new Buf(), walk = new Buf(), face = new Buf();
+    asph.poly([L, far(L), far(R), R]);
+    const lineAt = (p, buf, w, dash) => { for (let t = 0; t < CONT_LEN; t += dash ? 9 : CONT_LEN) buf.line({ x: p.x + e.dx * t, y: p.y + e.dy * t, z: p.z ?? 0 }, { x: p.x + e.dx * Math.min(CONT_LEN, t + (dash ? 4.5 : CONT_LEN)), y: p.y + e.dy * Math.min(CONT_LEN, t + (dash ? 4.5 : CONT_LEN)), z: p.z ?? 0 }, w, 0.024); };
+    const nx = -e.dy, ny = e.dx;   // to the left of the outward direction
+    for (const side of [L, R]) { const s = Math.sign((side.x - centre.x) * nx + (side.y - centre.y) * ny) || 1; lineAt({ x: side.x - nx * s * 0.12, y: side.y - ny * s * 0.12, z: side.z ?? 0 }, white, 0.15, false); }
+    if (road.kind === "arterial" || road.kind === "highway") for (const s of [-1, 1]) lineAt({ x: centre.x + nx * 0.14 * s, y: centre.y + ny * 0.14 * s, z: e.z }, yellow, 0.12, false);
+    else if (road.kind !== "residential" && !road.oneWay) lineAt(centre, yellow, 0.15, true);
+    for (const line of road.laneLines ?? []) if (line[e.index]) lineAt(line[e.index], white, 0.12, true);
+    if (sc.sidewalks?.length) for (const side of [L, R]) {
+      const s = Math.sign((side.x - centre.x) * nx + (side.y - centre.y) * ny) || 1, o = (p, m) => ({ x: p.x + nx * s * m, y: p.y + ny * s * m, z: p.z ?? 0 }), up = (p) => ({ ...p, z: (p.z ?? 0) + CURB_H });
+      const a = side, b = far(side), c = { ...far(o(side, WK)) }, d = o(side, WK);
+      walk.poly([up(a), up(b), up(c), up(d)]); face.poly([a, b, up(b), up(a)], [-nx * s, -ny * s, 0]);
+    }
+    const mk = (b, m, kind) => { if (!b.count) return null; const o = new THREE.Mesh(b.geometry(), m); o.receiveShadow = true; o.userData = { kind }; add(o, group); return o; };
+    const road3 = mk(asph, mat.asphalt, "continuation");
+    mk(white, mat.white, "continuation-paint"); mk(yellow, mat.yellow, "continuation-paint"); mk(walk, mat.walk, "continuation-walk"); const cf = mk(face, mat.curb, "continuation-curb"); if (cf) cf.castShadow = true;
+    out.continuations.push({ x: e.x, y: e.y, far: { x: e.x + e.dx * CONT_LEN, y: e.y + e.dy * CONT_LEN }, dx: e.dx, dy: e.dy, mesh: road3 });
+    strips.push({ pts: [{ x: e.x, y: e.y, z: e.z }, { x: e.x + e.dx * CONT_LEN, y: e.y + e.dy * CONT_LEN, z: e.z }], hw, hwAt: [hw, hw], kind: road.kind, road, cont: true });
+  }
+
+  /* ---- 2. scenery: placed against the strips, never over a road or each other ---- */
+  const segs = [];
+  for (const s of strips) for (let i = 0; i + 1 < s.pts.length; i++) segs.push({ a: s.pts[i], b: s.pts[i + 1], hw: Math.max(s.hwAt[i], s.hwAt[i + 1]) });
+  const edgeDist = (x, y) => { let d = Infinity; for (const g of segs) { const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g.a.x) * dx + (y - g.a.y) * dy) / l2)), q = Math.hypot(x - g.a.x - dx * t, y - g.a.y - dy * t) - g.hw; if (q < d) d = q; } return d; };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of roads) for (const q of r.pts ?? []) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+  const rand = seeded(hash(x0, y0) ^ hash(x1, y1) ^ (roads.length * 7919));
+  const cells = new Cells(), placed = [];
+  const inProp = (x, y) => props.some((p) => { const h = (p.heading * Math.PI) / 180, dx = x - p.x, dy = y - p.y, u = dx * Math.cos(h) + dy * Math.sin(h), v = -dx * Math.sin(h) + dy * Math.cos(h); return Math.abs(u) < p.l / 2 + 3 && Math.abs(v) < p.w / 2 + 3; });
+  const stats = { houses: 0, shops: 0, parking: 0, trees: 0, corners: 0, hedges: 0, fences: 0, drives: 0, windows: 0 };
+
+  const wallMat = { tex: TX.facade(7) };
+  const box = (F, bucket, lx, ly, lz, sx, sy, sz, hex, wall = false) => {
+    let g = new THREE.BoxGeometry(sx, sy, sz);
+    if (wall) {
+      const uv = g.attributes.uv, idx = g.index.array, keep = [];
+      for (const f of [0, 1, 4, 5]) { for (let k = 0; k < 6; k++) keep.push(idx[f * 6 + k]); for (let v = f * 4; v < f * 4 + 4; v++) uv.setXY(v, uv.getX(v) * Math.max(1, Math.round((f < 2 ? sz : sx) / 3)), uv.getY(v) * Math.max(1, Math.round(sy / 3.2))); }
+      g.setIndex(keep); g.clearGroups();
+    }
+    paint(g, hex); g.translate(lx, ly, lz); g.applyMatrix4(F.M);
+    bucket.push(ni(g));
+  };
+  const flat = (F, bucket, lx, y, lz, w, d, hex) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); paint(g, hex); g.translate(lx, y, lz); g.applyMatrix4(F.M); bucket.push(ni(g)); };
+  const gable = (F, bucket, lx, ly, lz, L, W, R, roofHex, endHex, turn) => {
+    const a = [-L / 2, 0, -W / 2], b = [L / 2, 0, -W / 2], c = [L / 2, 0, W / 2], d = [-L / 2, 0, W / 2], r1 = [-L / 2, R, 0], r2 = [L / 2, R, 0];
+    const tri = (p, q, r) => [...p, ...q, ...r];
+    for (const [arr, hex] of [[[...tri(a, b, r2), ...tri(a, r2, r1), ...tri(c, d, r1), ...tri(c, r1, r2)], roofHex], [[...tri(d, a, r1), ...tri(b, c, r2)], endHex]]) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals();
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((arr.length / 3) * 2), 2));
+      paint(g, hex); if (turn) g.rotateY(Math.PI / 2); g.translate(lx, ly, lz); g.applyMatrix4(F.M); bucket.push(g);
+    }
+  };
+  const trunkG = new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6), crownG = new THREE.IcosahedronGeometry(1.5, 0);
+  const tree = (F, bucket, lx, lz, s) => {
+    const p = worldOf(F, lx, lz), T = new THREE.Matrix4().makeScale(s, s, s).setPosition(p.x, F.M.elements[13], p.y);
+    const t = trunkG.clone(); t.translate(0, 1.2, 0); paint(t, 0x5a4130); t.applyMatrix4(T); bucket.push(ni(t));
+    const c = crownG.clone(); c.scale(1, 1.1, 1); c.translate(0, 3.6, 0); paint(c, pick(rand, LEAF)); c.applyMatrix4(T); bucket.push(ni(c));
+    stats.trees++;
+  };
+  /* A tree wishes to be s in 0.7..1.4 and is capped by its own distance from the road's edge (its crown's top is 5.25 s) */
+  const treeAt = (F, bucket, lx, lz) => {
+    const p = worldOf(F, lx, lz), d = edgeDist(p.x, p.y) - 1.6;
+    if (d < 4) return;
+    const s = Math.min(range(rand, 0.7, 1.4), capFor(d) / 5.25);
+    if (s >= 0.5) tree(F, bucket, lx, lz, s);
+  };
+
+  /* A lot: `kind` house | shop | parking. F is the frame at the lot's centre, x along its front, -z toward the road. W by D its footprint. */
+  const lot = (kind, F, W, D, o = {}) => {
+    const c = cells.of(F.cx, F.cy), z0 = F.M.elements[13];
+    const sample = [[-W / 2, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2], [W / 2, D / 2], [0, 0], [0, -D / 2], [-W / 2, 0], [W / 2, 0]].map(([a, b]) => worldOf(F, a, b));
+    const minD = o.minD ?? WK - 0.3;
+    if (sample.some((p) => edgeDist(p.x, p.y) < minD - 0.01 || inProp(p.x, p.y))) return false;
+    const rad = Math.hypot(W, D) / 2;
+    if (placed.some((q) => Math.hypot(q.x - F.cx, q.y - F.cy) < (q.r + rad) * 0.8)) return false;
+    placed.push({ x: F.cx, y: F.cy, r: rad });
+    const wallHex = pick(rand, WALLS), roofHex = pick(rand, ROOFS), trim = pick(rand, TRIM);
+    flat(F, c.plain, 0, 0.005, 0, W, D, kind === "parking" ? 0x34363b : pick(rand, [0x5f8142, 0x6a8a48, 0x587a3e]));
+    if (kind === "parking") {
+      for (let i = -Math.floor(W / 2 / 2.8) + 1; i < Math.floor(W / 2 / 2.8); i++) { box(F, c.plain, i * 2.8, 0.02, -D / 2 + 3.5, 0.12, 0.02, 5, 0xeeeeea); box(F, c.plain, i * 2.8, 0.02, D / 2 - 3.5, 0.12, 0.02, 5, 0xeeeeea); }
+      box(F, c.plain, 0, 0.9, D / 2 - 0.4, 0.15, 1.8, 0.15, 0x8a9097);
+      stats.parking++; out.lots.push({ kind, x: F.cx, y: F.cy, h: 0, wish: 0, d: edgeDist(F.cx, F.cy), corner: !!o.corner });
+      return true;
+    }
+    /* the body, its front wall `setback` behind the lot's front edge */
+    const bl = o.bl, bd = o.bd, bz = -D / 2 + o.setback + bd / 2, bx = o.bx ?? 0;
+    const fp = [[-bl / 2, -bd / 2], [bl / 2, -bd / 2], [-bl / 2, bd / 2], [bl / 2, bd / 2], [0, -bd / 2]].map(([a, b]) => worldOf(F, bx + a, bz + b));
+    const dFoot = Math.min(...fp.map((p) => edgeDist(p.x, p.y)));
+    const cap = capFor(dFoot);
+    let h;
+    if (kind === "house") {
+      const R = Math.min(range(rand, 1.7, 2.4), cap * 0.3), hwall = Math.max(2.4, Math.min(o.wallWish, cap - R));
+      h = hwall + R;
+      box(F, c.wall, bx, hwall / 2, bz, bl, hwall, bd, wallHex, true);
+      gable(F, c.plain, bx, hwall, bz, bl + 0.6, bd + 0.6, R, roofHex, wallHex, rand() < 0.5);
+      box(F, c.plain, bx - bl * 0.2, hwall + R * 0.8, bz, 0.6, 1.4, 0.6, 0x7a4a3a);   // a chimney
+      box(F, c.plain, bx + bl * 0.15, 1.05, bz - bd / 2 - 0.03, 1.0, 2.1, 0.08, trim);   // the door
+      stats.houses++;
+    } else {
+      h = Math.max(3.2, Math.min(o.wallWish, cap));
+      box(F, c.wall, bx, h / 2, bz, bl, h, bd, wallHex, true);
+      box(F, c.plain, bx, h + 0.15, bz, bl + 0.4, 0.3, bd + 0.4, 0x4a4c52);   // the roof slab
+      box(F, c.plain, bx, 2.7, bz - bd / 2 - 0.55, bl * 0.8, 0.12, 1.1, trim);   // the awning
+      box(F, c.plain, bx, 3.3 + Math.min(0.6, (h - 3.3) / 2), bz - bd / 2 - 0.05, bl * 0.5, 0.8, 0.1, 0xf2e6c0);   // the sign
+      box(F, c.plain, bx, 1.3, bz - bd / 2 - 0.04, bl * 0.7, 2.2, 0.08, 0x1d2b36);   // the shopfront glass
+      stats.shops++;
+    }
+    out.lots.push({ kind, x: F.cx, y: F.cy, h, wish: o.wallWish, d: dFoot, corner: !!o.corner, bl, bd, F: { x: worldOf(F, bx, bz).x, y: worldOf(F, bx, bz).y } });
+    /* the green: a driveway for a house, hedges and fences low enough to see over, trees */
+    if (kind === "house") {
+      box(F, c.plain, bx + bl * 0.15 + 3.2, 0.02, -D / 2 + o.setback / 2, 3, 0.02, o.setback, 0x4a4b50); stats.drives++;
+      if (rand() < 0.6) { box(F, c.plain, -W * 0.25, 0.45, -D / 2 + 0.5, W * 0.45, 0.9, 0.6, 0x3a6a30); stats.hedges++; }
+      if (rand() < 0.5) { box(F, c.plain, 0, 0.5, D / 2 - 0.2, W, 1.0, 0.08, 0xcfc8b8); box(F, c.plain, -W / 2 + 0.04, 0.5, 0, 0.08, 1.0, D, 0xcfc8b8); box(F, c.plain, W / 2 - 0.04, 0.5, 0, 0.08, 1.0, D, 0xcfc8b8); stats.fences++; }
+    }
+    const nTrees = kind === "house" ? 1 + (rand() < 0.5 ? 1 : 0) : rand() < 0.4 ? 1 : 0;
+    for (let i = 0; i < nTrees; i++) treeAt(F, c.plain, range(rand, -W / 2 + 1.5, W / 2 - 1.5), range(rand, -D / 2 + o.setback * 0.5, -D / 2 + o.setback + 1));
+    return true;
+  };
+
+  /* TOWERS are for the check only (tools/verify-three.mjs 5.2): a tall wish placed where the check says, through the same `lot` and so the same cap. */
+  out.towers = [];
+  for (const t of opts.towers ?? []) {
+    const F = frameOf(t.x, t.y, 0, 1, 0);
+    if (lot("shop", F, 14, 14, { corner: true, minD: 2.5, setback: 2, bl: 10, bd: 10, wallWish: t.wish })) out.towers.push(out.lots[out.lots.length - 1]);
+  }
+
+  /* corners first: at some corners of each junction a shop (which WISHES to be a mid-rise) or a parking lot */
+  for (const j of junctions) {
+    const legs = [];
+    for (const r of roads) for (const [i, k] of [[0, 1], [r.pts.length - 1, r.pts.length - 2]]) {
+      const e = r.pts[i], q = r.pts[k];
+      if (e && q && Math.hypot(e.x - j.at.x, e.y - j.at.y) < 25) { const l = Math.hypot(q.x - e.x, q.y - e.y) || 1; legs.push(Math.atan2((q.y - e.y) / l, (q.x - e.x) / l)); }
+    }
+    legs.sort((a, b) => a - b);
+    if (legs.length < 3) continue;
+    for (let i = 0; i < legs.length; i++) {
+      const a = legs[i], b = i + 1 < legs.length ? legs[i + 1] : legs[0] + Math.PI * 2, gap = b - a;
+      if (gap < 0.9 || gap > 2.8 || rand() > 0.75) continue;
+      const mid = (a + b) / 2, zx = Math.cos(mid), zy = Math.sin(mid), shop = rand() < 0.55;
+      const W = shop ? range(rand, 16, 22) : 24, D = shop ? 18 : 22;
+      for (let r = 8; r < 60; r += 1.5) {
+        const F = frameOf(j.at.x + zx * r, j.at.y + zy * r, j.at.z ?? 0, zy, -zx);   // x = (zy, -zx), so z = (zx, zy): away from the junction
+        if (lot(shop ? "shop" : "parking", F, W, D, { corner: true, minD: range(rand, 3, 9), setback: 3, bl: W - 4, bd: D - 6, wallWish: range(rand, 9, 18) })) { stats.corners++; break; }
+      }
+    }
+  }
+
+  /* then the frontage, strip by strip, both sides */
+  for (const s of strips) {
+    const cum = [0]; for (let i = 0; i + 1 < s.pts.length; i++) cum.push(cum[i] + Math.hypot(s.pts[i + 1].x - s.pts[i].x, s.pts[i + 1].y - s.pts[i].y));
+    const total = cum[cum.length - 1], at = (d) => { let i = 0; while (i + 2 < cum.length && cum[i + 1] < d) i++; const a = s.pts[i], b = s.pts[i + 1], l = cum[i + 1] - cum[i] || 1, t = Math.max(0, Math.min(1, (d - cum[i]) / l)); return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z ?? 0, ux: (b.x - a.x) / l, uy: (b.y - a.y) / l }; };
+    const big = s.kind === "arterial" || s.kind === "highway", coll = s.kind === "collector";
+    for (const sgn of [1, -1]) {
+      for (let d = 0; d < total;) {
+        const W = big ? range(rand, 30, 38) : coll ? range(rand, 20, 24) : range(rand, 15, 21);
+        if (d + W > total + 0.01) break;
+        const p = at(d + W / 2), D = big ? 30 : 24;
+        const kind = big ? (rand() < 0.3 ? "parking" : "shop") : coll ? (rand() < 0.22 ? "shop" : "house") : "house";
+        const off = s.hw + WK + D / 2, F = frameOf(p.x + sgn * -p.uy * off, p.y + sgn * p.ux * off, p.z, sgn * p.ux, sgn * p.uy);
+        // F.Z is (-Xy, Xx) = sgn * (-uy, ux): away from the road. Its -z faces the road.
+        const bl = kind === "shop" ? (big ? range(rand, 20, 28) : range(rand, 10, 14)) : range(rand, 9, 12), bd = kind === "shop" ? (big ? range(rand, 11, 15) : range(rand, 8, 10)) : range(rand, 7.5, 9.5);
+        const setback = big ? range(rand, 9, 13) : coll ? range(rand, 7, 9) : range(rand, 5, 8);
+        if (rand() < 0.88) lot(kind, F, W, D, { setback, bl, bd, bx: range(rand, -(W - bl) / 2 + 0.5, (W - bl) / 2 - 0.5) * 0.7, wallWish: kind === "shop" ? range(rand, 6, 12) : range(rand, 3.2, 5.6) });
+        d += W;
+      }
+    }
+  }
+
+  /* ---- merge each cell into a wall mesh and a plain one ---- */
+  const wallM = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, map: wallMat.tex.map, emissive: 0xffffff, emissiveMap: wallMat.tex.emissive, emissiveIntensity: wallMat.tex.emissive ? 0.9 : 0, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, flatShading: true });
+  const plainM = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, flatShading: true });
+  for (const c of cells.cells.values()) for (const [list, m, kind] of [[c.wall, wallM, "scenery-wall"], [c.plain, plainM, "scenery"]]) {
+    if (!list.length) continue;
+    const g = mergeGeometries(list, false);
+    const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; o.userData = { kind }; add(o, group); out.meshes.push(o);
+    for (const q of list) q.dispose();
+  }
+  out.materials = [wallM, plainM];
+  out.stats = { ...stats, lots: out.lots.length, continuations: out.continuations.length, ends: ends.length, tallest: out.lots.reduce((m, l) => Math.max(m, l.h), 0) };
+  return out;
+}
