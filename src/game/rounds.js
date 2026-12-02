@@ -20,13 +20,20 @@ const LEG = 140;
 const FAR = { S: { x: C.x, y: C.y + LEG }, N: { x: C.x, y: C.y - LEG }, W: { x: C.x - LEG, y: C.y }, E: { x: C.x + LEG, y: C.y } };
 
 /* A four-leg intersection, every leg a road that ends at the middle; `legs` says each one's kind and what governs it. */
-function crossroads(id, name, legs, walk = null) {
+/* `opts` is the level variants' (slice 15, levels.js): `tilt` the cross road's lean from square, degrees (the roads then meet at 90 - tilt: the W and E legs turned about the middle),
+   `drop` a leg left out (a T), `trucks` the map's own truck share (map/load.js `traffic`), `props` buildings. With no opts it is the map it always was. */
+export function crossroads(id, name, legs, walk = null, opts = {}) {
   const m = emptyMap(id, name);
   m.bounds = { x: 0, y: 0, w: 500, h: 500 };
+  const tilt = ((opts.tilt ?? 0) * Math.PI) / 180, far = { ...FAR };
+  if (tilt) { const dx = Math.cos(tilt) * LEG, dy = Math.sin(tilt) * LEG; far.E = { x: C.x + dx, y: C.y + dy }; far.W = { x: C.x - dx, y: C.y - dy }; }
   for (const side of ["S", "N", "W", "E"]) {
+    if (opts.drop === side) continue;
     const { kind, control, lanes } = legs[side];
-    m.roads.push(road({ id: side, kind, ...(lanes ? { lanes } : {}), points: [FAR[side], C], control: { start: "none", end: control }, ...(walk === side ? { crosswalk: { end: true } } : {}) }));
+    m.roads.push(road({ id: side, kind, ...(lanes ? { lanes } : {}), points: [far[side], C], control: { start: "none", end: control }, ...(walk === side ? { crosswalk: { end: true } } : {}) }));
   }
+  if (opts.trucks != null) m.traffic = { trucks: opts.trucks };
+  if (opts.props) m.props = opts.props;
   return m;
 }
 /* An all-way stop on residential streets. */
@@ -48,11 +55,15 @@ export const signalCrossroads = () => crossroads("round-signal", "A signalled cr
 /* The bay's storage in metres: the loader refuses (warns "bay-too-long") a bay whose storage and taper do not fit its road, and the default storage at 60 km/h (86.6 m, bays.js) plus the
    taper (69.7 m) is 156 m on a 140 m leg. 60 m + 69.7 m = 129.7 m fits [D: bays.js taperFor and the leg length, as of 29 November]. */
 const BAY_STORAGE = 60;
-export function arterialSignal() {
+export function arterialSignal(opts = {}) {
   const m = emptyMap("round-arterial-signal", "An arterial signal");
   m.bounds = { x: 0, y: 0, w: 500, h: 500 };
+  const tilt = ((opts.tilt ?? 0) * Math.PI) / 180, far = { ...FAR };   // slice 15: the cross road's lean, as crossroads'
+  if (tilt) { const dx = Math.cos(tilt) * LEG, dy = Math.sin(tilt) * LEG; far.E = { x: C.x + dx, y: C.y + dy }; far.W = { x: C.x - dx, y: C.y - dy }; }
+  if (opts.trucks != null) m.traffic = { trucks: opts.trucks };
+  if (opts.props) m.props = opts.props;
   for (const side of ["S", "N", "W", "E"])
-    m.roads.push(road({ id: side, kind: "arterial", lanes: 2, points: [FAR[side], C], control: { start: "none", end: "signal" }, bays: { end: { left: 1, length: BAY_STORAGE } }, ...(side === "S" ? { leftArrow: { end: true } } : {}) }));
+    m.roads.push(road({ id: side, kind: "arterial", lanes: 2, points: [far[side], C], control: { start: "none", end: "signal" }, bays: { end: { left: 1, length: BAY_STORAGE } }, ...(side === "S" ? { leftArrow: { end: true } } : {}) }));
   return m;
 }
 /* A YIELD ENTRY (slice 14a; Jay: "I want to see this with complex intersections and merges", YIELD AND MERGE next after the lights): a one-way road of two lanes in
@@ -62,12 +73,15 @@ export function arterialSignal() {
    own reading of the angle [M, a probe of the loaded layout: intent "right"]). Traffic arrives on the road IN, both lanes. */
 const SLIP_ANGLE = (35 * Math.PI) / 180;   // [D: testLoop's own ramp angle, samples.js]
 const SLIP_LEN = 170;                       // m [invented]
-export function yieldEntry(kind = "collector") {
+export function yieldEntry(kind = "collector", angle = 35, opts = {}) {
   const m = emptyMap("round-yield-entry", "A yield entry");
   m.bounds = { x: 0, y: 0, w: 500, h: 500 };
+  const ANG = (angle * Math.PI) / 180;   // slice 15: the slip road's angle to the road, a level variant's
+  if (opts.trucks != null) m.traffic = { trucks: opts.trucks };
+  if (opts.props) m.props = opts.props;
   m.roads.push(road({ id: "T-in", kind, lanes: 2, oneWay: true, points: [{ x: 20, y: C.y }, C], control: { start: "none", end: "none" } }));
   m.roads.push(road({ id: "T-out", kind, lanes: 2, oneWay: true, points: [C, { x: 480, y: C.y }], control: { start: "none", end: "none" } }));
-  m.roads.push(road({ id: "R", kind: "collector", lanes: 1, oneWay: true, speed: 50, points: [{ x: C.x - Math.cos(SLIP_ANGLE) * SLIP_LEN, y: C.y + Math.sin(SLIP_ANGLE) * SLIP_LEN }, C], control: { start: "none", end: "yield" } }));
+  m.roads.push(road({ id: "R", kind: "collector", lanes: 1, oneWay: true, speed: 50, points: [{ x: C.x - Math.cos(ANG) * SLIP_LEN, y: C.y + Math.sin(ANG) * SLIP_LEN }, C], control: { start: "none", end: "yield" } }));
   return m;
 }
 /* AN ACCELERATION-LANE ENTRY (slice 14b; the addendum: build section 2.1): the same slip road as the yield entry, with NO yield sign (its end is `none`, as testLoop's ramps) and the road
@@ -75,10 +89,12 @@ export function yieldEntry(kind = "collector") {
    then lying on the curb lane). The road OUT is long (700 m) so the lane and its taper fit in the first half of it (the node's approach begins at the seam, the road's midpoint;
    testLoop's own rule). `kind` sets the posted speed. ACCEL_LEN is [invented]; the derived default (map/accel.js accelLengthFor) is the alternative, and this is the map's to say. */
 export const ACCEL_LEN = 200;   // m [invented, a flagged design constant]
-export function accelEntry(kind = "collector", angle = 35) {
+export function accelEntry(kind = "collector", angle = 35, opts = {}) {
   const ANG = (angle * Math.PI) / 180;
   const m = emptyMap("round-accel-entry", "An acceleration-lane entry");
   m.bounds = { x: 0, y: 0, w: 1000, h: 500 };
+  if (opts.trucks != null) m.traffic = { trucks: opts.trucks };
+  if (opts.props) m.props = opts.props;
   m.roads.push(road({ id: "T-in", kind, lanes: 2, oneWay: true, points: [{ x: 20, y: C.y }, C], control: { start: "none", end: "none" } }));
   m.roads.push(road({ id: "T-out", kind, lanes: 2, oneWay: true, points: [C, { x: 950, y: C.y }], control: { start: "none", end: "none" }, accel: { start: { from: "R", length: ACCEL_LEN } } }));
   m.roads.push(road({ id: "R", kind: "collector", lanes: 1, oneWay: true, speed: 50, points: [{ x: C.x - Math.cos(ANG) * SLIP_LEN, y: C.y + Math.sin(ANG) * SLIP_LEN }, C], control: { start: "none", end: "none" } }));

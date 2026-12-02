@@ -24,7 +24,9 @@ import { readJSON, writeJSON } from "../storage.js";
 import { drawReasoning } from "./reason.js";
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
 import { withGameBody } from "./look.js";
-import { drawSet, SET_SIZE } from "./rounds.js";
+import { SET_SIZE } from "./rounds.js";
+import { drawLevelSet, DEFAULT_LEVEL, isLevel } from "./levelset.js";
+import { LEVELS } from "./difficulty.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
 import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD, mergeRects } from "./control.js";
@@ -43,6 +45,8 @@ import { CAR } from "../sim/traffic.js";
 import { newBoost, boostStep, isHard, lagOf, shakeOf, streaksOf, spawnPuffs, PUFF_S } from "./boost.js";
 
 const DPR_CAP = 2;
+const LEVEL_KEY = "yourturn.level";   // the chosen level, through src/storage.js (slice 15)
+const LEVEL_NAMES = { easy: "EASY", medium: "MEDIUM", hard: "HARD" };
 const LEARN_KEY = "yourturn.learn";   // the "Learn" switch, through src/storage.js
 const AFTER_END = 600;    // ms the round keeps drawing after it ends, so the player sees what happened [invented; slice 4: from 1000]
 const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", BG = "#1A1C20";
@@ -529,6 +533,10 @@ export default function Game() {
   const [phase, setPhase] = useState("title");      // title | building | round | result | replay | summary
   /* THE "LEARN" SWITCH (slice 13): draws the game's reasoning live. Stored through src/storage.js, read once on mount, changed on the title screen only. */
   const [learn, setLearn] = useState(false);
+  /* THE LEVEL (slice 15): chosen on the title screen, remembered through src/storage.js, read once on mount. */
+  const [level, setLevel] = useState(DEFAULT_LEVEL);
+  useEffect(() => { let off = false; readJSON(LEVEL_KEY, DEFAULT_LEVEL).then((v) => { if (!off && isLevel(v)) setLevel(v); }).catch(() => {}); return () => { off = true; }; }, []);
+  const pickLevel = (L) => { setLevel(L); writeJSON(LEVEL_KEY, L).catch(() => {}); };
   const runRef = useRef(null);                      // the last round's tape, for "See why" (set when the round ends)
   useEffect(() => { let off = false; readJSON(LEARN_KEY, false).then((v) => { if (!off) setLearn(v === true); }).catch(() => {}); return () => { off = true; }; }, []);
   const flipLearn = () => { const v = !learn; setLearn(v); writeJSON(LEARN_KEY, v).catch(() => {}); };
@@ -573,7 +581,7 @@ export default function Game() {
   const total = stars.reduce((s, n) => s + (n ?? 0), 0);
   const isLast = ix >= plan.length - 1;
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
-  const play = () => { const p = drawSet((Math.random() * 2 ** 31) >>> 0); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "title"); };
+  const play = () => { const p = drawLevelSet((Math.random() * 2 ** 31) >>> 0, level); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "title"); };
 
   if (phase === "round" || phase === "replay") {
     return (
@@ -589,7 +597,10 @@ export default function Game() {
         <div style={S.card}>
           <div style={S.big}>Your Turn</div>
           <div style={S.sub}>{SET_SIZE} intersections. At each, decide: go now, or wait for your turn.</div>
-          <button style={S.btn} onClick={play}><Play size={18} /> Play</button>
+          <div style={S.row} role="group" aria-label="Level">
+            {LEVELS.map((L) => <button key={L} style={{ ...(level === L ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLevel(L)} aria-pressed={level === L}>{LEVEL_NAMES[L]}</button>)}
+          </div>
+          <button style={S.btn} onClick={play}><Play size={18} /> Play {LEVEL_NAMES[level]}</button>
           <button style={learn ? S.btn : S.btnGhost} onClick={flipLearn} aria-pressed={learn}><Eye size={18} /> Learn: {learn ? "on" : "off"}</button>
           <div style={S.dim}>Learn draws the game's reasoning over the road while you play: who has the way, and when it opens.</div>
           <div style={S.stamp}>{BUILD}</div>
@@ -607,7 +618,7 @@ export default function Game() {
 
       {phase === "result" && verdict && def && (
         <div style={S.card}>
-          <div style={S.dim}>Round {ix + 1} of {plan.length} · {def.title}</div>
+          <div style={S.dim}>Round {ix + 1} of {plan.length} · {def.title} · {LEVEL_NAMES[cur.level ?? level]}</div>
           <div style={S.starsRow} aria-label={`${verdict.stars} of 3 stars`}>{[0, 1, 2].map((i) => (i < verdict.stars ? "★" : "☆")).join(" ")}</div>
           {verdict.why !== "through" && <div style={S.fault}>{END_WORDS[verdict.why] ?? verdict.why}</div>}
           {verdict.delay != null && <div style={S.sub}>{delayWords(verdict.delay, verdict.openAtFreeze)}</div>}
@@ -627,6 +638,7 @@ export default function Game() {
       {phase === "summary" && (
         <div style={S.card}>
           <div style={S.big}>Your set</div>
+          <div style={S.dim}>{LEVEL_NAMES[plan[0]?.level ?? level]}</div>
           {plan.map((r, i) => (
             <div key={i} style={S.sumRow}><span>{r.type.title}</span><span style={S.starsSmall}>{[0, 1, 2].map((j) => (j < (stars[i] ?? 0) ? "★" : "☆")).join("")}</span></div>
           ))}

@@ -28,6 +28,7 @@ import { toDecision, press, roundTick, signalTap, setTarget, LIMIT } from "../..
 import { driveDecision, driveMerge, oracle, mergeOracle, tracker } from "../lib/round-drive.mjs";
 import { hazardRun } from "../lib/hazard-drive.mjs";
 import { REACTION_FLOOR } from "../../src/core/perception.js";
+import { difficultyOf, inputsOf } from "../../src/game/difficulty.js";
 
 export const NOW_LONG = 2.0;     // s [invented, the spec's]
 export const WAIT_LONG = 1.5;    // s [invented, the spec's]
@@ -76,7 +77,7 @@ export function classify(type, cars, seed) {
   const r = type.accel ? driveMerge(type, seed, cars, mergeOracle) : driveDecision(type, seed, cars, oracle);
   const v = r.verdict, ok = r.rs.end?.why === "through" && v.made === type.task && v.stars === 3 && v.faults.length === 0;
   if (!ok) return { seed, pool: null, reason: "oracleFails", forced: v.faults.some((f) => f.id === "forcedBrake"), wouldBe: pool, detail: `${r.rs.end?.why} ${v.stars}* [${v.faults.map((f) => f.id)}]` };
-  return { seed, pool, opens, lasts, held: r.rs.decision.goAt - r.rs.decision.decideAt };
+  return { seed, pool, opens, lasts, held: r.rs.decision.goAt - r.rs.decision.decideAt, difficulty: difficultyOf(r.rs), inputs: inputsOf(r.rs) };   // slice 15: the measured difficulty of the oracle's own run
 }
 
 /* A type at a car count over seeds 1..n. */

@@ -24,6 +24,7 @@ import { BODY, resolveBody } from "../src/iso/body.js";
 import { GAME_BODY, withGameBody } from "../src/game/look.js";
 import { readFileSync } from "node:fs";
 import { gameLookChecks } from "./lib/game-look-check.mjs";
+import { levelChecks } from "./lib/levels-check.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS, MERGE_TYPES, MERGE_POOLS_RUN, MERGE_POOL_REPORTS, yieldEntry, accelEntry } from "../src/game/rounds.js";
 import { movementLight, lightAt } from "../src/sim/signal.js";
@@ -2288,6 +2289,9 @@ console.log(`\n26. A YIELD ENTRY, AN ACCELERATION-LANE MERGE, AND A SET OF SIX (
     check(/signalTap\(rs\)/.test(gsrc) && /mergeNow\(\)/.test(gsrc) && /mergeButtons\(size\)/.test(gsrc) && /mergeRects\(box, BUTTON_MARGIN, BUTTON_H, BUTTON_FROM_BOTTOM\)/.test(gsrc) && /"SIGNAL"/.test(gsrc) && /"MERGE"/.test(gsrc), "Game.jsx draws SIGNAL and MERGE and calls signalTap and release for them (source text)");
   }
 }
+
+console.log("\n27. THREE LEVELS AND VARIETY (WORK-game-slice15; Jay: \"More variety, most of the intersections look exactly the same and play very simple. Maybe build out the 3 levels of difficulty\")");
+await levelChecks(check);
 
 console.log(`\n${failed === 0 ? "ALL PASSED" : `${failed} FAILED`}`);
 process.exit(failed ? 1 : 0);

@@ -35,7 +35,7 @@ import { REACTION_FLOOR } from "../core/perception.js";
 import { movementLight } from "../sim/signal.js";
 import { autoInput } from "./autopilot.js";
 import { boxPointOf, playerLight, playerArrow, taskRoute, wayOpenInBox, holdsBox, lineTwin } from "./box.js";
-import { TRAIL, TRAIL_MIN_M, REPLAY, chooseScreech } from "./stage.js";
+import { TRAIL, TRAIL_MIN_M, REPLAY, chooseScreech, relevantIds } from "./stage.js";
 import { bandsAhead } from "../sim/peds.js";
 import { faultWords, praiseWords } from "./words.js";
 
@@ -119,6 +119,8 @@ export const roundWorld = (def) => {
     const route = bay && taskRoute(L, bay.id, def.task);
     if (route) r = { ...r0, me: { ...r0.me, route } };
   }
+  /* THE TRAFFIC'S SKILL DIAL (slice 15, `def.skill`; sim/skill.js): the world's own field, which the sim redraws everybody at on its next step. A level variant's knob; unset, the world as it was. */
+  if (def.skill) r = { ...r, world: { ...r.world, skill: def.skill } };
   if (!def.hazard) return r;
   /* NO WALKERS IN A HAZARD WORLD: with them a crossing is "wanted" and waits (up to 90 s) for somebody walking by to take it, and the round maps' two
      walkers are seldom near the one crosswalk (2 of 40 seeds had a person step off at the default rate). Without them the sim creates the person at the
@@ -345,7 +347,12 @@ export function mergeTiming(world, d, now) {
    it at that tick, unchanged. After GO the target is the thumb's to move: down to brake, up to hurry, 0 to stop wherever the car is. */
 export function release(rs, target = LIMIT) {
   if (rs.phase !== "frozen" && rs.phase !== "waiting") return rs;
-  const d = rs.decision;
+  /* THE CLOSING SPEED AT GO (slice 15, difficulty.js): the speed, m/s, of the fastest car the player goes ahead of or past at this tick -- a line round's relevant cars that are moving (stage.js
+     relevantIds: the sim's own conflict geometry, at the line, in the box or arriving within ARRIVE_WITHIN), a merge's target-lane cars level with or behind the player, over the player's own
+     speed (they close on it). 0 with none. A record, read by nothing in the round. */
+  const vOf = (id) => rs.world.actors.find((a) => a.id === id)?.v ?? 0;
+  const closeAtGo = rs.def.accel ? entitledAtGo(rs.def, rs.me, rs.world).reduce((m, id) => Math.max(m, vOf(id) - rs.me.v), 0) : relevantIds(rs.world, rs.me).reduce((m, id) => Math.max(m, vOf(id) >= AT_REST ? vOf(id) : 0), 0);
+  const d = { ...rs.decision, closeAtGo };
   /* THE MERGE TAP (slice 14b): GO is the move. The signal's lead is the sim's own record of when the indicator came on (world.signalOn, crossing.js), read at this tick; null with no indicator
      on. Entitlement is fixed HERE, for the target lane's cars level with or behind (merge.js mergeEntitled). The thumb's speed is kept as it is. */
   if (rs.def.accel) {
