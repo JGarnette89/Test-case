@@ -25,6 +25,7 @@ import { GAME_BODY, withGameBody } from "../src/game/look.js";
 import { readFileSync } from "node:fs";
 import { gameLookChecks } from "./lib/game-look-check.mjs";
 import { levelChecks } from "./lib/levels-check.mjs";
+import { slice17Checks } from "./lib/slice17-check.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS, MERGE_TYPES, MERGE_POOLS_RUN, MERGE_POOL_REPORTS, yieldEntry, accelEntry } from "../src/game/rounds.js";
 import { movementLight, lightAt } from "../src/sim/signal.js";
@@ -2292,6 +2293,9 @@ console.log(`\n26. A YIELD ENTRY, AN ACCELERATION-LANE MERGE, AND A SET OF SIX (
 
 console.log("\n27. THREE LEVELS AND VARIETY (WORK-game-slice15; Jay: \"More variety, most of the intersections look exactly the same and play very simple. Maybe build out the 3 levels of difficulty\")");
 await levelChecks(check);
+
+console.log("\n28. A REACTION IS A FAULT ONLY IF YOU ENTERED THEIR PATH, AND THE TIME RULER (WORK-game-slice17; Jay, 2 December)");
+await slice17Checks(check, { eagerRead });
 
 console.log(`\n${failed === 0 ? "ALL PASSED" : `${failed} FAILED`}`);
 process.exit(failed ? 1 : 0);
