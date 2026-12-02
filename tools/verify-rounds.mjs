@@ -593,13 +593,14 @@ const eagerRead = [];
     rows.push({ x, r: R.r, hard: R.harsh.size > 0 });
   }
   /* THE SIGNAL ROUNDS' WAIT POOLS WIDEN THE HARD-BRAKE SAMPLE (planner, slice 17 review): slice 17's path rule took one hard-brake run out of the plain pools (2 left, the floor
-     is 3), and the floor is held by finding more exposure, never by lowering it. These rows join this section only; eagerRead, which later sections read, stays the plain pools. */
+     is 3), and the floor is held by finding more exposure, never by lowering it. These rows join the hard-brake lines only (never the calm ones); eagerRead, which later sections read, stays the plain pools. */
+  const sigRows = [];   // the hard-brake lines only: an eager run on a signal can run a red, which the calm lines below are not about
   for (const type of SIGNAL_TYPES) for (const seed of type.pools.wait) {
     const x = { type, pool: "wait", seed }, R = readReactions(type, seed, type.cars, eager);
-    rows.push({ x, r: R.r, hard: R.harsh.size > 0 });
+    sigRows.push({ x, r: R.r, hard: R.harsh.size > 0 });
   }
   const has = (e, id) => ids(e.r.verdict).includes(id), wait = rows.filter((e) => e.x.pool === "wait");
-  const hardRuns = rows.filter((e) => e.hard), calm = rows.filter((e) => !e.hard);
+  const hardRuns = [...rows, ...sigRows].filter((e) => e.hard), calm = rows.filter((e) => !e.hard);
   check(wait.length >= 20 && rows.length >= 40, `EXPOSURE: ${rows.length} eager runs, ${wait.length} in the wait pools`);
   check(hardRuns.length >= 3, `EXPOSURE: ${hardRuns.length} eager runs (${hardRuns.filter((e) => e.x.pool === "wait").length} in the wait pools) where an entitled car's tick-to-tick deceleration passed HARSH_AT (${HARSH_AT.toFixed(1)} m/s^2) after GO, read by the check itself (at least 3) [M, this run]`);
   check(hardRuns.every((e) => has(e, "forcedBrake")), `forcedBrake in every one of those ${hardRuns.length} runs${hardRuns.filter((e) => !has(e, "forcedBrake")).length ? ` -- not ${hardRuns.filter((e) => !has(e, "forcedBrake")).slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
