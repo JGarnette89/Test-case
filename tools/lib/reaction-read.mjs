@@ -29,6 +29,18 @@ export function owedTo(rs, a) {
   if (rs.def?.waitIn === "box" && movementLight(L.signal, L.legs[p.from].base, p.intent, t, live) !== "green") return blockedBy({ ...rs.me, caution: 1 }, a, L, 1, t, live);
   return blockedBy(line, a, L, 1, t, live);
 }
+/* THE PLAYER ENTERED THEIR PATH (slice 17; Jay, 2 December), the check's own statement from the raw conflict table (layout.conflicts["them|me"] = { a, b, clearOf }: `b` the player's metre where
+   the shared region begins, `clearOf` the driver's metre where it is out of it) and the paths' own fields, and not from round.js's function: the player's centre is at or past `b` while the driver
+   is not yet out of the region; or the same route with the player ahead; or the same exit with the player out of the box into it. A merge round keeps its own rule. `me` is the player after the
+   tick, `x` the driver before it. */
+export function enteredPath(rs, me, x) {
+  if (rs.def?.accel) return true;
+  const L = rs.world.course.at[rs.me.k ?? 0].layout, p = L.paths[me.route], q = L.paths[x.route];
+  if (x.route === me.route) return me.s > x.s;
+  const meet = L.conflicts[x.route + "|" + me.route];
+  if (meet && me.s >= meet.b && x.s < L.conflicts[me.route + "|" + x.route].clearOf) return true;
+  return p.to === q.to && me.s >= p.clearAt;
+}
 /* Does the sim's reason for this driver's speed name the player. */
 export function reasonNames(rs, a) {
   const w = rs.world, k = rs.me.k ?? 0, L = w.course.at[k].layout, ws = whatStops(a, w);
@@ -53,7 +65,7 @@ export function turnAtGo(rs, entitled) {
 /* Drive a round with `make` and read every tick. Returns { r, entitled: [ids], reacted: Set, harsh: Set, slowedElse: Set, ticks }.
    `slowedElse`: entitled drivers that slowed past the thresholds on ticks where the reason did NOT name the player (their own red, a car ahead of them): never counted. */
 export function readReactions(type, seed, cars, make, { driven = null, from = null } = {}) {
-  let entitled = null, turn = { taken: [], blocked: [] }, atGo = null; const st = new Map(), reacted = new Set(), harsh = new Set(), slowedElse = new Set(); let window = 0;
+  let entitled = null, turn = { taken: [], blocked: [] }, atGo = null; const st = new Map(), reacted = new Set(), harsh = new Set(), slowedElse = new Set(), looseReacted = new Set(), noPath = new Set(); let window = 0;
   const r = driveDecision(type, seed, cars, make, { from, onTick: (b, a) => {
     if (b.phase !== "gone" || b.decision.goAt == null || b.me.k !== b.targetK) return;
     const L = b.world.course.at[b.targetK].layout, q = L.paths[a.me.route];
@@ -66,7 +78,14 @@ export function readReactions(type, seed, cars, make, { driven = null, from = nu
       if (!entitled.includes(x.id)) continue;
       const y = next.get(x.id);
       if (!y) continue;
-      const s = st.get(x.id) ?? { run: 0, top: null, runE: 0, topE: null }, decel = (x.v - y.v) / DT, named = decel > 0 && reasonNames(b, x);
+      const s = st.get(x.id) ?? { run: 0, top: null, runE: 0, topE: null, runL: 0, topL: null }, decel = (x.v - y.v) / DT, namedAny = decel > 0 && reasonNames(b, x);
+      /* LOOSE: the slice 13 reading, the sim's reason naming the player and nothing about the path (what the count of reactions that no longer count is taken against). */
+      if (namedAny) {
+        s.runL = decel > SPEC.accel ? s.runL + 1 : 0; s.topL = s.topL == null ? x.v : Math.max(s.topL, x.v);
+        if (s.runL * DT >= SPEC.hold - EPS || s.topL - y.v >= SPEC.loss - EPS || decel > HARSH_AT) looseReacted.add(x.id);
+      } else { s.runL = 0; s.topL = null; }
+      const named = namedAny && enteredPath(b, a.me, x);
+      if (namedAny && !named) noPath.add(x.id);
       if (named) {
         s.run = decel > SPEC.accel ? s.run + 1 : 0; s.top = s.top == null ? x.v : Math.max(s.top, x.v);
         if (s.run * DT >= SPEC.hold - EPS || s.top - y.v >= SPEC.loss - EPS) reacted.add(x.id);
@@ -80,5 +99,5 @@ export function readReactions(type, seed, cars, make, { driven = null, from = nu
     }
   } });
   void driven;
-  return r && { r, entitled: entitled ?? [], reacted, harsh, slowedElse, window, turn, atGo };
+  return r && { r, entitled: entitled ?? [], reacted, looseReacted, noPath, harsh, slowedElse, window, turn, atGo };
 }

@@ -451,6 +451,26 @@ export function outOfTurn(entitled, me, world) {
   });
 }
 
+/* A REACTION COUNTS ONLY IF THE PLAYER ENTERED THEIR PATH (slice 17; Jay, 2 December: "a car in the second lane stomped on its brakes while I turned into the first lane cleanly. This
+   driver is taking a precautionary move (rightfully perhaps) but at no time did my car actually enter their path and force the defensive action"). "Their path" is the sim's own
+   geometry, crossing.js conflictOf, the table whyRelevant, stage.js and reason.js all read, never a second statement of it:
+   1. the two movements conflict -- `conflictOf(L, a.route, me.route).b` is where along the PLAYER's path the shared region begins, and `conflictOf(L, me.route, a.route).clearOf` where along
+      THEIR path they are out of it -- and the player's car has reached the region (me.s >= b) while the driver has not yet left it (a.s < clearOf): the driver was still approaching, or in, what
+      the player had taken; or
+   2. they share a lane: the same route, or the same exit (`to`) with the player already out of the box into it (me.s >= clearAt), the driver braking for the car now ahead of it.
+   Otherwise the player never entered their path and nothing was forced on them. A MERGE round (`def.accel`) keeps its own rule (slice 14b: entitled are the target lane's cars level with or behind
+   the player, and the player's body is in their lane by construction), and so does TURN ORDER AT A STOP (outOfTurn below): a turn is taken at the line, before any path is entered. [Jay] that the
+   path must be entered; the geometry is the sim's. `me` is the player AFTER the tick, `a` the driver BEFORE it. */
+export function enteredTheirPath(def, me, a, world) {
+  if (def.accel) return true;
+  const L = world.course?.at[me.k ?? 0]?.layout, p = L?.paths[me.route], q = L?.paths[a.route];
+  if (!p || !q) return false;
+  if (a.route === me.route) return me.s > a.s;
+  const meet = conflictOf(L, a.route, me.route), back = conflictOf(L, me.route, a.route);
+  if (meet && back && me.s >= meet.b && a.s < back.clearOf) return true;
+  return p.to === q.to && me.s >= p.clearAt;
+}
+
 export function reactionsOf(prev, world, me, def, react, { reasonOf = namesPlayer } = {}) {
   const k = me.k ?? 0;
   const first = react.entitled == null;
@@ -463,7 +483,7 @@ export function reactionsOf(prev, world, me, def, react, { reasonOf = namesPlaye
     if (!b) continue;
     const st = { run: 0, top: null, fty: false, fb: false, ...(next[a.id] ?? {}) };
     const decel = (a.v - b.v) / DT;
-    const mine = decel > 0 && reasonOf(a, prev.me, prev.world);
+    const mine = decel > 0 && reasonOf(a, prev.me, prev.world) && enteredTheirPath(def, me, a, prev.world);
     let fty = false, fb = false;
     if (turn.includes(a.id)) fty = true;   // its turn, taken (above)
     if (mine) {
