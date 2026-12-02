@@ -95,3 +95,16 @@ Under 40 lines:
 Look at each type once at Hard in a render, and say what it shows.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 2 December)
+
+**Accepted as built**, on base 6f07558 (no rebase needed).
+- Reviewer's own run on the final tree: verify-rounds ALL PASSED, 726 ok `[M]`; `npx vite build` OK; verify-screens OK.
+- Nothing changed under src/sim, src/core, src/iso or src/map. `round.js` gains one record, `closeAtGo`, read by nothing in the round.
+- The reviewer looked at six of the executor's Hard renders: tilted cross roads, corner buildings, arterials and the yield slip road draw without overlap.
+
+**Known thin spots, for Jay's first look:**
+- **Hidden cars and people barely enter the measure** (each above 0 in 2 of 150 sampled runs `[M]`). The levels are mostly streams, the opening's length and the closing speed.
+- **Easy is mostly "go at once":** a one-car wait already measures 1.0.
+- **Several cells are under the floor** and not drawn at that level: two-way-left at Medium and Hard `now`, yield-merge at Medium and Hard `now`, accel-merge at Hard `now`, and others in the executor's table.
+- **The level buttons are checked by source text only;** Jay is asked to look on his phone.
