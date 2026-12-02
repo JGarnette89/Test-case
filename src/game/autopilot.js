@@ -37,10 +37,12 @@ import { sliderFor, stopBand, ACCEL_MAX } from "../sim/player.js";
 import { limitAt } from "../sim/graph.js";
 import { HARSH_AT } from "../sim/traffic.js";
 import { cornerOf } from "../sim/corner.js";
-import { stoppingRoom } from "../sim/traffic.js";
+import { stoppingRoom, wantedGap } from "../sim/traffic.js";
+import { whatStops } from "../sim/crossing.js";
 import { movementLight } from "../sim/signal.js";
 import { boxPointOf, taskRoute } from "./box.js";
 import { BOOST } from "./boost.js";
+import { laneOf, lateralOf } from "./merge.js";
 
 /* The acceleration the autopilot may ask for, m/s^2 (-1.5 is the braking floor, goodInput's own). Cruising and approaching: 1.2 (goodInput's). GONE (slice 4, section 3):
    the car's own full pull-away, ACCEL_MAX, 2.72 on the flat [M, sim/player.js], until it reaches PACE of the limit -- Jay: "launch faster". [instrument; the launch cap is the spec's] */
@@ -49,6 +51,7 @@ export const LAUNCH_ACCEL = ACCEL_MAX;
 const PACE = 0.95;          // of the posted limit [instrument: goodInput's own default]
 const BOOST_TAPER = 0.5;     // m/s short of the target at which full throttle gives way to the proportional pull [the spec's]
 const CORNER_AIM = 0.9;      // of the corner's clean speed [drive.js slowBand's own: "the middle of the band"]
+const FOLLOW_GAIN = 0.6;    // 1/s: the share of the gap error closed per second when following in a merge round [invented]
 const HOLD = -0.3;          // the brake while standing [instrument: goodInput's own]
 /* m short of the line within which a car at rest and not yet counted is still held to count its stop (goodInput: 12). */
 const COUNT_SPAN = 12;
@@ -57,13 +60,16 @@ const COUNT_SPAN = 12;
 const BOX_AT = 0.3;           // m
 const BOX_CREEP = 0.6;        // m/s^2 asked of the engine when stopped short of the point [instrument]
 
-export function autoInput(me, world, { task, phase, target, stop: stopped = false, waitIn = null, rolling = false }) {
+export function autoInput(me, world, { task, phase, target, stop: stopped = false, waitIn = null, rolling = false, merge = null }) {
   const course = world.course;
   const spot = course.at[me.k], path = spot.layout.paths[me.route];
-  const steer = -(me.off ?? 0) * 0.25 - (me.psi ?? 0) * 2.5;
+  /* SLICE 14b, THE MERGE: in the acceleration lane the lane-keeping law holds the lane's centre until the player taps MERGE, then follows merge.js lateralOf (a smoothstep of one lane to the
+     left over the traffic's own lane-change time). Once the sim has re-based the car into the through lane (drive.js laneChange) the lane is not an acceleration lane and the centre is 0 again. */
+  const inLane = merge && laneOf(me, world), lateral = inLane ? lateralOf(merge.mergeAt, world.t) : 0;
+  const steer = -((me.off ?? 0) - lateral) * 0.25 - (me.psi ?? 0) * 2.5;
   /* The signal for the task, from the start; straight is no signal (drive.js routeForSignal). Kept on while the car is inside this
      intersection's own path, so the lamp does not go out at the line in the middle of the turn. */
-  const signal = task && task !== "straight" && me.s <= path.clearAt ? task : null;
+  const signal = merge ? (inLane && merge.blinker ? "left" : me.s <= path.clearAt && task && task !== "straight" ? task : null) : task && task !== "straight" && me.s <= path.clearAt ? task : null;
   /* SLICE 14a: a round frozen ROLLING at a yield line (round.js YIELD_ROLL) is held with the comfortable brake (half the harsh threshold, the sim's own BRAKE) until it is at rest, and with the ordinary hold after; every other round is at rest when it is held, and reads HOLD as before. */
   if (phase === "hold") return { steer, slider: rolling && me.v >= 0.3 ? sliderFor(-HARSH_AT / 2, me.v, me.grade ?? 0, 1) : HOLD, signal, power: 1 };
 
@@ -79,6 +85,12 @@ export function autoInput(me, world, { task, phase, target, stop: stopped = fals
      any caller that has no thumb) it is as before. */
   const thumb = phase === "go" && target != null;
   let aim = thumb ? Math.min(target, posted) : posted * PACE;
+  /* SLICE 14b, FOLLOWING: a merge round's car joins moving traffic, and the autopilot's stop marker is for stopped things (a line, a car at rest), not for a slower car ahead in the lane it has moved into. A sound
+     driver follows: the speed aimed for is the leader's plus a share of the gap over the room the sim's own following model (traffic.js wantedGap) wants, never below standstill. */
+  if (merge && phase === "go") {
+    const w = whatStops(me, world), lead = w.leader;
+    if (lead && typeof lead.v === "number" && lead.id !== "ped" && Number.isFinite(w.gap)) aim = Math.min(aim, Math.max(0, lead.v + FOLLOW_GAIN * (w.gap - wantedGap(me, lead))));
+  }
   /* THE CORNER CAP (slice 9): the boost launches the car to the road's pace within a couple of seconds, which is faster than the arc's clean speed (the
      sim's own, corner.js cornerOf, the same sqrt(CLEAN / kMax) as player.js cornerSpeedFor), so while the car is on a turning path and not yet clear of
      its box it aims no faster than 90% of that speed (slowBand's own aim, drive.js). Before it, the pull-away was too slow to arrive at the arc fast: a

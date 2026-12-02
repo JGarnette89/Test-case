@@ -31,7 +31,7 @@ Jay: "The wide shot still includes way too much information... cars shown at the
 - **The thumb sets the speed (Jay, after slice 6):** "Hold to wait, drag up to move drag up further to move faster." Steering stays automatic. Letting go keeps the speed (asked and answered), and dragging back down brakes.
 - **Off-screen traffic is a ghost at the edge (Jay):** "a ghost car at the edge of the screen that becomes real once the car enters the players actual view... simulate the driver simply looking left or right."
 
-## The merge as the same test (design, NOT BUILT)
+## The merge as the same test (BUILT, slice 14: a yield entry and an acceleration-lane merge)
 
 The decision point is the end of an acceleration lane, or the point where a merge has to be judged.
 
@@ -46,7 +46,14 @@ The decision point is the end of an acceleration lane, or the point where a merg
   - whether a driver in the target lane had to brake harder than comfortable;
   - the time margin to the car behind;
   - whether the lane ran out (`sim/lanechange.js`, `map/accel.js`, `verify-merge` hold the sim's side).
-- **Not built.** It waits on the intersection version being right.
+- **Built (slice 14b; `src/game/merge.js`, `round.js` `def.accel`).** What differs from the design above:
+  - **The opening is the sim's own merge gap** (`sim/lanechange.js` `mergePlan` + `gapFor`, asked of the player as a sound twin at caution 1), never a second rule. A car not up to the traffic's speed has the way shut, because the sim's driver does not move over below the pace.
+  - **The freeze** is the car moving along the acceleration lane, 20 m past the box and up to speed by that same reading; no screech.
+  - **The controls** are three, one row: SIGNAL, MERGE and a speed pad (drag up faster, drag down slower, a tap on it is STOP). MERGE moves the car over (a smoothstep of one lane over the traffic's own lane-change time, steered by the lane-keeping law); the lane change itself is `drive.js` re-basing the route at half a lane.
+  - **The signal** must be on 2 s before MERGE (`events.js` SIGNAL_LEAD, the established rule `[Jay]`): none is `noSignal`, under is `lateSignal`. Because that makes a way open at the freeze untakeable for 2 s, an opening's clock starts at the later of its start and the moment the signal was ready (`round.js` `mergeTiming`, `[invented]`).
+  - **The lane's end:** the sim does not stop the player there, it forces the car onto the road (`drive.js` laneChange). That tick is `ranOutOfLane` (severity 5, `[invented]`).
+  - **Entitled** are the target lane's cars level with or behind the player at MERGE; only their reaction is a failure to yield (slice 13's rule, unchanged).
+  - **The pool is `now` and a rare `wait`:** at 30 cars, 261 now and 7 wait of 700 seeds `[M, tools/measure/round-seeds.mjs, 1 and 2 December 2026]`. A merge round drawn from `wait` repeats one of seven seeds.
 
 ## Scoring a gap, and showing the game's reasoning (Jay, 1 December)
 

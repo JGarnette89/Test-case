@@ -16,6 +16,14 @@ const EPS = 1e-6;
 /* Whom the player owed the way, in this world: a line round asks the player put back at its line at rest, a box round the player as it stands once the light has left
    green and at its line on the green (the box's own two branches; the amber clause of box.js holdsBox is not restated here, so an amber is read as a red). */
 export function owedTo(rs, a) {
+  /* A MERGE ROUND (slice 14b), the check's own statement: the player owes the way to a car of the lane one to the LEFT of its acceleration lane (the through lane beside it) that is level with it or behind --
+     its distance still to run to the seam at least the player's less the two cars' half-lengths (the car's nose not clear of the player's tail), the coordinate the sim's neighbours use. */
+  if (rs.def?.accel) {
+    const w = rs.world, L = w.course.at[rs.me.k ?? 0].layout, p = L.paths[rs.me.route], leg = L.legs[p.to], q = a.route != null && L.paths[a.route];
+    if (!leg?.accel || !q) return false;
+    const want = L.legAt(leg.base, leg.pos - 1);
+    return q.to === want && (q.length - a.s) - (p.length - rs.me.s) >= -(4.5 + 4.5) / 2;
+  }
   const w = rs.world, k = rs.me.k ?? 0, L = w.course.at[k].layout, p = L.paths[rs.me.route], live = w.lights?.[k]?.live ?? null, t = w.t ?? 0;
   const line = { ...rs.me, caution: 1, s: p.stopAt - 2.25, v: 0, going: false, waitingLeft: false, accepted: false, stoppedAt: rs.me.stoppedAt ?? t };
   if (rs.def?.waitIn === "box" && movementLight(L.signal, L.legs[p.from].base, p.intent, t, live) !== "green") return blockedBy({ ...rs.me, caution: 1 }, a, L, 1, t, live);
@@ -44,12 +52,12 @@ export function turnAtGo(rs, entitled) {
 
 /* Drive a round with `make` and read every tick. Returns { r, entitled: [ids], reacted: Set, harsh: Set, slowedElse: Set, ticks }.
    `slowedElse`: entitled drivers that slowed past the thresholds on ticks where the reason did NOT name the player (their own red, a car ahead of them): never counted. */
-export function readReactions(type, seed, cars, make, { driven = null } = {}) {
+export function readReactions(type, seed, cars, make, { driven = null, from = null } = {}) {
   let entitled = null, turn = { taken: [], blocked: [] }, atGo = null; const st = new Map(), reacted = new Set(), harsh = new Set(), slowedElse = new Set(); let window = 0;
-  const r = driveDecision(type, seed, cars, make, { onTick: (b, a) => {
+  const r = driveDecision(type, seed, cars, make, { from, onTick: (b, a) => {
     if (b.phase !== "gone" || b.decision.goAt == null || b.me.k !== b.targetK) return;
     const L = b.world.course.at[b.targetK].layout, q = L.paths[a.me.route];
-    if (!(a.me.s < q.clearAt)) return;
+    if (!type.accel && !(a.me.s < q.clearAt)) return;   // a merge round's window is the rest of the round (it ends MERGE_WATCH s after the car has left the lane)
     if (entitled == null) entitled = atNode(b.world, b.world.actors, b.targetK).filter((x) => x.id !== b.me.id && !x.shadow && !x.player && x.route != null && owedTo(b, x)).map((x) => x.id);
     if (window === 0) { atGo = b; turn = turnAtGo(b, entitled); for (const id of turn.taken) reacted.add(id); }
     window++;

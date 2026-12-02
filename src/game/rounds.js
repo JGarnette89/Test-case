@@ -70,6 +70,20 @@ export function yieldEntry(kind = "collector") {
   m.roads.push(road({ id: "R", kind: "collector", lanes: 1, oneWay: true, speed: 50, points: [{ x: C.x - Math.cos(SLIP_ANGLE) * SLIP_LEN, y: C.y + Math.sin(SLIP_ANGLE) * SLIP_LEN }, C], control: { start: "none", end: "yield" } }));
   return m;
 }
+/* AN ACCELERATION-LANE ENTRY (slice 14b; the addendum: build section 2.1): the same slip road as the yield entry, with NO yield sign (its end is `none`, as testLoop's ramps) and the road
+   it joins carrying an ACCELERATION LANE from the node (map/accel.js `accel: { start: { from: "R", length } }`: a third lane beside the through two, open for `length` m, then a taper,
+   then lying on the curb lane). The road OUT is long (700 m) so the lane and its taper fit in the first half of it (the node's approach begins at the seam, the road's midpoint;
+   testLoop's own rule). `kind` sets the posted speed. ACCEL_LEN is [invented]; the derived default (map/accel.js accelLengthFor) is the alternative, and this is the map's to say. */
+export const ACCEL_LEN = 200;   // m [invented, a flagged design constant]
+export function accelEntry(kind = "collector", angle = 35) {
+  const ANG = (angle * Math.PI) / 180;
+  const m = emptyMap("round-accel-entry", "An acceleration-lane entry");
+  m.bounds = { x: 0, y: 0, w: 1000, h: 500 };
+  m.roads.push(road({ id: "T-in", kind, lanes: 2, oneWay: true, points: [{ x: 20, y: C.y }, C], control: { start: "none", end: "none" } }));
+  m.roads.push(road({ id: "T-out", kind, lanes: 2, oneWay: true, points: [C, { x: 950, y: C.y }], control: { start: "none", end: "none" }, accel: { start: { from: "R", length: ACCEL_LEN } } }));
+  m.roads.push(road({ id: "R", kind: "collector", lanes: 1, oneWay: true, speed: 50, points: [{ x: C.x - Math.cos(ANG) * SLIP_LEN, y: C.y + Math.sin(ANG) * SLIP_LEN }, C], control: { start: "none", end: "none" } }));
+  return m;
+}
 const START = { road: "S", end: "end" };   // the approach from the south, whose end is the intersection
 
 /* THE POOLS [M, tools/measure/round-seeds.mjs]: filled from the run named in POOLS_RUN. `now`: the way is open at the freeze and stays
@@ -142,12 +156,23 @@ export const SIGNAL_TYPES = SIGNAL_DEFS.map((d) => ({ ...d, cars: SIGNAL_POOLS[d
    speed under YIELD_ROLL (round.js atDecision): at rest if the sim's car stopped there, ROLLING if it did not. */
 const MERGE_DEFS = [
   { id: "yield-merge", title: "Yield entry, merge", task: "right", yieldLine: true, brief: "A yield sign on the slip road. Merge onto the road when the lane is clear for you.", say: "Merge onto the road", map: yieldEntry, start: { road: "R", end: "end" }, merge: true },
+  /* SLICE 14b: the acceleration lane. `accel`: a MOVING freeze in the lane (round.js atDecision), the opening the sim's own merge gap (merge.js), the controls SIGNAL, MERGE and the thumb's speed. */
+  { id: "accel-merge", title: "Acceleration lane, merge", task: "right", accel: true, brief: "An acceleration lane. Signal, match the traffic's speed, and move over into a gap before the lane ends.", say: "Merge into the traffic", map: accelEntry, start: { road: "R", end: "end" }, merge: true },
 ];
 /* THE MERGE POOLS [M, tools/measure/round-seeds.mjs yield-merge --cars=4,6,8 --seeds=200, run 1 December 2026 (slice 14a), the collector map]: 4 cars now 25 / wait 54 (6 cars 12 / 19, 8 cars 3 / 19); the arterial map: 4 cars 30 / 10, 6 cars 10 / 45, 8 cars 3 / 31.
    The oracle (hold until the opening, then go) passes every pooled seed with 3 stars and no fault. The first 30 of each pool are kept (a cap [invented] so verify-rounds stays short). */
-export const MERGE_POOLS_RUN = "[M, tools/measure/round-seeds.mjs yield-merge --cars=4,6,8 --seeds=200, run 1 December 2026 (slice 14a): collector map at 4 cars now 25 / wait 54, 6 cars 12 / 19, 8 cars 3 / 19; arterial map 4 cars 30 / 10, 6 cars 10 / 45, 8 cars 3 / 31; the first 30 of each pool kept]";
+export const MERGE_POOLS_RUN = "[M, tools/measure/round-seeds.mjs, 1 and 2 December 2026: yield-merge (slice 14a, --cars=4,6,8 --seeds=200): collector map at 4 cars now 25 / wait 54, 6 cars 12 / 19, 8 cars 3 / 19; arterial map 4 cars 30 / 10, 6 cars 10 / 45, 8 cars 3 / 31; accel-merge (slice 14b, --cars=30 --seeds=700): now 261 / wait 7; the first 30 of each pool kept]";
 const MERGE_POOLS = {
+  "accel-merge": { cars: 30, now: [2,  4,  6,  9,  12,  13,  14,  17,  23,  25,  27,  28,  29,  31,  32,  35,  36,  40,  43,  45,  48,  50,  52,  61,  62,  63,  64,  65,  71,  73], wait: [107,  141,  276,  403,  445,  450,  694] },
   "yield-merge": { cars: 4, now: [12, 14, 15, 19, 32, 34, 55, 59, 61, 67, 85, 91, 103, 116, 128, 135, 139, 146, 148, 155, 159, 168, 182, 185, 188], wait: [2, 4, 5, 9, 13, 21, 22, 31, 37, 43, 45, 46, 50, 53, 56, 60, 70, 75, 76, 77, 78, 81, 90, 96, 97, 101, 106, 108, 119, 121] },
+};
+/* THE ACCELERATION-LANE POOLS (slice 14b) [M, tools/measure/round-seeds.mjs accel-merge, 1 and 2 December 2026, the map `accelEntry` (a collector, 50 km/h, the slip road at 35 degrees, ACCEL_LEN 200 m)]:
+   the traffic's density is the whole of the decision, so the car count was searched upward from the empty road: at 16 cars now 40 / wait 0 of 40 seeds (an empty road is no decision), 24 cars 35 / 0 of 40,
+   26 cars now 135 / wait 0 of 200, 28 cars 23 / 0 of 40, 30 cars now 77 / wait 2 of 200, 34 cars 3 / 0 of 40, 40 cars 1 / 0 of 40; 30 cars over seeds 1 to 700: now 261, wait 7, rejected {shortOpening 232,
+   nothingOpens 189, noPoint 9, oracleFails 2}, the oracle's hold in the wait seeds 2.50 s to 9.05 s (median 6.10). Thirty cars is the count with a wait pool at all, and its wait pool is 7 seeds (1.0%), which clears the floor of
+   five by two: a merge round drawn from `wait` (70% of them, P_WAIT) repeats one of seven seeds, which the planner may want a longer search for. The first 30 of each pool are kept. */
+export const MERGE_POOL_REPORTS = {
+  "accel-merge": "wait is rare on this map: the way is shut at the freeze and then opens 1.0 to 10.0 s later in 7 of 700 seeds at 30 cars and in 0 of 200 at 26 [M, round-seeds.mjs, 1 and 2 December 2026]; at lighter traffic the way is open at the freeze, at heavier it does not open",
 };
 export const MERGE_TYPES = MERGE_DEFS.map((d) => ({ ...d, cars: MERGE_POOLS[d.id].cars, pools: { now: MERGE_POOLS[d.id].now, wait: MERGE_POOLS[d.id].wait } }));
 

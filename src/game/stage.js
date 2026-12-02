@@ -28,6 +28,7 @@ import { limitAt } from "../sim/graph.js";
 import { fitK } from "../iso/freecam.js";
 import { holdsBox, playerLight } from "./box.js";
 import { UP_HEADING } from "../iso/chase.js";
+import { laneOf, shownCars } from "./merge.js";
 
 /* THE TIMES, seconds. All [invented]. */
 /* Slice 5, Jay: "realism in speed and acceleration/stopping isn't a primary concern here": 24 m in 0.6 s quadratic enters at about 80 m/s and
@@ -166,6 +167,8 @@ export function frameCamera(bounds, p, size) {
    pose, and every relevant car at its line or in the box (whyRelevant "line" or "box") by its drawn pose -- grown by FRAME_MARGIN on each side, and never
    less than FRAME_MIN_R round the box's centre -- and nothing else. Dropped from slice 4: the trail's start (the player's car screeches
    in from the edge and may start outside it) and the decision view's 45 m circle. */
+export const MERGE_FRAME_S = 2;   // s: a car behind the merging player this close shapes the decision frame; further, it is ringed [invented, slice 14b; from 3, the first render read too wide]
+export const MERGE_FRAME_AHEAD_M = 25;   // m: a car ahead this close shapes it too [invented, slice 14b]
 export const FRAME_MARGIN = 4;    // m [invented; slice 6, from 6]
 export const FRAME_MIN_R = 14;    // m [invented; slice 6, from 25]
 export function decisionFrame(rs) {
@@ -173,8 +176,11 @@ export function decisionFrame(rs) {
   const L = world.course.at[k].layout, at = L.place.at;
   const stop = driverPose(me, world.course);
   const pts = [stop];
+  /* A PLAYER MERGING (slice 14b) is framed on ITSELF and the cars that decide it (below), not on the intersection it left behind it: the frame would otherwise stretch back to the box, 60 to 70 m behind
+     a car that is moving along the lane, and the cars beside and behind it would be a few pixels each. */
+  const merging = !!laneOf(me, world);
   const half = Math.max(L.place.boxHalf ?? 0, ...Object.values(L.legs ?? {}).map((l) => l.boxHalf ?? 0));
-  for (const dx of [-half, half]) for (const dy of [-half, half]) pts.push({ x: at.x + dx, y: at.y + dy });
+  if (!merging) for (const dx of [-half, half]) for (const dy of [-half, half]) pts.push({ x: at.x + dx, y: at.y + dy });
   const wc = carriedWorld(world, 0);
   /* SLICE 6, Jay: "the wide view": ONLY a car at its line or in the box shapes the frame. An ARRIVING car (up to 4 s out, 55 m at 50 km/h) and a
      HOLDING car (the sound driver's conservative gap, 230 m out at worst [M, slice 5 review run]) would each widen it to 50-108 m and make the cars
@@ -187,7 +193,8 @@ export function decisionFrame(rs) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
   x0 -= FRAME_MARGIN; y0 -= FRAME_MARGIN; x1 += FRAME_MARGIN; y1 += FRAME_MARGIN;
-  x0 = Math.min(x0, at.x - FRAME_MIN_R); y0 = Math.min(y0, at.y - FRAME_MIN_R); x1 = Math.max(x1, at.x + FRAME_MIN_R); y1 = Math.max(y1, at.y + FRAME_MIN_R);
+  const mid = merging ? stop : at;
+  x0 = Math.min(x0, mid.x - FRAME_MIN_R); y0 = Math.min(y0, mid.y - FRAME_MIN_R); x1 = Math.max(x1, mid.x + FRAME_MIN_R); y1 = Math.max(y1, mid.y + FRAME_MIN_R);
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
@@ -209,6 +216,12 @@ export const ARRIVE_WITHIN = 4.0;
 export function whyRelevant(world, me, a) {
   const L = world.course?.at[me.k ?? 0]?.layout;
   if (!L || a.id === me.id || a.shadow || a.player || a.route == null || (a.k ?? 0) !== (me.k ?? 0)) return null;
+  /* A PLAYER IN AN ACCELERATION LANE (slice 14b): what matters is the target lane's cars beside, ahead within SHOW_AHEAD_M and behind within SHOW_BEHIND_S (merge.js shownCars); there is no
+     conflict geometry to ask. One within MERGE_FRAME_S of reaching the player, or beside it, or just ahead, shapes the frame ("box"); the rest of those shown are ringed ("arriving"). */
+  if (laneOf(me, world)) {
+    const c = shownCars(me, world).find((x) => x.id === a.id);
+    return !c ? null : c.rel === "beside" || (c.rel === "ahead" && -c.d <= MERGE_FRAME_AHEAD_M) || (c.rel === "behind" && c.secs <= MERGE_FRAME_S) ? "box" : "arriving";
+  }
   const hit = conflictOf(L, me.route, a.route);
   if (!hit) return null;
   if (a.s > hit.clearOf + CAR.length / 2 + (lenOf(a) - CAR.length)) return null;   // already past it
@@ -267,6 +280,8 @@ export function stopOrder(world, me) {
 export function arrivalSeconds(world, me) {
   const k = me.k ?? 0, L = world.course?.at[k]?.layout;
   if (!L) return [];
+  /* A merge round's number over a car behind is the time its own gap takes to close at its own speed (merge.js shownCars `secs`), whole seconds. */
+  if (laneOf(me, world)) return shownCars(me, world).filter((c) => c.rel === "behind").map((c) => ({ id: c.id, secs: Math.round(c.secs) }));
   const numbered = new Set(stopOrder(world, me).map((r) => r.id)), out = [];
   for (const a of atNode(world, world.actors, k)) {
     const why = whyRelevant(world, me, a);

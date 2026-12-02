@@ -24,8 +24,8 @@
    ===================================================================== */
 import { TYPES as PLAIN_TYPES, SIGNAL_TYPES, MERGE_TYPES } from "../../src/game/rounds.js";
 const TYPES = [...PLAIN_TYPES, ...SIGNAL_TYPES, ...MERGE_TYPES];   // slice 11: the two traffic-light types are searched exactly as the plain ones
-import { toDecision, press, roundTick } from "../../src/game/round.js";
-import { driveDecision, oracle, tracker } from "../lib/round-drive.mjs";
+import { toDecision, press, roundTick, signalTap, setTarget, LIMIT } from "../../src/game/round.js";
+import { driveDecision, driveMerge, oracle, mergeOracle, tracker } from "../lib/round-drive.mjs";
 import { hazardRun } from "../lib/hazard-drive.mjs";
 import { REACTION_FLOOR } from "../../src/core/perception.js";
 
@@ -41,7 +41,9 @@ export function probe(type, cars, seed) {
   let rs = toDecision(type, seed, cars);
   if (!rs) return null;
   const T = tracker(), t0 = rs.decision.decideAt;
-  rs = press(rs);
+  /* A MERGE ROUND (slice 14b) is probed as the oracle drives it before the move: the indicator on and the thumb to the limit (the openings depend on the player's own speed, which
+     the sim's gap test reads), the move itself never made. */
+  rs = type.accel ? setTarget(signalTap(rs), LIMIT) : press(rs);
   T.see(rs);
   while (rs.world.t - t0 < PROBE_FOR && !rs.end) { rs = roundTick(rs); T.see(rs); }
   return { T, t0, tEnd: rs.world.t, ended: rs.end?.why ?? null };
@@ -71,7 +73,7 @@ export function classify(type, cars, seed) {
   }
   if (!pool) return { seed, pool: null, reason };
   /* THE ORACLE. */
-  const r = driveDecision(type, seed, cars, oracle);
+  const r = type.accel ? driveMerge(type, seed, cars, mergeOracle) : driveDecision(type, seed, cars, oracle);
   const v = r.verdict, ok = r.rs.end?.why === "through" && v.made === type.task && v.stars === 3 && v.faults.length === 0;
   if (!ok) return { seed, pool: null, reason: "oracleFails", forced: v.faults.some((f) => f.id === "forcedBrake"), wouldBe: pool, detail: `${r.rs.end?.why} ${v.stars}* [${v.faults.map((f) => f.id)}]` };
   return { seed, pool, opens, lasts, held: r.rs.decision.goAt - r.rs.decision.decideAt };

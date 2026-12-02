@@ -16,6 +16,9 @@ export const WORDS = {
   harshBraking: "You braked hard to stop.",
   lateSignal: "Your turn signal came on less than two seconds before you turned.",
   noSignal: "You turned without signalling.",
+  noSignalMerge: "You moved over without signalling.",   // slice 14b
+  lateSignalMerge: "Your turn signal came on less than two seconds before you moved over.",
+  ranOutOfLane: "You ran out of acceleration lane and were forced onto the road.",   // [invented wording]
   missedTurn: "You signalled a turn and didn't make it.",
   wrongTurn: "That wasn't the turn you were asked to make.",
   tightGap: "You changed lanes into a gap too small for the car behind.",

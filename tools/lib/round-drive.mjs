@@ -15,7 +15,8 @@
 
    Policies carry state (the tracker), so make a fresh one per run.
    ===================================================================== */
-import { toDecision, press, setTarget, roundTick, verdictOf, TIME_CAP, LIMIT } from "../../src/game/round.js";
+import { toDecision, press, setTarget, roundTick, verdictOf, release, signalTap, openFor, TIME_CAP, LIMIT } from "../../src/game/round.js";
+import { SIGNAL_LEAD } from "../../src/sim/events.js";
 import { openTo, DT, atNode, blockedBy, conflictOf, AT_REST } from "../../src/sim/crossing.js";
 import { stoppingRoom } from "../../src/sim/traffic.js";
 import { movementLight } from "../../src/sim/signal.js";
@@ -30,7 +31,10 @@ export function openOf(rs) {
      (blockedBy), and on an amber none still to enter that is committed or too close to stop comfortably short. */
   const w = rs.world, t = w.t;
   let open;
-  if (rs.def?.waitIn === "box") {
+  /* A MERGE ROUND (slice 14b): the opening is the sim's own gap test for a joining driver, which only the game's merge.js asks (mergePlan + gapFor); there is no second statement of it
+     here (the addendum: "never a second gap rule"). The check's independence for a merge is the sabotage, and the constructed cases, not a restatement. */
+  if (rs.def?.accel) open = openFor(rs.def, rs.me, rs.world);
+  else if (rs.def?.waitIn === "box") {
     const k = rs.me.k ?? 0, L = w.course.at[k].layout, p = L.paths[rs.me.route], live = w.lights?.[k]?.live ?? null;
     const light = movementLight(L.signal, L.legs[p.from].base, p.intent, t, live);
     if (light === "green") open = openTo({ ...rs.me, s: p.stopAt - CAR_LEN / 2, v: 0, going: false, waitingLeft: false, accepted: false, stoppedAt: rs.me.stoppedAt ?? t, caution: 1 }, w, 1);
@@ -101,7 +105,8 @@ export function creep() {
 }
 
 /* Drive a round to its end. Returns { rs, verdict, ticks, T } or null when the seed has no decision point. */
-export function driveDecision(type, seed, cars, make, { maxTicks = Math.round((TIME_CAP + 20) / DT), onTick = null } = {}) {
+export function driveDecision(type, seed, cars, make, { maxTicks = Math.round((TIME_CAP + 20) / DT), onTick = null, from = null } = {}) {
+  if (type.accel) return driveMerge(type, seed, cars, make, { maxTicks, onTick, from });   // slice 14b: the merge's three controls
   let rs = toDecision(type, seed, cars);
   if (!rs) return null;
   const { policy, T, target = LIMIT } = make();
@@ -110,6 +115,59 @@ export function driveDecision(type, seed, cars, make, { maxTicks = Math.round((T
   while (!rs.end && ticks < maxTicks) {
     if (rs.phase !== "gone") {
       if (policy(rs) === "go") rs = setTarget(rs, target);
+      else if (rs.phase === "frozen") rs = press(rs);
+    }
+    const before = rs;
+    rs = roundTick(rs);
+    ticks++;
+    if (onTick) onTick(before, rs);
+  }
+  return { rs, verdict: verdictOf(rs), ticks, T, start };
+}
+
+/* =====================================================================
+   THE MERGE ROUND'S POLICIES (slice 14b). The controls are three: the thumb's speed (setTarget: never a GO on this type), SIGNAL (signalTap) and MERGE (release). A merge policy is
+   { policy(rs) -> "hold" | "go", T, signalAfter, speed }: `signalAfter` the seconds from the freeze at which the indicator is tapped (null: never), `speed` the thumb's target (null: held at
+   the freeze's own). The oracle reads the openings itself, tick by tick, as the line policies do (openOf above), and the signal's age from the sim's own world.signalOn.
+   ===================================================================== */
+const signalAge = (rs) => { const on = rs.world.signalOn; return on && on.dir === "left" ? rs.world.t - on.since : null; };
+/* mergeOracle: signal at the freeze, thumb to the limit, MERGE at the first opening (one that has run REACTION_FLOOR) once the indicator has been on SIGNAL_LEAD. */
+export function mergeOracle() {
+  const T = tracker();
+  return { T, signalAfter: 0, speed: LIMIT, policy: (rs) => { T.see(rs); const age = signalAge(rs); return T.first && T.stretch && age != null && age >= SIGNAL_LEAD - EPS ? "go" : "hold"; } };
+}
+/* mergeEager: the thumb to the limit and MERGE at once, with no signal. */
+export function mergeEager() {
+  const T = tracker();
+  return { T, signalAfter: null, speed: LIMIT, policy: (rs) => { T.see(rs); return "go"; } };
+}
+/* mergeAfter(x, { signal }): MERGE at a fixed offset x from the freeze whatever the road is doing, the indicator tapped `signal` s from the freeze (null: never). `T.goOpen` as offset(). */
+export function mergeAfter(x, { signal = 0, speed = LIMIT } = {}) {
+  const T = tracker();
+  return { T, signalAfter: signal, speed, policy: (rs) => {
+    T.see(rs);
+    if (rs.world.t - rs.decision.decideAt >= x - EPS) { T.goOpen = openOf(rs); T.goAt = rs.world.t; return "go"; }
+    return "hold";
+  } };
+}
+/* mergeNever: the indicator on, the thumb to the limit, and MERGE never tapped: the lane ends under the car. */
+export function mergeNever(speed = LIMIT) {
+  const T = tracker();
+  return { T, signalAfter: 0, speed, policy: (rs) => { T.see(rs); return "hold"; } };
+}
+
+/* Drive a MERGE round to its end: the same loop as driveDecision with the merge's three controls. Returns { rs, verdict, ticks, T, start } or null with no decision point. */
+export function driveMerge(type, seed, cars, make, { maxTicks = Math.round((TIME_CAP + 20) / DT), onTick = null, from = null } = {}) {
+  let rs = from ?? toDecision(type, seed, cars);   // `from`: a frozen round the check has altered (a constructed case)
+  if (!rs) return null;
+  const m = make(), { policy, T } = m, start = rs;
+  let ticks = 0, aimed = false;
+  while (!rs.end && ticks < maxTicks) {
+    if (rs.phase !== "gone") {
+      /* The thumb and the indicator are the player's before the move: set once, then the policy decides MERGE. */
+      if (m.signalAfter != null && !rs.decision.blinker && rs.world.t - rs.decision.decideAt >= m.signalAfter - EPS) rs = signalTap(rs);
+      if (m.speed != null && !aimed) { rs = setTarget(rs, m.speed); aimed = true; }
+      if (policy(rs) === "go") rs = release(rs);
       else if (rs.phase === "frozen") rs = press(rs);
     }
     const before = rs;

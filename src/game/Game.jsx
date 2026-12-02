@@ -25,9 +25,9 @@ import { drawReasoning } from "./reason.js";
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
 import { withGameBody } from "./look.js";
 import { drawSet, SET_SIZE } from "./rounds.js";
-import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, TIME_CAP } from "./round.js";
+import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
-import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD } from "./control.js";
+import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD, mergeRects } from "./control.js";
 import { END_WORDS, TASK_WORDS, LIGHT_WORDS, LIGHT_LABEL, ARROW_LABEL, delayWords, reactionWords } from "./words.js";
 import { DT } from "../sim/crossing.js";
 import { pageMore, pageLeft } from "../sim/pace.js";
@@ -58,6 +58,8 @@ const FOLLOW = 6;
 export const BUTTON_H = 96, BUTTON_MARGIN = 16, BUTTON_FROM_BOTTOM = 24;
 
 export const buttonRect = (box) => ({ x: BUTTON_MARGIN, y: box.h - BUTTON_H - BUTTON_FROM_BOTTOM, w: box.w - 2 * BUTTON_MARGIN, h: BUTTON_H });
+/* THE MERGE ROUND'S THREE CONTROLS (slice 14b): SIGNAL turns the indicator on, MERGE moves the car over (the pressing is the decision, as GO is), the third is the speed pad (control.js mergeRects). */
+export const mergeButtons = (box) => mergeRects(box, BUTTON_MARGIN, BUTTON_H, BUTTON_FROM_BOTTOM);
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
 /* THE CONTROL (slice 7; control.js): the player's thumb sets the speed. A touch that lands in the control's ZONE (the button's rectangle, and the
@@ -149,6 +151,8 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
   /* GO, the camera's side: the decision camera hands over to the chase, from where it was. */
   const go = () => { goneAt = performance.now(); goCam = shown; userCam = null; ptrs.clear(); pinch = null; };
   const aim = (v) => { const was = rs.phase; rs = setTarget(rs, v); if (was !== "gone" && rs.phase === "gone") go(); };
+  /* A MERGE ROUND (slice 14b): MERGE is GO, with the camera's hand-over; SIGNAL is the indicator. */
+  const mergeNow = () => { const was = rs.phase; rs = release(rs); if (was !== "gone" && rs.phase === "gone") go(); };
   /* The keys and the intro's skip: a tap during the intro skips to its end and is not a decision; Space waits, the arrows set the speed (the limit, or 0). */
   const decide = (ev) => {
     if (stopped || rs.end) return;
@@ -156,6 +160,8 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
     if (ev.type === "key-down" && rs.phase === "frozen") rs = press(rs);
     else if (ev.type === "key-fast") aim(Infinity);
     else if (ev.type === "key-stop") aim(0);
+    else if (def.accel && ev.type === "key-signal") rs = signalTap(rs);
+    else if (def.accel && ev.type === "key-merge" && rs.phase !== "gone") mergeNow();
   };
   const canPan = () => (rs.phase === "frozen" || rs.phase === "waiting") && intro >= INTRO_END && !rs.end && !stopped;
   const local = (e) => { const b = canvas.getBoundingClientRect(); return { id: e.pointerId, x: e.clientX - b.left, y: e.clientY - b.top }; };
@@ -166,11 +172,18 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
     const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight };
     if (intro < INTRO_END) { decide({ type: "down" }); return; }
     if (stopped || rs.end) return;
-    const zone = zoneRect(size, buttonRect(size));
+    /* A MERGE ROUND: the two buttons, then the speed pad is the control's zone. */
+    if (def.accel && rs.phase !== "gone") {
+      const mb = mergeButtons(size);
+      if (inRect(mb.signal, q.x, q.y)) { rs = signalTap(rs); return; }
+      if (inRect(mb.merge, q.x, q.y)) { mergeNow(); return; }
+    }
+    const zone = zoneRect(size, def.accel ? mergeButtons(size).speed : buttonRect(size));
     if (!grab && inRect(zone, q.x, q.y)) {
       grab = { id: q.id, y: q.y, base: offsetOf(rs.target, size) };
       bar = { x: q.x, y: q.y };
       if (rs.phase === "gone") tap = { id: q.id, t0: performance.now(), x: q.x, y: q.y, moved: 0 };   // a touch before GO is the press, never STOP
+      if (def.accel && rs.phase === "waiting") tap = { id: q.id, t0: performance.now(), x: q.x, y: q.y, moved: 0 };   // a merge round's speed pad is STOP once the sim runs
       if (rs.phase === "frozen") rs = press(rs);
       return;
     }
@@ -202,6 +215,7 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
       const was = tap;
       tap = null;
       if (!stopped && !rs.end && rs.phase === "gone" && isTap(performance.now() - was.t0, was.moved)) rs = stopNow(rs);
+      else if (!stopped && !rs.end && def.accel && rs.phase === "waiting" && isTap(performance.now() - was.t0, was.moved)) rs = stopNow(rs);
     }
   };
   const onKey = (e) => {
@@ -209,6 +223,8 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
     if (e.key === " ") decide({ type: "key-down" });
     else if (e.key === "ArrowUp") decide({ type: "key-fast" });
     else if (e.key === "ArrowDown") decide({ type: "key-stop" });
+    else if (e.key === "s") decide({ type: "key-signal" });
+    else if (e.key === "m") decide({ type: "key-merge" });
     else return;
     e.preventDefault();
   };
@@ -372,6 +388,7 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
         ctx.fillText(text, px, py + 0.5);
       };
       for (const r of stopOrder(world, drawMe)) badge(r.id, r.you ? `YOU ${r.n}` : `${r.n}`, r.you);
+      if (def.accel) badge(drawMe.id, "YOU", true);   // a car among thirty is not found by its place at a line: a merge round names the player
       for (const r of arrivalSeconds(world, drawMe)) badge(r.id, `${r.secs}s`, false);
     }
 
@@ -393,7 +410,19 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
       ctx.fillStyle = "#ffffff"; ctx.font = `700 34px ${FONT}`;
       ctx.fillText(`${(world.t - rs.decision.decideAt).toFixed(1)} s`, size.w / 2, 66);
     }
-    if (rs.phase !== "gone" && intro >= INTRO_END) {
+    if (def.accel && rs.phase !== "gone" && intro >= INTRO_END) {
+      /* THE MERGE'S THREE CONTROLS (slice 14b): SIGNAL (green once on), MERGE, and the speed pad with its one line of words. */
+      const mb = mergeButtons(size), on = rs.decision.blinker, small = size.w < 360 ? 13 : 16;
+      const btn = (r, fill, text, sub) => {
+        ctx.fillStyle = fill; ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.fillStyle = "#1a1c20"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `700 ${small}px ${FONT}`;
+        ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 - (sub ? 9 : 0));
+        if (sub) { ctx.font = `11px ${FONT}`; ctx.fillText(sub, r.x + r.w / 2, r.y + r.h / 2 + 12); }
+      };
+      btn(mb.signal, on ? "#8fd694" : AMBER, on ? "SIGNAL ON" : "SIGNAL", on ? "" : "2 s before");
+      btn(mb.merge, AMBER, "MERGE", "move over");
+      btn(mb.speed, "#9AA3B2", "SPEED", "drag up · tap stop");
+    } else if (rs.phase !== "gone" && intro >= INTRO_END) {
       const r = buttonRect(size), held = rs.phase === "waiting";
       ctx.fillStyle = held ? "#8fd694" : AMBER;
       ctx.fillRect(r.x, r.y, r.w, r.h);
@@ -415,7 +444,7 @@ export function runRound({ canvas, rs0, onEnd, learn = false, raf: schedule = re
     /* After GO, one small line says what a tap does. It says nothing of any hazard: nothing here announces one (slice 8). */
     if (rs.phase === "gone" && !rs.end && intro >= INTRO_END) {
       ctx.fillStyle = "rgba(230,232,236,0.6)"; ctx.font = `12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-      ctx.fillText("TAP TO STOP · DRAG TO SET SPEED", size.w / 2, size.h - 10);
+      ctx.fillText(def.accel ? "WATCH THE TRAFFIC BEHIND YOU" : "TAP TO STOP · DRAG TO SET SPEED", size.w / 2, size.h - 10);
     }
     /* The round is over: say so on the canvas for the second it is still drawn. */
     if (endAt != null) {

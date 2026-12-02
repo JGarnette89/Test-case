@@ -42,6 +42,15 @@ export const zoneRect = (size, button) => {
   return { x: button.x, y: button.y - r, w: button.w, h: button.h + r };
 };
 
+/* THE MERGE ROUND'S THREE CONTROLS (slice 14b), as rectangles for a screen `box` ({ w, h }): one row where the line rounds have one button, each a third of its width less the gaps, at the button's
+   own height and distance from the bottom (Game.jsx BUTTON_H, BUTTON_MARGIN, BUTTON_FROM_BOTTOM, passed in so that there is one set of numbers). SIGNAL turns the indicator on, MERGE moves the
+   car over, the third is the speed pad: the thumb sets the speed there and a tap on it is STOP. Pure, so a check can hold the sizes. */
+export const MERGE_GAP = 8;
+export function mergeRects(box, margin, height, fromBottom) {
+  const w = (box.w - 2 * margin - 2 * MERGE_GAP) / 3, y = box.h - height - fromBottom, at = (i) => ({ x: margin + i * (w + MERGE_GAP), y, w, h: height });
+  return { signal: at(0), merge: at(1), speed: at(2) };
+}
+
 /* A TAP IS STOP (slice 8; Jay: "quickly hit stop"): a touch after GO that lifts within TAP_MS and has moved less than DEAD px. A touch that moves is
    slice 7's drag and sets a speed; one held longer is a hold that keeps the target. Decided at LIFT, since a re-grab that does not move keeps the
    target (`offsetOf`) and so cannot tell a tap by what it did to the target. [invented, the spec's] */

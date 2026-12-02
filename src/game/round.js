@@ -28,6 +28,8 @@ import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { detect, newEventState, TRIGGERS } from "../sim/events.js";
 import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
+import { SIGNAL_LEAD } from "../sim/events.js";
+import { laneOf, mergeRead, mergeOpen, mergeEntitled, FREEZE_PAST, MERGE_WATCH, RAN_OUT_SEVERITY } from "./merge.js";
 import { lenOf, HARSH_AT } from "../sim/traffic.js";
 import { REACTION_FLOOR } from "../core/perception.js";
 import { movementLight } from "../sim/signal.js";
@@ -157,7 +159,8 @@ const pathOf = (w, me) => layoutOf(w, me)?.paths[me.route];
    traffic, and the sim asks that question of a left-turner standing at its LINE (hasGap, through blockedBy). So a box round asks openTo of the same driver at its
    line -- the player as it stands, put back at the line at rest, not waiting -- and nothing else: the sim's own gap, for the sound driver (caution 1). A line
    round asks it of the car as it is. One implementation: the openings, the GO's failure to yield and the timing all read it. */
-export const openFor = (def, me, world) => (def.waitIn === "box" ? wayOpenInBox(me, world) : openTo({ ...me, caution: 1 }, world, 1));
+/* THE ACCELERATION-LANE MERGE (slice 14b, `def.accel`): the opening is the SIM'S OWN gap test for a joining driver, asked of the player as a sound twin (merge.js mergeRead: mergePlan's neighbours, gapFor's judgement). */
+export const openFor = (def, me, world) => (def.accel ? mergeOpen(me, world) : def.waitIn === "box" ? wayOpenInBox(me, world) : openTo({ ...me, caution: 1 }, world, 1));
 const wayOpen = (rs) => openFor(rs.def, rs.me, rs.world);
 function trackOpenings(rs) {
   const open = wayOpen(rs), t = rs.world.t, { openings } = rs.decision, last = openings[openings.length - 1];
@@ -193,6 +196,11 @@ export const ARRIVE_LINE = 1;
    to be that one at the freeze. */
 export function atDecision(rs) {
   const { def, me, world } = rs, path = pathOf(world, me);
+  /* SLICE 14b, THE ACCELERATION-LANE MERGE: the freeze is the car MOVING along the lane, FREEZE_PAST m beyond the end of the box (merge.js) and UP TO THE TRAFFIC'S SPEED by the sim's own reading (mergePlan is not null: the lane is beside it, and the speed is within a tenth of the traffic's -- the car the autopilot has brought up the ramp), with nothing nearer than FRONT_CLEAR ahead in its own lane. */
+  if (def.accel) {
+    const at = path && me.k === rs.targetK ? laneOf(me, world) : null;
+    return at && me.s >= at.path.clearAt + FREEZE_PAST && !carAhead(rs) && mergeRead(me, world).why !== "noPlan" ? "yes" : "no";
+  }
   if (!path || me.v >= (def.yieldLine ? YIELD_ROLL : AT_REST) || me.k !== rs.targetK) return "no";
   let at;
   if (def.yieldLine) at = Math.abs(path.stopAt - (me.s + lenOf(me) / 2)) <= AT_LINE;   // slice 14a: rolling or at rest, the bumper at the yield line
@@ -247,7 +255,7 @@ export function toDecisionFrom(rs0, k) {
      read by the sim, and the LAST ENTRY IS THE FROZEN WORLD ITSELF (the same object). Older ones are dropped as new ones arrive. */
   const wh = [];
   while (rs.world.t - t0 <= APPROACH_CAP) {
-    if (rs.end || rs.decision.crossedAt != null || rs.me.contacts > 0) return null;
+    if (rs.end || (!rs.def.accel && rs.decision.crossedAt != null) || rs.me.contacts > 0) return null;
     hist.push({ t: rs.world.t, me: rs.me });
     wh.push({ t: rs.world.t, world: rs.world });
     while (wh.length > 1 && rs.world.t - wh[0].t > REPLAY + 1e-6) wh.shift();
@@ -275,7 +283,12 @@ export function toDecisionFrom(rs0, k) {
         const p = driverPose(h.me, rs.world.course);
         return { x: p.x, y: p.y, z: p.z ?? 0, heading: p.heading, v: h.me.v, s: h.me.s, t: h.t };
       });
-      rs = { ...rs, events: [], phase: "frozen", t0: rs.world.t, decision: { ...rs.decision, decideAt: rs.world.t, trail, replay: wh, screech: chooseScreech(trail, wh) } };
+      /* A MOVING FREEZE (slice 14b) has no screech, and the turn through the box was made on the way to it (`made`, the path's own intent): the trail is empty and the arrival is the world's own last REPLAY seconds, the player's included. The thumb starts at the car's own
+         speed, so the car holds it while the sim runs. */
+      const screech = rs.def.accel ? { kind: "own", trail: [], meters: 0, clip: null } : chooseScreech(trail, wh);
+      /* ...and the merge's own per-decision fields, which only a merge round carries: when MERGE was tapped, when the car left the lane, the indicator's lead at the tap, whether SIGNAL was tapped, when the sim forced the car in. */
+      const mergeKeys = { mergeAt: null, mergedAt: null, lead: null, blinker: false, ranOutAt: null };
+      rs = { ...rs, events: [], phase: "frozen", t0: rs.world.t, ...(rs.def.accel ? { target: rs.me.v } : {}), decision: { ...rs.decision, decideAt: rs.world.t, trail: rs.def.accel ? [] : trail, replay: wh, screech, ...(rs.def.accel ? { ...mergeKeys, made: pathOf(rs.world, rs.me)?.intent ?? null } : {}) } };
       return trackOpenings(rs);
     }
     rs = roundTick(rs);
@@ -315,6 +328,17 @@ export function timingOf(openings, decideAt, now) {
   return { kind: "early", delay: null, from: null, missedGap: false, atFreeze: false };
 }
 
+/* THE MERGE'S TIMING (slice 14b) [invented, for Jay]: the same machinery as a line (timingOf), with ONE departure the signal rule forces. A merge may not be made before the indicator
+   has been on SIGNAL_LEAD s (events.js, [Jay]), so a way that is open at the freeze cannot be taken for SIGNAL_LEAD s whatever the player does, and a delay measured from the freeze
+   would charge the oracle two seconds for obeying the rule. The clock of an opening therefore starts at the later of its start and the moment the signal was READY (its onset plus
+   SIGNAL_LEAD, the sim's own world.signalOn): an opening that closed before then was not one the player could take and is not a missed gap. With no signal on, nothing is clamped. */
+export function mergeTiming(world, d, now) {
+  const on = world.signalOn, ready = on && on.dir === "left" ? on.since + SIGNAL_LEAD : null;
+  if (ready == null || ready > now + EPS) return timingOf(d.openings, d.decideAt, now);
+  const ops = d.openings.filter((o) => o.to == null || o.to > ready + EPS).map((o) => ({ ...o, from: Math.max(o.from, ready) }));
+  return timingOf(ops, ready, now);
+}
+
 /* GO (slice 7): the first tick at which the thumb's target speed is above 0. `release` is the GO itself, with the speed the car is aimed at (the
    limit by default, so a caller with no thumb still goes at full pace); `setTarget` is what the control calls, every time the target changes: it
    sets the speed, and the first time it is above 0 it is GO. Everything that reads GO (timing, launch, failedToYield, forcedBrake, threading) reads
@@ -322,6 +346,12 @@ export function timingOf(openings, decideAt, now) {
 export function release(rs, target = LIMIT) {
   if (rs.phase !== "frozen" && rs.phase !== "waiting") return rs;
   const d = rs.decision;
+  /* THE MERGE TAP (slice 14b): GO is the move. The signal's lead is the sim's own record of when the indicator came on (world.signalOn, crossing.js), read at this tick; null with no indicator
+     on. Entitlement is fixed HERE, for the target lane's cars level with or behind (merge.js mergeEntitled). The thumb's speed is kept as it is. */
+  if (rs.def.accel) {
+    const on = rs.world.signalOn, lead = on && on.dir === "left" && rs.me.signal === "left" ? rs.world.t - on.since : null;
+    return { ...rs, phase: "gone", react: { entitled: mergeEntitled(rs.me, rs.world), cars: {} }, decision: { ...d, goAt: rs.world.t, mergeAt: rs.world.t, lead, peopleAtGo: [], timing: mergeTiming(rs.world, d, rs.world.t) } };
+  }
   return { ...rs, target, phase: "gone", decision: { ...d, goAt: rs.world.t, peopleAtGo: (rs.world.peds ?? []).map((p) => p.id), timing: timingOf(d.openings, d.decideAt, rs.world.t) } };
 }
 
@@ -335,12 +365,20 @@ const markStop = (rs) => {
 /* STOP (slice 8; Jay: "quickly hit stop"): after GO, the target goes to 0 and the autopilot brakes with the car's FULL brake (slider -1, the braking
    peds.js playerCanRespond assumes) until it is at rest. A later drag up clears it (setTarget). Before GO it is nothing (a tap there is the press). */
 export function stopNow(rs) {
-  if (rs.phase !== "gone") return rs;
+  if (rs.phase !== "gone" && !(rs.def.accel && rs.phase === "waiting")) return rs;
   return markStop({ ...rs, target: 0, stop: true });
+}
+
+/* THE SIGNAL TAP (slice 14b): the indicator comes on when the sim next runs; a tap at the freeze lets the sim run, as the press does. */
+export function signalTap(rs) {
+  if (!rs.def.accel || rs.end || rs.decision.blinker || (rs.phase !== "frozen" && rs.phase !== "waiting")) return rs;
+  return { ...rs, phase: "waiting", decision: { ...rs.decision, blinker: true } };
 }
 
 export function setTarget(rs, target) {
   const v = Math.max(0, Math.min(LIMIT, target));
+  /* A MERGE ROUND (slice 14b): the thumb sets the speed and never goes; MERGE (release) is the move. */
+  if (rs.def.accel && (rs.phase === "frozen" || rs.phase === "waiting")) return { ...rs, phase: "waiting", target: v, stop: false };
   if (rs.phase === "frozen" || rs.phase === "waiting") return v > 0 ? release(rs, v) : { ...rs, target: 0 };
   const next = { ...rs, target: v, stop: v > 0 ? false : rs.stop };   // a drag up clears a STOP
   return v === 0 ? markStop(next) : next;
@@ -348,6 +386,7 @@ export function setTarget(rs, target) {
 
 /* CLEAR OF THE BOX: the car has left the round's own intersection, past its clear line or on to another node (what FAST waits for, stage.js speedOf). */
 export function clearOfBox(rs) {
+  if (rs.def?.accel) return false;   // a merge is watched at 1x: the traffic's answer is what it is about
   const p = pathOf(rs.world, rs.me);
   return rs.me.k !== rs.targetK || !p || rs.me.s >= p.clearAt;
 }
@@ -358,6 +397,7 @@ export function clearOfBox(rs) {
 export function owesWay(def, me, world, a) {
   const k = me.k ?? 0, L = world.course?.at[k]?.layout;
   if (!L || a.route == null) return false;
+  if (def.accel) return mergeEntitled(me, world).includes(a.id);
   if (def.waitIn === "box") return holdsBox(me, world, a, playerLight(null, me, world));
   return blockedBy({ ...lineTwin(me, world), caution: 1 }, a, L, 1, world.t ?? 0, world.lights?.[k]?.live ?? null);
 }
@@ -376,6 +416,7 @@ export function namesPlayer(a, me, world) {
    "owed" as it comes nearer), which faulted the oracle in 2 of 445 pooled runs [M, this slice's first run] -- exactly the gap Jay says he got through cleanly. */
 export function entitledAtGo(def, me, world) {
   const k = me.k ?? 0;
+  if (def.accel) return mergeEntitled(me, world);
   return atNode(world, world.actors, k).filter((a) => a.id !== me.id && !a.shadow && !a.player && a.route != null && (a.k ?? 0) === k && owesWay(def, me, world, a)).map((a) => a.id);
 }
 
@@ -468,8 +509,9 @@ export function roundTick(rs, { held } = {}) {
   const { def } = rs;
   const prev = { me: rs.me, world: rs.world };
   let me = rs.me, world = rs.world;
-  const phase = rs.phase === "waiting" ? "hold" : rs.phase === "gone" ? "go" : "approach";
-  const inp = autoInput(me, world, { task: def.task, phase, target: rs.target, stop: rs.stop, waitIn: def.waitIn, rolling: !!def.yieldLine });
+  /* A MERGE ROUND (slice 14b) cruises at the thumb's speed from the press, waiting or gone: only the lateral move and the indicator are the player's taps. */
+  const phase = rs.phase === "waiting" ? (def.accel ? "go" : "hold") : rs.phase === "gone" ? "go" : "approach";
+  const inp = autoInput(me, world, { task: def.task, phase, target: rs.target, stop: rs.stop, waitIn: def.waitIn, rolling: !!def.yieldLine, merge: def.accel && rs.phase !== "approach" ? { mergeAt: rs.decision.mergeAt, blinker: rs.decision.blinker || rs.decision.mergeAt != null } : null });
   me = stepDriver({ ...me, signal: inp.signal }, { steer: inp.steer, slider: inp.slider, assist: 0, power: inp.power }, world, DT);
   let w = step(withDriver(world, me));
   const c = playerContact(w, me);
@@ -486,9 +528,20 @@ export function roundTick(rs, { held } = {}) {
   /* THE REACTIONS (slice 13): from GO until the player has cleared the box, per entitled driver the sim says is slowing for the player: failedToYield once
      (a reaction past REACT_AT / REACT_HOLD / REACT_LOSS), forcedBrake once on a tick harder than HARSH_AT, which implies it. */
   let react = rs.react ?? { entitled: null, cars: {} };
+  /* THE MERGE'S OWN MOMENTS (slice 14b): the tick the car leaves the acceleration lane for the through lane (mergedAt), and the tick the sim FORCES it in at the lane's end
+     (drive.js laneChange, `forcedIn`): that tick is ranOutOfLane. A forced car that never tapped MERGE is judged by the timing at that moment, as a GO would be. */
+  let { mergedAt, ranOutAt, timing } = rs.decision;
+  if (def.accel && rs.phase !== "approach" && me.k === rs.targetK) {
+    if (mergedAt == null && laneOf(prev.me, prev.world) && !laneOf(me, world)) mergedAt = world.t;
+    if (ranOutAt == null && (me.forcedIn ?? 0) > (prev.me.forcedIn ?? 0)) {
+      ranOutAt = world.t;
+      events.push({ id: "ranOutOfLane", t: world.t, severity: RAN_OUT_SEVERITY, praise: false });
+      if (timing == null) timing = mergeTiming(world, rs.decision, world.t);
+    }
+  }
   if (rs.phase === "gone" && rs.decision.goAt != null && me.k === rs.targetK) {
     const pp = pathOf(world, me);
-    if (pp && me.s < pp.clearAt) {
+    if (def.accel ? (mergedAt == null || world.t - mergedAt <= MERGE_WATCH) : (pp && me.s < pp.clearAt)) {
       const r = reactionsOf(prev, world, me, def, react);
       react = r.react;
       for (const f of r.found) {
@@ -515,7 +568,7 @@ export function roundTick(rs, { held } = {}) {
   }
   /* A BOX ROUND (slice 11) crosses its line on the way in, before the freeze, where nothing is the player's: its "crossing" is the GO, the first tick the
      car moves under the player's hand, from the box point. The questions are the same ones asked at that moment (below). */
-  const crossed = def.waitIn === "box" ? sameApproach && rs.phase === "gone" : sameApproach && prev.me.s <= path.stopAt && me.s > path.stopAt;
+  const crossed = def.accel ? false : def.waitIn === "box" ? sameApproach && rs.phase === "gone" : sameApproach && prev.me.s <= path.stopAt && me.s > path.stopAt;
   if (crossed && made == null) {
     made = path.intent; crossedAt = world.t;
     /* NO FAILED TO YIELD HERE (slice 13). Slices 1 to 12 read it at this tick, from the way having been shut at the pull-away or the entry (openFor); it is now
@@ -555,13 +608,13 @@ export function roundTick(rs, { held } = {}) {
 
   /* THE END: the first of these. The time is counted from the freeze, and not at all while the decision point is being built. */
   let end = null;
-  if (crossedAt != null && clearOfIt && ((me.k === rs.targetK && p2 && me.s >= p2.clearAt + reach) || me.k !== rs.targetK)) end = { why: "through" };
+  if (def.accel ? mergedAt != null && world.t - mergedAt >= MERGE_WATCH : crossedAt != null && clearOfIt && ((me.k === rs.targetK && p2 && me.s >= p2.clearAt + reach) || me.k !== rs.targetK)) end = { why: "through" };
   else if (def.hazard && hazard?.restShort && !hazard.struck && me.v < AT_REST && (inWay.length === 0 || (hazard.restSince != null && world.t - hazard.restSince >= HAZARD_HOLD))) end = { why: "through" };
   else if (c.fresh?.some((f) => f.kind === "person" || f.atFault)) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
   else if (rs.decision.decideAt != null && world.t - rs.decision.decideAt > TIME_CAP) end = { why: "time" };
 
-  let next = { ...rs, me, world, ev: state, events: [...rs.events, ...events], decision: { ...rs.decision, made, crossedAt, launch, hazard }, react, end };
+  let next = { ...rs, me, world, ev: state, events: [...rs.events, ...events], decision: { ...rs.decision, made, crossedAt, launch, hazard, ...(def.accel ? { mergedAt, ranOutAt, timing } : {}) }, react, end };
   /* The openings are kept from the freeze until the car is released. */
   if (next.phase === "waiting") next = trackOpenings(next);
   return next;
@@ -594,6 +647,11 @@ export function verdictOf(rs) {
   /* The other turn than the one asked. */
   const D = rs.decision;
   if (D.made != null && D.made !== def.task) faults.push({ id: "wrongTurn", count: 1, severity: WRONG_TURN, words: faultWords("wrongTurn") });
+  /* THE MERGE'S SIGNAL (slice 14b): the indicator on at least SIGNAL_LEAD s (events.js, the established 2 s [Jay]) before the move begins. None at all is noSignal; under it, lateSignal. */
+  if (def.accel && D.mergeAt != null) {
+    if (D.lead == null) faults.push({ id: "noSignal", count: 1, severity: TRIGGERS.noSignal.severity, words: faultWords("noSignalMerge") });
+    else if (D.lead < SIGNAL_LEAD - EPS) faults.push({ id: "lateSignal", count: 1, severity: TRIGGERS.lateSignal.severity, words: faultWords("lateSignalMerge") });
+  }
   /* THE TIMING, once the player has let go. */
   const t = D.timing ?? null;
   const delay = t?.kind === "inside" ? t.delay : t?.missedGap ? t.sinceOpening : null;

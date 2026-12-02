@@ -17,6 +17,7 @@ import { lenOf } from "../sim/traffic.js";
 import { relevantIds } from "./stage.js";
 import { openFor, owesWay } from "./round.js";
 import { playerLight } from "./box.js";
+import { mergeWords } from "./merge.js";
 
 /* The bar's span in seconds of the round: how much of the past is drawn and how much room is left for what is to come [invented]. */
 export const BAR_PAST = 10, BAR_NEXT = 3;
@@ -63,6 +64,7 @@ export function claimsOf(def, me, world) {
 /* WHY THE WAY IS SHUT, in a line, or null when it is open. Built from the claims (the car that holds it and its seconds) and the light. */
 export function whyWords(def, me, world, claims = claimsOf(def, me, world)) {
   if (openFor(def, me, world)) return null;
+  if (def.accel) return mergeWords(me, world);   // slice 14b: the sim's own two halves of the gap, named
   const rel = { oncoming: "Oncoming car", right: "Car from your right", left: "Car from your left" };
   const holders = claims.filter((c) => c.holds).sort((p, q) => (p.inside === q.inside ? (p.secs ?? Infinity) - (q.secs ?? Infinity) : p.inside ? -1 : 1));
   const h = holders[0];

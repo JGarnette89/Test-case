@@ -25,11 +25,12 @@ import { GAME_BODY, withGameBody } from "../src/game/look.js";
 import { readFileSync } from "node:fs";
 import { gameLookChecks } from "./lib/game-look-check.mjs";
 import { isDeepStrictEqual } from "node:util";
-import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS, MERGE_TYPES, MERGE_POOLS_RUN, yieldEntry } from "../src/game/rounds.js";
+import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS, MERGE_TYPES, MERGE_POOLS_RUN, MERGE_POOL_REPORTS, yieldEntry, accelEntry } from "../src/game/rounds.js";
 import { movementLight, lightAt } from "../src/sim/signal.js";
 import { playerArrow, playerBall } from "../src/game/box.js";
-import { playerLight, impededBy, openFor, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, outOfTurn, freeButForPlayer, roundWorld, verdictOf, timingStars, timingOf, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
-import { DEAD, RANGE_OF, rangeOf, targetOf, offsetOf, thumbTarget, zoneRect, isTap, TAP_MS } from "../src/game/control.js";
+import { playerLight, impededBy, openFor, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, outOfTurn, freeButForPlayer, roundWorld, verdictOf, timingStars, timingOf, signalTap, entitledAtGo, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
+import { DEAD, RANGE_OF, rangeOf, targetOf, offsetOf, thumbTarget, zoneRect, isTap, TAP_MS, mergeRects } from "../src/game/control.js";
+import { mergePlan, gapFor, kappaOf } from "../src/sim/lanechange.js";
 import { hazardRun, cwAheadOf } from "./lib/hazard-drive.mjs";
 import { crosswalksOf } from "../src/sim/peds.js";
 import { accelFor, sliderFor, T_MAX, NEUTRAL, resistance } from "../src/sim/player.js";
@@ -40,7 +41,7 @@ import { autoInput } from "../src/game/autopilot.js";
 import { HARSH_AT } from "../src/sim/traffic.js";
 import { DT } from "../src/sim/crossing.js";
 import { pageMore, pageLeft, PAGE_STEPS } from "../src/sim/pace.js";
-import { driveDecision, oracle, eager, late, creep, tracker, openOf, offset } from "./lib/round-drive.mjs";
+import { driveDecision, oracle, eager, late, creep, tracker, openOf, offset, driveMerge, mergeOracle, mergeEager, mergeAfter, mergeNever } from "./lib/round-drive.mjs";
 import { readReactions, owedTo, SPEC, turnAtGo } from "./lib/reaction-read.mjs";
 import { drawReasoning, claimsOf, whyWords, wayBar, BAR_PAST, BAR_FROM_BOTTOM, CLAIM_RED, CLAIM_GREY } from "../src/game/reason.js";
 import { poseOnGraph as poseOnGraphR } from "../src/sim/graph.js";
@@ -1971,7 +1972,7 @@ console.log("\n25. SCORING BY REACTION, AND THE REASONING DRAWN (WORK-game-slice
   }
 }
 
-console.log(`\n26. A YIELD ENTRY, AND A SET OF SIX (WORK-game-slice14a; Jay: "work on the merges")  ${MERGE_POOLS_RUN}`);
+console.log(`\n26. A YIELD ENTRY, AN ACCELERATION-LANE MERGE, AND A SET OF SIX (WORK-game-slice14a and 14b; Jay: "work on the merges")  ${MERGE_POOLS_RUN}`);
 {
   const YM = MERGE_TYPES.find((t) => t.id === "yield-merge");
   const pooledOf = (type) => ["now", "wait"].flatMap((pool) => type.pools[pool].map((seed) => ({ type, pool, seed })));
@@ -2081,6 +2082,210 @@ console.log(`\n26. A YIELD ENTRY, AND A SET OF SIX (WORK-game-slice14a; Jay: "wo
     check(!drawnSmall, `a stand-in merge type with ${SIGNAL_MIN - 2} seeds in its wait pool is never drawn over 80 sets`);
     const firstFour = (s, merges) => drawSet(s, TYPES, SIGNAL_TYPES, merges).slice(0, 5).map((x) => [x.type.id, x.pool, x.seed]);
     check([...Array(200)].every((_, i) => isDeepStrictEqual(firstFour(i + 1, MERGE_TYPES), firstFour(i + 1, []))), "the merge round leaves the first five rounds of every one of 200 sets as the draw without it gives them (its own stream)");
+  }
+
+  /* ===================================================================================================================================================
+     SLICE 14b: THE ACCELERATION-LANE MERGE (WORK-game-slice14.md 2.1 and its addendum). 26.6 to 26.13. Every negative line has its case-arose line.
+     =================================================================================================================================================== */
+  const AM = MERGE_TYPES.find((t) => t.id === "accel-merge");
+  const AP = pooledOf(AM), AW = AP.filter((x) => x.pool === "wait"), AN = AP.filter((x) => x.pool === "now");
+  const mergeEnts = new Map();   // pooled seed -> its frozen round, built once
+  const frozenA = (x) => { const key = `${x.pool}#${x.seed}`; if (!mergeEnts.has(key)) mergeEnts.set(key, toDecision(AM, x.seed, AM.cars)); return mergeEnts.get(key); };
+
+  console.log("  26.6 THE ACCELERATION-LANE MAP");
+  {
+    const m = accelEntry(), l = loadMap(m), roads = m.roads, out = roads.find((r) => r.id === "T-out");
+    check(l.ok === true && (l.warnings ?? []).every((w) => w.code === "snapped-join"), "the map loads ok with no warning but the loader's note that roads end at the intersection");
+    check(roads.filter((r) => r.accel).length === 1 && out.accel?.start?.from === "R" && out.accel.start.length > 0, `exactly one road carries an acceleration lane, the road out, fed by the slip road R, ${out.accel?.start?.length} m long (the map data)`);
+    check(roads.every((r) => r.control?.end !== "yield" && r.oneWay) && roads.length === 3, "no yield sign on any road (the acceleration lane IS the entry, map/accel.js), and every road is one-way");
+    const rs0 = frozenA(AP[0]), L = rs0.world.course.at[rs0.me.k].layout, p = L.paths[rs0.me.route];
+    check(L.legs[p.to]?.accel === true && L.legs[p.to].accelFrom === "R" && p.intent === "right" && Object.values(L.legs).filter((q) => q.accel).length === 1, `the loaded layout agrees: the player's path leaves by the acceleration leg (${p.to}), fed by R, a ${p.intent} turn through the box, the only acceleration leg [M, this run]`);
+    check(!TYPES.some((t) => t.id === AM.id) && !SIGNAL_TYPES.some((t) => t.id === AM.id) && AM.accel === true && !AM.waitIn && !AM.yieldLine, "accel-merge is in the merge list only, flagged `accel`, and is neither a box round nor a yield round");
+    check(MERGE_TYPES.every((t) => t.merge === true), "every merge type is flagged `merge`");
+  }
+
+  console.log("  26.7 THE POOLS");
+  {
+    console.log(`        ${AM.id}: ${AM.cars} cars, now ${AM.pools.now.length}, wait ${AM.pools.wait.length}; ${MERGE_POOL_REPORTS["accel-merge"] ?? "(no report)"}`);
+    check(AM.pools.now.length >= SIGNAL_MIN, `accel-merge: at least ${SIGNAL_MIN} seeds in the now pool (${AM.pools.now.length})`);
+    check(AM.pools.wait.length >= SIGNAL_MIN || !!MERGE_POOL_REPORTS["accel-merge"], `accel-merge: at least ${SIGNAL_MIN} seeds in the wait pool (${AM.pools.wait.length}), or rounds.js MERGE_POOL_REPORTS says why not`);
+  }
+
+  console.log("  26.8 THE FREEZE: MOVING, IN THE ACCELERATION LANE, PAST THE BOX, UP TO THE TRAFFIC'S SPEED");
+  {
+    const all = AP.map((x) => ({ x, rs: frozenA(x) }));
+    check(all.length >= SIGNAL_MIN && all.every((e) => e.rs), `EXPOSURE: all ${all.length} pooled seeds build a decision point`);
+    /* the check's own statement of the freeze, from the layout: the player's out leg is the acceleration leg, it is 20 m (restated: FREEZE_PAST) or more beyond the box, and it is moving. */
+    const st = (rs) => { const L = rs.world.course.at[rs.me.k].layout, p = L.paths[rs.me.route]; return { L, p, past: rs.me.s - p.clearAt }; };
+    const wrong = all.filter((e) => { const { L, p, past } = st(e.rs); return !(L.legs[p.to].accel && past >= 20 - 1e-9 && e.rs.me.v >= AT_REST && e.rs.phase === "frozen" && e.rs.decision.trail.length === 0); });
+    check(wrong.length === 0, `every freeze is in the acceleration lane, at least 20 m past the box, moving, frozen, with no screech trail${wrong.length ? ` -- not ${wrong.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    console.log(`        at the freeze [M, this run]: speed ${stat(all.map((e) => e.rs.me.v))} m/s, ${stat(all.map((e) => st(e.rs).past))} m past the box, lane left ${stat(all.map((e) => { const { L, p } = st(e.rs); return p.length - L.legs[p.to].accelClose - e.rs.me.s; }))} m before its taper`);
+    check(all.every((e) => e.rs.me.v >= 9), `EXPOSURE: no freeze is a crawl: the slowest is ${Math.min(...all.map((e) => e.rs.me.v)).toFixed(1)} m/s (at least 9: the traffic's own up-to-speed test passed there)`);
+    check(all.every((e) => e.rs.target === e.rs.me.v), "the thumb starts at the car's own speed, so a press holds it");
+    const cut = all.filter((e) => e.rs.decision.made === "right");
+    check(cut.length === all.length, "the turn through the box was made on the way to the freeze (decision.made is the task's, right)");
+  }
+
+  console.log("  26.9 THE OPENING IS THE SIM'S OWN GAP TEST, NEVER A SECOND ONE");
+  {
+    const mergeSrc = readFileSync(new URL("../src/game/merge.js", import.meta.url), "utf8"), lcSrc = readFileSync(new URL("../src/sim/lanechange.js", import.meta.url), "utf8");
+    check(/import \{[^}]*\bmergePlan\b[^}]*\bgapFor\b[^}]*\} from "\.\.\/sim\/lanechange\.js"/.test(mergeSrc) && /export function gapFor\(/.test(lcSrc) && /export function mergePlan\(/.test(lcSrc), "merge.js imports mergePlan and gapFor from sim/lanechange.js, where both are exported (source text)");
+    check(!/leadNeed|lagNeed|clearBetween|wantedGap|stopIn|\.lagGap\s*[<>]|\.leadGap\s*[<>]/.test(mergeSrc.replace(/\/\*[\s\S]*?\*\//g, "")), "and merge.js carries no gap arithmetic of its own (no need, no clearance, no comparison of a gap with a number), source text with the comments removed");
+    /* THE SIM'S OWN, CALLED BY THE CHECK from the same two functions and compared with the round's reading, tick by tick over a held run: openFor equals leadOk && lagOk of gapFor for mergePlan's own neighbours. */
+    let ticks = 0, open = 0, shut = 0, diff = 0;
+    for (const x of AP.slice(0, 6)) {
+      const rd = driveMerge(AM, x.seed, AM.cars, mergeNever, { onTick: (b) => {
+        if (b.phase === "frozen" || b.end) return;
+        const L = b.world.course.at[b.me.k].layout, p = L.paths[b.me.route], leg = L.legs[p.to];
+        if (!leg?.accel || b.me.s <= p.clearAt) return;
+        const twin = { ...b.me, caution: 1 }, plan = mergePlan(b.world, twin, L, p, leg), g = plan && gapFor(twin, plan.best.nb, kappaOf(twin), b.world, true, plan.best.squeeze), mine = !!(g && g.leadOk && g.lagOk);
+        ticks++; mine ? open++ : shut++;
+        if (mine !== !!openFor(AM, b.me, b.world)) diff++;
+      } });
+      void rd;
+    }
+    check(ticks >= 200 && open >= 20 && shut >= 20, `EXPOSURE: ${ticks} ticks read over 6 held runs, ${open} with the way open and ${shut} shut [M, this run]`);
+    check(diff === 0, "openFor equals the sim's own mergePlan + gapFor (leadOk and lagOk, a sound twin at caution 1) on every one of them");
+    /* AND THE SPEED IS PART OF IT: a car below the traffic's pace is not a car a sound driver merges (mergePlan returns null: "up to speed first"). The same world at the freeze, the car slowed to 2 m/s. */
+    const x = AN[0], rs = frozenA(x), slow = { ...rs.me, v: 2 };
+    check(openFor(AM, rs.me, rs.world) === true || openFor(AM, rs.me, rs.world) === false, "EXPOSURE: the freeze world builds");
+    const fast = AP.map((y) => frozenA(y)).filter((r) => openFor(AM, r.me, r.world));
+    check(fast.length >= SIGNAL_MIN && fast.every((r) => openFor(AM, { ...r.me, v: 2 }, r.world) === false), `${fast.length} freezes have the way open (at least ${SIGNAL_MIN}), and in every one the same car at 2 m/s has it shut (a joiner below the traffic's pace is not one the sim's driver would send)`);
+    void slow;
+  }
+
+  console.log("  26.10 THE ENTITLED ARE THE TARGET LANE'S CARS LEVEL WITH OR BEHIND");
+  {
+    let seen = 0, notEntitledAtNode = 0, differ = 0;
+    for (const x of AP) {
+      const rs = frozenA(x), got = new Set(entitledAtGo(AM, rs.me, rs.world));
+      const L = rs.world.course.at[rs.me.k].layout, want = new Set(atNode(rs.world, rs.world.actors, rs.me.k ?? 0).filter((a) => a.id !== rs.me.id && !a.shadow && !a.player && a.route != null && owedTo(rs, a)).map((a) => a.id));
+      const everyone = atNode(rs.world, rs.world.actors, rs.me.k ?? 0).filter((a) => a.id !== rs.me.id && !a.shadow && !a.player && a.route != null);
+      seen++;
+      if (everyone.length > want.size) notEntitledAtNode++;
+      if (got.size !== want.size || [...got].some((id) => !want.has(id))) differ++;
+    }
+    check(seen >= SIGNAL_MIN && notEntitledAtNode >= SIGNAL_MIN, `EXPOSURE: ${notEntitledAtNode} of ${seen} freezes have cars at the node who are NOT entitled (ahead of the player, or in another lane), so "everyone at the node" would be a different answer [M, this run]`);
+    check(differ === 0, "round.js's entitled set at GO equals the check's own (a car of the lane one to the left of the acceleration lane, level with or behind) in every one");
+  }
+
+  console.log("  26.11 THE ORACLE IS NEVER MARKED ON THE ACCELERATION LANE; THE EAGER AND THE EARLY ARE MARKED BY REACTION ONLY");
+  {
+    const oracleRuns = AP.map((x) => ({ x, r: driveMerge(AM, x.seed, AM.cars, mergeOracle) }));
+    const bad = oracleRuns.filter((e) => !e.r || e.r.verdict.stars !== 3 || e.r.verdict.faults.length || e.r.verdict.made !== "right" || e.r.rs.end?.why !== "through" || e.r.verdict.notes.length);
+    check(oracleRuns.length >= SIGNAL_MIN, `EXPOSURE: the oracle drove ${oracleRuns.length} accel-merge seeds (at least ${SIGNAL_MIN})`);
+    check(bad.length === 0, `the oracle (the indicator at the freeze, the thumb to the limit, MERGE at the first opening once the indicator has been on 2 s) goes through with 3 stars, no fault and no note in every one${bad.length ? ` -- not ${bad.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    const leads = oracleRuns.filter((e) => e.r).map((e) => e.r.rs.decision.lead);
+    check(leads.length >= SIGNAL_MIN && leads.every((l) => l != null && l >= 2 - 1e-6), `EXPOSURE: every oracle run made its move with the indicator on 2 s or more (${stat(leads.filter((l) => l != null))} s [M, this run])`);
+    const nowRuns = oracleRuns.filter((e) => e.x.pool === "now" && e.r), waitRuns = oracleRuns.filter((e) => e.x.pool === "wait" && e.r);
+    const opensAt = (e) => (e.r.T.first ? e.r.T.first.from - e.r.rs.decision.decideAt : null);
+    check(nowRuns.length >= SIGNAL_MIN, `EXPOSURE: ${nowRuns.length} now seeds read (at least ${SIGNAL_MIN}); ${waitRuns.length} wait seeds read`);
+    const badNow = nowRuns.filter((e) => e.r.T.freezeOpen !== true), badWait = waitRuns.filter((e) => e.r.T.freezeOpen !== false || opensAt(e) == null || opensAt(e) < 1.0 - 1e-6 || opensAt(e) > 10.0 + 1e-6);
+    check(badNow.length === 0, `every now seed has the way open at the freeze, by the check's own reading${badNow.length ? ` -- not ${badNow.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    check(badWait.length === 0, `every wait seed has the way shut at the freeze and its first opening 1.0 to 10.0 s into the wait${badWait.length ? ` -- not ${badWait.slice(0, 5).map((e) => `${tag(e.x)}@${opensAt(e)?.toFixed(1)}`).join(" ")}` : ""}`);
+
+    /* THE EAGER AND THE EARLY, read by the check's own rule (reaction-read.mjs, with its merge branch of owedTo): MERGE at once, and at fixed offsets after the freeze with the indicator on from the freeze. */
+    const eagerR = AP.map((x) => ({ x, R: readReactions(AM, x.seed, AM.cars, mergeEager) })).filter((e) => e.R);
+    const offR = AP.map((x) => ({ x, R: readReactions(AM, x.seed, AM.cars, () => mergeAfter(2.0)) })).filter((e) => e.R);
+    const lateR = AP.map((x) => ({ x, R: readReactions(AM, x.seed, AM.cars, () => mergeAfter(3.5)) })).filter((e) => e.R);
+    const runs = [...eagerR, ...offR, ...lateR];
+    const shutAt = (e) => (e.R.r.T.goOpen !== undefined ? e.R.r.T.goOpen === false : e.R.r.T.freezeOpen === false);
+    const fids = (e) => ids(e.R.r.verdict);
+    console.log(`        ${runs.length} runs read: MERGE at once over the ${eagerR.length} pooled seeds, and at +2.0 s and +3.5 s over ${offR.length} and ${lateR.length} [M, this run]`);
+    const clean = runs.filter((e) => shutAt(e) && e.R.reacted.size === 0 && e.R.r.rs.end?.why === "through" && !fids(e).some((f) => f === "collision" || f === "struckPerson" || f === "ranOutOfLane"));
+    console.log(`        ${clean.length} MERGEs into a shut way that no entitled driver reacted to; ${runs.filter((e) => e.R.reacted.size > 0).length} where one reacted; ${runs.filter((e) => [...e.R.slowedElse].some((id) => !e.R.reacted.has(id))).length} where one slowed for something other than the player [M, this run]`);
+    if (clean.length >= 3) {
+      const wrongClean = clean.filter((e) => fids(e).includes("failedToYield") || fids(e).includes("forcedBrake"));
+      check(wrongClean.length === 0, `EXPOSURE ${clean.length}: none of the MERGEs into a shut way that nobody answered has failedToYield or forcedBrake${wrongClean.length ? ` -- not ${wrongClean.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    } else console.log(`        CANNOT TELL (not a pass): fewer than 3 MERGEs into a shut way went unanswered, so "a gap nobody answers is not a failure to yield" has no case on this map`);
+    const reacting = runs.filter((e) => e.R.reacted.size > 0);
+    if (reacting.length >= 3) {
+      const noAttr = reacting.filter((e) => !same(bys(e.R.r, "failedToYield"), e.R.reacted));
+      check(noAttr.length === 0, `EXPOSURE ${reacting.length}: each MERGE an entitled driver reacted to gets failedToYield, attributed to exactly the drivers the check read reacting${noAttr.length ? ` -- not ${noAttr.slice(0, 5).map((e) => `${tag(e.x)} read ${[...e.R.reacted]} gave ${[...bys(e.R.r, "failedToYield")]}`).join("; ")}` : ""}`);
+    } else console.log(`        CANNOT TELL (not a pass): fewer than 3 MERGEs were answered by an entitled driver, so "a reaction is a failure to yield" has no case on this map`);
+    const extra = runs.filter((e) => !same(bys(e.R.r, "failedToYield"), e.R.reacted));
+    check(runs.length >= 3 * SIGNAL_MIN && extra.length === 0, `failedToYield is raised by no driver the check did not read reacting, in all ${runs.length} runs (at least ${3 * SIGNAL_MIN} read)${extra.length ? ` -- not ${extra.slice(0, 5).map((e) => tag(e.x)).join(" ")}` : ""}`);
+    const elseRuns = runs.filter((e) => [...e.R.slowedElse].some((id) => !e.R.reacted.has(id)));
+    if (elseRuns.length >= 1) check(elseRuns.every((e) => [...e.R.slowedElse].filter((id) => !e.R.reacted.has(id)).every((id) => !bys(e.R.r, "failedToYield").has(id) && !bys(e.R.r, "forcedBrake").has(id))), `EXPOSURE ${elseRuns.length} runs: none of the drivers who slowed for something other than the player has failedToYield or forcedBrake`);
+    else console.log(`        CANNOT TELL (not a pass): no accel-merge run has an entitled driver slowing for something other than the player (0 of ${runs.length} runs [M, this run])`);
+  }
+
+  console.log("  26.11b A CUT-IN, CONSTRUCTED: THE TARGET LANE'S CAR PUT 6 m BEHIND THE PLAYER AND CLOSING");
+  {
+    /* No pooled seed has an entitled driver react (0 of the 111 runs of 26.11 [M, this run]: the sim's merge gap, which the oracle waits for and the others take too, leaves the follower room). The reaction
+       path is held on a constructed case: at the freeze the nearest target-lane car is moved to a bumper gap of 6 m behind the player (as it is, that is in the intersection: the player has only just cleared the box)'s tail (its remaining distance to the seam = the player's + the two
+       half-lengths + 6 m) and 4 m/s faster than the player, and the player merges at once. [invented: 6 m and 4 m/s, a gap no sound driver takes.] */
+    const cut = (rs) => {
+      const L = rs.world.course.at[rs.me.k].layout, p = L.paths[rs.me.route], leg = L.legs[p.to], toLeg = L.legAt(leg.base, leg.pos - 1);
+      const near = rs.world.actors.filter((a) => a.route != null && !a.shadow && !a.player && (a.k ?? 0) === rs.me.k && L.paths[a.route]?.to === toLeg).sort((a, b) => Math.abs((L.paths[a.route].length - a.s) - (p.length - rs.me.s)) - Math.abs((L.paths[b.route].length - b.s) - (p.length - rs.me.s)))[0];
+      if (!near) return null;
+      const q = L.paths[near.route], s = q.length - ((p.length - rs.me.s) + 4.5 + 6);
+      if (s < q.stopAt + 1) return null;
+      return { car: near.id, rs: { ...rs, world: { ...rs.world, actors: rs.world.actors.map((a) => (a.id === near.id ? { ...a, s, v: rs.me.v + 4, lc: null } : a)) } } };
+    };
+    const built = AP.map((x) => ({ x, c: cut(frozenA(x)) })).filter((e) => e.c);
+    const rr = built.map((e) => ({ ...e, R: readReactions(AM, e.x.seed, AM.cars, mergeEager, { from: e.c.rs }) })).filter((e) => e.R);
+    const reacted = rr.filter((e) => e.R.reacted.size > 0);
+    console.log(`        ${built.length} cut-ins built over ${AP.length} pooled seeds, ${reacted.length} answered by an entitled driver (${[...new Set(reacted.flatMap((e) => [...e.R.reacted]))].length} drivers), ${rr.filter((e) => e.R.harsh.size > 0).length} hard [M, this run]`);
+    check(built.length >= SIGNAL_MIN && rr.every((e) => e.R.entitled.includes(e.c.car)), `EXPOSURE: ${built.length} cut-ins built (at least ${SIGNAL_MIN}), and in each the moved car is one the check reads as entitled (owed the way at the MERGE)`);
+    check(reacted.length >= SIGNAL_MIN, `EXPOSURE: ${reacted.length} cut-ins were answered by an entitled driver, by the check's own reading (at least ${SIGNAL_MIN})`);
+    const noAttr = rr.filter((e) => !same(bys(e.R.r, "failedToYield"), e.R.reacted));
+    check(noAttr.length === 0, `each gets failedToYield attributed to exactly the drivers the check read reacting, and nobody else, in all ${rr.length}${noAttr.length ? ` -- not ${noAttr.slice(0, 5).map((e) => `${tag(e.x)} read ${[...e.R.reacted]} gave ${[...bys(e.R.r, "failedToYield")]}`).join("; ")}` : ""}`);
+    const hard = rr.filter((e) => e.R.harsh.size > 0);
+    check(rr.every((e) => same(bys(e.R.r, "forcedBrake"), e.R.harsh)), `forcedBrake is raised for exactly the drivers the check read braking past the sim's harsh threshold (${hard.length} runs with one)`);
+  }
+
+  console.log("  26.12 THE SIGNAL: 2 s OR MORE IS NOT LATE, UNDER 2 s IS, NONE IS NOT SIGNALLING; THE LANE'S END IS ranOutOfLane");
+  {
+    /* THE CHECK'S OWN CLOCK: the tick the indicator lamp first shows on the car (me.signal "left" after the freeze) and the tick MERGE was tapped, both read from the ticks themselves, against the spec's 2 s restated here. */
+    const leadOf = (seed, go, sig) => {
+      let lampAt = null, goTick = null;
+      const r = driveMerge(AM, seed, AM.cars, () => mergeAfter(go, { signal: sig }), { onTick: (b, a) => { if (lampAt == null && a.me.signal === "left" && a.me.s > a.world.course.at[a.me.k].layout.paths[a.me.route].clearAt) lampAt = a.world.t; if (goTick == null && a.decision.mergeAt != null) goTick = a.decision.mergeAt; } });
+      return r && { r, lampAt, goTick, lead: lampAt != null && goTick != null ? goTick - lampAt : null, f: ids(r.verdict) };
+    };
+    const seeds = AP.slice(0, 6).map((x) => x.seed);
+    const ok2 = seeds.map((s) => leadOf(s, 2.5, 0)).filter(Boolean), ok2b = seeds.map((s) => leadOf(s, 2.05, 0)).filter(Boolean), under = seeds.map((s) => leadOf(s, 1.0, 0)).filter(Boolean), under2 = seeds.map((s) => leadOf(s, 2.0, 1.0)).filter(Boolean);
+    const eagerNo = seeds.map((s) => { const r = driveMerge(AM, s, AM.cars, mergeEager); return r && { r, f: ids(r.verdict) }; }).filter(Boolean);
+    console.log(`        leads read by the check from the lamp [M, this run]: 2.5 s run ${stat(ok2.map((e) => e.lead))}; 2.05 s run ${stat(ok2b.map((e) => e.lead))}; 1.0 s run ${stat(under.map((e) => e.lead))}; 1.0 s via a late tap ${stat(under2.map((e) => e.lead))}`);
+    check(ok2.length >= 3 && ok2.every((e) => e.lead != null && e.lead >= 2 - 1e-6 && e.r.rs.decision.mergeAt != null), `EXPOSURE: ${ok2.length} merges made with the indicator on 2.5 s (the check's lamp clock: ${stat(ok2.map((e) => e.lead))} s)`);
+    check(ok2.every((e) => !e.f.includes("lateSignal") && !e.f.includes("noSignal")) && ok2b.every((e) => e.lead >= 2 - 1e-6 && !e.f.includes("lateSignal") && !e.f.includes("noSignal")), "a merge with the indicator on for 2 s or more is neither lateSignal nor noSignal (the 2.5 s and the 2.05 s runs)");
+    check(under.length >= 3 && under.every((e) => e.lead != null && e.lead < 2 - 1e-6 && e.lead > 0), `EXPOSURE: ${under.length} merges made with the indicator on under 2 s (the check's lamp clock: ${stat(under.map((e) => e.lead))} s)`);
+    check(under.every((e) => e.f.includes("lateSignal") && !e.f.includes("noSignal")) && under2.every((e) => e.lead < 2 - 1e-6 ? e.f.includes("lateSignal") : true), "a merge with the indicator on for under 2 s is lateSignal and not noSignal (a 1.0 s lead from the freeze, and from a late tap)");
+    check(eagerNo.length >= 3 && eagerNo.every((e) => e.r.rs.decision.mergeAt != null && e.r.rs.decision.lead == null && e.f.includes("noSignal") && !e.f.includes("lateSignal")), `MERGE with no indicator at all is noSignal and not lateSignal, in all ${eagerNo.length} runs (MERGE before SIGNAL moves at once, and the indicator never came on)`);
+    /* THE LANE'S END. "Never press MERGE": the sim forces the car onto the road at the end of the taper (drive.js laneChange: past `accelEnd - 1` the car is re-based into the curb lane) and that tick is ranOutOfLane. */
+    const nev = AP.slice(0, 12).map((x) => ({ x, r: driveMerge(AM, x.seed, AM.cars, mergeNever) }));
+    const ran = nev.filter((e) => e.r.rs.decision.ranOutAt != null);
+    console.log(`        never pressing MERGE, over ${nev.length} seeds [M, this run]: ${ran.length} reach the end of the lane and are forced onto the road; the rest end otherwise: ${JSON.stringify(nev.filter((e) => e.r.rs.decision.ranOutAt == null).map((e) => e.r.rs.end?.why).reduce((m, w) => ({ ...m, [w]: (m[w] ?? 0) + 1 }), {}))}`);
+    check(ran.length >= 3, `EXPOSURE: ${ran.length} constructed runs reach the end of the lane unmerged (at least 3), the car's own forcedIn counter up in each`);
+    check(ran.every((e) => (e.r.rs.me.forcedIn ?? 0) >= 1 && e.r.rs.decision.mergeAt == null && e.r.verdict.faults.some((f) => f.id === "ranOutOfLane" && f.severity === 5 && f.count === 1) && e.r.verdict.stars === 0), "each is marked ranOutOfLane once, at severity 5, with no MERGE tapped and no stars");
+    check(ran.every((e) => e.r.rs.events.filter((ev) => ev.id === "ranOutOfLane").length === 1 && e.r.rs.decision.mergedAt === e.r.rs.decision.ranOutAt), "the forcing is the one event, on the very tick the car leaves the lane (the sim forces it in; it is not stopped)");
+    const ranOracle = AP.map((x) => driveMerge(AM, x.seed, AM.cars, mergeOracle)).filter((r) => r && r.rs.decision.ranOutAt != null);
+    check(ranOracle.length === 0, `and the oracle is never run out of lane (0 of ${AP.length} pooled seeds: ${ranOracle.length})`);
+  }
+
+  console.log("  26.13 THE CONTROLS, ON THE SCREEN AND IN THE ROUND");
+  {
+    let worst = Infinity, overlap = 0, off = 0;
+    const gsrc = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), num = (name) => Number(new RegExp(`${name} = (\\d+)`).exec(gsrc)?.[1]);
+    const [BM, BH, BB] = [num("BUTTON_MARGIN"), num("BUTTON_H"), num("BUTTON_FROM_BOTTOM")];
+    check(BH >= 88 && BM > 0, `the screen's own button numbers, read from Game.jsx: height ${BH}, margin ${BM}, from the bottom ${BB}`);
+    for (const w of [320, 360, 390, 412, 430]) {
+      const size = { w, h: 800 }, b = mergeRects(size, BM, BH, BB), rs = Object.values(b);
+      for (const r of rs) { worst = Math.min(worst, r.w, r.h); if (r.x < 0 || r.x + r.w > w || r.y < 0 || r.y + r.h > size.h) off++; }
+      for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) if (rs[i].x < rs[j].x + rs[j].w && rs[j].x < rs[i].x + rs[i].w) overlap++;
+    }
+    check(Object.keys(mergeRects({ w: 390, h: 800 }, BM, BH, BB)).join() === "signal,merge,speed", "EXPOSURE: three controls: signal, merge, speed");
+    check(worst >= 44 && off === 0 && overlap === 0, `at widths 320 to 430 each control is at least 44 px in both directions (the smallest ${worst.toFixed(0)} px), on the screen, and none overlaps another`);
+    /* THE ROUND'S SIDE: SIGNAL at the freeze starts the sim and lights the lamp; the thumb sets a speed and never goes; MERGE is the go; STOP works while waiting. */
+    let rs = toDecision(AM, AM.pools.now[0], AM.cars);
+    const tapped = signalTap(rs);
+    check(rs.phase === "frozen" && tapped.phase === "waiting" && tapped.decision.blinker === true && signalTap(tapped) === tapped, "SIGNAL at the freeze lets the sim run, sets the indicator once, and a second tap changes nothing");
+    const aimed = setTarget(rs, 0.5 * LIMIT);
+    check(aimed.phase === "waiting" && aimed.target === 0.5 * LIMIT && aimed.decision.goAt == null, "the thumb sets the speed and never goes: the sim runs and MERGE is still to come");
+    const gone = release(tapped);
+    check(gone.phase === "gone" && gone.decision.mergeAt === gone.world.t && gone.react.entitled.length >= 0 && gone.target === tapped.target, "MERGE is the go: it records the moment, fixes who is entitled, and keeps the thumb's speed");
+    check(stopNow(aimed).stop === true && stopNow(aimed).target === 0 && stopNow(rs) === rs, "STOP works while waiting (the speed pad's tap) and does nothing at the freeze");
+    check(/signalTap\(rs\)/.test(gsrc) && /mergeNow\(\)/.test(gsrc) && /mergeButtons\(size\)/.test(gsrc) && /mergeRects\(box, BUTTON_MARGIN, BUTTON_H, BUTTON_FROM_BOTTOM\)/.test(gsrc) && /"SIGNAL"/.test(gsrc) && /"MERGE"/.test(gsrc), "Game.jsx draws SIGNAL and MERGE and calls signalTap and release for them (source text)");
   }
 }
 
