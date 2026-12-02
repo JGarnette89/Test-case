@@ -127,3 +127,22 @@ Commit in the worktree. Do not push.
 - **Look at it once in a render**, as the reviewer did for 14a. Say what the freeze shows.
 
 No other change under src/sim, src/core, src/iso or src/map. If one is needed, stop and report it.
+
+## REVIEW OUTCOME 14b (planner, 2 December)
+
+**Accepted as built**, on base 047b842 (no rebase needed).
+- Reviewer's own run on the final tree: verify-rounds ALL PASSED, 685 ok `[M]`; `npx vite build` OK; verify-screens OK.
+
+**The "pink car on the grass" the executor saw:** the reviewer drove the oracle through all 37 pooled seeds and sampled every 0.5 s. All 21,983 vehicle poses stood on drawn road (`sim/surface.js` `pavedAt`, 0 off) `[M]`.
+- So it is not a sim car off the road. The likeliest reading is the ghost drawn at the screen's edge for off-screen traffic (Jay's design, slice 7).
+- Not traced further. Jay is asked to say if he sees it.
+
+**Known thin spots, accepted for Jay's first look:**
+- **The wait pool is 7 seeds `[M]`, at 30 cars only.** A merge round from `wait` repeats one of seven, so a longer search (more seeds, other counts) is wanted.
+- **No pooled run has a target-lane driver reacting to the player `[M, 0 of 111]`.** The reaction rule on this map is held only on a constructed cut-in.
+- **Sabotage (a) fired one line:** entitlement and the sim's reason are redundant on every run here.
+
+**Departures accepted:**
+- The signal-ready clamp on the timing `[invented]`: without it the oracle is marked for obeying the 2 s rule.
+- The merge-only following in the autopilot.
+- `MERGE_POOL_REPORTS`.
