@@ -124,3 +124,17 @@ Commit in the worktree. Do not push.
 3. **Endless only, or the city later?**
 
 **Order:** after Jay has played Endless.
+
+### Jay's rulings on the pursuit (3 December)
+
+1. **Pulling over `[Jay]`:** "traffic should only pull to the right if the cruiser is following close directly [behind] them for a second or two, this will balance allowing the user to escape with the realism of the road opening up for law enforcement to remain."
+   - A driver pulls right only with the cruiser directly behind it, close, for 1-2 s.
+   - "Close" is to be set `[invented]` (proposed: under 2 s of headway).
+   - Pulling right is one lane right if the sim's own gap test allows it, else onto the shoulder from the right lane.
+2. **Caught `[Jay]`:** "Getting caught (the cruiser touches the back of your vehicle) ends the run."
+   - The end is presented by the car pulling to the shoulder automatically (planner's recommendation).
+   - A PIT manoeuvre needs swerving and spin physics, which is the swerving and pileups slice Jay has already asked for. It comes with that slice, not before.
+3. **Where `[Jay]`:** "Police can exist anywhere the user does."
+   - Pursuit needs free driving, so it fits Endless, the highway drive and later the town.
+   - The intersection rounds give a go-or-wait choice, so a pursuit cannot start there.
+   - In free driving in the city, heat can come from what is already detected: a red run, speeding, contact, and a reaction forced.
