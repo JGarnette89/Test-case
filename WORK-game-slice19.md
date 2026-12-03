@@ -101,3 +101,18 @@ Under 40 lines:
 - one render of the drive at a check, and what it shows.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 3 December)
+
+**Accepted.** Merged onto 17fd7f4 (slices 17-18 live) without conflict. On the merged tree the reviewer ran:
+- verify-rounds ALL PASSED, 746 ok `[M]`. Run once after a container restart killed the first attempt.
+- verify-highway, all 76 passed.
+- verify-three all passed; verify-core OK; verify-screens OK; build OK (play chunk 166.3 kB gzipped).
+
+**For Jay:**
+- **Drives run 85-146 s, past the 60-90 s target.** The stretch can be shortened.
+- **The oracle is clean in 32/40 Easy, 21/40 Medium and 9/80 Hard drives `[M]`.** On Hard, 40 of 80 ended in contact.
+  - Only clean seeds are pooled, so every drawn drive is completable.
+  - Medium and Hard traffic were softened to make a Hard pool `[invented]`.
+- **The assist is 0.4 `[invented]`:** 0.3 took 3.05 s to settle from 1 m off.
+- **The exit signs were not seen in a render.**
