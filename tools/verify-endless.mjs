@@ -3,7 +3,7 @@
    Expectations are restated here in the check, not read from the module's constants. Every negative assertion has its case-arose line directly above it.
 
      1. THE ROAD HOLDS TRAFFIC: over each swimmer run, the cars shaped around the player hold the wave's target.
-     2. ESCALATION: the three levers step each wave as specified, the world's own fields carry them, and a swimmer has more close calls in wave 6 than in wave 1.
+     2. ESCALATION: the three levers step each wave as specified, the world's own fields carry them, and the swimmer is harder to swim through (the share of seconds with a gap into a neighbouring lane, by the sim's gapFor, falls wave 1 to 6 to the cap). THE PLANNER'S RULING, 3 December: the close-call line is retired as an instrument error [M, instrument does not measure the named quantity] and reported only.
      3. THE END: a constructed contact ends the run on that tick, leaving the paved road ends it, and with no contact it goes on.
      4. THE SWIMMER'S SURVIVAL, reported, nothing asserted.
      5. PLACEMENT: nothing is placed inside the view polygon or within the camera's sight, at every shaping step of the runs.
@@ -12,7 +12,7 @@
    Usage: node tools/verify-endless.mjs [sections, e.g. 2 5]   (sections need the runs they read; all of them are made lazily)
    ===================================================================== */
 import { newEndless, enTick, levelOf, waveAt, kmOf, betterBest, onPaved, BEST_KEY, WAVE_S } from "../src/game/endless.js";
-import { HIGHWAY_LEVELS, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
+import { HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
 import { swimmer, runEndless } from "./lib/endless-drive.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { driverPose } from "../src/sim/drive.js";
@@ -47,7 +47,7 @@ let FULL = null;
 function fullRuns() {
   if (FULL) return FULL;
   FULL = SEEDS.map((seed) => {
-    const es0 = newEndless(seed), pol = swimmer(), rec = { seed, held: [], near: [], waves: new Map(), placed: [], freeDv: [], contactTicks: 0, overlapTicks: 0, overlapAt: [], nearTicks: 0, ticks: 0, endTickOverlap: null };
+    const es0 = newEndless(seed), pol = swimmer(), rec = { gap: [], seed, held: [], near: [], waves: new Map(), placed: [], freeDv: [], contactTicks: 0, overlapTicks: 0, overlapAt: [], nearTicks: 0, ticks: 0, endTickOverlap: null };
     const known = new Set(es0.world.actors.map((a) => a.id));
     let prev = null;
     const es = runEndless(es0, pol, { maxS: RUN_S, hook: (e) => {
@@ -57,6 +57,9 @@ function fullRuns() {
       if (!rec.waves.has(e.wave) && w.t - e.t0 >= (e.wave - 1) * WAVE_S + 2) rec.waves.set(e.wave, { ahead: w.shapeAhead, target: w.target, skill: w.skill, trucks: w.trucks, drawn: w.skillDrawn });
       const others = w.actors.filter((a) => !a.player && !a.crash && !a.parked && !a.shadow);
       if (rec.ticks % 20 === 0) {
+        /* THE GAP SHARE [Jay: "harder to swim through"]: is there a gap, by the sim's own gapFor asked of a sound driver (highway.js gapOpen, the way tools/lib/highway-gaps.mjs asks), into EITHER adjacent lane of the carriageway, at the player this second */
+        const ln = laneState(e.me, w);
+        if (!ln.accel) rec.gap.push({ wave: e.wave, open: [-1, 1].some((d) => ln.pos + d >= 0 && ln.pos + d < ln.lanes && gapOpen(w, e.me, d)) });
         rec.held.push({ t: w.t - e.t0, n: others.length, target: w.target, wave: e.wave });
         const me = poseOf(w, e.me);
         rec.near.push({ wave: e.wave, n: others.filter((a) => { const p = poseOf(w, a); return Math.hypot(p.x - me.x, p.y - me.y) < 300; }).length });
@@ -116,15 +119,15 @@ if (on(1)) {
 /* ---------------------------------------------------------------- 2 */
 if (on(2)) {
   console.log("\n2. ESCALATION: the shaped count, the skill dial and the trucks step each wave");
-  /* restated from the spec: cars +12 a wave to the cap 160 at wave 12, the window ahead -73 m a wave to 700, the dial -0.05 a wave to -0.5 (slice 19's Hard, -0.45, at wave 10), trucks +0.02 a wave from 0.1 to 0.3 */
-  const expect = (w) => ({ ahead: Math.max(700, 1500 - 73 * (w - 1)), target: Math.min(160, 30 + 12 * (w - 1)), skill: Math.max(-0.5, Math.round(-0.05 * (w - 1) * 1000) / 1000) || 0, trucks: Math.min(0.3, Math.round((0.1 + 0.02 * (w - 1)) * 1000) / 1000) });
+  /* restated from the spec: cars +3 a wave to the cap 60 by wave 12, the window ahead -73 m a wave to 700, the dial -0.05 a wave to -0.5 (slice 19's Hard, -0.45, at wave 10), trucks +0.02 a wave from 0.1 to 0.3 */
+  const expect = (w) => ({ ahead: Math.max(700, 1500 - 73 * (w - 1)), target: Math.min(60, 30 + 3 * (w - 1)), skill: Math.max(-0.5, Math.round(-0.05 * (w - 1) * 1000) / 1000) || 0, trucks: Math.min(0.3, Math.round((0.1 + 0.02 * (w - 1)) * 1000) / 1000) });
   let bad = 0;
   for (let w = 1; w <= 25; w++) { const a = levelOf(w), e = expect(w); if (a.target !== e.target || a.ahead !== e.ahead || Math.abs(a.skill - e.skill) > 1e-9 || Math.abs(a.trucks - e.trucks) > 1e-9) { bad++; console.log(`      wave ${w}: ${JSON.stringify(a)} against ${JSON.stringify(e)}`); } }
   check(bad === 0, `levelOf steps as specified at waves 1 to 25 (${bad} differ)`);
   const L1 = levelOf(1), L10 = levelOf(10), L11 = levelOf(11), L30 = levelOf(30);
   check(L1.target === HIGHWAY_LEVELS.easy.cars && L1.trucks === HIGHWAY_LEVELS.easy.trucks && L1.skill === HIGHWAY_LEVELS.easy.skill, `wave 1 is the Easy highway's: ${JSON.stringify(L1)}`);
   check(Math.abs(L10.skill - HIGHWAY_LEVELS.hard.skill) < 1e-9 && L11.skill < HIGHWAY_LEVELS.hard.skill && L30.skill === L11.skill, `the dial reaches slice 19's Hard (${HIGHWAY_LEVELS.hard.skill}) at wave 10, goes one step past it at wave 11 (${L11.skill}), and stops`);
-  check(L30.trucks === 0.3 && L30.target === 160 && L30.ahead === 700 && levelOf(12).target === 160 && levelOf(11).target < 160 && waveAt(0) === 1 && waveAt(WAVE_S - 0.05) === 1 && waveAt(WAVE_S) === 2 && waveAt(10 * WAVE_S) === 11, "trucks stop at 0.3, the count at its cap, and a wave is 30 s of driving");
+  check(L30.trucks === 0.3 && L30.target === 60 && L30.ahead === 700 && levelOf(12).target === 60 && levelOf(10).target < 60 && waveAt(0) === 1 && waveAt(WAVE_S - 0.05) === 1 && waveAt(WAVE_S) === 2 && waveAt(10 * WAVE_S) === 11, "trucks stop at 0.3, the count at its cap, and a wave is 30 s of driving");
   /* in the runs: the world's own fields carry it */
   const runs = fullRuns();
   let seen = 0, off = 0, redrawn = 0, drawnN = 0;
@@ -143,7 +146,15 @@ if (on(2)) {
   console.log(`      close calls (a gap under 1 s to a car in the lane entered): wave 1 ${a.cc} (${a.per.toFixed(2)} a minute), wave 6 ${b.cc} (${b.per.toFixed(2)} a minute)  [M, this run]`);
   const med = (g) => { const x = g.filter(Number.isFinite).sort((p, q) => p - q); return x[Math.floor(x.length / 2)]; };
   console.log(`      REPORTED, NOT ASSERTED: median headway in the lane entered ${med(a.gaps).toFixed(1)} s (wave 1) and ${med(b.gaps).toFixed(1)} s (wave 6); distance ${a.kmpm.toFixed(2)} and ${b.kmpm.toFixed(2)} km a minute; runs ended ${a.ended} and ${b.ended} of ${SEEDS.length}  [M, this run]`);
-  check(b.per > a.per, `a swimmer has more close calls per minute in wave 6 than in wave 1: ${b.per.toFixed(2)} against ${a.per.toFixed(2)}  [M, this run]`);
+  /* RETIRED, NOT LOOSENED (the planner's ruling, 3 December): the swimmer takes only gaps gapFor gives a sound driver, so its close calls cannot rise however hard the road gets. [M, instrument does not measure the named quantity.] The numbers stay reported above; the quantity Jay named is the gap share, below. */
+  console.log(`      REPORTED, NOT ASSERTED [M, instrument does not measure the named quantity]: close calls per minute, wave 6 ${b.per.toFixed(2)} against wave 1 ${a.per.toFixed(2)}`);
+  {
+    const share = (f) => { const x = runs.flatMap((r) => r.gap).filter((g) => f(g.wave)); return { p: x.filter((g) => g.open).length / Math.max(1, x.length), k: x.length }; };
+    const g1 = share((w) => w === 1), g6 = share((w) => w === 6), gc = share((w) => w >= 12);
+    console.log(`      share of seconds with a gap into either adjacent lane: wave 1 ${(100 * g1.p).toFixed(1)}%, wave 6 ${(100 * g6.p).toFixed(1)}%, cap waves ${(100 * gc.p).toFixed(1)}%  (${g1.k}, ${g6.k}, ${gc.k} samples)  [M, this run]`);
+    check(g1.k >= 100 && g6.k >= 100 && gc.k >= 100, "the case arose: at least 100 one-second samples of the gap share in wave 1, wave 6 and at the cap");
+    check(g6.p < g1.p && gc.p < g6.p, `it is harder to swim through: a sound driver has a gap in a neighbouring lane less often in wave 6 than in wave 1, and less at the cap than in wave 6  [M, this run]`);
+  }
   const dv = runs.flatMap((r) => r.freeDv), mean = dv.reduce((s, x) => s + x, 0) / Math.max(1, dv.length);
   check(dv.length >= 1000, `the case arose: ${dv.length} samples of the swimmer running free among traffic  [M, this run]`);
   check(mean * 3.6 > 10, `the swimmer holds well over the traffic around it when nothing is in its way: ${(mean * 3.6).toFixed(1)} km/h over (the spec's 20, less where the road is full)  [M, this run]`);

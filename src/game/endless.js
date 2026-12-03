@@ -28,9 +28,9 @@ import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 /* A wave is this long (s) of driving [invented, for Jay: the spec's]. */
 export const WAVE_S = 30;
 /* Wave 1 is the Easy highway's: 30 cars (highway.js HIGHWAY_LEVELS.easy), its trucks 0.1, the dial at 0. The cars rise STEP_CARS a wave to CAP_CARS [invented, for Jay; the cap is measured: tools/measure/endless-cap.mjs]. */
-export const START_CARS = 30, STEP_CARS = 12;
-/* The cap: 160 cars [D: sim/shaping.js's own measurement on the endless highway at 160 cars, 22 October; a headless frame time cannot separate counts (slice 22: 40, 50 and 60 all p99 116.7 ms), so Jay's phone reading decides]. It arrives at wave 12 [invented, for Jay]. */
-export const CAP_CARS = 160;
+export const START_CARS = 30, STEP_CARS = 3;
+/* The cap is what shaping can HOLD at the 700 m window, rounded down to a multiple of 10 [M, tools/scratch probe, 3 December: at a target of 160 the swimmer's world held 64 to 96 cars (median 80); at a target of 80 it held 64 to 79 (medians 75 to 78), the floor sitting exactly on the check's 80%, the first run at 70 failed the held-count line (11 s under 80%), so 60]. It arrives at wave 12 [invented, for Jay]. Jay's phone reading decides what the phone can draw; 160 was the 22 October shaping measurement, which the narrowed window cannot fill. */
+export const CAP_CARS = 60;
 /* THE WINDOW, the fourth lever: shaping's window ahead of the player (metres), narrowed from shaping's 1500 to 700 by wave 12 so the added cars land near the player [invented, for Jay]. It is the world's own field `shapeAhead` (sim/shaping.js windowOf reads it each tick); 700 stays beyond shaping's SIGHT (400 m), where nothing is placed in view. */
 export const START_AHEAD = 1500, AHEAD_STEP = 73, AHEAD_FLOOR = 700;
 /* The dial steps SKILL_STEP a wave, down to slice 19's Hard (-0.45) and one step past it [invented: the spec's]. */
