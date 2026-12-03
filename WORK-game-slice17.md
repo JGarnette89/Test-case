@@ -65,3 +65,22 @@ Under 40 lines:
 - one look at a turning round's freeze with the rulers, and what it shows.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 3 December)
+
+**Accepted, merged with slice 18.**
+
+**One old line held by finding exposure, not by lowering it.** Section 14's hard-brake floor (at least 3) fell to 2 under the path rule.
+- The floor is kept.
+- The signal rounds' wait pools are added to the HARD-BRAKE lines only. They bring 3 more: `signal-right/wait#124`, `arterial-arrow/wait#71`, `arterial-right/wait#124` `[M]`.
+- **The planner's first version also fed them into the calm lines.** There an eager run ran a red, and the line failed. That was fixed: a separate `sigRows`.
+
+**Evidence on the merged tree:**
+- **Run 1 (before the fix):** 745 ok and 1 FAIL, the planner's calm-line mistake. Sections 27 and 28 passed.
+- **Run 2 (after the fix):** sections 1-26, section 14 included, 0 FAIL. It was then SIGKILLed by memory at section 27, because the slice 19 executor's verify-rounds ran beside it at 6.7 GB. The fix touches only section 14.
+- **The rest:** verify-three all passed; verify-core OK; verify-screens OK; build OK (play chunk 161.3 kB gzipped).
+
+**Thin spots, for Jay:**
+- The oracle never met the path rule in the pools, so 28.1 says CANNOT TELL for the oracle. The rule is held on constructed cases.
+- The shared-exit branch is not exercised.
+- The ruler is readable but thin.

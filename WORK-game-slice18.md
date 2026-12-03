@@ -74,3 +74,14 @@ Under 40 lines:
 Render four round freezes (a four-way stop, a two-way left, a signalled arterial, and the yield merge) at the game's camera, and look at them. Say what they show.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 3 December)
+
+**Accepted, merged with slice 17.**
+- The reviewer's runs: verify-three all passed, verify-core OK, verify-screens OK, build OK.
+- In the four renders: houses, lawns, driveways and lots line the roads, traffic is multi-coloured, and the roads run on.
+
+**For Jay:**
+- **Rivals' own colours are not used in 3D.** Brenda's pale pink is replaced by the palette.
+- **The player is the only near-white car.**
+- **Software-GL frame time rose 67 -> 87 ms on this machine `[M]`.** The phone's reading is Jay's.
