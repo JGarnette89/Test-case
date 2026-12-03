@@ -23,6 +23,7 @@ import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects } from "./signalbuttons.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
+import { enTick, kmOf } from "./endless.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -53,7 +54,7 @@ export function exitSigns(world, ex) {
 }
 
 export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
-  const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def);
+  const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
   if (stage) stage.setScene(sc);
   let hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, haze = null, mem = new Map();
@@ -105,13 +106,13 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     for (let steps = 0; !hs.end && pageMore(owed, steps, performance.now() - sp0); steps++) {
       owed -= DT;
       const sent = ctl.state.signal;
-      hs = hwTick(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent });
+      hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent });
       if (sent && !hs.me.signal) ctl.state.signal = null;   // a lane change cancels the stalk, as a car's does
       if (hs.end && endAt == null) endAt = now;
     }
     owed = hs.end ? 0 : pageLeft(owed);
     sc.world = hs.world; sc.me = hs.me;
-    if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(highwayVerdict(hs), { tape: null, def }); return; }
+    if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave } : highwayVerdict(hs), { tape: null, def }); return; }
 
     const me = hs.me, world = hs.world, t = world.t + owed;
     const all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.name ? { ...a, name: undefined } : a));
@@ -162,13 +163,15 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
 
     /* THE HUD, on the canvas. */
     ctx.textAlign = "center"; ctx.textBaseline = "top";
-    const say = hs.said[hs.said.length - 1]?.text ?? "";
+    /* ENDLESS draws its score here, on the canvas: the distance in km to one decimal and the wave beside it, and nothing else of the examiner's voice. */
+    const say = endless ? `${kmOf(hs.dist).toFixed(1)} km` : hs.said[hs.said.length - 1]?.text ?? "";
     ctx.font = `700 19px ${FONT}`;
     const bw = Math.min(size.w - 32, ctx.measureText(say).width + 32);
     ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, 78, bw, 34, 17); ctx.fill();
     ctx.fillStyle = AMBER; ctx.textBaseline = "middle"; ctx.fillText(say, size.w / 2, 95); ctx.textBaseline = "top";
+    if (endless) { ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, (size.w + bw) / 2 + 10, 95); ctx.textAlign = "center"; ctx.textBaseline = "top"; }
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
-    drawReadout(ctx, `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
+    drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
     drawSlider(ctx, size, ctl.state.slider, me.v, me.grade ?? 0, ahead.stop, follow);
     drawWheelBar(ctx, size, ctl.state.steer);

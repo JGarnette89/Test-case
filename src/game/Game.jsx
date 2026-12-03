@@ -19,7 +19,7 @@
    by round.js toDecision, replaces it.
    ===================================================================== */
 import React, { useEffect, useRef, useState } from "react";
-import { Play, RotateCcw, ChevronRight, Eye } from "lucide-react";
+import { Play, RotateCcw, ChevronRight, Eye, Infinity as InfinityIcon } from "lucide-react";
 import { readJSON, writeJSON } from "../storage.js";
 import { drawReasoning } from "./reason.js";
 import { drawBeams } from "./beam.js";
@@ -30,6 +30,7 @@ import { drawLevelSet, DEFAULT_LEVEL, isLevel } from "./levelset.js";
 import { LEVELS } from "./difficulty.js";
 import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
+import { newEndless, kmOf, betterBest, BEST_KEY, END_WORDS as ENDLESS_END } from "./endless.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
 import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD, mergeRects } from "./control.js";
@@ -577,13 +578,19 @@ export default function Game() {
   const [stars, setStars] = useState([]);            // the last verdict's stars per round
   const cur = plan[ix];
   const def = cur?.type;
+  /* ENDLESS (slice 22): its own seed, its best distance (metres, through src/storage.js, read once on mount), and the run's end. */
+  const [endless, setEndless] = useState(false);
+  const [endSeed, setEndSeed] = useState(1);
+  const [best, setBest] = useState(0);
+  const [endRes, setEndRes] = useState(null);
+  useEffect(() => { let off = false; readJSON(BEST_KEY, 0).then((v) => { if (!off && Number.isFinite(v)) setBest(v); }).catch(() => {}); return () => { off = true; }; }, []);
 
   /* BUILDING THE DECISION POINT, after the card has painted (not in the first paint). */
   useEffect(() => {
-    if (phase !== "building" || !cur) return undefined;
+    if (phase !== "building" || (!cur && !endless)) return undefined;
     let cancelled = false;
     const h = setTimeout(() => {
-      const rs = cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      const rs = endless ? newEndless(endSeed) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");
@@ -594,6 +601,13 @@ export default function Game() {
 
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
+    if (frozen.current.def?.endless) {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, onEnd: (v) => {
+        const nb = betterBest(best, v.m);
+        if (nb !== best) { setBest(nb); writeJSON(BEST_KEY, nb).catch(() => {}); }
+        setEndRes({ ...v, newBest: nb !== best && best > 0 }); setPhase("endresult");
+      } });
+    }
     if (frozen.current.def?.highway) {
       return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, onEnd: (v, run) => { runRef.current = run; setVerdict(v); setStars((s) => { const n = s.slice(); n[ix] = v.stars; return n; }); setPhase("result"); } });
     }
@@ -614,7 +628,8 @@ export default function Game() {
   const total = stars.reduce((s, n) => s + (n ?? 0), 0);
   const isLast = ix >= plan.length - 1;
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
-  const play = () => { const p = drawLevelSet((Math.random() * 2 ** 31) >>> 0, level); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "title"); };
+  const playEndless = () => { setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
+  const play = () => { setEndless(false); const p = drawLevelSet((Math.random() * 2 ** 31) >>> 0, level); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "title"); };
 
   if (phase === "round" || phase === "replay") {
     return (
@@ -639,13 +654,35 @@ export default function Game() {
           </div>
           {glOk === false && <div style={S.hint}>3D is not available on this device, so the game uses the Classic look.</div>}
           <button style={S.btn} onClick={play}><Play size={18} /> Play {LEVEL_NAMES[level]}</button>
+          <button style={S.btn} onClick={playEndless}><InfinityIcon size={18} /> Endless{best > 0 ? ` · best ${kmOf(best).toFixed(1)} km` : ""}</button>
+          <div style={S.dim}>Endless is not graded as driving: swim through the traffic until you crash.</div>
           <button style={learn ? S.btn : S.btnGhost} onClick={flipLearn} aria-pressed={learn}><Eye size={18} /> Learn: {learn ? "on" : "off"}</button>
           <div style={S.dim}>Learn draws the game's reasoning over the road while you play: who has the way, and when it opens.</div>
           <div style={S.stamp}>{BUILD}</div>
         </div>
       )}
 
-      {phase === "building" && def && (
+      {phase === "building" && endless && (
+        <div style={S.card}>
+          <div style={S.big}>Endless</div>
+          <div style={S.sub}>Swim through the traffic for as long as you can. It gets harder every 30 seconds. The run ends when you touch anything or leave the road.</div>
+        </div>
+      )}
+
+      {phase === "endresult" && endRes && (
+        <div style={S.card}>
+          <div style={S.dim}>Endless</div>
+          <div style={S.big}>{kmOf(endRes.m).toFixed(1)} km</div>
+          <div style={S.fault}>{ENDLESS_END[endRes.why] ?? endRes.why}</div>
+          <div style={S.sub}>Wave {endRes.wave}. Best {kmOf(best).toFixed(1)} km{endRes.newBest ? " (a new best)" : ""}.</div>
+          <div style={S.row}>
+            <button style={S.btnGhost} onClick={() => setPhase("title")}>Title</button>
+            <button style={S.btn} onClick={playEndless}><RotateCcw size={18} /> Again</button>
+          </div>
+        </div>
+      )}
+
+      {phase === "building" && !endless && def && (
         <div style={S.card}>
           <div style={S.dim}>Round {ix + 1} of {plan.length}</div>
           <div style={S.big}>{TASK_WORDS[def.task]}</div>

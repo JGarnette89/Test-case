@@ -109,6 +109,13 @@ The decision point is the end of an acceleration lane, or the point where a merg
 - **Lighter traffic `[invented, for Jay]`:** medium 40 to 32 cars, hard 55 to 40; easy stays 30. The gap shares and the re-derived pools are in WORK-game-slice21.md's review outcome.
 - **The follow mark** is back on the throttle: the sim's `followTarget` for the car ahead in the player's lane, as the map screen draws it.
 
+## Endless: swimming in traffic (slice 22; Jay, 3 December; BUILT, one of its checks red on purpose)
+
+- **Jay:** "a game mode about 'swimming' in traffic rather than necessarily legal driving. Players drive and traffic gets more and more difficult to swim through until they crash."
+- **The road is the sim's own endless loop** (`map/samples.js` `testLoop`), shaped around the player, started on its first slip road. `src/game/endless.js`; the screen is `HighwayRun.js` with `def.endless`. No fault, no instruction, no limit grading. The run ends on the first contact with anything, or on leaving the paved road `[invented, for Jay]`; the score is the distance in km, the best kept through `src/storage.js` (`yourturn.endless.best`).
+- **Every 30 s is a wave `[invented]`:** the shaped count (`world.target`) 30 to a cap of 50 in steps of 3, the skill dial (`world.skill`) 0 to -0.5 in steps of 0.05 (slice 19's Hard at wave 10), the trucks share (`world.trucks`) 0.1 to 0.3. All three are the world's own live fields.
+- **Findings, WORK-game-slice22 report:** a sound swimmer (tools/lib/endless-drive.mjs) survives ten minutes (wave 20) on 9 of 10 seeds, and has FEWER close calls per minute in wave 6 than in wave 1 (0.05 against 0.12 `[M]`), so the escalation as specified does not end a driver who only takes gaps `gapFor` gives. `tools/verify-endless.mjs` line 2.5 asserts the spec's expectation and FAILS; it is left red rather than loosened. Whether it ends a human is for Jay's playtest.
+
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
 - **Jay: "Noted that cars dont ever swerve... Look into adding this at an opportune time, would add some good visual flare and maybe even cause some pileups from a poor merge."**

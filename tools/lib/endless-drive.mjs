@@ -1,0 +1,94 @@
+/* =====================================================================
+   DRIVING ENDLESS FOR CHECKS (verify-endless; slice 22): the SWIMMER, a policy that does what the mode asks of a player. It signals, changes lane when the sim's own gap test (highway.js gapOpen: lanechange.js gapFor,
+   asked of the player as a sound twin at caution 1) says a sound driver would, and holds SWIM_OVER over the traffic around it, overtaking what is slower. It reads the sim's own state and nothing about what is coming.
+   Same lane-keeping law and lane-change shape as tools/lib/highway-drive.mjs (imported where exported, restated where not).
+   ===================================================================== */
+import { enTick } from "../../src/game/endless.js";
+import { laneState, adjacent, gapOpen } from "../../src/game/highway.js";
+import { mergeOpen } from "../../src/game/merge.js";
+import { LC_TIME } from "../../src/sim/lanechange.js";
+import { yawRateFor } from "../../src/sim/player.js";
+import { limitAt, poseOnGraph } from "../../src/sim/graph.js";
+import { DT } from "../../src/sim/crossing.js";
+import { LANE } from "../../src/map/format.js";
+import { speedSlider } from "./highway-drive.mjs";
+
+export const SWIM_OVER = 20 / 3.6;   // m/s: the spec's "20 km/h over the traffic around it" [Jay's spec: WORK-game-slice22 section 3]
+export const AROUND = [-100, 200];   // m behind and ahead of the player, along its road, that count as "the traffic around it" [instrument]
+export const MAX_AIM = 1.3;          // of the posted limit: where the swimmer stops wanting more [instrument]
+const SIGNAL_FOR = 2.1, CHECK_BEFORE = 0.6;   // as highway-drive.mjs [instrument]
+const WN = 0.7, ZETA = 0.9;                    // the lane-keeping law's natural frequency and damping [instrument]
+const smooth = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p));
+
+/* The mean speed of the other vehicles around the player on its node, or null. */
+export function trafficSpeed(world, me) {
+  const xs = world.actors.filter((a) => !a.player && !a.shadow && !a.offLane && !a.crash && (a.k ?? 0) === (me.k ?? 0) && a.s - me.s >= AROUND[0] && a.s - me.s <= AROUND[1]);
+  return xs.length ? xs.reduce((s, a) => s + (a.v ?? 0), 0) / xs.length : null;
+}
+
+/* `flatOut`: the pedal held down and no lane changed (a player who never lifts: the constructed contact); `bias`: a steady push on the wheel after BIAS_AT s (the constructed leaving of the road). */
+export const BIAS_AT = 8;
+export function swimmer({ flatOut = false, bias = 0 } = {}) {
+  let plan = null, ei = 0;
+  const closeCalls = [];   // { t, gap } of every lane change completed: the smaller headway, in s, to a car in the lane entered
+  const policy = (es) => {
+    const { me, world } = es, t = world.t, lane = laneState(me, world), posted = limitAt(world.course, me) ?? 27.8;
+    const around = trafficSpeed(world, me), aim = Math.min(posted * MAX_AIM, (around ?? posted) + SWIM_OVER);
+    let want = 0;
+    if (flatOut) want = 0;
+    else if (lane.accel) want = -1;
+    else {
+      const own = adjacent(world, me, 0);
+      const slow = own?.ahead && own.da / Math.max(me.v, 1) < 6 && (own.ahead.v ?? 0) < aim - 0.5;
+      if (slow) {
+        const options = [-1, 1].filter((d) => lane.pos + d >= 0 && lane.pos + d < lane.lanes).map((d) => ({ d, nb: adjacent(world, me, d) })).filter((o) => o.nb && gapOpen(world, me, o.d));   // only within the carriageway: never into the slip road beside it
+        options.sort((a, b) => (b.nb.ahead?.v ?? 99) - (a.nb.ahead?.v ?? 99));
+        want = options.length ? options[0].d : 0;
+      }
+    }
+    if (plan && !plan.moving && want !== plan.dir) plan = null;
+    if (plan && plan.moving && (lane.pos !== plan.pos0 || lane.accel !== plan.accel0)) plan.done = true;
+    if (plan?.done) {
+      /* the lane entered, as the sim has it now: the closer headway (s) to the car ahead and to the car behind */
+      const nb = adjacent(world, me, 0);
+      const gaps = [];
+      if (nb?.ahead) gaps.push(nb.da / Math.max(me.v, 1));
+      if (nb?.behind) gaps.push(nb.db / Math.max(nb.behind.v ?? 1, 1));
+      closeCalls.push({ t, gap: gaps.length ? Math.min(...gaps) : Infinity });
+      plan = null;
+    }
+    if (!plan && want !== 0) plan = { dir: want, sigAt: t, looked: null, moving: false, pos0: lane.pos, accel0: lane.accel };
+    let signal = null, lateral = 0;
+    if (plan) {
+      signal = plan.dir < 0 ? "left" : "right";
+      if (!plan.moving) {
+        if (t - plan.sigAt >= 1 && (plan.looked == null || t - plan.looked > 0.9)) plan.looked = t;
+        if (t - plan.sigAt >= SIGNAL_FOR && plan.looked != null) {
+          const open = lane.accel ? mergeOpen(me, world) : gapOpen(world, me, plan.dir);
+          if (open && t - plan.looked >= CHECK_BEFORE) { plan.moving = true; plan.t0 = t; }
+        }
+      }
+      if (plan.moving) {
+        const sm = smooth((t - plan.t0) / LC_TIME), rebased = lane.pos !== plan.pos0 || lane.accel !== plan.accel0;
+        lateral = plan.dir * LANE * (sm - (rebased ? 1 : 0));
+      }
+    }
+    const wmax = Math.max(0.02, yawRateFor(1, Math.max(me.v, 5))), kd = (2 * ZETA * WN) / wmax, kp = (WN * WN) / (wmax * Math.max(me.v, 5));
+    /* THE BEND: the loop's stadium curves (600 m), which the highway's straight never asked of the law. Its feedforward is the curvature of the road ahead (the heading 15 m on against the heading here), the yaw rate that holds the line. */
+    const h0 = poseOnGraph(world.course, me.k ?? 0, me.route, me.s).rot ?? 0, h1 = poseOnGraph(world.course, me.k ?? 0, me.route, me.s + 15).rot ?? h0;
+    const kappa = ((((h1 - h0 + 180) % 360) + 360) % 360 - 180) * Math.PI / 180 / 15;
+    const err = (me.off ?? 0) - lateral;
+    ei = Math.max(-2, Math.min(2, ei + err * DT));   // an integral term, for what the feedforward does not know of the lane's own arc [instrument]
+    const steer = Math.max(-1, Math.min(1, (kappa * Math.max(me.v, 5)) / wmax - err * kp - ei * kp * WN * 0.3 - (me.psi ?? 0) * kd));
+    return { steer: bias && t - (policy.t0 ??= t) > BIAS_AT ? Math.max(-1, Math.min(1, steer + bias)) : steer, slider: flatOut ? 1 : speedSlider(me, world, aim / posted), signal };
+  };
+  policy.closeCalls = closeCalls;
+  return policy;
+}
+
+/* Drive `es` with `policy` until it ends or `maxS` seconds of driving; `hook(es)` before every tick. */
+export function runEndless(es0, policy, { maxS = 600, hook = null } = {}) {
+  let es = es0;
+  for (let i = 0; i < maxS / DT && !es.end; i++) { hook?.(es); es = enTick(es, policy(es)); }
+  return es;
+}
