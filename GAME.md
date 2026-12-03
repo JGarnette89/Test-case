@@ -109,6 +109,13 @@ The decision point is the end of an acceleration lane, or the point where a merg
 - **Lighter traffic `[invented, for Jay]`:** medium 40 to 32 cars, hard 55 to 40; easy stays 30. The gap shares and the re-derived pools are in WORK-game-slice21.md's review outcome.
 - **The follow mark** is back on the throttle: the sim's `followTarget` for the car ahead in the player's lane, as the map screen draws it.
 
+## Endless: swimming in traffic (slice 22; Jay, 3 December; BUILT)
+
+- **Jay:** "a game mode about 'swimming' in traffic rather than necessarily legal driving. Players drive and traffic gets more and more difficult to swim through until they crash."
+- **The road is the sim's own endless loop** (`map/samples.js` `testLoop`), shaped around the player, started on its first slip road. `src/game/endless.js`; the screen is `HighwayRun.js` with `def.endless`. No fault, no instruction, no limit grading. The run ends on the first contact with anything, or on leaving the paved road `[invented, for Jay]`; the score is the distance in km, the best kept through `src/storage.js` (`yourturn.endless.best`).
+- **Every 30 s is a wave `[invented]`:** the shaped count (`world.target`) 30 to a cap of 60 in steps of 3 (reached at wave 11; 160, then 70, could not be held in a 700 m window `[M]`), the shaping window ahead (`world.shapeAhead`) 1500 m to 700 m, the skill dial (`world.skill`) 0 to -0.5 in steps of 0.05 (slice 19's Hard at wave 10), the trucks share (`world.trucks`) 0.1 to 0.3. All three are the world's own live fields.
+- **Findings `[M, verify-endless at cap 60, 3 December]`:** a sound gap there for a neighbouring lane 100% of seconds in wave 1, 77.6% in wave 6, 33.6% at the cap; cars within 300 m of the player 4.8, 15.2, 24.8. A sound swimmer (tools/lib/endless-drive.mjs) ended in contact on 4 of 10 seeds within ten minutes (two at wave 14, 406 and 418 s). The close-call line was retired by the planner's ruling (3 December; `[M, instrument does not measure the named quantity]`: a swimmer that takes only sound gaps cannot have more close calls), and "harder to swim through" is asserted as that gap share falling from wave 1 to wave 6 to the cap. Whether it ends a human is for Jay's playtest.
+
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
 - **Jay: "Noted that cars dont ever swerve... Look into adding this at an opportune time, would add some good visual flare and maybe even cause some pileups from a poor merge."**
