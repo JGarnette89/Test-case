@@ -22,7 +22,7 @@ import { newChase, chaseStep, zoomFor } from "../iso/chase.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects } from "./signalbuttons.js";
-import { drawSlider, drawWheelBar, drawSignals, drawReadout } from "../iso/hud.js";
+import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -73,7 +73,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     ctl.pointer("down", q.id, q.x, q.y, size, performance.now());
   };
   const onMove = (e) => { if (stopped || btnIds.has(e.pointerId)) return; const q = local(e); ctl.pointer("move", q.id, q.x, q.y, { w: canvas.clientWidth, h: canvas.clientHeight }, performance.now()); };
-  const onUp = (e) => { if (btnIds.delete(e.pointerId)) return; const q = local(e); ctl.pointer("up", q.id, q.x, q.y, { w: canvas.clientWidth, h: canvas.clientHeight }, performance.now()); };
+  // The map screen's corner signal zones are not used here (Jay, 3 December: the buttons only), so a tap in a top corner leaves the indicator as it was.
+  const onUp = (e) => { if (btnIds.delete(e.pointerId)) return; const q = local(e), before = ctl.state.signal; ctl.pointer("up", q.id, q.x, q.y, { w: canvas.clientWidth, h: canvas.clientHeight }, performance.now()); ctl.state.signal = before; };
   const onKey = (e) => {
     if (stopped) return;
     if (e.type === "keyup") { held.delete(e.key); return; }
@@ -155,7 +156,6 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     drawReadout(ctx, `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
     drawSlider(ctx, size, ctl.state.slider, me.v, me.grade ?? 0, null, null);
     drawWheelBar(ctx, size, ctl.state.steer);
-    drawSignals(ctx, size, ctl.state.signal, now);
     const blink = Math.floor(now / 400) % 2 === 0;
     for (const r of signalRects(size)) {
       const on = ctl.state.signal === r.kind, lit = on && blink;
