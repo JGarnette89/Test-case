@@ -84,3 +84,18 @@ Under 40 lines:
 **Renders:** save two highway frames mid-drive, `s21-cone-3d.png` and `s21-cone-classic.png`, in the scratchpad (`/tmp/claude-0/-home-user-Test-case/0c31354e-3276-580e-9da1-0114f9a98405/scratchpad/`). Each should show a ghost and the follow mark. Say what they show.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 3 December)
+
+**Accepted.** Fast-forwarded onto 994b1e1. On the merged tree, each run alone:
+- verify-highway 93 ok; verify-three 43 ok; verify-core OK; verify-screens OK; build OK (play chunk 166.6 kB gzipped);
+- verify-rounds ALL PASSED, 749 ok `[M]`.
+
+**The spec was wrong to exempt verify-rounds:** it imports `src/game/highway.js` (`tools/affected.mjs --why verify-rounds`). The reviewer ran it.
+
+**Seen in `s21-cone-classic.png`:** a dark fog wedge behind the truck, a dashed ghost, and the follow mark on the throttle. The 3D render was not captured: the file is a copy of the Classic frame.
+
+**For Jay:**
+- **The view reaches 300 m in every direction `[instrument]`.** So on an open road the fog is only what vehicles hide, and it reads lightly.
+- **Hard's gap share did not rise on 20 seeds:** 73.6% -> 69.4% `[M]`. It rose on verify-highway's 4-seed sample, and Hard's oracle-clean seeds went from 14 to 40 of 80 `[M]`.
+- The 3D path is checked by verify-three and verify-screens, but not seen by eye.
