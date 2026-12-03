@@ -99,3 +99,26 @@ Under 40 lines:
 - one render of an intersection freeze with beams and one of the highway fog, and what they show.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 3 December)
+
+**Accepted.** Fast-forwarded onto 3a6ccff. On the merged tree the reviewer ran, each alone:
+- verify-rounds ALL PASSED, 749 ok `[M]`;
+- verify-highway 70 ok; verify-three 43 ok; verify-core OK; verify-screens OK;
+- the build (play chunk 165.9 kB gzipped).
+
+**Phase 0:** the indicator was only two faint tap zones in the top corners (`iso/controls.js` SIGNAL_ZONE). The sim never cleared it.
+
+**Seen in the renders:**
+- `s20-beams.png`: the relevant car's beam reaches toward the player's path.
+- `s20-fog.png`: haze wedges behind the traffic, and the LEFT/RIGHT buttons.
+- The buttons take their taps before the wheel. Steering is a relative drag from anywhere else, so they block nothing.
+
+**One instrument retuned, not loosened:** the constructed late-indicator case's trigger moved to 0.12 m off centre, so its lead is 0.25 s `[M]`. Its bound was tightened to 0.1-0.5 s.
+
+**Thin spots, for Jay:**
+- The beam is a 2D glow over the 3D picture, not light on the road surface.
+- Slice 7's "2s" badge is still drawn on arriving cars.
+- The old faint top-corner signal zones still show on the highway beside the new buttons.
+- The fog was rendered in Classic only.
+- The accel-merge round keeps its 2 s signal rule. That is Jay's call.
