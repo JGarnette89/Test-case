@@ -11,6 +11,7 @@
    Each leg is 140 m, the intersection at the middle of a 500 m square. A leg is straight, so it is its two
    ends (no stroke helper: map/samples.js is imported by 65 checks, and a one-word export there re-runs them all).
    ===================================================================== */
+import { highwayEntry } from "./highway.js";
 import { emptyMap, road } from "../map/format.js";
 import { rng } from "../core/rng.js";
 
@@ -192,11 +193,11 @@ export const MERGE_POOL_REPORTS = {
 };
 export const MERGE_TYPES = MERGE_DEFS.map((d) => ({ ...d, cars: MERGE_POOLS[d.id].cars, pools: { now: MERGE_POOLS[d.id].now, wait: MERGE_POOLS[d.id].wait } }));
 
-/* A SET is SIX rounds (slice 14 [invented, the planner's, so that Jay sees a merge in every set]): the four plain rounds, the signal round, the merge round.
+/* A SET is SEVEN rounds (slice 19 adds the highway drive as the LAST, at the set's level: highway.js; it is six before it: slice 14 [invented, the planner's, so that Jay sees a merge in every set]): the four plain rounds, the signal round, the merge round.
    (It was five: one of each plain type, then one more from a random plain type.) Each is drawn from its type's pools: `wait` with probability
    P_WAIT, `now` otherwise, so that "go at once" is sometimes right and waiting is not a free habit. From a seed taken when Play is
    pressed (never inside a useMemo). A pool that is empty falls back to the other, and a type with neither is skipped. */
-export const SET_SIZE = 6;
+export const SET_SIZE = 7;
 /* The plain draw's own length, kept at the five it was drawn at so that every set seed draws its first four rounds as it always did (the order's padding and the per-round rolls come off one stream, in this order). */
 const PLAIN_ROUNDS = 5;
 export const P_WAIT = 0.7;   // [invented, the spec's]
@@ -218,7 +219,11 @@ export const POOL_REPORTS = {
 /* DRAWABLE (slice 12 review): every pool the type HAS holds at least SIGNAL_MIN seeds, and it has one. The floor is variety, and it holds for each pool that exists;
    a type whose decision has only one shape (arterial-arrow: you arrive on a red and the arrow comes, never lit at the freeze) is drawn from that pool. */
 const poolsDrawable = (t) => (t.pools.now.length || t.pools.wait.length) > 0 && [t.pools.now, t.pools.wait].every((p) => p.length === 0 || p.length >= SIGNAL_MIN);
-export function drawSet(setSeed, types = TYPES, signals = SIGNAL_TYPES, merges = MERGE_TYPES) {
+export function drawSet(setSeed, types = TYPES, signals = SIGNAL_TYPES, merges = MERGE_TYPES, level = "easy") {
+  const six = drawSix(setSeed, types, signals, merges);
+  return six.length ? [...six, highwayEntry(level, rng((setSeed ^ 0x5bd1e995) >>> 0))] : six;
+}
+function drawSix(setSeed, types, signals, merges) {
   const plain = drawPlain(setSeed, types), drawable = signals.filter(poolsDrawable), mergeable = merges.filter(poolsDrawable);
   if (!plain.length || (!drawable.length && !mergeable.length)) return plain;
   const pick = (rg, list) => {

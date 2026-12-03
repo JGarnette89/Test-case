@@ -11,6 +11,7 @@ import { TYPES, SIGNAL_TYPES, MERGE_TYPES, SIGNAL_MIN, P_WAIT } from "./rounds.j
 import { variantsOf } from "./levels.js";
 import { LEVEL_POOLS } from "./level-pools.js";
 import { LEVELS } from "./difficulty.js";
+import { highwayEntry } from "./highway.js";
 
 export const DEFAULT_LEVEL = "easy";
 export const isLevel = (x) => LEVELS.includes(x);
@@ -45,5 +46,7 @@ export function drawLevelSet(setSeed, level = DEFAULT_LEVEL, pools = LEVEL_POOLS
   const rs = rng((setSeed ^ 0x7f4a7c15) >>> 0), rm = rng((setSeed ^ 0x3c6ef372) >>> 0);
   if (signals.length) { const t = signals[Math.floor(rs() * signals.length)]; set.push(pick(rs, t.id, level, prevOf(), pools)); }
   if (merges.length) { const t = merges[Math.floor(rm() * merges.length)]; set.push(pick(rm, t.id, level, prevOf(), pools)); }
+  /* THE HIGHWAY DRIVE (slice 19), the last round of every set, at the set's level, from its own stream. */
+  if (set.length) set.push(highwayEntry(level, rng((setSeed ^ 0x5bd1e995) >>> 0)));
   return set;
 }
