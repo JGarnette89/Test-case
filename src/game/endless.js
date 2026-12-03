@@ -28,8 +28,11 @@ import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 /* A wave is this long (s) of driving [invented, for Jay: the spec's]. */
 export const WAVE_S = 30;
 /* Wave 1 is the Easy highway's: 30 cars (highway.js HIGHWAY_LEVELS.easy), its trucks 0.1, the dial at 0. The cars rise STEP_CARS a wave to CAP_CARS [invented, for Jay; the cap is measured: tools/measure/endless-cap.mjs]. */
-export const START_CARS = 30, STEP_CARS = 3;
-export const CAP_CARS = 50;
+export const START_CARS = 30, STEP_CARS = 12;
+/* The cap: 160 cars [D: sim/shaping.js's own measurement on the endless highway at 160 cars, 22 October; a headless frame time cannot separate counts (slice 22: 40, 50 and 60 all p99 116.7 ms), so Jay's phone reading decides]. It arrives at wave 12 [invented, for Jay]. */
+export const CAP_CARS = 160;
+/* THE WINDOW, the fourth lever: shaping's window ahead of the player (metres), narrowed from shaping's 1500 to 700 by wave 12 so the added cars land near the player [invented, for Jay]. It is the world's own field `shapeAhead` (sim/shaping.js windowOf reads it each tick); 700 stays beyond shaping's SIGHT (400 m), where nothing is placed in view. */
+export const START_AHEAD = 1500, AHEAD_STEP = 73, AHEAD_FLOOR = 700;
 /* The dial steps SKILL_STEP a wave, down to slice 19's Hard (-0.45) and one step past it [invented: the spec's]. */
 export const SKILL_STEP = 0.05, SKILL_FLOOR = -0.5;
 /* The trucks' share rises TRUCK_STEP a wave from 0.1 (Easy's) to at most 0.3 [invented: the spec's]. */
@@ -46,6 +49,7 @@ export function levelOf(wave) {
     target: Math.min(CAP_CARS, START_CARS + STEP_CARS * n),
     skill: round3(Math.max(SKILL_FLOOR, -SKILL_STEP * n)) || 0,
     trucks: round3(Math.min(TRUCK_CAP, START_TRUCKS + TRUCK_STEP * n)),
+    ahead: Math.max(AHEAD_FLOOR, START_AHEAD - AHEAD_STEP * n),
   };
 }
 
@@ -68,7 +72,7 @@ export function newEndless(seed, { wave = 1 } = {}) {
   const def = { ...endlessType(), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: HIGHWAY_PREROLL });
   const L = levelOf(wave);
-  const world = { ...r.world, target: L.target, skill: L.skill, trucks: L.trucks };
+  const world = { ...r.world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead };
   return { def, world, me: r.me, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [] };
 }
 
@@ -92,7 +96,7 @@ export function enTick(es, inp) {
   if (es.end) { me = afterContact(me, c, world).me; return { ...es, me, world: withDriver(world, me) }; }
   let end = null, dist = es.dist + me.v * DT;
   const wave = es.fixedWave ?? waveAt(world.t - es.t0);
-  if (wave !== es.wave) { const L = levelOf(wave); world = { ...world, target: L.target, skill: L.skill, trucks: L.trucks }; }
+  if (wave !== es.wave) { const L = levelOf(wave); world = { ...world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead }; }
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };

@@ -54,7 +54,7 @@ function fullRuns() {
       rec.ticks++;
       const w = e.world;
       /* THE WAVE'S FIELDS, a second and more into each wave, as the world has them */
-      if (!rec.waves.has(e.wave) && w.t - e.t0 >= (e.wave - 1) * WAVE_S + 2) rec.waves.set(e.wave, { target: w.target, skill: w.skill, trucks: w.trucks, drawn: w.skillDrawn });
+      if (!rec.waves.has(e.wave) && w.t - e.t0 >= (e.wave - 1) * WAVE_S + 2) rec.waves.set(e.wave, { ahead: w.shapeAhead, target: w.target, skill: w.skill, trucks: w.trucks, drawn: w.skillDrawn });
       const others = w.actors.filter((a) => !a.player && !a.crash && !a.parked && !a.shadow);
       if (rec.ticks % 20 === 0) {
         rec.held.push({ t: w.t - e.t0, n: others.length, target: w.target, wave: e.wave });
@@ -105,25 +105,30 @@ if (on(1)) {
   const byWave = new Map();
   for (const r of runs) for (const n of r.near) { const a = byWave.get(n.wave <= 1 ? 1 : n.wave <= 4 ? 4 : n.wave <= 8 ? 8 : 12) ?? []; a.push(n.n); byWave.set(n.wave <= 1 ? 1 : n.wave <= 4 ? 4 : n.wave <= 8 ? 8 : 12, a); }
   const zero = runs.flatMap((r) => r.near).filter((n) => n.n === 0).length, all = runs.flatMap((r) => r.near).length;
+  const nearMean = (f) => { const x = runs.flatMap((r) => r.near).filter((n) => f(n.wave)).map((n) => n.n); return { m: x.reduce((s, v) => s + v, 0) / Math.max(1, x.length), k: x.length }; };
+  const n1 = nearMean((w) => w === 1), n6 = nearMean((w) => w === 6), nc = nearMean((w) => w >= 12);
+  console.log(`      cars within 300 m of the player: wave 1 ${n1.m.toFixed(1)}, wave 6 ${n6.m.toFixed(1)}, cap waves (12 and on) ${nc.m.toFixed(1)}  (${n1.k}, ${n6.k}, ${nc.k} samples)  [M, this run]`);
+  check(n1.k >= 100 && n6.k >= 100 && nc.k >= 100, "the case arose: at least 100 one-second samples in wave 1, in wave 6 and at the cap");
+  check(n6.m > n1.m && nc.m > n6.m, `cars within 300 m of the player rise: wave 1 ${n1.m.toFixed(1)} < wave 6 ${n6.m.toFixed(1)} < cap ${nc.m.toFixed(1)}  [M, this run]`);
   console.log(`      REPORTED, NOT ASSERTED: cars within 300 m of the player, mean by wave band: ${[...byWave.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => `to wave ${k}: ${(v.reduce((s, x) => s + x, 0) / v.length).toFixed(1)}`).join("; ")}; nobody within 300 m in ${zero} of ${all} samples  [M, this run]`);
 }
 
 /* ---------------------------------------------------------------- 2 */
 if (on(2)) {
   console.log("\n2. ESCALATION: the shaped count, the skill dial and the trucks step each wave");
-  /* restated from the spec: cars +3 a wave to the measured cap 50, the dial -0.05 a wave to -0.5 (slice 19's Hard, -0.45, at wave 10), trucks +0.02 a wave from 0.1 to 0.3 */
-  const expect = (w) => ({ target: Math.min(50, 30 + 3 * (w - 1)), skill: Math.max(-0.5, Math.round(-0.05 * (w - 1) * 1000) / 1000) || 0, trucks: Math.min(0.3, Math.round((0.1 + 0.02 * (w - 1)) * 1000) / 1000) });
+  /* restated from the spec: cars +12 a wave to the cap 160 at wave 12, the window ahead -73 m a wave to 700, the dial -0.05 a wave to -0.5 (slice 19's Hard, -0.45, at wave 10), trucks +0.02 a wave from 0.1 to 0.3 */
+  const expect = (w) => ({ ahead: Math.max(700, 1500 - 73 * (w - 1)), target: Math.min(160, 30 + 12 * (w - 1)), skill: Math.max(-0.5, Math.round(-0.05 * (w - 1) * 1000) / 1000) || 0, trucks: Math.min(0.3, Math.round((0.1 + 0.02 * (w - 1)) * 1000) / 1000) });
   let bad = 0;
-  for (let w = 1; w <= 25; w++) { const a = levelOf(w), e = expect(w); if (a.target !== e.target || Math.abs(a.skill - e.skill) > 1e-9 || Math.abs(a.trucks - e.trucks) > 1e-9) { bad++; console.log(`      wave ${w}: ${JSON.stringify(a)} against ${JSON.stringify(e)}`); } }
+  for (let w = 1; w <= 25; w++) { const a = levelOf(w), e = expect(w); if (a.target !== e.target || a.ahead !== e.ahead || Math.abs(a.skill - e.skill) > 1e-9 || Math.abs(a.trucks - e.trucks) > 1e-9) { bad++; console.log(`      wave ${w}: ${JSON.stringify(a)} against ${JSON.stringify(e)}`); } }
   check(bad === 0, `levelOf steps as specified at waves 1 to 25 (${bad} differ)`);
   const L1 = levelOf(1), L10 = levelOf(10), L11 = levelOf(11), L30 = levelOf(30);
   check(L1.target === HIGHWAY_LEVELS.easy.cars && L1.trucks === HIGHWAY_LEVELS.easy.trucks && L1.skill === HIGHWAY_LEVELS.easy.skill, `wave 1 is the Easy highway's: ${JSON.stringify(L1)}`);
   check(Math.abs(L10.skill - HIGHWAY_LEVELS.hard.skill) < 1e-9 && L11.skill < HIGHWAY_LEVELS.hard.skill && L30.skill === L11.skill, `the dial reaches slice 19's Hard (${HIGHWAY_LEVELS.hard.skill}) at wave 10, goes one step past it at wave 11 (${L11.skill}), and stops`);
-  check(L30.trucks === 0.3 && L30.target === 50 && waveAt(0) === 1 && waveAt(WAVE_S - 0.05) === 1 && waveAt(WAVE_S) === 2 && waveAt(10 * WAVE_S) === 11, "trucks stop at 0.3, the count at its cap, and a wave is 30 s of driving");
+  check(L30.trucks === 0.3 && L30.target === 160 && L30.ahead === 700 && levelOf(12).target === 160 && levelOf(11).target < 160 && waveAt(0) === 1 && waveAt(WAVE_S - 0.05) === 1 && waveAt(WAVE_S) === 2 && waveAt(10 * WAVE_S) === 11, "trucks stop at 0.3, the count at its cap, and a wave is 30 s of driving");
   /* in the runs: the world's own fields carry it */
   const runs = fullRuns();
   let seen = 0, off = 0, redrawn = 0, drawnN = 0;
-  for (const r of runs) for (const [w, f] of r.waves) { seen++; const e = expect(w); if (f.target !== e.target || Math.abs(f.skill - e.skill) > 1e-9 || Math.abs(f.trucks - e.trucks) > 1e-9) off++; drawnN++; if (Math.abs((f.drawn ?? 0) - e.skill) < 1e-9) redrawn++; }
+  for (const r of runs) for (const [w, f] of r.waves) { seen++; const e = expect(w); if (f.target !== e.target || f.ahead !== e.ahead || Math.abs(f.skill - e.skill) > 1e-9 || Math.abs(f.trucks - e.trucks) > 1e-9) off++; drawnN++; if (Math.abs((f.drawn ?? 0) - e.skill) < 1e-9) redrawn++; }
   check(seen >= 20 && new Set(runs.flatMap((r) => [...r.waves.keys()])).size >= 5, `the case arose: ${seen} wave starts recorded across the runs, ${new Set(runs.flatMap((r) => [...r.waves.keys()])).size} different waves`);
   check(off === 0, `at every wave start of every run the world's target, skill and trucks are the wave's (${off} of ${seen} differ)  [M, this run]`);
   check(redrawn === drawnN, `and the sim has redrawn its drivers at the dial (world.skillDrawn): ${redrawn} of ${drawnN}`);
