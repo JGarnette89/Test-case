@@ -28,6 +28,8 @@ import { withGameBody } from "./look.js";
 import { SET_SIZE } from "./rounds.js";
 import { drawLevelSet, DEFAULT_LEVEL, isLevel } from "./levelset.js";
 import { LEVELS } from "./difficulty.js";
+import { newHighway } from "./highway.js";
+import { runHighwayDrive } from "./HighwayRun.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
 import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD, mergeRects } from "./control.js";
@@ -581,7 +583,7 @@ export default function Game() {
     if (phase !== "building" || !cur) return undefined;
     let cancelled = false;
     const h = setTimeout(() => {
-      const rs = toDecision(cur.type, cur.seed, cur.cars);
+      const rs = cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");
@@ -592,6 +594,9 @@ export default function Game() {
 
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
+    if (frozen.current.def?.highway) {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, onEnd: (v, run) => { runRef.current = run; setVerdict(v); setStars((s) => { const n = s.slice(); n[ix] = v.stars; return n; }); setPhase("result"); } });
+    }
     return runRound({
       canvas: canvasRef.current, gl: use3d ? glRef.current : null, rs0: frozen.current, learn,
       /* The loop has stopped; only now does React hear of the round. */
@@ -625,7 +630,7 @@ export default function Game() {
       {phase === "title" && (
         <div style={S.card}>
           <div style={S.big}>Your Turn</div>
-          <div style={S.sub}>{SET_SIZE} intersections. At each, decide: go now, or wait for your turn.</div>
+          <div style={S.sub}>{SET_SIZE} rounds. Decide at the intersections: go now, or wait for your turn. The last is a drive on the highway.</div>
           <div style={S.row} role="group" aria-label="Level">
             {LEVELS.map((L) => <button key={L} style={{ ...(level === L ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLevel(L)} aria-pressed={level === L}>{LEVEL_NAMES[L]}</button>)}
           </div>

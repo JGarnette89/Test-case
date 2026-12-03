@@ -14,6 +14,7 @@ import { LEVEL_POOLS, LEVEL_POOL_REPORTS } from "../../src/game/level-pools.js";
 import { drawLevelSet, levelPoolsOf } from "../../src/game/levelset.js";
 import { VARIANTS, variantsOf, FAMILY_OF, FAMILIES } from "../../src/game/levels.js";
 import { TYPES, SIGNAL_TYPES, MERGE_TYPES, SIGNAL_MIN, SET_SIZE } from "../../src/game/rounds.js";
+import { HIGHWAY_POOLS } from "../../src/game/highway.js";
 import { loadMap } from "../../src/map/load.js";
 import { readJSON, writeJSON } from "../../src/storage.js";
 import { driveDecision, driveMerge, oracle, eager, mergeOracle, mergeEager } from "./round-drive.mjs";
@@ -138,7 +139,8 @@ export async function levelChecks(check, { sample = SAMPLE } = {}) {
     for (const L of LEVELS) for (let s = 1; s <= 40; s++) {
       const set = drawLevelSet(s * 104729 + 5, L);
       if (set.length < SET_SIZE) short++;
-      for (const r of set) { rounds++; if (r.level !== L) wrongLevel++; const P = levelPoolsOf(r.type.id, L)[r.pool]; if (!P.some(([vi, seed]) => seed === r.seed && variantsOf(r.type.id)[vi].variant === r.type.variant)) notInPool++; }
+      /* REVISED IN SLICE 19: the seventh round is the highway drive, whose seeds are highway.js HIGHWAY_POOLS at the level (not level-pools.js, which holds the intersection types): it is held to the level and its own pool. */
+      for (const r of set) { rounds++; if (r.level !== L) wrongLevel++; if (r.type.id === "highway") { if (!HIGHWAY_POOLS[L].includes(r.seed)) notInPool++; continue; } const P = levelPoolsOf(r.type.id, L)[r.pool]; if (!P.some(([vi, seed]) => seed === r.seed && variantsOf(r.type.id)[vi].variant === r.type.variant)) notInPool++; }
     }
     check(rounds >= 3 * 40 * 4, `EXPOSURE: ${rounds} rounds drawn over 120 sets, ${short} sets shorter than ${SET_SIZE} (a type with no pool at that level, named in LEVEL_POOL_REPORTS)`);
     check(wrongLevel === 0 && notInPool === 0, `every drawn round is from the chosen level's pool for its type, on the variant its seed was found on (${wrongLevel} at another level, ${notInPool} not in the pool) [M, this run]`);

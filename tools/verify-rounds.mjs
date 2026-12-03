@@ -288,9 +288,10 @@ console.log("\n7. DETERMINISTIC");
   check(!isDeepStrictEqual(s1.map((r) => r.seed), s3.map((r) => r.seed)) || !isDeepStrictEqual(s1.map((r) => r.type.id), s3.map((r) => r.type.id)), "and another set seed draws other rounds");
   check(TYPES.every((t) => s1.some((r) => r.type.id.replace("-hazard", "") === t.id)), "a set holds one of each type (a hazard round counts as its type)");
   /* Over many sets: wait drawn at about P_WAIT. [instrument: a tolerance wide enough for 400 draws] */
-  let w = 0, n = 0, all = 0, hz = 0;
-  for (let i = 1; i <= 80; i++) for (const r of drawSet(i)) { all++; if (r.pool === "hazard") hz++; r.type.pools[r.pool].includes(r.seed) || failed++; if (r.pool === "hazard") continue; n++; if (r.pool === "wait") w++; }   // slice 8: a hazard round is neither wait nor now; the share is of the plain draws
-  check(all === 80 * SET_SIZE && n + hz === all && Math.abs(w / n - 0.7) < 0.08, `over 80 sets, the wait pool is drawn ${((100 * w) / n).toFixed(0)}% of the plain draws (0.7 asked; ${hz} of ${all} draws were hazard rounds, ${(100 * hz / all).toFixed(0)}% against HAZARD_P 35% from the types that have a pool), every seed from its own pool [M, this run]`);
+  let w = 0, n = 0, all = 0, hz = 0, hw = 0;
+  /* REVISED IN SLICE 19 (the set is seven, the highway drive last): the highway round has a `now` pool only and is no decision to wait or go, so it is counted apart from the wait share (as a hazard round is) and n + hz + hw is all. */
+  for (let i = 1; i <= 80; i++) for (const r of drawSet(i)) { all++; if (r.pool === "hazard") hz++; r.type.pools[r.pool].includes(r.seed) || failed++; if (r.type.highway) { hw++; continue; } if (r.pool === "hazard") continue; n++; if (r.pool === "wait") w++; }   // slice 8: a hazard round is neither wait nor now; the share is of the plain draws
+  check(all === 80 * SET_SIZE && n + hz + hw === all && Math.abs(w / n - 0.7) < 0.08, `over 80 sets, the wait pool is drawn ${((100 * w) / n).toFixed(0)}% of the plain draws (0.7 asked; ${hz} of ${all} draws were hazard rounds, ${(100 * hz / all).toFixed(0)}% against HAZARD_P 35% from the types that have a pool), every seed from its own pool [M, this run]`);
 }
 
 console.log("\n8. failedToYield IS A REACTION (SLICE 13; Jay, 1 December): slice 1's pull-away and entry lines are retired, the rule itself is section 25");
@@ -326,7 +327,8 @@ console.log("\n9. THE VERDICT TABLE, ON STATED INPUTS");
   check(by.faults.length === 0 && by.stars === 3 && by.notes.length === 1, "being struck through no fault is no fault: 3 stars, said as a note");
   const pr = verdictOf(rs([{ id: "letIn", t: 1, severity: 1, praise: true }, { id: "streak", t: 1, severity: 2, praise: true }]));
   check(pr.praise.length === 1 && pr.praise[0].words === WORDS.letIn, "praise with words is shown, praise with none is not");
-  check(Object.keys(END_WORDS).sort().join() === "contact,edge,time", "the three not-finished reasons have words");
+  /* REVISED IN SLICE 19: the highway drive can end on a missed exit, a fourth not-finished reason with words (the intersection rounds never end on it). */
+  check(Object.keys(END_WORDS).sort().join() === "contact,edge,missedExit,time", "the four not-finished reasons have words (slice 19 added missedExit)");
   /* THE TIMING, stated: the stars by delay, the lower of timing and faults, the notes. */
   check([0, 1.0].every((d) => stars([], { timing: inside(d) }) === 3) && [1.01, 2.5].every((d) => stars([], { timing: inside(d) }) === 2) && [2.51, 3.9].every((d) => stars([], { timing: inside(d) }) === 1), "stars by delay: up to 1.0 s 3, up to 2.5 s 2, later 1");
   check(timingStars({ kind: "early" }) === 3 && timingStars(null) === 3, "going early is not a timing fault (3 timing stars: what it did to the traffic is the verdict's); no timing yet: no limit");
@@ -2073,10 +2075,11 @@ console.log(`\n26. A YIELD ENTRY, AN ACCELERATION-LANE MERGE, AND A SET OF SIX (
     check(!!car && (L.place.control?.[q.from] ?? L.legs[q.from]?.control) !== "stop" && outOfTurn([car.id], rs.me, world2).length === 0, "and outOfTurn does not name it: turn order stays a stop sign's (its control is not \"stop\")");
   }
 
-  console.log("  26.5 THE SET: SIX ROUNDS, THE LAST A MERGE");
+  console.log("  26.5 THE SET: SEVEN ROUNDS, THE SIXTH A MERGE, THE LAST THE HIGHWAY");
   {
     const sets = [...Array(80)].map((_, i) => drawSet(i + 1));
-    check(SET_SIZE === 6 && sets.every((s) => s.length === 6), "over 80 sets, every set holds six rounds (SET_SIZE 6)");
+    /* REVISED IN SLICE 19: the set is seven (the highway drive is the seventh); the sixth is still the merge round. */
+    check(SET_SIZE === 7 && sets.every((s) => s.length === 7 && s[6].type.id === "highway"), "over 80 sets, every set holds seven rounds, the seventh the highway drive (SET_SIZE 7)");
     check(sets.every((s) => MERGE_TYPES.some((t) => t.id === s[5].type.id)), "and the sixth of every one is from a merge type");
     check(MERGE_TYPES.every((t) => sets.some((s) => s[5].type.id === t.id)), `EXPOSURE: each merge type is drawn over the 80 sets (${MERGE_TYPES.map((t) => `${t.id} ${sets.filter((s) => s[5].type.id === t.id).length}`).join(", ")})`);
     check(sets.every((s) => SIGNAL_TYPES.some((t) => t.id === s[4].type.id)) && sets.every((s) => s.slice(0, 4).every((x) => TYPES.some((t) => t.id === x.type.id || t.hazardType?.id === x.type.id))), "the fifth is a signal round and the first four are plain rounds (a hazard round counts as its type)");

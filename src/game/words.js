@@ -34,6 +34,11 @@ export const WORDS = {
   /* The round's timing (WORK-game-slice2 section 6). */
   undueDelay: "You waited well after the road was yours.",
   forcedBrake: "You made another driver brake hard.",
+  /* The highway drive (slice 19). */
+  noCheck: "You changed lanes without checking first.",
+  wrongLane: "You were not in the lane the examiner asked for.",
+  speeding: "You drove well over the limit.",
+  missedExit: "You missed your exit.",
   threaded: "Threaded the needle.",
   missedGap: "There was an earlier gap you could have taken.",
   quick: "Right on time.",
@@ -44,6 +49,7 @@ export const END_WORDS = {
   time: "Out of time.",
   edge: "You left the map.",
   contact: "Round over: contact.",
+  missedExit: "You missed your exit.",
 };
 
 /* A fault's words: its entry, or the id itself so a gap shows. */
@@ -58,7 +64,7 @@ export const LIGHT_LABEL = "YOUR LIGHT";
 export const ARROW_LABEL = "ARROW";
 
 /* The task in large words, on the intro. */
-export const TASK_WORDS = { straight: "Go straight", left: "Turn left", right: "Turn right" };
+export const TASK_WORDS = { straight: "Go straight", left: "Turn left", right: "Turn right", highway: "Take the highway" };
 
 /* THE DELAY, said: how long after the road became the player's they went. `delay` seconds, one decimal place. */
 export function delayWords(delay, openAtFreeze) {
