@@ -9,10 +9,9 @@
 
    FULL CONTROL: the car is stepped through `stepDriver` with the player's own pedal and wheel, as #/map does, with `assist` set LOW (ASSIST_LOW:
    Jay, "very minor lane assist to help users snap into a stable position"). The two things this file adds are the examiner's voice (the task, said
-   as an examiner says it, each step as soon as it is clear) and the fog (slice 20, Jay, 3 December: "just draw fog around whatever isn't in the line of sight of the vehicle. So the user
-   needs to look between gaps as their vehicle moves and try to predict the next opening"). THE FOG IS DRAWING ONLY: every car still drives and still reacts exactly as in the sim;
-   `sightFog` reads the drawn poses and draws less of them, and nothing here is read back by the sim. It is a game reading of sight, deliberately stronger than sim/sight.js (where only a
-   box over 2 m hides): every vehicle's FOOTPRINT, a car's included, casts a shadow away from the driver's eye [invented, for Jay].
+   as an examiner says it, each step as soon as it is clear) and the view cone (slice 21, Jay, 3 December: "more like a 2D projection, similar to how a view cone would work in a game like Commandos"; "cars have transparent windows and can be seen around, we can relax how obscured the vision actually is").
+   THE VIEW IS DRAWING ONLY: every car still drives and still reacts exactly as in the sim; `viewCone` reads the drawn poses and draws less of them, and nothing here is read back by the sim. It is a game reading of sight,
+   not sim/sight.js (where only a box over 2 m hides): a car occludes its core only (CORE_W, CORE_L), a truck or bus its full footprint [invented, for Jay]; a road user that leaves the view is carried on as a fading ghost.
 
    FAULTS ARE DERIVED, NEVER AUTHORED: what the player did (a signal, a check, a lane, a speed) against what the sim's traffic did.
    Severities are [invented, for Jay] unless marked.
@@ -39,8 +38,6 @@ import { faultWords } from "./words.js";
 /* THE LANE ASSIST: the share of the assist's full strength (player.js ASSIST: off 0, gentle 0.5, firm 1) [invented, for Jay: "very minor ... to snap into a stable position"]. Gentle is the
    map screen's default; this is under half of it. tools/verify-highway.mjs 5 holds that it settles a car and never carries it over a line. */
 export const ASSIST_LOW = 0.4;
-/* How far a shadow runs from the car that casts it (m) [instrument: far past the view, which is a few tens of metres across]. */
-export const FOG_RANGE = 1500;
 /* A lane change BEGINS when the car is this far off its lane's centre (m) [invented, instrument]: half a lane is where the sim re-bases it (drive.js laneChange), so this is the first of the move. */
 export const BEGIN_OFF = 0.2;
 /* The left lane is held this long before "Return to the right lane" (s) [invented, the spec's]. */
@@ -71,18 +68,18 @@ export const EXIT_NO = Number(/(\d+)$/.exec(EXIT_ROAD)[1]);
 
 /* ------------------------------------------------------------------ the three levels: the knobs are the sim's and the map format's own */
 
-/* The traffic's count, its truck share and its skill dial (sim/skill.js: lower is worse drivers), per level [invented, for Jay]. */
+/* The traffic's count, its truck share and its skill dial (sim/skill.js: lower is worse drivers), per level [invented, for Jay]. Slice 21: medium 40 -> 32 and hard 55 -> 40 (Jay: "a little too dense ... to change lanes freely"); easy unchanged. */
 export const HIGHWAY_LEVELS = {
   easy: { cars: 30, trucks: 0.1, skill: 0 },
-  medium: { cars: 40, trucks: 0.15, skill: -0.25 },
-  hard: { cars: 55, trucks: 0.25, skill: -0.45 },
+  medium: { cars: 32, trucks: 0.15, skill: -0.25 },
+  hard: { cars: 40, trucks: 0.25, skill: -0.45 },
 };
 /* THE POOLS: seeds an oracle (tools/lib/highway-drive.mjs) drives through with no fault, per level, found by tools/measure/highway-seeds.mjs. */
-export const HIGHWAY_POOLS_RUN = "[M, tools/measure/highway-seeds.mjs, 2 December 2026 (slice 19), the oracle of tools/lib/highway-drive.mjs: easy ASSIST_LOW 0.4, seeds 1-40 gave 32 clean (85 to 107 s), medium seeds 1-40 gave 21 (88 to 138 s), hard seeds 1-80 gave 9 (104 to 146 s); not clean were mostly contacts on hard (39 of 80) and a wrong lane or a missed exit where a gap did not come]";
+export const HIGHWAY_POOLS_RUN = "[M, tools/measure/highway-seeds.mjs, 3 December 2026 (slice 21), the oracle of tools/lib/highway-drive.mjs, ASSIST_LOW 0.4, on the counts 30 / 32 / 40: easy seeds 1-40 gave 33 clean (85 to 107 s), medium seeds 1-40 gave 25 (84 to 142 s), hard seeds 1-80 gave 40 (88 to 144 s). On the slice 20 counts (30 / 40 / 55), the same run before the change: easy 33, medium 23, hard 14 of 80. Not clean on hard now: mostly contacts (23 of 80)]";
 export const HIGHWAY_POOLS = {
-  easy: [1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25, 28, 29, 30, 31, 33, 34, 35, 36, 37, 38, 39, 40],
-  medium: [2, 4, 5, 10, 11, 15, 16, 17, 18, 20, 21, 22, 23, 26, 27, 30, 32, 33, 35, 38, 40],
-  hard: [12, 14, 15, 20, 25, 38, 50, 54, 76],
+  easy: [1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25, 26, 28, 29, 30, 31, 33, 34, 35, 36, 37, 38, 39, 40],
+  medium: [1, 2, 3, 6, 8, 9, 11, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25, 26, 27, 30, 31, 33, 35, 37, 38],
+  hard: [5, 6, 10, 11, 12, 15, 19, 20, 21, 22, 25, 29, 30, 31, 32, 33, 34, 35, 36, 38, 40, 41, 42, 44, 45, 49, 51, 52, 53, 55, 58, 60, 61, 62, 68, 71, 73, 77, 78, 79],
 };
 
 export function highwayMap(trucks = 0.15) {
@@ -100,7 +97,7 @@ export function highwayMap(trucks = 0.15) {
 export function highwayType(level = "easy") {
   const L = HIGHWAY_LEVELS[level], pool = HIGHWAY_POOLS[level] ?? [];
   return {
-    id: "highway", title: "The highway", task: "highway", highway: true, level, brief: "Merge onto the highway, change lanes around the traffic, and take your exit. You have the wheel. Use your indicator, and look for the gaps: you cannot see through other vehicles.",
+    id: "highway", title: "The highway", task: "highway", highway: true, level, brief: "Merge onto the highway, change lanes around the traffic, and take your exit. You have the wheel. Use your indicator, and look for the gaps: you can see around cars but not past a truck, and what leaves your view fades.",
     say: "Take the highway", map: () => highwayMap(L.trucks), start: { road: "on-3", end: "end" }, skill: L.skill, cars: L.cars, pools: { now: pool, wait: [] },
   };
 }
@@ -292,7 +289,7 @@ export function highwayVerdict(hs) {
   return { stars, why: hs.end?.why ?? null, faults, praise: [], notes: [], made: null, task: "highway", delay: null, timingStars: null, openAtFreeze: false, hazard: null };
 }
 
-/* ------------------------------------------------------------------ the fog: what the player's car cannot see, drawing only */
+/* ------------------------------------------------------------------ the view cone: what the player's car can see, drawing only (slice 21) */
 
 /* A vehicle's footprint corners from its drawn pose { x, y, heading (degrees), length, width }. */
 export function footprintOf(a) {
@@ -302,29 +299,83 @@ export function footprintOf(a) {
 const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 const inConvex = (poly, p) => { let pos = false, neg = false; for (let i = 0; i < poly.length; i++) { const d = cross(poly[i], poly[(i + 1) % poly.length], p); if (d > 1e-9) pos = true; else if (d < -1e-9) neg = true; } return !(pos && neg); };
 
-/* THE SHADOW a footprint casts from `eye`: the quad between its two silhouette corners and the points FOG_RANGE out along the eye's sight lines through them. Null where the eye is inside the footprint. */
-export function shadowOf(eye, a) {
-  const foot = footprintOf(a);
-  if (inConvex(foot, eye)) return null;
-  const mid = Math.atan2(a.y - eye.y, a.x - eye.x), norm = (d) => Math.atan2(Math.sin(d), Math.cos(d));
-  let lo = null, hi = null;
-  for (const q of foot) { const d = norm(Math.atan2(q.y - eye.y, q.x - eye.x) - mid); if (!lo || d < lo.d) lo = { d, q }; if (!hi || d > hi.d) hi = { d, q }; }
-  const far = (q) => { const dx = q.x - eye.x, dy = q.y - eye.y, m = Math.hypot(dx, dy) || 1; return { x: eye.x + (dx / m) * FOG_RANGE, y: eye.y + (dy / m) * FOG_RANGE }; };
-  return { id: a.id, foot, quad: [lo.q, hi.q, far(hi.q), far(lo.q)] };
-}
-/* WHAT THE PLAYER SEES OF THE TRAFFIC: `actors` are the drawn poses ({ id, x, y, heading, length, width, player }), `eye` the driver's eye in the plane. Every other vehicle casts a shadow; a vehicle
-   whose centre is inside another's shadow or footprint is not drawn. A person is hidden the same way but casts nothing. The player's own car is always drawn and casts nothing; everything not shadowed is clear, in every direction. Pure: it reads
-   the poses and returns lists, and nothing reads them back. Returns { shown, hidden, shadows }. */
-export function sightFog(eye, actors) {
-  const shadows = [];
-  for (const a of actors) { if (a.player || a.ped) continue; const sh = shadowOf(eye, a); if (sh) shadows.push(sh); }
-  const shown = [], hidden = [];
-  for (const a of actors) {
-    if (a.player) { shown.push(a); continue; }
-    const p = { x: a.x, y: a.y }, covered = shadows.some((sh) => sh.id !== a.id && (inConvex(sh.quad, p) || inConvex(sh.foot, p)));
-    (covered ? hidden : shown).push(a);
+/* WHAT HIDES WHAT [invented, for Jay: "cars have transparent windows and can be seen around"]: a car occludes only its core, its footprint at CORE_W of its width and CORE_L of its length; a truck or a bus
+   (kind, or longer than TRUCK_LEN) occludes its full footprint. */
+export const CORE_W = 0.5, CORE_L = 0.7;
+export const TRUCK_LEN = 6;   // m: a vehicle longer than this is a truck whatever its kind says [instrument]
+export const isLarge = (a) => a.kind === "truck" || a.kind === "bus" || (a.length ?? CAR.length) > TRUCK_LEN;
+export const occluderOf = (a) => footprintOf(isLarge(a) ? a : { ...a, length: (a.length ?? CAR.length) * CORE_L, width: (a.width ?? CAR.width) * CORE_W });
+
+/* How far the polygon reaches (m) [instrument: past the screen's edge at the chase camera's widest]. */
+export const VIEW_RANGE = 300;
+const RAYS = 120;   // the uniform rays that round the polygon's far arc [instrument]
+const EPS = 2e-4;   // rad either side of a corner's ray, so the polygon steps at the corner [instrument]
+
+/* THE VISIBILITY POLYGON from `eye`: rays in plan view against the occluders' edges, each as far as the nearest edge or VIEW_RANGE, in angle order. `occluders` are corner lists. An occluder the eye is inside is ignored. */
+export function viewPolygon(eye, occluders, range = VIEW_RANGE) {
+  const edges = [], angles = [];
+  for (let i = 0; i < RAYS; i++) angles.push((i / RAYS) * 2 * Math.PI - Math.PI);
+  for (const o of occluders) {
+    if (inConvex(o, eye) || o.every((q) => Math.hypot(q.x - eye.x, q.y - eye.y) > range + 5)) continue;
+    for (let i = 0; i < 4; i++) edges.push([o[i], o[(i + 1) % 4]]);
+    for (const q of o) { const a = Math.atan2(q.y - eye.y, q.x - eye.x); angles.push(a - EPS, a, a + EPS); }
   }
-  return { shown, hidden, shadows };
+  angles.sort((a, b) => a - b);
+  return angles.map((a) => {
+    const dx = Math.cos(a), dy = Math.sin(a);
+    let best = range;
+    for (const [p, q] of edges) {   // ray eye + t (dx, dy) against the segment p-q
+      const ex = q.x - p.x, ey = q.y - p.y, den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const wx = p.x - eye.x, wy = p.y - eye.y, t = (wx * ey - wy * ex) / den, u = (wx * dy - wy * dx) / den;
+      if (t > 0 && t < best && u >= 0 && u <= 1) best = t;
+    }
+    return { x: eye.x + dx * best, y: eye.y + dy * best };
+  });
+}
+/* Whether a point is inside the polygon (even-odd). */
+export function inPolygon(poly, p) {
+  let in_ = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) in_ = !in_;
+  }
+  return in_;
+}
+/* PARTLY SEEN IS SEEN: a road user is in view if its centre or any corner of its footprint is inside the polygon. */
+export const EDGE_SLACK = 0.1;   // m: the corners are tried this far out, since a truck's own near corners are ON the polygon's edge (its footprint is the occluder) [instrument]
+export const inView = (poly, a) => inPolygon(poly, a) || footprintOf({ ...a, length: (a.length ?? CAR.length) + 2 * EDGE_SLACK, width: (a.width ?? CAR.width) + 2 * EDGE_SLACK }).some((q) => inPolygon(poly, q));
+
+/* WHAT THE PLAYER SEES OF THE TRAFFIC. `actors` are the drawn poses ({ id, x, y, heading, length, width, kind, player, ped }), `eye` the driver's eye in the plane. Every other vehicle occludes (occluderOf); the
+   player's own car is always drawn and occludes nothing; a person is hidden the same way and occludes nothing. Returns { shown, hidden, poly }. Pure: it reads the poses and nothing reads it back. */
+export function viewCone(eye, actors) {
+  const poly = viewPolygon(eye, actors.filter((a) => !a.player && !a.ped).map(occluderOf));
+  const shown = [], hidden = [];
+  for (const a of actors) (a.player || inView(poly, a) ? shown : hidden).push(a);
+  return { shown, hidden, poly };
+}
+
+/* PERSISTENCE [invented, for Jay]: a road user that leaves the view stays as a ghost, carried on in its lane at the speed it had when last seen, and fades out over GHOST_S s. `mem` maps id -> the last live
+   record { actor (its drawn pose), at (when), k, route, s, v (its place on its lane and speed then) }. `lane(id)` gives { k, route, s, v } of the sim's actor now (read only for the record at the moment it is seen). */
+export const GHOST_S = 3;
+export function viewStep(mem, eye, actors, t, lane) {
+  const { shown, hidden, poly } = viewCone(eye, actors), next = new Map(), live = [], ghosts = [];
+  for (const a of shown) {
+    live.push(a);
+    if (!a.player && !a.ped) { const l = lane(a.id); if (l) next.set(a.id, { actor: a, at: t, ...l }); }
+  }
+  for (const a of hidden) {
+    const r = mem.get(a.id);
+    if (!r || t - r.at >= GHOST_S) continue;
+    next.set(a.id, r);
+    ghosts.push({ id: a.id, rec: r, age: t - r.at, alpha: 1 - (t - r.at) / GHOST_S });
+  }
+  return { live, ghosts, hidden, poly, mem: next };
+}
+/* The ghost's pose: where the car's lane takes it from where it was last seen, at its last-seen speed for the time since (the belief rule: they carry on driving properly). */
+export function ghostPose(course, g) {
+  const r = g.rec, q = poseOnGraph(course, r.k ?? 0, r.route, r.s + r.v * g.age);
+  return { ...r.actor, x: q.x, y: q.y, heading: q.heading ?? r.actor.heading };
 }
 /* The driver's eye in the plane, the sim's own (sight.js eyeOf) from the player's drawn pose. */
 export const eyeAt = (pose, me) => eyeOf(pose, me);

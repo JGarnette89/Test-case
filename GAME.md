@@ -100,6 +100,15 @@ The decision point is the end of an acceleration lane, or the point where a merg
 - **Jay on the indicator:** "I was penalized for changing lanes but as far as I could tell I didn't have any way to indicate." The highway's indicator is now two visible buttons, LEFT and RIGHT (`src/game/signalbuttons.js`), lit and blinking while on, on until the change completes or it is tapped off.
 - **RULED `[Jay, 3 December]` (highway lane changes, the merge included):** a change is a fault only if no indicator toward that side was on at any moment from 2 s before the move began to its end (`noSignal`), or a driver reacts to the player entering their path (slice 17). `lateSignal` is dropped on the highway; **the accel-merge round (slice 14b) keeps its 2 s rule for now, Jay's call to make.**
 
+## The view cone, lighter traffic and the follow mark (slice 21; Jay, 3 December; BUILT)
+
+- **Jay:** "more like a 2D projection, similar to how a view cone would work in a game like Commandos"; "Some persistence of objects behind the fog is necessary. Since cars have transparent windows and can be seen around, we can relax how obscured the vision actually is"; "a little too dense (I tried mostly on medium and hard) to change lanes freely"; "Bring back the 'follow' indicator on the throttle".
+- **Replaces slice 20's shadow wedges.** Each frame a visibility polygon is cast in plan view from the driver's eye (`sim/sight.js` `eyeOf`) against the other vehicles (`src/game/highway.js` `viewCone`). Inside it the world is drawn as it is; outside, the ground is dark, cool and grey with a soft edge. Classic and 3D both: a car outside the view is not drawn in either look. Highway only, drawing only: the sim's drivers perceive exactly as before.
+- **Relaxed sight, still stronger than `sim/sight.js` (where only a box over 2 m hides) `[invented, for Jay: "transparent windows"]`:** a car occludes only its core, its footprint at 50% of its width and 70% of its length. A truck or a bus occludes its full footprint. This replaces slice 20's note that every footprint, a car's included, casts a shadow. A road user is drawn live if its centre or any corner of its footprint is inside the polygon.
+- **Persistence `[invented, for Jay]`:** a road user that leaves the view stays as a ghost, carried on in its lane at its last-seen speed (the belief rule, "they carry on driving properly"), fading over 3 s; translucent with a dashed outline, so never mistaken for a live car. It is live again the tick it is seen. A road user never seen has no ghost.
+- **Lighter traffic `[invented, for Jay]`:** medium 40 to 32 cars, hard 55 to 40; easy stays 30. The gap shares and the re-derived pools are in WORK-game-slice21.md's review outcome.
+- **The follow mark** is back on the throttle: the sim's `followTarget` for the car ahead in the player's lane, as the map screen draws it.
+
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
 - **Jay: "Noted that cars dont ever swerve... Look into adding this at an opportune time, would add some good visual flare and maybe even cause some pileups from a poor merge."**

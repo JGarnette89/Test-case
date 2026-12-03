@@ -3,16 +3,16 @@
    (and a WebGL one under it in the 3D look), a 20 Hz accumulator, the chase camera, everything on the canvas and nothing in React state from a frame.
 
    The controls are the map screen's (iso/controls.js): a horizontal drag steers, the right-hand slider is the pedal; the indicator is two visible buttons, LEFT and RIGHT, at the
-   bottom left (slice 20: it had been two faint top-corner tap zones, and Jay found no way to indicate), lit and blinking while on. THE FOG IS A DRAWING: the world is stepped whole,
-   `sightFog` (highway.js) decides what is drawn, and a haze is laid over the ground the shadows of the other vehicles cover.
+   bottom left (slice 20: it had been two faint top-corner tap zones, and Jay found no way to indicate), lit and blinking while on. THE VIEW CONE IS A DRAWING (slice 21): the world is stepped whole,
+   `viewStep` (highway.js) decides what is drawn, the ground outside the view polygon is fogged, and a road user that left the view stays as a fading ghost.
    ===================================================================== */
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
 import { withGameBody } from "./look.js";
 import { sceneArgs } from "./round.js";
-import { hwTick, highwayVerdict, sightFog, eyeAt, EXIT_NO, toExit, laneState } from "./highway.js";
+import { hwTick, highwayVerdict, viewStep, ghostPose, footprintOf, eyeAt, EXIT_NO, toExit, laneState } from "./highway.js";
 import { DT } from "../sim/crossing.js";
 import { pageMore, pageLeft } from "../sim/pace.js";
-import { driverPose, carriedPlayer } from "../sim/drive.js";
+import { driverPose, carriedPlayer, followTarget, headwayOf, aheadOf } from "../sim/drive.js";
 import { poseOnGraph, limitAt } from "../sim/graph.js";
 import { drawFrame } from "../iso/draw.js";
 import { createStage } from "./three/stage.js";
@@ -26,10 +26,13 @@ import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
-const HAZE = "rgb(190,202,216)", HAZE_ALPHA = 0.62;   // [invented, for Jay]
+const HAZE = "rgb(52,60,74)", HAZE_ALPHA = 0.66, EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with a soft edge of EDGE_PX [invented, for Jay]
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const AMBER = "#F2B84B";
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+
+/* THE FOLLOW MARK on the throttle (slice 21; MapRoad.jsx's own line): the sim's followTarget for the car ahead in the player's lane, none where there is a stop to make or nobody ahead. */
+export const followFor = (me, world, ahead = aheadOf(me, world.course, world)) => (ahead.stop ? null : followTarget(me, headwayOf(me, world)));
 
 function gameScene(def) {
   const sc = sceneFor(...sceneArgs(def));
@@ -53,7 +56,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def);
   const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
   if (stage) stage.setScene(sc);
-  let hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, haze = null;
+  let hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, haze = null, mem = new Map();
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls(), held = new Set(), btnIds = new Set();
 
@@ -113,7 +116,10 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     const me = hs.me, world = hs.world, t = world.t + owed;
     const all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.name ? { ...a, name: undefined } : a));
     const p = driverPose(carriedPlayer(me, owed), world.course);
-    const { shown, shadows } = sightFog(eyeAt(p, me), all);
+    const byId = new Map(world.actors.map((a) => [a.id, a]));
+    const vs = viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
+    mem = vs.mem;
+    const shown = vs.live;
     chase = chase ? chaseStep(chase, { ...p, v: me.v }, dt, { rotate: true }) : newChase({ x: p.x, y: p.y, z: p.z ?? 0 }, p.heading);
     const k = zoomFor(size.w, size.h, chase.lead, 0.55, 30), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
@@ -134,15 +140,24 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
       ctx.beginPath(); ctx.roundRect(x - w / 2, y - h * 1.25, w, h, 4); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(sg.text, x, y - h * 0.75);
     }
-    /* THE FOG: the ground in the shadow of every other vehicle, hazed (solid on a scratch canvas so two overlapping shadows are one haze, then laid over the picture). The cars inside a shadow were not drawn. */
+    /* THE VIEW CONE (slice 21), as Commandos draws it: the world as it is inside the polygon the eye can see, and outside it the ground dark, cool and grey with a soft edge. The fog is solid on a scratch
+       canvas with the polygon cut out of it (blurred, so the edge is soft), then laid over the picture. The cars outside the view were not drawn. */
     const hz = (haze = haze ?? (win?.document ? win.document.createElement("canvas") : null));
     if (hz) {
       if (hz.width !== canvas.width || hz.height !== canvas.height) { hz.width = canvas.width; hz.height = canvas.height; }
       const hc = hz.getContext("2d"), dpr = canvas.width / size.w;
-      hc.setTransform(dpr, 0, 0, dpr, 0, 0); hc.clearRect(0, 0, size.w, size.h);
-      hc.fillStyle = HAZE;
-      for (const sh of shadows) { poly(hc, sh.quad); hc.fill(); }
+      hc.setTransform(dpr, 0, 0, dpr, 0, 0); hc.globalCompositeOperation = "source-over"; hc.filter = "none"; hc.clearRect(0, 0, size.w, size.h);
+      hc.fillStyle = HAZE; hc.fillRect(0, 0, size.w, size.h);
+      hc.globalCompositeOperation = "destination-out"; hc.filter = `blur(${EDGE_PX}px)`; hc.fillStyle = "#000";
+      poly(hc, vs.poly); hc.fill();
+      hc.filter = "none"; hc.globalCompositeOperation = "source-over";
       ctx.save(); ctx.globalAlpha = HAZE_ALPHA; ctx.drawImage(hz, 0, 0, size.w, size.h); ctx.restore();
+    }
+    /* THE GHOSTS: a road user that left the view, carried on in its lane at the speed it was last seen at, translucent with a dashed outline, fading over 3 s: never a live car. */
+    for (const g of vs.ghosts) {
+      poly(ctx, footprintOf(ghostPose(world.course, g)));
+      ctx.fillStyle = `rgba(214,226,240,${(0.34 * g.alpha).toFixed(3)})`; ctx.fill();
+      ctx.setLineDash([6, 4]); ctx.strokeStyle = `rgba(255,255,255,${(0.9 * g.alpha).toFixed(3)})`; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
     }
 
     /* THE HUD, on the canvas. */
@@ -154,7 +169,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     ctx.fillStyle = AMBER; ctx.textBaseline = "middle"; ctx.fillText(say, size.w / 2, 95); ctx.textBaseline = "top";
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
     drawReadout(ctx, `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
-    drawSlider(ctx, size, ctl.state.slider, me.v, me.grade ?? 0, null, null);
+    const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
+    drawSlider(ctx, size, ctl.state.slider, me.v, me.grade ?? 0, ahead.stop, follow);
     drawWheelBar(ctx, size, ctl.state.steer);
     const blink = Math.floor(now / 400) % 2 === 0;
     for (const r of signalRects(size)) {

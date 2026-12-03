@@ -4,14 +4,16 @@
 
      1. The map loads, the drive starts clear, and the instructions fire in order and in time.
      2. An oracle completes the task with no fault, on at least 5 seeds per level (the pools).
-     3. The fog is line of sight (slice 20): a car behind another is not drawn, it is drawn once the line clears, an unshadowed car in any direction is drawn, the sim is unmoved.
+     3. The view cone (slice 21): a visibility polygon from the eye; a car occludes its core, a truck its footprint; partly seen is seen; the polygon agrees with an independent segment test; a road user
+        that leaves the view is a ghost for 3 s along its lane and live again when seen; the lighter Medium and Hard; the follow mark on the throttle; the sim is unmoved.
      4. The signal and the rule (slice 20): two visible buttons, a tap stays on until the change completes; a change is noSignal only with no indicator from 2 s before it to its end.
      5. The assist: it settles a car from 1 m off within 3 s, and never carries it over a line.
      6. missedExit arises in a constructed run that holds a through lane past the exit.
      7. Sets: 7 rounds, the last the highway, over 80 sets at each level.
    Usage: node tools/verify-highway.mjs
    ===================================================================== */
-import { highwayType, newHighway, hwTick, laneState, toExit, sightFog, eyeAt, footprintOf, HIGHWAY_POOLS } from "../src/game/highway.js";
+import { highwayType, newHighway, hwTick, laneState, toExit, viewCone, viewPolygon, inPolygon, viewStep, ghostPose, eyeAt, HIGHWAY_POOLS, HIGHWAY_LEVELS } from "../src/game/highway.js";
+import { gapShare, shareOf } from "./lib/highway-gaps.mjs";
 import { signalRects } from "../src/game/signalbuttons.js";
 import { controls, SLIDER_W } from "../src/iso/controls.js";
 import { readFileSync } from "node:fs";
@@ -19,7 +21,7 @@ import { oracle, runHighway, speedSlider } from "./lib/highway-drive.mjs";
 import { SET_SIZE, drawSet } from "../src/game/rounds.js";
 import { drawLevelSet } from "../src/game/levelset.js";
 import { poseOf, DT } from "../src/sim/crossing.js";
-import { driverPose } from "../src/sim/drive.js";
+import { driverPose, followTarget, headwayOf } from "../src/sim/drive.js";
 import { yawRateFor } from "../src/sim/player.js";
 import { LANE } from "../src/map/format.js";
 
@@ -70,69 +72,144 @@ for (const level of LEVELS) {
 }
 
 /* ---------------------------------------------------------------- 3 */
-console.log("3. THE FOG IS LINE OF SIGHT: A CAR BEHIND ANOTHER IS NOT DRAWN, THE SAME CAR IS DRAWN ONCE THE LINE CLEARS, ANY UNSHADOWED CAR IS DRAWN, THE SIM IS UNMOVED");
+console.log("3. THE VIEW CONE: CARS ARE SEEN AROUND, TRUCKS HIDE, THE POLYGON AGREES WITH AN INDEPENDENT TEST; PERSISTENCE; DENSITY; THE FOLLOW MARK; DRAWING ONLY");
+/* The poses a drive tick draws: the player's own and every other vehicle's (as actorsOf's drawn poses carry them). */
+const posesOf = (h) => {
+  const mePose = driverPose(h.me, h.world.course);
+  return { mePose, poses: h.world.actors.filter((a) => !a.shadow && !a.offLane).map((a) => (a.player ? { ...mePose, id: a.id, player: true } : { ...poseOf(h.world, a), id: a.id, heading: poseOf(h.world, a).rot, kind: a.kind })) };
+};
+const laneOf = (h) => { const m = new Map(h.world.actors.map((a) => [a.id, a])); return (id) => { const a = m.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; }; };
 {
+  /* 3.1 THE VIEW. The occluders are restated here, independently of the module's constants: a car is its core (50% of its width, 70% of its length), a truck its full footprint. */
   const eye = { x: 0, y: 0 };
   const car = (id, x, y, heading = 0) => ({ id, x, y, heading, length: 4.5, width: 1.8 });
+  const truck = (id, x, y) => ({ id, x, y, heading: 0, length: 12, width: 2.6, kind: "truck" });
   const me = { id: "me", player: true, x: -2, y: 0, heading: 0 };
-  const idsOf = (list) => list.shown.map((a) => a.id);
-  /* the stated geometry: from the eye at the origin, a car 20 m ahead on the axis, one 40 m ahead behind it on the same line */
-  const A = car("A", 20, 0), B = car("B", 40, 0);
-  const behind = sightFog(eye, [me, A, B]);
-  check(idsOf(behind).includes("A") && idsOf(behind).includes("me"), "the nearer car, and the player's own, are drawn");
-  check(!idsOf(behind).includes("B") && behind.hidden.some((a) => a.id === "B"), "a car directly behind another, as seen from the eye, is NOT drawn");
-  const clear = sightFog(eye, [me, A, car("B", 40, 9)]);
-  check(idsOf(clear).includes("B"), "the same car 9 m to the side, once the line clears, IS drawn");
-  /* the case arose that the near car is what hides it: with the near car gone, the far one is drawn */
-  check(idsOf(sightFog(eye, [me, B])).includes("B"), "the case arose: the far car is drawn when the near car is not there (it was the near car that hid it)");
-  /* an unshadowed car in any direction is drawn */
+  const liveIds = (list) => viewCone(eye, list).shown.map((a) => a.id);
+  const rect = (cx, cy, L, W) => [[L / 2, W / 2], [L / 2, -W / 2], [-L / 2, -W / 2], [-L / 2, W / 2]].map(([u, v]) => ({ x: cx + u, y: cy + v }));   // heading 0
+  const segHit = (p, q, a, b) => { const d = (o, u, v) => (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x); return d(p, q, a) * d(p, q, b) < 0 && d(a, b, p) * d(a, b, q) < 0; };
+  const blockedBy = (poly, pt) => poly.some((c, i) => segHit(eye, pt, c, poly[(i + 1) % poly.length]));
+  /* a truck 20 m ahead: a car directly behind it is not drawn live */
+  const T = truck("T", 20, 0), B0 = car("B", 40, 0);
+  check(liveIds([me, T]).includes("T") && liveIds([me, T]).includes("me"), "the truck, and the player's own car, are drawn");
+  check(!liveIds([me, T, B0]).includes("B"), "a car directly behind a truck, as seen from the eye, is NOT drawn live");
+  check(liveIds([me, B0]).includes("B"), "the case arose: the same car is drawn live with the truck gone (it was the truck that hid it)");
+  check(liveIds([me, T, car("B", 40, 7)]).includes("B"), "and drawn live 7 m off the truck's line, once the line clears");
+  /* a car 20 m ahead: a car directly behind its core is not drawn live */
+  const A = car("A", 20, 0), B1 = car("B", 60, 0);
+  check(!liveIds([me, A, B1]).includes("B") && liveIds([me, B1]).includes("B"), "a car directly behind a car's core is NOT drawn live, and is with that car gone");
+  /* THE RELAXED RULE: B at (40, 0.6) is behind A's FULL footprint (every corner and its centre, by the independent segment test) and behind none of A's CORE (some corner clear of it): it IS drawn live */
+  const Bw = car("B", 40, 0.6), Afull = rect(20, 0, 4.5, 1.8), Acore = rect(20, 0, 4.5 * 0.7, 1.8 * 0.5), pts = [{ x: 40, y: 0.6 }, ...rect(40, 0.6, 4.5, 1.8)];
+  check(pts.every((q) => blockedBy(Afull, q)), "the relaxed rule arose (1/2): every corner of the car, and its centre, is behind the other car's FULL footprint (an independent segment test)");
+  check(!pts.every((q) => blockedBy(Acore, q)) && pts.some((q) => !blockedBy(Acore, q)), "the relaxed rule arose (2/2): at least one corner of it is clear of the other car's CORE");
+  check(liveIds([me, A, Bw]).includes("B"), "a car only behind a car's full footprint, and outside its core, IS drawn live (cars are seen around)");
+  /* a truck occludes its full footprint where a car's core would not */
+  check(!liveIds([me, truck("T2", 20, 0), Bw]).includes("B"), "the same car behind a truck of the same length and width as that footprint IS hidden (the truck occludes its full footprint)");
+  /* partly seen is seen, and any direction */
   const dirs = [car("N", 0, -30), car("S", 0, 30), car("W", -30, 0), car("E", 60, 12), car("NW", -25, -25), car("SE", 25, 25)];
-  const all8 = sightFog(eye, [me, ...dirs]);
-  check(dirs.every((d) => idsOf(all8).includes(d.id)), "with nothing in the way, a car ahead, behind, to either side and on the diagonals is drawn (no cone, no mirror)");
-  /* a truck's footprint is longer and wider and shadows more than a car's */
-  const wide = sightFog(eye, [me, { ...A, length: 12, width: 2.6, id: "T" }, car("C", 40, 2.2)]);
-  check(!idsOf(wide).includes("C"), "a wide footprint shadows what a car's would not (a truck at 20 m hides a car 2.2 m off its line at 40 m)");
-  /* ON REAL TRAFFIC every tick: the sight-line test, stated another way (the segment from the eye to a car's centre crosses another vehicle's footprint edge) agrees with the fog */
-  const segHit = (p, q, a, b) => {
-    const d = (o, u, v) => (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x);
-    return d(p, q, a) * d(p, q, b) < 0 && d(a, b, p) * d(a, b, q) < 0;
-  };
-  let hiddenN = 0, shownN = 0, mismatch = 0, behindCar = 0;
-  const fogHs = { ...newHighway(defOf("hard", HIGHWAY_POOLS.hard[0] ?? 1)) };
-  const { hs: endH } = runHighway(defOf("hard", HIGHWAY_POOLS.hard[0] ?? 1), oracle(), { maxS: 60, hook: (h) => {
-    const mePose = driverPose(h.me, h.world.course), poses = h.world.actors.filter((a) => !a.shadow && !a.offLane).map((a) => (a.player ? { ...mePose, id: a.id, player: true } : { ...poseOf(h.world, a), id: a.id }));
-    const e = eyeAt(mePose, h.me), f = sightFog(e, poses), hid = new Set(f.hidden.map((a) => a.id));
-    for (const q of poses) {
-      if (q.player) continue;
-      if (Math.hypot(q.x - e.x, q.y - e.y) > 1400) continue;   // inside the shadows' reach (FOG_RANGE 1500) [instrument]
-      const blockers = poses.filter((o) => !o.player && o.id !== q.id);
-      const blocked = blockers.some((o) => { const fp = footprintOf(o); return fp.some((c, i) => segHit(e, q, c, fp[(i + 1) % 4])); });
-      if (blocked) behindCar++;
-      if (hid.has(q.id)) hiddenN++; else shownN++;
-      if (blocked !== hid.has(q.id)) mismatch++;
+  check(dirs.every((d) => liveIds([me, ...dirs]).includes(d.id)), "with nothing in the way, a car ahead, behind, to either side and on the diagonals is drawn (no cone of fixed angle)");
+  check(liveIds([me, truck("T3", 20, 0), car("P", 40, 3.2)]).includes("P"), "partly seen is seen: a car whose centre is hidden behind a truck but whose far corner clears the truck's shadow is drawn live");
+  check(!liveIds([me, truck("T3", 20, 0), car("P", 40, 1.2)]).includes("P"), "and a car wholly behind the truck (the case arose: same truck, 2 m nearer its line) is not");
+
+  /* 3.2 THE POLYGON AGREES WITH AN INDEPENDENT SEGMENT-VERSUS-OCCLUDER TEST at every sampled point of a hard-level drive: a point is in the polygon exactly when the segment from the eye to it crosses no occluder edge (and is inside VIEW_RANGE). */
+  let inN = 0, outN = 0, mismatch = 0, unstable = 0, ticksN = 0;
+  let rs = 12345; const rnd = () => ((rs = (rs * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const seedH = HIGHWAY_POOLS.hard[0] ?? 1;
+  runHighway(defOf("hard", seedH), oracle(), { maxS: 40, hook: (h) => {
+    if (ticksN++ % 10) return;
+    const { mePose, poses } = posesOf(h), e = eyeAt(mePose, h.me);
+    const occ = poses.filter((a) => !a.player && !a.ped).map((a) => { const large = a.kind === "truck" || a.kind === "bus" || (a.length ?? 4.5) > 6; return rect4(a, large ? 1 : 0.7, large ? 1 : 0.5); });
+    const poly = viewPolygon(e, occ);
+    const indep = (p) => Math.hypot(p.x - e.x, p.y - e.y) < 300 && !occ.some((o) => !inConvexIn(o, e) && o.some((c, i) => { const d = (a, b, c2) => (b.x - a.x) * (c2.y - a.y) - (b.y - a.y) * (c2.x - a.x), n = o[(i + 1) % 4]; return d(e, p, c) * d(e, p, n) < 0 && d(c, n, e) * d(c, n, p) < 0; }));
+    const sample = [...poses.filter((a) => !a.player).map((a) => ({ x: a.x, y: a.y })), ...Array.from({ length: 40 }, () => { const r = 8 + rnd() * 120, a = rnd() * 2 * Math.PI; return { x: e.x + r * Math.cos(a), y: e.y + r * Math.sin(a) }; })];
+    for (const p of sample) {
+      const ref = indep(p);
+      if ([[0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([dx, dy]) => indep({ x: p.x + dx, y: p.y + dy }) !== ref)) { unstable++; continue; }   // a point on a shadow's edge: the polygon's own tolerance, not counted [instrument]
+      if (ref) inN++; else outN++;
+      if (inPolygon(poly, p) !== ref) mismatch++;
     }
   } });
-  check(hiddenN >= 50 && shownN >= 500 && behindCar >= 50, `the case arose on a hard-level drive: ${hiddenN} car-ticks hidden, ${shownN} drawn, ${behindCar} with another vehicle across the line of sight [M, this run]`);
-  check(mismatch === 0, `on every tick of that drive a car is hidden exactly when another vehicle's footprint crosses the line from the eye to it (${mismatch} disagreements of ${hiddenN + shownN})`);
-  /* DRAWING ONLY: the sim is identical with the fog on and off, 20 sampled ticks */
-  const snap = (h) => JSON.stringify([h.world.t, h.me.s, h.me.off, h.me.v, h.world.actors.map((a) => [a.id, a.s, a.v, a.route])]);
-  const A1 = [], B1 = [];
-  let calls = 0, mutated = 0;
-  const drive = (fogOn, out) => {
-    let n = 0;
-    runHighway(defOf("medium", HIGHWAY_POOLS.medium[0] ?? 1), oracle(), { maxS: 30, hook: (h) => {
-      if (fogOn) {
-        const mePose = driverPose(h.me, h.world.course), poses = h.world.actors.filter((a) => !a.shadow && !a.offLane).map((a) => (a.player ? { ...mePose, id: a.id, player: true } : { ...poseOf(h.world, a), id: a.id }));
-        const before = JSON.stringify(poses); sightFog(eyeAt(mePose, h.me), poses); calls++; if (JSON.stringify(poses) !== before) mutated++;
+  check(inN >= 500 && outN >= 500, `the case arose on a hard-level drive: ${inN} sampled points in view and ${outN} in the shadow of an occluder (${unstable} on an edge, not counted)  [M, this run]`);
+  check(mismatch === 0, `the polygon agrees with the independent segment-versus-occluder test on every sampled point (${mismatch} disagreements of ${inN + outN})`);
+
+  /* 3.3 PERSISTENCE on the same kind of drive: a road user that leaves the view is a ghost carried along its lane at its last-seen speed (within 0.5 m at 1 s), gone by 3 s, live again on the tick it is seen again. */
+  {
+    let mem = new Map(), last = new Map(), prevGhost = new Set(), at1 = [], maxAge = 0, both = 0, again = 0, ghostTicks = 0, over = 0;
+    runHighway(defOf("hard", seedH), oracle(), { maxS: 60, hook: (h) => {
+      const { mePose, poses } = posesOf(h), t = h.world.t, lo0 = laneOf(h), vs = viewStep(mem, eyeAt(mePose, h.me), poses, t, lo0);
+      mem = vs.mem;
+      const liveSet = new Set(vs.live.map((a) => a.id));
+      for (const g of vs.ghosts) {
+        ghostTicks++; maxAge = Math.max(maxAge, g.age); if (g.age >= 3) over++;
+        if (liveSet.has(g.id)) both++;
+        const l = last.get(g.id);
+        if (l && Math.abs(g.age - 1) < DT / 2 + 1e-9) {
+          const gp = ghostPose(h.world.course, g), hd = (l.heading * Math.PI) / 180;
+          const along = (gp.x - l.x) * Math.cos(hd) + (gp.y - l.y) * Math.sin(hd);
+          at1.push(Math.abs(along - l.v * g.age));
+        }
       }
+      for (const id of prevGhost) if (liveSet.has(id)) again++;
+      prevGhost = new Set(vs.ghosts.map((g) => g.id));
+      const lo = laneOf(h);
+      for (const a of vs.live) if (!a.player) { const l = lo(a.id); last.set(a.id, { x: a.x, y: a.y, heading: a.heading, v: l?.v ?? 0 }); }
+    } });
+    check(at1.length >= 5 && ghostTicks >= 100, `the case arose: ${ghostTicks} ghost-ticks, ${at1.length} ghosts measured at age 1 s, a ghost as old as ${maxAge.toFixed(2)} s  [M, this run]`);
+    check(at1.every((e) => e <= 0.5), `a ghost at 1 s is within 0.5 m of where its last-seen speed carries it along its lane (worst ${Math.max(...at1).toFixed(2)} m of ${at1.length})`);
+    check(maxAge >= 2.5 && over === 0, `no ghost is drawn at 3 s or older (${over} of ${ghostTicks}); the oldest seen was ${maxAge.toFixed(2)} s, so the 3 s fade was reached`);
+    check(again >= 3, `the case arose: ${again} cars that were ghosts one tick were seen again the next`);
+    check(both === 0, `a car seen again is live on that tick and never also a ghost (${both} ticks with both)`);
+  }
+
+  /* 3.4 DENSITY: the order holds, and the gap share is measured at the old and new counts [M, this run, seeds 1-4: tools/lib/highway-gaps.mjs; the full 20-seed figures are in the report]. */
+  {
+    const L = HIGHWAY_LEVELS;
+    check(L.easy.cars === 30 && L.medium.cars === 32 && L.hard.cars === 40, `the counts are easy 30 (unchanged), medium 32, hard 40 (${L.easy.cars}, ${L.medium.cars}, ${L.hard.cars})`);
+    check(L.easy.cars < L.medium.cars && L.medium.cars < L.hard.cars && L.easy.trucks < L.medium.trucks && L.medium.trucks < L.hard.trucks && L.easy.skill > L.medium.skill && L.medium.skill > L.hard.skill, "Easy < Medium < Hard still holds by cars, trucks and skill");
+    const seeds = [1, 2, 3, 4];
+    for (const [level, was] of [["medium", 40], ["hard", 55]]) {
+      const now = gapShare(level, L[level].cars, seeds), then = gapShare(level, was, seeds), a = [now.w1[0] + now.w2[0], now.w1[1] + now.w2[1]], b = [then.w1[0] + then.w2[0], then.w1[1] + then.w2[1]];
+      check(a[1] * DT >= 100 && b[1] * DT >= 100, `${level}: the case arose, ${(a[1] * DT).toFixed(0)} s of instruction windows at ${L[level].cars} cars and ${(b[1] * DT).toFixed(0)} s at ${was}  [M]`);
+      check(shareOf(a) > 0 && shareOf(a) < 1 && shareOf(b) > 0 && shareOf(b) < 1, `${level}: a sound driver has a gap in the instructed lane in ${(100 * shareOf(a)).toFixed(1)}% of those seconds at ${L[level].cars} cars and ${(100 * shareOf(b)).toFixed(1)}% at ${was} (seeds 1-4; recorded, not asserted to rise: the 20-seed hard figure did not)  [M]`);
+    }
+    for (const level of LEVELS) check((HIGHWAY_POOLS[level] ?? []).length >= 5, `${level}: the oracle's clean pool on the new counts holds ${(HIGHWAY_POOLS[level] ?? []).length} seeds (at least 5; section 2 drives them)`);
+  }
+
+  /* 3.5 THE FOLLOW MARK: the target the throttle draws is followTarget's for the car ahead in the lane, and none where nobody is. */
+  {
+    const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
+    check(/export const followFor = \(me, world, ahead = [^)]*\)\) => \(ahead\.stop \? null : followTarget\(me, headwayOf\(me, world\)\)\)/.test(src) && /drawSlider\(ctx, size, ctl\.state\.slider, me\.v, me\.grade \?\? 0, ahead\.stop, follow\)/.test(src) && /follow = followFor\(me, world, ahead\)/.test(src), "HighwayRun passes drawSlider ahead.stop and followFor(me, world, ahead), which is ahead.stop ? null : followTarget(me, headwayOf(me, world)), MapRoad's own line (source text)");
+    let withCar = 0, none = 0, same = 0, bad = 0;
+    runHighway(defOf("hard", seedH), oracle(), { maxS: 40, hook: (h) => {
+      const hw = headwayOf(h.me, h.world), ft = followTarget(h.me, hw);
+      if (hw) { withCar++; if (ft && typeof ft.at === "number") same++; else bad++; } else { none++; if (ft !== null) bad++; }
+    } });
+    check(withCar >= 100 && none >= 50, `the case arose: ${withCar} ticks with a car ahead in the lane and ${none} with none  [M, this run]`);
+    check(bad === 0 && same === withCar, `with a car ahead the follow target is followTarget's own (a slider position) on all ${withCar} ticks, and with none it is null (${bad} wrong)`);
+  }
+
+  /* 3.6 DRAWING ONLY: the sim is identical with the view computed and not, 20 sampled ticks, and the view never changes the poses it reads. */
+  const snap = (h) => JSON.stringify([h.world.t, h.me.s, h.me.off, h.me.v, h.world.actors.map((a) => [a.id, a.s, a.v, a.route])]);
+  const SA = [], SB = [];
+  let calls = 0, mutated = 0;
+  const drive = (on, out) => {
+    let n = 0, mem = new Map();
+    runHighway(defOf("medium", HIGHWAY_POOLS.medium[0] ?? 1), oracle(), { maxS: 30, hook: (h) => {
+      if (on) { const { mePose, poses } = posesOf(h), before = JSON.stringify(poses); mem = viewStep(mem, eyeAt(mePose, h.me), poses, h.world.t, laneOf(h)).mem; calls++; if (JSON.stringify(poses) !== before) mutated++; }
       if (n++ % 30 === 0 && out.length < 20) out.push(snap(h));
     } });
   };
-  drive(false, A1); drive(true, B1);
-  check(A1.length === 20 && B1.length === 20 && calls > 400, `the case arose: 20 ticks sampled in each run, the fog computed ${calls} times in the second  [M]`);
-  check(A1.every((x, i) => x === B1[i]) && mutated === 0, "the sim is identical with the fog on and off at all 20 sampled ticks (the player, the cars and the clock), and the fog never changes the poses it reads");
-  void fogHs; void endH;
+  drive(false, SA); drive(true, SB);
+  check(SA.length === 20 && SB.length === 20 && calls > 400, `the case arose: 20 ticks sampled in each run, the view computed ${calls} times in the second  [M]`);
+  check(SA.every((x, i) => x === SB[i]) && mutated === 0, "the sim is identical with the view on and off at all 20 sampled ticks (the player, the cars and the clock), and the view never changes the poses it reads");
 }
+/* the occluder's corners from a drawn pose with the check's own fractions of length and width, and the eye-inside test, stated here and not read from the module */
+function rect4(a, fl, fw) {
+  const h = ((a.heading ?? 0) * Math.PI) / 180, c = Math.cos(h), s = Math.sin(h), L = ((a.length ?? 4.5) * fl) / 2, W = ((a.width ?? 1.8) * fw) / 2;
+  return [[L, W], [L, -W], [-L, -W], [-L, W]].map(([u, v]) => ({ x: a.x + u * c - v * s, y: a.y + u * s + v * c }));
+}
+function inConvexIn(poly, p) { let pos = false, neg = false; for (let i = 0; i < poly.length; i++) { const o = poly[i], n = poly[(i + 1) % poly.length], d = (n.x - o.x) * (p.y - o.y) - (n.y - o.y) * (p.x - o.x); if (d > 1e-9) pos = true; else if (d < -1e-9) neg = true; } return !(pos && neg); }
+
 
 /* ---------------------------------------------------------------- 4 */
 console.log("\n4. THE SIGNAL YOU CAN FIND, AND THE FORGIVING RULE: A CHANGE IS MARKED noSignal ONLY IF NO INDICATOR TOWARD ITS SIDE WAS ON FROM 2 s BEFORE IT BEGAN TO ITS END");
