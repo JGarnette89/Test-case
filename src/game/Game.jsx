@@ -22,7 +22,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Play, RotateCcw, ChevronRight, Eye } from "lucide-react";
 import { readJSON, writeJSON } from "../storage.js";
 import { drawReasoning } from "./reason.js";
-import { drawRulers } from "./ruler.js";
+import { drawBeams } from "./beam.js";
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
 import { withGameBody } from "./look.js";
 import { SET_SIZE } from "./rounds.js";
@@ -372,8 +372,8 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
         if (px < 0 || px > size.w || py < 0 || py > size.h) continue;
         ctx.beginPath(); ctx.arc(px, py, Math.max(RING_MIN_PX, 3.2 * k), 0, Math.PI * 2); ctx.stroke();
       }
-      /* THE TIME RULERS (slice 17, ruler.js): a strip with ticks at 1, 2 and 3 s of travel at its speed now, on each relevant moving car's own lane. Information, never the answer. */
-      drawRulers(ctx, { ...view, size }, world, drawMe);
+      /* THE HEADLIGHT BEAMS (slice 20, beam.js): a pool of light ahead of each relevant moving car, reaching as far as it travels in 2 s at its speed now. Information, never the answer. */
+      drawBeams(ctx, { ...view, size }, world, drawMe);
       /* THE GHOSTS (slice 7, Jay: "a ghost car at the edge of the screen that becomes real once the car enters the players actual view"): an
          arriving or holding car whose own pose is off the screen is a translucent silhouette on ITS OWN PATH, at the first point 24 px inside the
          screen, more opaque as it closes, no number. Drawn as one filled silhouette of the car's box projected by the view (drawFrame is one pass

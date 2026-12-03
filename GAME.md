@@ -93,6 +93,13 @@ The decision point is the end of an acceleration lane, or the point where a merg
   - Checked in 20.3, with the positions restated in the check. Sabotage (the arm swung toward the curb) fired 5 lines.
   - **Exposed:** with the big pole faces gone, the dark asphalt squares at the corners beyond the curb show plainly. They are left for the intersection redesign Jay will lead.
 
+## The headlight beam, the line-of-sight fog and the indicator (slice 20; Jay, 3 December; BUILT)
+
+- **Jay on the gap cue:** the indicator "needs to show both distance and speed of the approaching vehicle, but without relying on the player interpreting numbers"; the ruler with seconds "takes the player completely out of the game". Slice 17's ruler is replaced by a **headlight beam** (`src/game/beam.js`): a pool of light on the road ahead of each relevant moving car, reaching the road it covers in 2 s at its speed now `[invented, for Jay]`. No ticks, text or number; it never changes with the verdict or the player's choice. Drawn once, in the 2D overlay, additively with the view's own projector, so it lies on the road under both looks.
+- **Jay on the highway fog:** "just draw fog around whatever isn't in the line of sight of the vehicle". The CHECK buttons, zone lifts, ghosts and `noCheck` are gone. Every frame, from the driver's eye (`sim/sight.js` `eyeOf`), each other vehicle's footprint casts a shadow away from the eye; a car or person inside a shadow is not drawn and the ground in it is hazed. **This is a game reading of sight, deliberately stronger than `sim/sight.js`, where only a box over 2 m hides: here every footprint, a car's included, casts a shadow `[invented, for Jay]`.** Drawing only: the sim's drivers perceive exactly as before. Highway only.
+- **Jay on the indicator:** "I was penalized for changing lanes but as far as I could tell I didn't have any way to indicate." The highway's indicator is now two visible buttons, LEFT and RIGHT (`src/game/signalbuttons.js`), lit and blinking while on, on until the change completes or it is tapped off.
+- **RULED `[Jay, 3 December]` (highway lane changes, the merge included):** a change is a fault only if no indicator toward that side was on at any moment from 2 s before the move began to its end (`noSignal`), or a driver reacts to the player entering their path (slice 17). `lateSignal` is dropped on the highway; **the accel-merge round (slice 14b) keeps its 2 s rule for now, Jay's call to make.**
+
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
 - **Jay: "Noted that cars dont ever swerve... Look into adding this at an opportune time, would add some good visual flare and maybe even cause some pileups from a poor merge."**

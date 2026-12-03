@@ -4,14 +4,17 @@
 
      1. The map loads, the drive starts clear, and the instructions fire in order and in time.
      2. An oracle completes the task with no fault, on at least 5 seeds per level (the pools).
-     3. The fog: a hazed car is not drawn; it is drawn within 2 s after its zone's check and not after; the cone is never hazed.
-     4. noCheck: a lane change without a check is marked; with a check 1 s before it is not.
+     3. The fog is line of sight (slice 20): a car behind another is not drawn, it is drawn once the line clears, an unshadowed car in any direction is drawn, the sim is unmoved.
+     4. The signal and the rule (slice 20): two visible buttons, a tap stays on until the change completes; a change is noSignal only with no indicator from 2 s before it to its end.
      5. The assist: it settles a car from 1 m off within 3 s, and never carries it over a line.
      6. missedExit arises in a constructed run that holds a through lane past the exit.
      7. Sets: 7 rounds, the last the highway, over 80 sets at each level.
    Usage: node tools/verify-highway.mjs
    ===================================================================== */
-import { highwayType, newHighway, hwTick, hwCheck, laneState, toExit, newFog, fogFilter, LIFTS, HIGHWAY_POOLS, CONE } from "../src/game/highway.js";
+import { highwayType, newHighway, hwTick, laneState, toExit, sightFog, eyeAt, footprintOf, HIGHWAY_POOLS } from "../src/game/highway.js";
+import { signalRects } from "../src/game/signalbuttons.js";
+import { controls, SLIDER_W } from "../src/iso/controls.js";
+import { readFileSync } from "node:fs";
 import { oracle, runHighway, speedSlider } from "./lib/highway-drive.mjs";
 import { SET_SIZE, drawSet } from "../src/game/rounds.js";
 import { drawLevelSet } from "../src/game/levelset.js";
@@ -67,84 +70,123 @@ for (const level of LEVELS) {
 }
 
 /* ---------------------------------------------------------------- 3 */
-console.log("\n3. THE FOG: A HAZED CAR IS NOT DRAWN, IT IS DRAWN WITHIN 2 S AFTER ITS ZONE'S CHECK AND NOT AFTER, THE CONE IS NEVER HAZED");
+console.log("3. THE FOG IS LINE OF SIGHT: A CAR BEHIND ANOTHER IS NOT DRAWN, THE SAME CAR IS DRAWN ONCE THE LINE CLEARS, ANY UNSHADOWED CAR IS DRAWN, THE SIM IS UNMOVED");
 {
-  const at = { x: 0, y: 0, heading: 30 };
-  const place = (id, bearing, dist) => { const a = ((at.heading + bearing) * Math.PI) / 180; return { id, x: Math.cos(a) * dist, y: Math.sin(a) * dist, heading: at.heading }; };
-  const me = { id: "me", player: true, x: 0, y: 0, heading: at.heading };
-  const behind = place("behind", 180, 50), leftRear = place("leftRear", -135, 60), rightRear = place("rightRear", 135, 60), ahead = place("ahead", 12, 200), farAhead = place("far", 0, 440), beyond = place("beyond", 0, 480);
-  const all = [me, behind, leftRear, rightRear, ahead, farAhead, beyond];
-  const shownIds = (f) => f.shown.map((a) => a.id);
-  const f0 = fogFilter(newFog(), { checks: [] }, all, at, 10);
-  check(shownIds(f0).includes("behind") === false && shownIds(f0).includes("leftRear") === false && shownIds(f0).includes("rightRear") === false, "no check: the cars behind and beside are not drawn (haze on)");
-  check(shownIds(f0).includes("ahead") && shownIds(f0).includes("far") && shownIds(f0).includes("me"), "no check: the car ahead in the cone, the one at the cone's far edge, and the player's own car are drawn");
-  check(!shownIds(f0).includes("beyond"), "no check: a car past the cone's range is not drawn");
-  /* the cone is never hazed, whatever checks have been made */
-  const coneAlways = [0, 1, 2, 3].every((i) => { const f = fogFilter(newFog(), { checks: [{ kind: "mirror", t: 10 - i * 0.7 }] }, all, at, 10); return shownIds(f).includes("ahead") && shownIds(f).includes("far"); });
-  check(coneAlways, "with checks coming and going, the cone's cars are drawn at every moment sampled");
-  /* the mirror check lifts the rear zone for 2 s, then a ghost for 2 s, then nothing */
-  const fog = newFog(), hs = { checks: [{ kind: "mirror", t: 10 }] }, seen = {};
-  for (let i = 0; i <= 60; i++) { const t = 10 + i * 0.1, f = fogFilter(fog, hs, all, at, t); seen[i] = { shown: shownIds(f).includes("behind"), ghost: f.ghosts.some((g) => g.id === "behind"), side: shownIds(f).includes("leftRear") || shownIds(f).includes("rightRear") }; }
-  check(seen[0].shown && seen[5].shown && seen[19].shown, "a mirror check draws the car behind from the check and to 1.9 s after it  [M]");
-  check(!seen[20].shown && !seen[21].shown && !seen[40].shown, "and not at 2.0 s or after: the haze is back (the car is not drawn)");
-  check(seen[20].ghost && seen[30].ghost && seen[38].ghost, "the car seen stays as a ghost from 2.0 s to 3.8 s");
-  check(!seen[40].ghost && !seen[60].ghost, "and the ghost is gone by 4.0 s");
-  check(!seen[5].side, "the mirror check does not lift the rear quarters (a side zone is its own check's)");
-  const fl = fogFilter(newFog(), { checks: [{ kind: "left", t: 10 }] }, all, at, 10.5), fr = fogFilter(newFog(), { checks: [{ kind: "right", t: 10 }] }, all, at, 10.5);
-  check(shownIds(fl).includes("leftRear") && !shownIds(fl).includes("rightRear") && !shownIds(fl).includes("behind"), "a LEFT check draws the left rear quarter and neither the right's nor the mirror's");
-  check(shownIds(fr).includes("rightRear") && !shownIds(fr).includes("leftRear"), "a RIGHT check draws the right rear quarter and not the left's");
-  check(LIFTS.left.length === 2 && LIFTS.right.length === 2 && LIFTS.mirror.length === 1 && CONE.half === 45, "the zones are the check's own: the side mirror and the shoulder, per side, and the mirror's");
-  /* ON REAL TRAFFIC, every tick of a drive, the geometry stated here: behind the car's side line with no check in the last 2 s is never drawn; ahead in the cone is always drawn */
-  let hazedN = 0, coneN = 0, bad = 0, badCone = 0;
-  const fogR = newFog();
-  const { hs: end } = runHighway(defOf("hard", HIGHWAY_POOLS.hard[0] ?? 1), oracle(), { maxS: 60, hook: (h) => {
-    const me2 = driverPose(h.me, h.world.course), poses = h.world.actors.filter((a) => !a.shadow && !a.offLane).map((a) => (a.player ? { ...driverPose(h.me, h.world.course), id: a.id, player: true } : { ...poseOf(h.world, a), id: a.id }));
-    const f = fogFilter(fogR, h, poses, me2, h.world.t), ids = new Set(f.shown.map((a) => a.id)), recent = h.checks.some((c) => h.world.t - c.t < 2.5);
+  const eye = { x: 0, y: 0 };
+  const car = (id, x, y, heading = 0) => ({ id, x, y, heading, length: 4.5, width: 1.8 });
+  const me = { id: "me", player: true, x: -2, y: 0, heading: 0 };
+  const idsOf = (list) => list.shown.map((a) => a.id);
+  /* the stated geometry: from the eye at the origin, a car 20 m ahead on the axis, one 40 m ahead behind it on the same line */
+  const A = car("A", 20, 0), B = car("B", 40, 0);
+  const behind = sightFog(eye, [me, A, B]);
+  check(idsOf(behind).includes("A") && idsOf(behind).includes("me"), "the nearer car, and the player's own, are drawn");
+  check(!idsOf(behind).includes("B") && behind.hidden.some((a) => a.id === "B"), "a car directly behind another, as seen from the eye, is NOT drawn");
+  const clear = sightFog(eye, [me, A, car("B", 40, 9)]);
+  check(idsOf(clear).includes("B"), "the same car 9 m to the side, once the line clears, IS drawn");
+  /* the case arose that the near car is what hides it: with the near car gone, the far one is drawn */
+  check(idsOf(sightFog(eye, [me, B])).includes("B"), "the case arose: the far car is drawn when the near car is not there (it was the near car that hid it)");
+  /* an unshadowed car in any direction is drawn */
+  const dirs = [car("N", 0, -30), car("S", 0, 30), car("W", -30, 0), car("E", 60, 12), car("NW", -25, -25), car("SE", 25, 25)];
+  const all8 = sightFog(eye, [me, ...dirs]);
+  check(dirs.every((d) => idsOf(all8).includes(d.id)), "with nothing in the way, a car ahead, behind, to either side and on the diagonals is drawn (no cone, no mirror)");
+  /* a truck's footprint is longer and wider and shadows more than a car's */
+  const wide = sightFog(eye, [me, { ...A, length: 12, width: 2.6, id: "T" }, car("C", 40, 2.2)]);
+  check(!idsOf(wide).includes("C"), "a wide footprint shadows what a car's would not (a truck at 20 m hides a car 2.2 m off its line at 40 m)");
+  /* ON REAL TRAFFIC every tick: the sight-line test, stated another way (the segment from the eye to a car's centre crosses another vehicle's footprint edge) agrees with the fog */
+  const segHit = (p, q, a, b) => {
+    const d = (o, u, v) => (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x);
+    return d(p, q, a) * d(p, q, b) < 0 && d(a, b, p) * d(a, b, q) < 0;
+  };
+  let hiddenN = 0, shownN = 0, mismatch = 0, behindCar = 0;
+  const fogHs = { ...newHighway(defOf("hard", HIGHWAY_POOLS.hard[0] ?? 1)) };
+  const { hs: endH } = runHighway(defOf("hard", HIGHWAY_POOLS.hard[0] ?? 1), oracle(), { maxS: 60, hook: (h) => {
+    const mePose = driverPose(h.me, h.world.course), poses = h.world.actors.filter((a) => !a.shadow && !a.offLane).map((a) => (a.player ? { ...mePose, id: a.id, player: true } : { ...poseOf(h.world, a), id: a.id }));
+    const e = eyeAt(mePose, h.me), f = sightFog(e, poses), hid = new Set(f.hidden.map((a) => a.id));
     for (const q of poses) {
       if (q.player) continue;
-      const d = Math.hypot(q.x - me2.x, q.y - me2.y), ang = Math.abs(norm((Math.atan2(q.y - me2.y, q.x - me2.x) * 180) / Math.PI - me2.heading));
-      if (ang > 100 && !recent) { hazedN++; if (ids.has(q.id)) bad++; }
-      if (ang < 40 && d < 400) { coneN++; if (!ids.has(q.id)) badCone++; }
+      if (Math.hypot(q.x - e.x, q.y - e.y) > 1400) continue;   // inside the shadows' reach (FOG_RANGE 1500) [instrument]
+      const blockers = poses.filter((o) => !o.player && o.id !== q.id);
+      const blocked = blockers.some((o) => { const fp = footprintOf(o); return fp.some((c, i) => segHit(e, q, c, fp[(i + 1) % 4])); });
+      if (blocked) behindCar++;
+      if (hid.has(q.id)) hiddenN++; else shownN++;
+      if (blocked !== hid.has(q.id)) mismatch++;
     }
   } });
-  check(hazedN > 100 && coneN > 100, `the case arose on a hard-level drive: ${hazedN} car-ticks behind with no recent check, ${coneN} in the cone  [M]`);
-  check(bad === 0, `no car behind with no check in the last 2.5 s was drawn (${bad} of ${hazedN})`);
-  check(badCone === 0, `every car well inside the cone was drawn (${badCone} missed of ${coneN})`);
-  void end;
+  check(hiddenN >= 50 && shownN >= 500 && behindCar >= 50, `the case arose on a hard-level drive: ${hiddenN} car-ticks hidden, ${shownN} drawn, ${behindCar} with another vehicle across the line of sight [M, this run]`);
+  check(mismatch === 0, `on every tick of that drive a car is hidden exactly when another vehicle's footprint crosses the line from the eye to it (${mismatch} disagreements of ${hiddenN + shownN})`);
+  /* DRAWING ONLY: the sim is identical with the fog on and off, 20 sampled ticks */
+  const snap = (h) => JSON.stringify([h.world.t, h.me.s, h.me.off, h.me.v, h.world.actors.map((a) => [a.id, a.s, a.v, a.route])]);
+  const A1 = [], B1 = [];
+  let calls = 0, mutated = 0;
+  const drive = (fogOn, out) => {
+    let n = 0;
+    runHighway(defOf("medium", HIGHWAY_POOLS.medium[0] ?? 1), oracle(), { maxS: 30, hook: (h) => {
+      if (fogOn) {
+        const mePose = driverPose(h.me, h.world.course), poses = h.world.actors.filter((a) => !a.shadow && !a.offLane).map((a) => (a.player ? { ...mePose, id: a.id, player: true } : { ...poseOf(h.world, a), id: a.id }));
+        const before = JSON.stringify(poses); sightFog(eyeAt(mePose, h.me), poses); calls++; if (JSON.stringify(poses) !== before) mutated++;
+      }
+      if (n++ % 30 === 0 && out.length < 20) out.push(snap(h));
+    } });
+  };
+  drive(false, A1); drive(true, B1);
+  check(A1.length === 20 && B1.length === 20 && calls > 400, `the case arose: 20 ticks sampled in each run, the fog computed ${calls} times in the second  [M]`);
+  check(A1.every((x, i) => x === B1[i]) && mutated === 0, "the sim is identical with the fog on and off at all 20 sampled ticks (the player, the cars and the clock), and the fog never changes the poses it reads");
+  void fogHs; void endH;
 }
 
 /* ---------------------------------------------------------------- 4 */
-console.log("\n4. noCheck: A LANE CHANGE WITHOUT A CHECK IS MARKED, WITH A CHECK 1 s BEFORE IT IS NOT");
+console.log("\n4. THE SIGNAL YOU CAN FIND, AND THE FORGIVING RULE: A CHANGE IS MARKED noSignal ONLY IF NO INDICATOR TOWARD ITS SIDE WAS ON FROM 2 s BEFORE IT BEGAN TO ITS END");
 {
-  /* a driver who does everything the oracle does, with the checks taken away (A) or taken every second from the stalk (B). Run to the first lane change after the merge. */
-  const drive = (mode, seed) => {
-    const o = oracle();
-    let lastCheck = -9, sigAt = null;
-    const policy = (hs) => {
-      const inp = o(hs);
-      if (mode === "A") return { ...inp, checks: [] };
-      if (inp.signal && sigAt == null) sigAt = hs.world.t;
-      if (!inp.signal) sigAt = null;
-      const t = hs.world.t, side = inp.signal;
-      const checks = side && t - sigAt >= 0.5 && t - lastCheck >= 1.0 ? [side] : [];
-      if (checks.length) lastCheck = t;
-      return { ...inp, checks };
-    };
-    let began = null;
-    const { hs } = runHighway(defOf("easy", seed), policy, { maxS: 40, hook: (h) => { if (h.mv && began == null) began = h.world.t - h.t0; } });
-    return { hs, began, noCheck: hs.events.filter((e) => e.id === "noCheck") };
-  };
-  for (const seed of HIGHWAY_POOLS.easy.slice(0, 3)) {
-    const A = drive("A", seed), B = drive("B", seed);
-    check(A.began != null, `seed ${seed}: the case arose: a lane change began with no check taken, at ${A.began?.toFixed(1)} s  [M]`);
-    check(A.noCheck.length >= 1, `seed ${seed}: a lane change with no check is marked noCheck (${A.noCheck.length})`);
-    check(B.began != null, `seed ${seed}: the case arose: a lane change began with a check a second before it, at ${B.began?.toFixed(1)} s  [M]`);
-    check(B.noCheck.length === 0, `seed ${seed}: and with a check a second before it, it is not marked (${B.noCheck.length})`);
+  const size = { w: 390, h: 760 }, rects = signalRects(size);
+  check(rects.length === 2 && rects[0].kind === "left" && rects[1].kind === "right", "two indicator buttons, LEFT and RIGHT");
+  check(rects.every((r) => r.w >= 44 && r.h >= 44 && r.x >= 0 && r.y >= 0 && r.x + r.w <= size.w - SLIDER_W && r.y + r.h <= size.h), "each is 44 px or more each way, on the screen, and clear of the pedal slider");
+  const a = rects[0], b = rects[1];
+  check(a.x + a.w <= b.x || b.x + b.w <= a.x, "and the two do not overlap");
+  const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
+  check(/for \(const r of signalRects\(size\)\) \{[\s\S]{0,400}roundRect\(r\.x, r\.y, r\.w, r\.h/.test(src) && /signalRects\(size\)\.find\(\(r\) => inRect\(r, q\.x, q\.y\)\)[\s\S]{0,120}ctl\.signal\(b\.kind\)/.test(src), "HighwayRun draws every rectangle signalRects gives, lit and blinking, and a tap inside one toggles the stalk (source text)");
+
+  /* A TAP SETS THE INDICATOR AND IT STAYS ON UNTIL THE CHANGE COMPLETES, driven as the screen drives it: the stalk is the controls object's, handed to hwTick every tick, and cleared when the sim cancels it. */
+  {
+    const o = oracle(), ctl = controls();
+    let hs = newHighway(defOf("easy", HIGHWAY_POOLS.easy[0] ?? 1)), tapped = null, onTicks = 0, offBeforeDone = 0, done = null, lane0 = null, after = 0;
+    for (let i = 0; i < 20 * 60 && !hs.end && done == null; i++) {
+      const inp = o(hs), l = laneState(hs.me, hs.world);
+      if (tapped == null && inp.signal) { ctl.signal(inp.signal); tapped = { dir: inp.signal, t: hs.world.t }; lane0 = `${l.pos}/${l.accel}`; }
+      const sent = ctl.state.signal;
+      hs = hwTick(hs, { steer: inp.steer, slider: inp.slider, signal: sent });
+      if (sent && !hs.me.signal) ctl.state.signal = null;
+      const l2 = laneState(hs.me, hs.world);
+      if (tapped && `${l2.pos}/${l2.accel}` === lane0) { if (ctl.state.signal === tapped.dir) onTicks++; else offBeforeDone++; }
+      else if (tapped) { done = hs.world.t; after = ctl.state.signal; }
+    }
+    check(tapped != null && done != null && onTicks >= 40, `the case arose: a tap set the ${tapped?.dir} indicator and the change completed ${(done - tapped?.t).toFixed(1)} s later; the stalk was on for ${onTicks} ticks of it  [M]`);
+    check(offBeforeDone === 0, `the indicator stayed on at every tick from the tap to the completed change (${offBeforeDone} ticks off)`);
+    check(after === null, "and the change cancels it, as a car's does");
   }
-  /* the window's far side, by the sim's own clock: a check made 4 s before a move is stale */
-  const hsA = newHighway(defOf("easy", HIGHWAY_POOLS.easy[0] ?? 1));
-  const stale = hwCheck(hsA, "left");
-  check(stale.checks.length === 1 && stale.checks[0].kind === "left" && stale.checks[0].t === hsA.world.t, "a check is recorded against the sim's clock, with its side");
+
+  /* THE RULE. A driver who is the oracle in everything but the indicator: A shows it only 0.3 s before its lane change is commanded, B never shows it. */
+  const shaped = (mode) => {
+    const o = oracle();
+    let shownAt = null, began = null;
+    const policy = (hs) => {
+      const inp = o(hs), t = hs.world.t;
+      /* late: the indicator goes on the moment the car has started to leave its lane (0.12 m off its centre), a few ticks before the sim counts a move as begun (0.2 m) */
+      let signal = null;
+      if (mode === "late" && inp.signal && Math.abs(hs.me.off ?? 0) > 0.12) { signal = inp.signal; shownAt = shownAt ?? t; }
+      return { ...inp, signal };
+    };
+    const run = runHighway(defOf("easy", HIGHWAY_POOLS.easy[0] ?? 1), policy, { maxS: 45, hook: (h) => { if (h.mv && began == null) began = h.world.t; } });
+    return { ...run, shownAt, began };
+  };
+  const late = shaped("late"), none = shaped("none"), ids = (r) => r.hs.events.map((e) => e.id);
+  const lead = late.began - late.shownAt;
+  check(late.began != null && late.shownAt != null && lead >= 0.1 && lead <= 0.5, `the case arose: a change began with the indicator on only ${lead.toFixed(2)} s before it (under the old 2 s)  [M]`);
+  check(!ids(late).includes("noSignal") && !ids(late).includes("lateSignal"), `a change with the indicator on only 0.3 s before the move is NOT marked: ${ids(late).join() || "no fault"}`);
+  check(none.began != null && none.trace.some((x, i, a) => i && x.pos !== a[i - 1].pos), "the case arose: a lane change was made with no indicator at all");
+  check(ids(none).includes("noSignal"), `a change with no indicator IS marked noSignal: ${ids(none).join()}`);
+  /* the dropped lines: lateSignal and noCheck are not faults on the highway any more */
+  const srcH = readFileSync(new URL("../src/game/highway.js", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  check(!/"lateSignal"|"noCheck"/.test(srcH), "highway.js has no lateSignal and no noCheck fault left (source text, comments removed)");
 }
 
 /* ---------------------------------------------------------------- 5 */
@@ -182,7 +224,7 @@ console.log("\n6. missedExit ARISES IN A CONSTRUCTED RUN THAT HOLDS A THROUGH LA
     if (!holding && !l.accel && l.pos < l.lanes - 1) holding = true;   // out of the exit-only lane: hold what we are in
     if (!holding) return o(hs);
     const base = o({ ...hs, n: -1 });
-    return { steer: base.steer, slider: base.slider, signal: null, checks: [] };
+    return { steer: base.steer, slider: base.slider, signal: null };
   };
   const seed = HIGHWAY_POOLS.easy[0] ?? 1;
   const { hs } = runHighway(defOf("easy", seed), policy);

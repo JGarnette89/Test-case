@@ -9,9 +9,10 @@
 
    FULL CONTROL: the car is stepped through `stepDriver` with the player's own pedal and wheel, as #/map does, with `assist` set LOW (ASSIST_LOW:
    Jay, "very minor lane assist to help users snap into a stable position"). The two things this file adds are the examiner's voice (the task, said
-   as an examiner says it, each step as soon as it is clear) and the fog of war (Jay: "the player actually can't see traffic unless they check
-   mirrors/blind spots ... When you make an observation check the fog is temporarily lifted"). THE FOG IS DRAWING ONLY: every car still drives and
-   still reacts exactly as in the sim; `fogFilter` reads the world and draws less of it, and nothing here is read back by the sim.
+   as an examiner says it, each step as soon as it is clear) and the fog (slice 20, Jay, 3 December: "just draw fog around whatever isn't in the line of sight of the vehicle. So the user
+   needs to look between gaps as their vehicle moves and try to predict the next opening"). THE FOG IS DRAWING ONLY: every car still drives and still reacts exactly as in the sim;
+   `sightFog` reads the drawn poses and draws less of them, and nothing here is read back by the sim. It is a game reading of sight, deliberately stronger than sim/sight.js (where only a
+   box over 2 m hides): every vehicle's FOOTPRINT, a car's included, casts a shadow away from the driver's eye [invented, for Jay].
 
    FAULTS ARE DERIVED, NEVER AUTHORED: what the player did (a signal, a check, a lane, a speed) against what the sim's traffic did.
    Severities are [invented, for Jay] unless marked.
@@ -23,7 +24,8 @@ import { stepDriver, withDriver } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact } from "../sim/scene.js";
 import { limitAt, poseOnGraph } from "../sim/graph.js";
-import { CHECKS } from "../sim/checks.js";
+import { eyeOf } from "../sim/sight.js";
+import { CAR } from "../sim/traffic.js";
 import { SIGNAL_LEAD, TRIGGERS } from "../sim/events.js";
 import { gapFor, changing } from "../sim/lanechange.js";
 import { sceneArgs, reactionsOf, FAILED_TO_YIELD, FORCED_BRAKE } from "./round.js";
@@ -37,13 +39,8 @@ import { faultWords } from "./words.js";
 /* THE LANE ASSIST: the share of the assist's full strength (player.js ASSIST: off 0, gentle 0.5, firm 1) [invented, for Jay: "very minor ... to snap into a stable position"]. Gentle is the
    map screen's default; this is under half of it. tools/verify-highway.mjs 5 holds that it settles a car and never carries it over a line. */
 export const ASSIST_LOW = 0.4;
-/* How long a check lifts the haze (s) [invented, for Jay], and how long a car seen in one stays as a fading ghost (s) [invented, for Jay]. */
-export const LIFT_S = 2;
-export const GHOST_S = 2;
-/* The clear cone ahead, the half-angle in degrees either side of the car's heading, and how far it reaches (m) [invented, for Jay: "the road AHEAD, a cone through the windshield"]. */
-export const CONE = { bearing: 0, half: 45, range: 450 };
-/* A check of a car's side counts for a lane change begun within this many seconds after it (s) [invented; the requirement itself is Jay's, "like a road test"]. */
-export const CHECK_WINDOW = 3;
+/* How far a shadow runs from the car that casts it (m) [instrument: far past the view, which is a few tens of metres across]. */
+export const FOG_RANGE = 1500;
 /* A lane change BEGINS when the car is this far off its lane's centre (m) [invented, instrument]: half a lane is where the sim re-bases it (drive.js laneChange), so this is the first of the move. */
 export const BEGIN_OFF = 0.2;
 /* The left lane is held this long before "Return to the right lane" (s) [invented, the spec's]. */
@@ -64,7 +61,6 @@ export const TIME_CAP = 180;
 export const SPEED_OVER = 10 / 3.6;
 export const SPEED_FOR = 3;
 /* The severities [invented, for Jay]; the signal faults and the reactions are the established ones (events.js TRIGGERS, round.js). */
-export const NO_CHECK = 2;
 export const WRONG_LANE = 2;
 export const SPEEDING = 3;
 export const MISSED_EXIT = 5;
@@ -104,7 +100,7 @@ export function highwayMap(trucks = 0.15) {
 export function highwayType(level = "easy") {
   const L = HIGHWAY_LEVELS[level], pool = HIGHWAY_POOLS[level] ?? [];
   return {
-    id: "highway", title: "The highway", task: "highway", highway: true, level, brief: "Merge onto the highway, change lanes around the traffic, and take your exit. You have the wheel. Check your mirrors and your blind spot: you cannot see what you have not looked at.",
+    id: "highway", title: "The highway", task: "highway", highway: true, level, brief: "Merge onto the highway, change lanes around the traffic, and take your exit. You have the wheel. Use your indicator, and look for the gaps: you cannot see through other vehicles.",
     say: "Take the highway", map: () => highwayMap(L.trucks), start: { road: "on-3", end: "end" }, skill: L.skill, cars: L.cars, pools: { now: pool, wait: [] },
   };
 }
@@ -195,16 +191,10 @@ export function newHighway(def) {
   const { world, me } = highwayWorld(def);
   const ex = exitOf(world.course);
   return {
-    def, world, me, ex, t0: world.t, end: null, events: [], checks: [], said: [{ n: 0, text: SAY[0](), t: world.t }], n: 0,
+    def, world, me, ex, t0: world.t, end: null, events: [], said: [{ n: 0, text: SAY[0](), t: world.t }], n: 0, sigLast: { left: -1e9, right: -1e9 },
     leftAt: null, rightSince: null, reached: [false, false, false], laneMiss: false, mv: null, settling: false, react: null, watchUntil: -1, speedSince: null, speeded: false,
     lanes: laneState(me, world).id, ranOut: 0, exited: false, tape: null,
   };
-}
-
-/* THE PLAYER'S CHECK (the three buttons): recorded against the sim's clock. `which` is "left", "mirror" or "right". */
-export function hwCheck(hs, which) {
-  if (hs.end || !CHECKS[which === "mirror" ? "mirror" : `mirror-${which}`]) return hs;
-  return { ...hs, checks: [...hs.checks, { kind: which, t: hs.world.t }] };
 }
 
 const event = (hs, id, severity, extra = {}) => ({ id, t: hs.world.t, severity, praise: false, ...extra });
@@ -222,17 +212,20 @@ export function hwTick(hs, inp) {
   }
   const t = world.t, events = [];
   let { laneMiss, mv, settling, react, watchUntil, speedSince, speeded, n, leftAt, rightSince, reached, said } = hs;
+  /* THE INDICATOR'S MEMORY: the last moment each side's indicator was on (the player's own stalk this tick). */
+  const sigLast = { ...hs.sigLast }; if (inp.signal === "left" || inp.signal === "right") sigLast[inp.signal] = t;
   const lane = laneState(me, world), was = laneState(prev.me, prev.world);
-  /* A MOVE BEGINS when the car is BEGIN_OFF off its lane's centre, and is judged on its signal and its check at that moment (one move, one judgement). */
+  /* A MOVE BEGINS when the car is BEGIN_OFF off its lane's centre. THE RULE [Jay, 3 December: "forgiving about the player changing lanes as long as they indicate at all and don't cause anyone to take
+     defensive action"]: it is a noSignal only if no indicator toward that side was on at any moment from SIGNAL_LEAD s before the move began to the move's end; judged when the move ends. A late
+     indicator is not a fault here (lateSignal is dropped on the highway). */
   if (!mv && !settling && Math.abs(me.off ?? 0) > BEGIN_OFF && !c.fresh?.length) {
-    const dir = me.off < 0 ? "left" : "right", on = world.signalOn, lead = on && on.dir === dir && me.signal === dir ? t - on.since : null;
-    mv = { t, dir, from: hs.lanes, lead };
-    if (lead == null) events.push(event(hs, "noSignal", TRIGGERS.noSignal.severity, { words: faultWords("noSignalMerge") }));
-    else if (lead < SIGNAL_LEAD - 1e-6) events.push(event(hs, "lateSignal", TRIGGERS.lateSignal.severity, { words: faultWords("lateSignalMerge") }));
-    if (!hs.checks.some((k) => k.kind === dir && t - k.t >= 0 && t - k.t <= CHECK_WINDOW)) events.push(event(hs, "noCheck", NO_CHECK));
+    const dir = me.off < 0 ? "left" : "right";
+    mv = { t, dir, from: hs.lanes, sigOk: sigLast[dir] >= t - SIGNAL_LEAD - 1e-6 };
   }
+  if (mv && !mv.sigOk && inp.signal === mv.dir) mv = { ...mv, sigOk: true };
   /* The move is done when the sim has re-based the car into the next lane; the stalk cancels as a car's does, and the cars level with or behind it are watched for a reaction. */
   if (mv && (lane.pos !== was.pos || lane.accel !== was.accel)) {
+    if (!mv.sigOk) events.push(event(hs, "noSignal", TRIGGERS.noSignal.severity, { words: faultWords("noSignalMerge") }));
     me = { ...me, signal: null };
     react = { entitled: behindIn(world, me), cars: {} }; watchUntil = t + MERGE_WATCH;
     mv = null; settling = true;
@@ -267,15 +260,13 @@ export function hwTick(hs, inp) {
   }
   /* A step still not done when the call comes is not yet a fault (the return to the right lane takes about 13 s, and the call is the latest 1 km out): the wrong lane is the car not in the right one EXIT_LANE_M before the gore. */
   if (n === 3 && !laneMiss && !right && dist <= EXIT_LANE_M && !hs.exited) { events.push(event(hs, "wrongLane", WRONG_LANE)); laneMiss = true; }
-  /* The exit: the signal on SIGNAL_LEAD s before the car takes the ramp, the same rule as a lane change. */
+  /* The exit: a right indicator on at some moment in the SIGNAL_LEAD s before the car takes the ramp, the same rule as a lane change. */
   let exited = hs.exited, end = null;
   if (hs.ex && me.k === hs.ex.k) {
     const p = world.course.at[me.k].layout.paths[me.route], toRoad = world.course.at[me.k].layout.legs[p.to]?.road;
     if (!exited && me.s > p.stopAt && toRoad === EXIT_ROAD) {
       exited = true;
-      const on = world.signalOn, lead = on && on.dir === "right" && me.signal === "right" ? t - on.since : null;
-      if (lead == null) events.push(event(hs, "noSignal", TRIGGERS.noSignal.severity, { words: faultWords("noSignalMerge") }));
-      else if (lead < SIGNAL_LEAD - 1e-6) events.push(event(hs, "lateSignal", TRIGGERS.lateSignal.severity, { words: faultWords("lateSignalMerge") }));
+      if (!(sigLast.right >= t - SIGNAL_LEAD - 1e-6)) events.push(event(hs, "noSignal", TRIGGERS.noSignal.severity, { words: faultWords("noSignalMerge") }));
     }
     if (toRoad === EXIT_ROAD && me.s > p.clearAt + EXIT_PAST) end = { why: "through" };
     else if (toRoad !== EXIT_ROAD && me.s > p.clearAt) { end = { why: "missedExit" }; events.push(event(hs, "missedExit", MISSED_EXIT)); }
@@ -285,7 +276,7 @@ export function hwTick(hs, inp) {
   if (!end && t - hs.t0 > TIME_CAP) end = { why: "time" };
   me = afterContact(me, c, world).me;
   world = withDriver(world, me);
-  return { ...hs, me, world, events: [...hs.events, ...events], laneMiss, mv, settling, react, watchUntil, speedSince, speeded, n, leftAt, rightSince, reached, said, exited, lanes: lane.id, end };
+  return { ...hs, me, world, sigLast, events: [...hs.events, ...events], laneMiss, mv, settling, react, watchUntil, speedSince, speeded, n, leftAt, rightSince, reached, said, exited, lanes: lane.id, end };
 }
 
 /* THE VERDICT, in the round card's own shape (round.js verdictOf): faults by id with a count, the stars by the worst of them [invented, for Jay: the round's table]. */
@@ -301,51 +292,39 @@ export function highwayVerdict(hs) {
   return { stars, why: hs.end?.why ?? null, faults, praise: [], notes: [], made: null, task: "highway", delay: null, timingStars: null, openAtFreeze: false, hazard: null };
 }
 
-/* ------------------------------------------------------------------ the fog of war: drawing only */
+/* ------------------------------------------------------------------ the fog: what the player's car cannot see, drawing only */
 
-/* A zone is a sector about the car: { bearing, half, range } in degrees clockwise from the heading (sim/checks.js CHECKS' own bearings) and metres. */
-const zoneOf = (kind, half, range) => ({ kind, bearing: CHECKS[kind].bearing, half, range });
-/* What each check lifts [invented, for Jay]: the rear-view mirror is straight behind, a side check is the side mirror's rear quarter and the shoulder check's blind spot (the spec's "the rear quarter and the blind spot"). */
-export const LIFTS = {
-  mirror: [zoneOf("mirror", 30, 160)],
-  left: [zoneOf("mirror-left", 28, 130), zoneOf("shoulder-left", 50, 22)],
-  right: [zoneOf("mirror-right", 28, 130), zoneOf("shoulder-right", 50, 22)],
-};
-const norm = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
-/* Is the point (x, y) in the zone, from a car at `at` ({ x, y, heading } degrees)? */
-export function inZone(z, at, x, y) {
-  const dx = x - at.x, dy = y - at.y, dist = Math.hypot(dx, dy);
-  if (dist > z.range) return false;
-  if (dist < 1e-6) return true;
-  return Math.abs(norm((Math.atan2(dy, dx) * 180) / Math.PI - at.heading - z.bearing)) <= z.half;
+/* A vehicle's footprint corners from its drawn pose { x, y, heading (degrees), length, width }. */
+export function footprintOf(a) {
+  const h = (((a.heading ?? a.rot) ?? 0) * Math.PI) / 180, c = Math.cos(h), s = Math.sin(h), L = (a.length ?? CAR.length) / 2, W = (a.width ?? CAR.width) / 2;
+  return [[L, W], [L, -W], [-L, -W], [-L, W]].map(([u, v]) => ({ x: a.x + u * c - v * s, y: a.y + u * s + v * c }));
 }
-/* The zones a check made at time `t0` lifts at time `t`: for LIFT_S. */
-export const liftedAt = (checks, t) => checks.filter((c) => t - c.t >= 0 && t - c.t < LIFT_S).flatMap((c) => LIFTS[c.kind] ?? []);
-/* The world polygon of a zone, for the haze to be cut away from. */
-export function zonePolygon(z, at, n = 14) {
-  const h = (at.heading * Math.PI) / 180, b0 = h + (z.bearing - z.half) * Math.PI / 180, span = (2 * z.half * Math.PI) / 180, pts = [{ x: at.x, y: at.y }];
-  for (let i = 0; i <= n; i++) { const a = b0 + (span * i) / n; pts.push({ x: at.x + Math.cos(a) * z.range, y: at.y + Math.sin(a) * z.range }); }
-  return pts;
-}
+const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+const inConvex = (poly, p) => { let pos = false, neg = false; for (let i = 0; i < poly.length; i++) { const d = cross(poly[i], poly[(i + 1) % poly.length], p); if (d > 1e-9) pos = true; else if (d < -1e-9) neg = true; } return !(pos && neg); };
 
-export const newFog = () => ({ seen: new Map() });
-/* WHAT THE PLAYER SEES OF THE TRAFFIC at time `t`: the drawn actors (poses { id, x, y, heading, player }) in the clear cone, or in a zone a check lifted; the player's own car always. A car seen in a check and
-   now out of sight stays at the place it was seen as a ghost for GHOST_S, fading. Returns { shown, ghosts: [{ pose, alpha }] }. `fog` is the memory of what was seen (newFog). */
-export function fogFilter(fog, hs, actors, at, t) {
-  const live = liftedAt(hs.checks, t), shown = [], now = new Set();
+/* THE SHADOW a footprint casts from `eye`: the quad between its two silhouette corners and the points FOG_RANGE out along the eye's sight lines through them. Null where the eye is inside the footprint. */
+export function shadowOf(eye, a) {
+  const foot = footprintOf(a);
+  if (inConvex(foot, eye)) return null;
+  const mid = Math.atan2(a.y - eye.y, a.x - eye.x), norm = (d) => Math.atan2(Math.sin(d), Math.cos(d));
+  let lo = null, hi = null;
+  for (const q of foot) { const d = norm(Math.atan2(q.y - eye.y, q.x - eye.x) - mid); if (!lo || d < lo.d) lo = { d, q }; if (!hi || d > hi.d) hi = { d, q }; }
+  const far = (q) => { const dx = q.x - eye.x, dy = q.y - eye.y, m = Math.hypot(dx, dy) || 1; return { x: eye.x + (dx / m) * FOG_RANGE, y: eye.y + (dy / m) * FOG_RANGE }; };
+  return { id: a.id, foot, quad: [lo.q, hi.q, far(hi.q), far(lo.q)] };
+}
+/* WHAT THE PLAYER SEES OF THE TRAFFIC: `actors` are the drawn poses ({ id, x, y, heading, length, width, player }), `eye` the driver's eye in the plane. Every other vehicle casts a shadow; a vehicle
+   whose centre is inside another's shadow or footprint is not drawn. A person is hidden the same way but casts nothing. The player's own car is always drawn and casts nothing; everything not shadowed is clear, in every direction. Pure: it reads
+   the poses and returns lists, and nothing reads them back. Returns { shown, hidden, shadows }. */
+export function sightFog(eye, actors) {
+  const shadows = [];
+  for (const a of actors) { if (a.player || a.ped) continue; const sh = shadowOf(eye, a); if (sh) shadows.push(sh); }
+  const shown = [], hidden = [];
   for (const a of actors) {
     if (a.player) { shown.push(a); continue; }
-    const cone = inZone(CONE, at, a.x, a.y), lifted = !cone && live.some((z) => inZone(z, at, a.x, a.y));
-    if (cone || lifted) {
-      shown.push(a); now.add(a.id);
-      fog.seen.set(a.id, { pose: a, t, via: cone ? "cone" : "check" });
-    }
+    const p = { x: a.x, y: a.y }, covered = shadows.some((sh) => sh.id !== a.id && (inConvex(sh.quad, p) || inConvex(sh.foot, p)));
+    (covered ? hidden : shown).push(a);
   }
-  const ghosts = [];
-  for (const [id, s] of fog.seen) {
-    if (now.has(id)) continue;
-    if (t - s.t >= GHOST_S || t < s.t) { fog.seen.delete(id); continue; }
-    if (s.via === "check") ghosts.push({ id, pose: s.pose, alpha: 1 - (t - s.t) / GHOST_S });
-  }
-  return { shown, ghosts };
+  return { shown, hidden, shadows };
 }
+/* The driver's eye in the plane, the sim's own (sight.js eyeOf) from the player's drawn pose. */
+export const eyeAt = (pose, me) => eyeOf(pose, me);

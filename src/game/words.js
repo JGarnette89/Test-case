@@ -35,7 +35,6 @@ export const WORDS = {
   undueDelay: "You waited well after the road was yours.",
   forcedBrake: "You made another driver brake hard.",
   /* The highway drive (slice 19). */
-  noCheck: "You changed lanes without checking first.",
   wrongLane: "You were not in the lane the examiner asked for.",
   speeding: "You drove well over the limit.",
   missedExit: "You missed your exit.",
