@@ -138,3 +138,26 @@ Commit in the worktree. Do not push.
    - Pursuit needs free driving, so it fits Endless, the highway drive and later the town.
    - The intersection rounds give a go-or-wait choice, so a pursuit cannot start there.
    - In free driving in the city, heat can come from what is already detected: a red run, speeding, contact, and a reaction forced.
+
+## REVIEW OUTCOME (planner, 3 December)
+
+**Accepted after two planner passes.** Merged onto 14a2433. On the merged tree, each run alone:
+- verify-rounds ALL PASSED, 749 ok `[M]`;
+- verify-endless, verify-highway (93), verify-three (43), verify-core, verify-screens: all passed;
+- the build: play chunk 168.2 kB gzipped.
+
+**The rulings:**
+1. **The cap.** 50 cars in a 2.1 km window never crowded the player. 160 could not be held at 700 m, and neither could 70 (11 s under 80%) `[M]`. The cap is 60, reached at wave 11.
+2. **The close-call line is retired as an instrument error.** A swimmer that takes only sound gaps cannot show more close calls. "Harder to swim through" is now asserted as the share of seconds with a sound gap into a neighbouring lane `[M]`:
+
+   | | Wave 1 | Wave 6 | Cap |
+   |---|---|---|---|
+   | Sound gap open | 100% | 77.6% | 33.6% |
+   | Cars within 300 m | 4.8 | 15.2 | 24.8 |
+
+**Survival `[M]`:** the swimmer ended in contact on 4 of 10 seeds within 10 minutes (waves 6, 14, 14 and 18).
+
+**Thin spots:**
+- **The escalation-off sabotage** fired 9 lines on 200 s runs. The gap-share ordering line itself was not reached: its case-arose line fired first, which reads "cannot tell", not a pass.
+- **A check-runner blind spot:** `tools/affected.mjs` said verify-rounds was unaffected, but verify-rounds reads `Game.jsx` as text. The reviewer ran it anyway.
+- **The cap of 60** is what this machine's sim holds. Jay's phone frame time is unread.
