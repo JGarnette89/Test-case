@@ -12,16 +12,19 @@
      7. Sets: 7 rounds, the last the highway, over 80 sets at each level.
    Usage: node tools/verify-highway.mjs
    ===================================================================== */
-import { highwayType, newHighway, hwTick, laneState, toExit, viewCone, viewPolygon, inPolygon, viewStep, ghostPose, eyeAt, HIGHWAY_POOLS, HIGHWAY_LEVELS } from "../src/game/highway.js";
+import { highwayType, newHighway, hwTick, laneState, toExit, viewCone, viewPolygon, inPolygon, viewStep, ghostPose, eyeAt, HIGHWAY_POOLS, HIGHWAY_LEVELS, HIGHWAY_MERGE_POOLS, HIGHWAY_MERGE_POOLS_RUN, highwayVerdict, adjacent, speedZoom } from "../src/game/highway.js";
+import { limitAt } from "../src/sim/graph.js";
+import { lensOf } from "../src/iso/project.js";
+import { zoomFor, LEAD_MAX, LEAD_MIN, LEAD_SECONDS } from "../src/iso/chase.js";
 import { gapShare, shareOf } from "./lib/highway-gaps.mjs";
 import { signalRects } from "../src/game/signalbuttons.js";
 import { controls, SLIDER_W } from "../src/iso/controls.js";
 import { readFileSync } from "node:fs";
 import { oracle, runHighway, speedSlider } from "./lib/highway-drive.mjs";
-import { SET_SIZE, drawSet } from "../src/game/rounds.js";
+import { SET_SIZE, drawSet, TYPES } from "../src/game/rounds.js";
 import { drawLevelSet } from "../src/game/levelset.js";
 import { poseOf, DT } from "../src/sim/crossing.js";
-import { driverPose, followTarget, headwayOf } from "../src/sim/drive.js";
+import { driverPose, followTarget, headwayOf, START_NEAR } from "../src/sim/drive.js";
 import { yawRateFor } from "../src/sim/player.js";
 import { LANE } from "../src/map/format.js";
 
@@ -47,12 +50,13 @@ for (const level of LEVELS) {
   const { hs } = runHighway(defOf(level, seed), oracle(), { hook });
   check(ticks > 90 && Number.isFinite(minD), `${level}: the first 5 s were measured against the other cars (${ticks} ticks, ${hs.world.actors.length} actors)  [M]`);
   check(minD > 4.5 && hs.events.every((e) => e.t - hs.t0 >= 5), `${level}: the drive starts clear: nearest car ${minD.toFixed(1)} m centre to centre over 5 s, no fault and no contact in them  [M]`);
-  check(calls.map((c) => c.n).join() === "0,1,2,3" && hs.said.map((s) => s.n).join() === "0,1,2,3", `${level}: the four instructions are said once each, in order (merge, left lane, return, exit)`);
+  /* REVISED IN SLICE 23: the drive begins merged, so the merge instruction (0) is gone; n starts at 0 (nothing said) and the three that are said are left lane, return, exit. */
+  check(calls.map((c) => c.n).join() === "0,1,2,3" && hs.said.map((s) => s.n).join() === "1,2,3", `${level}: the three instructions are said once each, in order (left lane, return, exit)`);
   const c1 = calls.find((c) => c.n === 1), c2 = calls.find((c) => c.n === 2), c3 = calls.find((c) => c.n === 3);
-  check(c1 && !c1.accel && c1.pos === c1.lanes - 1, `${level}: "move into the left lane" is said once the car is merged and in the right lane (seed ${seed})`);
+  check(c1 && !c1.accel && c1.pos === c1.lanes - 1, `${level}: "move into the left lane" is said once the car is settled in the right lane (seed ${seed})`);
   /* the case arose: the left lane was held and the return said */
-  check(hs.said.length === 4 && hs.reached[1], `${level}: the left lane was reached, so the return is judged`);
-  check(hs.said[2].t - hs.said[1].t >= 5, `${level}: "return to the right lane" came ${(hs.said[2].t - hs.said[1].t).toFixed(1)} s after the left lane was asked, over the 5 s hold  [M]`);
+  check(hs.said.length === 3 && hs.reached[1], `${level}: the left lane was reached, so the return is judged`);
+  check(hs.said[1].t - hs.said[0].t >= 5, `${level}: "return to the right lane" came ${(hs.said[1].t - hs.said[0].t).toFixed(1)} s after the left lane was asked, over the 5 s hold  [M]`);
   check(c3 && c3.toExit >= 1000, `${level}: "take the exit" was said ${c3?.toExit.toFixed(0)} m before the gore, at least 1 km  [M]`);
   check(hs.end?.why === "through", `${level}: and the oracle took the exit ramp past the gore: ${hs.end?.why}`);
 }
@@ -334,6 +338,196 @@ console.log("\n7. SETS: 7 ROUNDS, THE LAST THE HIGHWAY, OVER 80 SETS AT EACH LEV
   let ok = 0;
   for (let i = 1; i <= 80; i++) { const s = drawSet(i * 104729); if (s.length === 7 && s[6].type.id === "highway") ok++; }
   check(ok === 80, `rounds.js drawSet: 80 sets of 80 are 7 rounds ending in the highway (${ok})  [M]`);
+}
+
+
+/* ================================================================ SLICE 23: the merge driven by hand, the highway begun merged, speed you can feel
+   Every negative line has its case-arose line directly above it. */
+const mdefOf = (level, seed) => ({ ...highwayType(level, "merge"), seed });
+const MERGE_POOLS = HIGHWAY_MERGE_POOLS;
+
+/* ---------------------------------------------------------------- 8 */
+console.log("\n8. THE MERGE ROUND: THE HIGHWAY'S ON-RAMP, DRIVEN BY HAND; " + HIGHWAY_MERGE_POOLS_RUN);
+{
+  for (const level of LEVELS) {
+    const pool = MERGE_POOLS[level] ?? [];
+    check(pool.length >= 5, `${level}: the merge pool holds ${pool.length} seeds (at least 5)`);
+    let clean = 0, secs = [], startOk = 0, ends = new Set();
+    for (const seed of pool.slice(0, 5)) {
+      const def = mdefOf(level, seed), hs0 = newHighway(def), l0 = laneState(hs0.me, hs0.world);
+      /* the start is stated here, not read from the module: the ramp (road on-3, one lane, not yet the acceleration lane) at 40 km/h to a km/h */
+      if (l0.road === "on-3" && l0.lanes === 1 && !l0.accel && Math.abs(hs0.me.v * 3.6 - 40) < 0.5 && hs0.me.s > 0 && hs0.me.s < 150) startOk++;
+      const { hs } = runHighway(def, oracle());
+      ends.add(hs.end?.why);
+      if (hs.end?.why === "merged" && hs.events.length === 0) { clean++; secs.push(hs.world.t - hs.t0); }
+      else console.log(`      seed ${seed}: ${hs.end?.why} ${hs.events.map((e) => e.id).join()}`);
+    }
+    check(startOk === 5, `${level}: the round starts on the on-ramp (road on-3, before its acceleration lane) at 40 km/h, ${startOk} of 5 seeds  [M]`);
+    check(clean === 5, `${level}: the oracle completes the merge clean (ends "merged", no fault) on ${clean} of the first 5 pool seeds (${secs.map((s) => s.toFixed(0)).join(", ")} s)  [M]`);
+  }
+
+  /* THE ACCELERATION ARC IS THE PLAYER'S OWN: a player who never touches the pedal (slider 0, no steer) is not brought up to the traffic's speed, and the round ends on running out of the lane or the time cap, never "merged" */
+  {
+    const def = mdefOf("easy", MERGE_POOLS.easy[0]);
+    const { hs, trace } = runHighway(def, () => ({ steer: 0, slider: 0, signal: null }), { maxS: 70 });
+    const vMax = Math.max(...trace.map((x) => x.v));
+    check(vMax < 100 / 3.6 * 0.9, `the case: a hands-off player's speed never reached the traffic's (${(vMax * 3.6).toFixed(0)} km/h at most, against 100)  [M]`);
+    check(hs.end != null && hs.end.why !== "merged", `and the round is not "merged" for it: ended ${hs.end?.why}`);
+  }
+
+  /* NO SIGNAL: the oracle in everything but the indicator; the merge is made and is marked noSignal */
+  const mshaped = (mode, seed = MERGE_POOLS.easy[0]) => {
+    const o = oracle();
+    let shownAt = null, began = null;
+    const policy = (hs) => {
+      const inp = o(hs), t = hs.world.t;
+      let signal = null;
+      if (mode === "late" && inp.signal && Math.abs(hs.me.off ?? 0) > 0.12) { signal = inp.signal; shownAt = shownAt ?? t; }
+      if (mode === "on") signal = inp.signal;
+      return { ...inp, signal };
+    };
+    const run = runHighway(mdefOf("easy", seed), policy, { maxS: 70, hook: (h) => { if (h.mv && began == null) began = h.world.t; } });
+    return { ...run, shownAt, began };
+  };
+  const none = mshaped("none"), late = mshaped("late"), on = mshaped("on"), ids = (r) => r.hs.events.map((e) => e.id);
+  const moved = (r) => r.hs.end?.why === "merged" && r.began != null;
+  check(moved(none), `the case arose: the merge was made with no indicator at all (ended ${none.hs.end?.why})`);
+  check(ids(none).includes("noSignal"), `a merge with no indicator IS marked noSignal: ${ids(none).join()}`);
+  const lead = late.began - late.shownAt;
+  check(moved(late) && late.shownAt != null && lead >= 0.1 && lead <= 0.5, `the case arose: a merge began with the indicator on only ${lead.toFixed(2)} s before it (under the old 2 s)  [M]`);
+  check(!ids(late).includes("noSignal") && !ids(late).includes("lateSignal"), `a merge with the indicator on only 0.3 s before the move is NOT marked: ${ids(late).join() || "no fault"}`);
+  check(moved(on), "the case arose: a merge made with the indicator on (the oracle's own) ran to the end");
+  check(!ids(on).includes("noSignal"), `and a merge with the indicator on is not marked noSignal: ${ids(on).join() || "no fault"}`);
+
+  /* A SLOW MERGE IN FRONT OF A CAR: at 50 km/h, with the lane's nearest car put 6 m behind the player's tail and closing at 4 m/s over it (invented, as verify-rounds 26.11b's cut-in: a gap no sound driver takes),
+     the car's own reaction marks it by slice 17's path rule (round.js reactionsOf): failedToYield, forcedBrake when it braked past the sim's harsh threshold. There is no "too slow" fault. */
+  const cutIn = (level, seed, { cut = true, kmh = 50 } = {}) => {
+    const def = mdefOf(level, seed), fixed = kmh / 3.6;
+    let hs = newHighway(def), armed = !cut, built = null, onTicks = 0;
+    const o = oracle({ fixed, takeGap: () => (armed ? true : false) });
+    for (let i = 0; i < 20 * 70 && !hs.end; i++) {
+      const inp = o(hs), l = laneState(hs.me, hs.world);
+      if (!armed && l.accel && hs.me.s > l.path.clearAt + 1 && inp.signal === "left") onTicks++;
+      if (!armed && onTicks >= 44) {
+        const nb = adjacent(hs.world, hs.me, -1), car = nb?.behind ?? nb?.ahead;
+        if (!car) return { built: false };
+        const L = hs.world.course.at[hs.me.k].layout, p = L.paths[hs.me.route], q = L.paths[car.route], s = q.length - ((p.length - hs.me.s) + 4.5 + 6);
+        if (s < q.stopAt + 1) return { built: false };
+        hs = { ...hs, world: { ...hs.world, actors: hs.world.actors.map((a) => (a.id === car.id ? { ...a, s, v: hs.me.v + 4, lc: null } : a)) } };
+        built = { car: car.id, v: hs.me.v }; armed = true;
+      }
+      hs = hwTick(hs, inp);
+    }
+    return { built: built != null || !cut, car: built?.car, hs, v: built?.v };
+  };
+  const seeds = MERGE_POOLS.easy.slice(0, 12), runs = seeds.map((sd) => ({ sd, ...cutIn("easy", sd) })).filter((r) => r.built && r.hs);
+  const marked = runs.filter((r) => r.hs.events.some((e) => (e.id === "failedToYield" || e.id === "forcedBrake") && e.by === r.car));
+  console.log(`        ${runs.length} cut-ins built over ${seeds.length} seeds, ${marked.length} marked by the car's reaction [M, this run]`);
+  check(runs.length >= 5, `EXPOSURE: ${runs.length} cut-ins built (at least 5): a car put 6 m behind the player's tail in the lane, the player at ${(runs[0]?.v * 3.6).toFixed(0)} km/h`);
+  check(runs.every((r) => r.hs.events.some((e) => e.id === "ranOutOfLane" || e.id === "failedToYield" || e.id === "forcedBrake" || e.id === "collision") || r.hs.end?.why === "merged"), "each ran its course (merged, or a fault of the lane)");
+  check(marked.length >= 3, `EXPOSURE: ${marked.length} of the constructed merges at 50 km/h in front of a car are marked failedToYield or forcedBrake BY THAT CAR (at least 3)`);
+  check(runs.every((r) => !r.hs.events.some((e) => e.id === "tooSlow" || e.id === "slow" || e.id === "underLimit")), "and no separate too-slow fault exists: none is raised in any of them");
+  /* the same 50 km/h merge with nobody put behind is not marked by a reaction (its case arose: it merged) */
+  const alone = seeds.map((sd) => ({ sd, ...cutIn("easy", sd, { cut: false }) })).filter((r) => r.hs && r.hs.end?.why === "merged");
+  const aloneBad = alone.filter((r) => r.hs.events.some((e) => e.id === "failedToYield" || e.id === "forcedBrake"));
+  console.log(`        the same 50 km/h merge with nobody put behind: ${alone.length} merged, ${aloneBad.length} marked by a reaction [M, this run]`);
+  check(alone.length >= 5, `EXPOSURE: ${alone.length} merges at 50 km/h with no car put behind them were made (at least 5)`);
+  check(aloneBad.length < marked.length, `a 50 km/h merge with nobody put behind it is marked by a reaction less often (${aloneBad.length} of ${alone.length}) than the same merge with a car put behind (${marked.length} of ${runs.length})`);
+
+  /* THE ENDS: running out of the lane ends it (ranOutOfLane), and so does the time cap */
+  {
+    const o = oracle({ takeGap: () => false });   // signals and never moves: the sim forces the car onto the road at the lane's end
+    const { hs } = runHighway(mdefOf("easy", MERGE_POOLS.easy[0]), o, { maxS: 70 });
+    check(hs.end?.why === "ranOut" && hs.events.some((e) => e.id === "ranOutOfLane"), `a player who never moves over runs out of the lane: ended ${hs.end?.why}, ${hs.events.map((e) => e.id).join()}`);
+    const v = highwayVerdict(hs);
+    check(v.stars === 0 && v.faults.some((f) => f.id === "ranOutOfLane"), "and that is a verdict of no stars with ranOutOfLane in it");
+  }
+  /* THE VERDICT FITS THE ROUND'S SHAPE: a clean merge is three stars, why "through", task highwayMerge */
+  {
+    const { hs } = runHighway(mdefOf("easy", MERGE_POOLS.easy[0]), oracle());
+    const v = highwayVerdict(hs);
+    check(hs.end?.why === "merged" && v.stars === 3 && v.why === "through" && v.task === "highwayMerge" && Array.isArray(v.faults) && v.faults.length === 0, `a clean merge's verdict is the round card's shape: ${v.stars} stars, why ${v.why}, task ${v.task}`);
+  }
+}
+
+/* ---------------------------------------------------------------- 9 */
+console.log("\n9. THE HIGHWAY ROUND BEGINS MERGED: THE MAIN LINE, THE RIGHT LANE, AT THE LIMIT, CLEAR, NO MERGE INSTRUCTION");
+{
+  for (const level of LEVELS) {
+    const pool = HIGHWAY_POOLS[level] ?? [];
+    let right = 0, atLimit = 0, clear = 0, settle = 0, said3 = 0, minRatio = 9, maxRatio = 0, minNear = Infinity; const texts = [];
+    for (const seed of pool.slice(0, 5)) {
+      const def = defOf(level, seed), hs0 = newHighway(def), l0 = laneState(hs0.me, hs0.world), lim = limitAt(hs0.world.course, hs0.me);
+      if (!l0.accel && l0.road === "hw-5" && l0.pos === l0.lanes - 1 && l0.lanes === 3) right++;
+      const ratio = hs0.me.v / lim; minRatio = Math.min(minRatio, ratio); maxRatio = Math.max(maxRatio, ratio);
+      if (Math.abs(ratio - 1) <= 0.1) atLimit++;
+      const pose = driverPose(hs0.me, hs0.world.course);
+      const near = Math.min(...hs0.world.actors.filter((a) => !a.player && !a.shadow).map((a) => { const q = poseOf(hs0.world, a); return Math.hypot(q.x - pose.x, q.y - pose.y); }));
+      minNear = Math.min(minNear, near);
+      if (near >= START_NEAR && hs0.world.actors.filter((a) => !a.player).length >= 20) clear++;
+      /* run it: the first instruction comes at least SETTLE_S after the start, with the car in the right lane the whole of that time */
+      let inRight = true;
+      const { hs } = runHighway(def, oracle(), { hook: (h) => { if (h.n === 0) { const l = laneState(h.me, h.world); if (l.pos !== l.lanes - 1 || l.accel) inRight = false; } } });
+      if (hs.said.length && hs.said[0].t - hs.t0 >= 1 - 1e-6 && inRight) settle++;
+      texts.push(...hs.said.map((s) => s.text));
+      if (hs.said.length === 3) said3++;
+    }
+    check(right === 5, `${level}: it starts on the highway's main line (road hw-5, three lanes, not an acceleration lane) in the RIGHT lane, ${right} of 5 seeds  [M]`);
+    check(atLimit === 5, `${level}: at the limit (within 10% of it [instrument]: ${(minRatio * 100).toFixed(0)}% to ${(maxRatio * 100).toFixed(0)}% of the posted speed), ${atLimit} of 5  [M]`);
+    check(clear === 5, `${level}: with its traffic already running (at least 20 other vehicles) and the player clear by verify-start's rule (nobody within ${START_NEAR} m; nearest ${minNear.toFixed(1)} m), ${clear} of 5  [M]`);
+    check(settle === 5, `${level}: the first instruction comes at least 1 s (SETTLE_S) after the start with the car in the right lane the whole time, ${settle} of 5  [M]`);
+    check(said3 === 5, `${level}: EXPOSURE: ${said3} of 5 drives said all three instructions (left lane, return, exit)`);
+    check(texts.length === 15, `${level}: EXPOSURE: ${texts.length} instructions were said over the 5 drives (15 asked): ${[...new Set(texts)].join(" | ")}`);
+    check(texts.every((t) => !/merge/i.test(t)), `${level}: and none of them is a merge instruction`);
+  }
+  const srcH = readFileSync(new URL("../src/game/highway.js", import.meta.url), "utf8");
+  check(/start: merge \? \{ road: "on-3", end: "end" \} : \{ road: "hw-5", end: "end" \}/.test(srcH), "source text: the drive's start is hw-5 and only the merge round's is on-3");
+  check(highwayType("easy").start.road === "hw-5" && highwayType("easy", "merge").start.road === "on-3", "and so the two types say");
+}
+
+/* ---------------------------------------------------------------- 10 */
+console.log("\n10. THE SET: THE MERGE SLOT IS THE HAND-DRIVEN MERGE, THE LAST THE HIGHWAY, yield-merge ONLY IN PLAIN SLOTS");
+{
+  const draws = [];
+  for (const level of LEVELS) for (let i = 1; i <= 80; i++) draws.push({ level, set: drawLevelSet(i * 7919 + 3, level) });
+  for (let i = 1; i <= 80; i++) draws.push({ level: "easy", set: drawSet(i * 104729 + 11), legacy: true });
+  const sevens = draws.filter((d) => d.set.length === 7);
+  check(sevens.length === draws.length, `every one of ${draws.length} sets (80 at each level through drawLevelSet, 80 through drawSet) holds 7 rounds (${sevens.length})`);
+  check(draws.every((d) => d.set[5]?.type.id === "highway-merge" && d.set[5].type.highway === true && d.set[5].type.mode === "merge" && d.set[5].type.task === "highwayMerge"), "the sixth round of every set is the hand-driven merge (type highway-merge, a highway round in merge mode)");
+  check(draws.every((d) => d.set[6]?.type.id === "highway" && d.set[6].type.mode === "drive"), "and the seventh is the highway drive");
+  check(draws.every((d) => d.set[5].type.pools.now.includes(d.set[5].seed) && d.set[5].level === d.level), "the merge round's seed is from its own level's merge pool");
+  check(draws.every((d) => d.set.filter((r) => r.type.highway).length === 2), "and each set holds exactly two highway rounds, the sixth and the seventh");
+  /* yield-merge: drawn only in the plain slots (the first four), never in the signal slot, the merge slot or the last; accel-merge is not drawn at all */
+  let yPlain = 0, yElsewhere = 0, aAny = 0;
+  const perSlot = { easy: [0, 0, 0, 0], medium: [0, 0, 0, 0], hard: [0, 0, 0, 0] };
+  for (const d of draws) d.set.forEach((r, i) => { if (r.type.id === "yield-merge") { if (i < 4) { yPlain++; if (!d.legacy) perSlot[d.level][i]++; } else yElsewhere++; } if (r.type.id === "accel-merge") aAny++; });
+  console.log(`        yield-merge in plain slot 1..4, per level over 80 sets [M, this run]: easy ${perSlot.easy}, medium ${perSlot.medium}, hard ${perSlot.hard}`);
+  check(yPlain >= 80, `EXPOSURE: yield-merge was drawn ${yPlain} times in the plain slots over the ${draws.length} sets (at least 80)`);
+  check(yElsewhere === 0, `yield-merge is never drawn in the signal, merge or highway slot (${yElsewhere} times)`);
+  check(LEVELS.every((l) => perSlot[l].every((c) => c >= 1)), "EXPOSURE: every one of the four plain slots draws it, at every level");
+  check(draws.length >= 240 && aAny === 0, `accel-merge is drawn in none of the ${draws.length} sets (${aAny})`);
+  check(draws.every((d) => d.set.slice(0, 4).every((r) => r.type.id === "yield-merge" || TYPES.some((t) => t.id === r.type.id || t.hazardType?.id === r.type.id))), "the other plain slots are the plain types, as always");
+}
+
+/* ---------------------------------------------------------------- 11 */
+console.log("\n11. SPEED YOU CAN FEEL: THE VIEW TIGHTENS WITH SPEED, AND THE CAR STAYS ON THE SCREEN");
+{
+  const V = 100 / 3.6, lens = lensOf(30);
+  const frame = (w, h, v, tighten) => {
+    const lead = Math.min(LEAD_MAX, Math.max(LEAD_MIN, v * LEAD_SECONDS)), k0 = zoomFor(w, h, lead, 0.55, 30), k = tighten ? speedZoom(k0, v, zoomFor(1e6, h, lead, 0.55, 30)) : k0;
+    const cy = h * 0.55, per = Math.SQRT2 * lens.g;   // px of screen per metre of forward ground, per unit k
+    return { k, k0, speed: per * k * v, carY: (cy + per * k * lead) / h, ahead: lead + cy / (per * k) };
+  };
+  const phone = [390, 760];
+  const before = frame(...phone, V, false), after = frame(...phone, V, true);
+  console.log(`        100 km/h on a 390 x 760 phone [M, this run]: before ${before.speed.toFixed(0)} px/s (${(before.speed / 760).toFixed(3)} screens/s), ${before.ahead.toFixed(0)} m ahead; after ${after.speed.toFixed(0)} px/s (${(after.speed / 760).toFixed(3)} screens/s), ${after.ahead.toFixed(0)} m ahead`);
+  check(after.speed > before.speed * 1.25 && after.carY <= 0.92 + 1e-9, `at 100 km/h the road moves ${(after.speed / before.speed).toFixed(2)}x as fast across the phone's screen and the car is at ${(after.carY * 100).toFixed(0)}% of its height (at most 92%)`);
+  check(frame(...phone, 50 / 3.6, true).k === frame(...phone, 50 / 3.6, false).k, "at 50 km/h and under the view is the chase camera's own, unchanged");
+  /* REVISED IN SLICE 23 (first run: 1 FAIL): the bound was 0.92 flat, but [M, tools/scratch/s23/cary.mjs] the chase camera's OWN zoom puts the car at 0.92006 of the height on the 844 x 390 screen at every speed (its cap, not the tightening: unboosted and boosted agree to 14 digits there). The claim is what the tightening owns: it never takes the car lower than 92% or than the camera had it. */
+  check([[390, 760], [844, 390], [360, 640], [1024, 768]].every(([w, h]) => [0, 5, 10, 14, 20, 27.8, 35].every((v) => frame(w, h, v, true).carY <= Math.max(0.92, frame(w, h, v, false).carY) + 1e-9)), "on four screens at seven speeds the tightening never takes the car lower than 92% or than the camera's own");
+  check(frame(844, 390, V, true).k === frame(844, 390, V, false).k0 && frame(844, 390, V, false).carY >= 0.9, "the case arose: on a wide short screen the car is already at the bottom (so the cap binds and the view is the camera's own)");
+  const srcR = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
+  check(/k = endless \? k0 : speedZoom\(k0, me\.v, zoomFor\(1e6, size\.h, chase\.lead, 0\.55, 30\)\)/.test(srcR), "HighwayRun applies it to the merge and highway rounds and not to the endless run (source text)");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

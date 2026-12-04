@@ -193,14 +193,19 @@ export const MERGE_POOL_REPORTS = {
 };
 export const MERGE_TYPES = MERGE_DEFS.map((d) => ({ ...d, cars: MERGE_POOLS[d.id].cars, pools: { now: MERGE_POOLS[d.id].now, wait: MERGE_POOLS[d.id].wait } }));
 
-/* A SET is SEVEN rounds (slice 19 adds the highway drive as the LAST, at the set's level: highway.js; it is six before it: slice 14 [invented, the planner's, so that Jay sees a merge in every set]): the four plain rounds, the signal round, the merge round.
-   (It was five: one of each plain type, then one more from a random plain type.) Each is drawn from its type's pools: `wait` with probability
-   P_WAIT, `now` otherwise, so that "go at once" is sometimes right and waiting is not a free habit. From a seed taken when Play is
+/* A SET is SEVEN rounds (slice 19 adds the highway drive as the LAST, at the set's level: highway.js; slice 23: the SIXTH is the merge onto that highway, driven by hand from the top of its on-ramp, and the last
+   begins already merged): the four plain rounds, the signal round, the merge round. (It was five: one of each plain type, then one more from a random plain type.) Each frozen round is drawn from its type's pools:
+   `wait` with probability P_WAIT, `now` otherwise, so that "go at once" is sometimes right and waiting is not a free habit. From a seed taken when Play is
    pressed (never inside a useMemo). A pool that is empty falls back to the other, and a type with neither is skipped. */
 export const SET_SIZE = 7;
 /* The plain draw's own length, kept at the five it was drawn at so that every set seed draws its first four rounds as it always did (the order's padding and the per-round rolls come off one stream, in this order). */
 const PLAIN_ROUNDS = 5;
 export const P_WAIT = 0.7;   // [invented, the spec's]
+/* THE YIELD ENTRY IN THE PLAIN SLOTS (slice 23): yield-merge is a frozen go-or-wait round, not a highway merge, so it left the merge slot and joins the plain draw. With probability P_YIELD one of the FOUR plain slots
+   (any of them, uniformly) is a yield-merge instead of its type, from its own stream (`setSeed ^ 0x2545f491`) so no other round of the set moves. [invented, for Jay] */
+export const P_YIELD = 0.5;
+/* The frozen merge types a set can draw in a plain slot: every merge type but the retired acceleration-lane round (slice 23: `accel-merge` is the hand-driven merge now, highway.js; the type and round.js's code for it stay, undrawn). */
+export const YIELD_TYPES = MERGE_TYPES.filter((t) => !t.accel);
 /* A HAZARD POOL SMALLER THAN THIS IS NEVER DRAWN (slice 9 review): five seeds is the variety floor every pool is held to [invented]. The boost left
    four-way-straight one fair hazard seed in 6000 searched [M, slice 9's run], and one seed drawn every time is a memorised round, not a hazard. */
 export const HAZARD_MIN = 5;
@@ -219,22 +224,24 @@ export const POOL_REPORTS = {
 /* DRAWABLE (slice 12 review): every pool the type HAS holds at least SIGNAL_MIN seeds, and it has one. The floor is variety, and it holds for each pool that exists;
    a type whose decision has only one shape (arterial-arrow: you arrive on a red and the arrow comes, never lit at the freeze) is drawn from that pool. */
 const poolsDrawable = (t) => (t.pools.now.length || t.pools.wait.length) > 0 && [t.pools.now, t.pools.wait].every((p) => p.length === 0 || p.length >= SIGNAL_MIN);
-export function drawSet(setSeed, types = TYPES, signals = SIGNAL_TYPES, merges = MERGE_TYPES, level = "easy") {
-  const six = drawSix(setSeed, types, signals, merges);
-  return six.length ? [...six, highwayEntry(level, rng((setSeed ^ 0x5bd1e995) >>> 0))] : six;
+export function drawSet(setSeed, types = TYPES, signals = SIGNAL_TYPES, yields = YIELD_TYPES, level = "easy") {
+  const five = drawFive(setSeed, types, signals, yields);
+  /* THE MERGE ROUND (slice 23): the hand-driven merge onto the highway, its own stream (`setSeed ^ 0x3c6ef372`, the old merge round's), then the highway drive. */
+  return five.length ? [...five, highwayEntry(level, rng((setSeed ^ 0x3c6ef372) >>> 0), "merge"), highwayEntry(level, rng((setSeed ^ 0x5bd1e995) >>> 0))] : five;
 }
-function drawSix(setSeed, types, signals, merges) {
-  const plain = drawPlain(setSeed, types), drawable = signals.filter(poolsDrawable), mergeable = merges.filter(poolsDrawable);
-  if (!plain.length || (!drawable.length && !mergeable.length)) return plain;
+function drawFive(setSeed, types, signals, yields) {
+  const plain = drawPlain(setSeed, types), drawable = signals.filter(poolsDrawable), yieldable = yields.filter(poolsDrawable);
+  if (!plain.length) return plain;
   const pick = (rg, list) => {
     const type = list[Math.floor(rg() * list.length)], want = rg() < P_WAIT ? "wait" : "now";
     const pool = type.pools[want].length ? want : want === "wait" ? "now" : "wait";   // a wait-only type (arterial-arrow) plays its wait pool
     return { type, pool, seed: type.pools[pool][Math.floor(rg() * type.pools[pool].length)], cars: type.cars };
   };
   const set = plain.slice(0, 4);
+  /* A YIELD ENTRY IN ONE PLAIN SLOT (slice 23), two rolls and a pick off its own stream, always in this order, whether or not they are used. A yield type with a pool under SIGNAL_MIN is not drawn. */
+  const ry = rng((setSeed ^ 0x2545f491) >>> 0), roll = ry(), slot = Math.floor(ry() * 4);
+  if (yieldable.length && roll < P_YIELD) set[slot] = pick(ry, yieldable);
   if (drawable.length) set.push(pick(rng((setSeed ^ 0x7f4a7c15) >>> 0), drawable));
-  /* THE MERGE ROUND (slice 14): its own stream (`setSeed ^ 0x3c6ef372`), so the plain and signal rounds are the rounds they were. A merge type with a pool under SIGNAL_MIN is not drawn. */
-  if (mergeable.length) set.push(pick(rng((setSeed ^ 0x3c6ef372) >>> 0), mergeable));
   return set;
 }
 function drawPlain(setSeed, types) {

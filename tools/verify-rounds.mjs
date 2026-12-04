@@ -27,7 +27,7 @@ import { gameLookChecks } from "./lib/game-look-check.mjs";
 import { levelChecks } from "./lib/levels-check.mjs";
 import { slice17Checks } from "./lib/slice17-check.mjs";
 import { isDeepStrictEqual } from "node:util";
-import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS, MERGE_TYPES, MERGE_POOLS_RUN, MERGE_POOL_REPORTS, yieldEntry, accelEntry } from "../src/game/rounds.js";
+import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS, MERGE_TYPES, YIELD_TYPES, MERGE_POOLS_RUN, MERGE_POOL_REPORTS, yieldEntry, accelEntry } from "../src/game/rounds.js";
 import { movementLight, lightAt } from "../src/sim/signal.js";
 import { playerArrow, playerBall } from "../src/game/box.js";
 import { playerLight, impededBy, openFor, toDecision, toDecisionFrom, startRound, roundTick, press, release, setTarget, stopNow, clearOfBox, outOfTurn, freeButForPlayer, roundWorld, verdictOf, timingStars, timingOf, signalTap, entitledAtGo, UNDUE, LAUNCH_SPAN, AT_LINE, FRONT_CLEAR, LIMIT, KMH } from "../src/game/round.js";
@@ -286,7 +286,9 @@ console.log("\n7. DETERMINISTIC");
   const s1 = drawSet(12345), s2 = drawSet(12345), s3 = drawSet(54321);
   check(s1.length === SET_SIZE && isDeepStrictEqual(s1.map((r) => [r.type.id, r.pool, r.seed]), s2.map((r) => [r.type.id, r.pool, r.seed])), `a set seed draws the same ${SET_SIZE} rounds twice`);
   check(!isDeepStrictEqual(s1.map((r) => r.seed), s3.map((r) => r.seed)) || !isDeepStrictEqual(s1.map((r) => r.type.id), s3.map((r) => r.type.id)), "and another set seed draws other rounds");
-  check(TYPES.every((t) => s1.some((r) => r.type.id.replace("-hazard", "") === t.id)), "a set holds one of each type (a hazard round counts as its type)");
+  /* REVISED IN SLICE 23: yield-merge is drawn into a plain slot with chance P_YIELD (tools/verify-highway.mjs 10 holds how often) and accel-merge has left the set, so a set no longer holds one of EVERY type; it holds one of each type that is still certain. The two it may lack are named, and 10 of verify-highway holds that they are the only difference. */
+  check((() => { const ids = s1.slice(0, 4).map((r) => r.type.id.replace("-hazard", "")), y = ids.filter((i) => i === "yield-merge").length; return new Set(ids).size === 4 && ids.every((i) => i === "yield-merge" || TYPES.some((t) => t.id === i)) && TYPES.filter((t) => !ids.includes(t.id)).length === y; })(), "a set holds one of each type, but for the slots yield-merge took (a hazard round counts as its type; the four plain slots are distinct, and each type missing was replaced by a yield-merge)");
+  check(s1.slice(0, 4).filter((r) => r.type.id === "yield-merge").length >= 1, "the case arose: the set drawn for this seed holds a yield-merge, so the replacement clause was exercised");
   /* Over many sets: wait drawn at about P_WAIT. [instrument: a tolerance wide enough for 400 draws] */
   let w = 0, n = 0, all = 0, hz = 0, hw = 0;
   /* REVISED IN SLICE 19 (the set is seven, the highway drive last): the highway round has a `now` pool only and is no decision to wait or go, so it is counted apart from the wait share (as a hazard round is) and n + hz + hw is all. */
@@ -328,7 +330,7 @@ console.log("\n9. THE VERDICT TABLE, ON STATED INPUTS");
   const pr = verdictOf(rs([{ id: "letIn", t: 1, severity: 1, praise: true }, { id: "streak", t: 1, severity: 2, praise: true }]));
   check(pr.praise.length === 1 && pr.praise[0].words === WORDS.letIn, "praise with words is shown, praise with none is not");
   /* REVISED IN SLICE 19: the highway drive can end on a missed exit, a fourth not-finished reason with words (the intersection rounds never end on it). */
-  check(Object.keys(END_WORDS).sort().join() === "contact,edge,missedExit,time", "the four not-finished reasons have words (slice 19 added missedExit)");
+  check(Object.keys(END_WORDS).sort().join() === "contact,edge,missedExit,ranOut,time", "the five not-finished reasons have words (slice 19 added missedExit, slice 23 ranOut)");
   /* THE TIMING, stated: the stars by delay, the lower of timing and faults, the notes. */
   check([0, 1.0].every((d) => stars([], { timing: inside(d) }) === 3) && [1.01, 2.5].every((d) => stars([], { timing: inside(d) }) === 2) && [2.51, 3.9].every((d) => stars([], { timing: inside(d) }) === 1), "stars by delay: up to 1.0 s 3, up to 2.5 s 2, later 1");
   check(timingStars({ kind: "early" }) === 3 && timingStars(null) === 3, "going early is not a timing fault (3 timing stars: what it did to the traffic is the verdict's); no timing yet: no limit");
@@ -1314,9 +1316,14 @@ console.log(`\n23. TWO TRAFFIC-LIGHT ROUNDS (WORK-game-slice11): a left on a gre
     check(every, "every one of 400 sets holds a signal round (the set's fifth round, from its own stream)");
     check(under.length === 0 ? true : under.every((t) => !drawn.has(t.id)), `a signal type with a non-empty pool under ${SIGNAL_MIN} is never drawn${under.length ? ` (under, not drawn: ${under.map((t) => `${t.id} now ${t.pools.now.length} wait ${t.pools.wait.length}`).join(", ")})` : ""}`);
     /* The plain rounds are what they were: the first four of every set are drawn from the plain types by the old stream. */
-    const plainOnly = (s) => drawSet(s, TYPES, []);
+    const plainOnly = (s) => drawSet(s, TYPES, [], []);
     /* REVISED IN SLICE 14 (the set is six: the plain four, the signal round, the merge round): the line compared `SET_SIZE - 1` rounds, which was the four plain ones when the set was five. It compares FOUR now, as it always meant to. */
-    check([...Array(200)].every((_, i) => isDeepStrictEqual(drawSet(i + 1).slice(0, 4).map((x) => [x.type.id, x.pool, x.seed]), plainOnly(i + 1).slice(0, 4).map((x) => [x.type.id, x.pool, x.seed]))), "the first four rounds of every one of 200 sets are the rounds the plain draw gives (the fifth is the signal round, the sixth the merge round)"); }
+    /* REVISED IN SLICE 23 (a yield-merge can take one plain slot, from its own stream): the line said the first four are EXACTLY the plain draw's. It says now that each is the plain draw's or the one yield-merge, and that the rest
+       of the set is untouched. The plain draw here is the one with no yield type to draw (the fourth argument empty). Its case-arose lines: some sets took a yield-merge and some did not. */
+    const sig = (x) => [x.type.id, x.pool, x.seed].join(), four = (set) => set.slice(0, 4).map(sig), withY = [...Array(200)].map((_, i) => drawSet(i + 1)), noY = [...Array(200)].map((_, i) => plainOnly(i + 1));
+    const nY = withY.filter((set) => set.slice(0, 4).some((x) => x.type.id === "yield-merge")).length;
+    check(nY >= 20 && nY <= 180, `EXPOSURE: ${nY} of 200 sets took a yield-merge in a plain slot, and ${200 - nY} did not`);
+    check(withY.every((set, i) => four(set).every((x, j) => x === four(noY[i])[j] || x.startsWith("yield-merge,")) && set.slice(0, 4).filter((x) => x.type.id === "yield-merge").length <= 1), "the first four rounds of every one of 200 sets are the rounds the plain draw gives, but for at most one yield-merge (the fifth is the signal round, the sixth the hand-driven merge)"); }
 
   console.log("  23.1 THE MAP");
   {
@@ -2075,27 +2082,40 @@ console.log(`\n26. A YIELD ENTRY, AN ACCELERATION-LANE MERGE, AND A SET OF SIX (
     check(!!car && (L.place.control?.[q.from] ?? L.legs[q.from]?.control) !== "stop" && outOfTurn([car.id], rs.me, world2).length === 0, "and outOfTurn does not name it: turn order stays a stop sign's (its control is not \"stop\")");
   }
 
-  console.log("  26.5 THE SET: SEVEN ROUNDS, THE SIXTH A MERGE, THE LAST THE HIGHWAY");
+  console.log("  26.5 THE SET: SEVEN ROUNDS, THE SIXTH THE HAND-DRIVEN MERGE, THE LAST THE HIGHWAY; yield-merge IN THE PLAIN SLOTS (REVISED IN SLICE 23)");
   {
     const sets = [...Array(80)].map((_, i) => drawSet(i + 1));
-    /* REVISED IN SLICE 19: the set is seven (the highway drive is the seventh); the sixth is still the merge round. */
-    check(SET_SIZE === 7 && sets.every((s) => s.length === 7 && s[6].type.id === "highway"), "over 80 sets, every set holds seven rounds, the seventh the highway drive (SET_SIZE 7)");
-    check(sets.every((s) => MERGE_TYPES.some((t) => t.id === s[5].type.id)), "and the sixth of every one is from a merge type");
-    check(MERGE_TYPES.every((t) => sets.some((s) => s[5].type.id === t.id)), `EXPOSURE: each merge type is drawn over the 80 sets (${MERGE_TYPES.map((t) => `${t.id} ${sets.filter((s) => s[5].type.id === t.id).length}`).join(", ")})`);
-    check(sets.every((s) => SIGNAL_TYPES.some((t) => t.id === s[4].type.id)) && sets.every((s) => s.slice(0, 4).every((x) => TYPES.some((t) => t.id === x.type.id || t.hazardType?.id === x.type.id))), "the fifth is a signal round and the first four are plain rounds (a hazard round counts as its type)");
-    check(sets.every((s) => s[5].type.pools[s[5].pool].includes(s[5].seed)), "each merge round's seed is from its own pool");
+    /* REVISED IN SLICE 23: the sixth round is no longer "from a merge type" (yield-merge left the merge slot, accel-merge left the set): it is the hand-driven merge onto the highway (highway.js, mode merge, played by
+       tools/verify-highway.mjs 8 to 10); yield-merge joined the plain slots. The lines below say so, and verify-highway 10 holds the same over the level draw. */
+    check(SET_SIZE === 7 && sets.every((s) => s.length === 7 && s[5].type.id === "highway-merge" && s[6].type.id === "highway"), "over 80 sets, every set holds seven rounds, the sixth the hand-driven merge and the seventh the highway drive (SET_SIZE 7)");
+    const ySlots = sets.flatMap((s) => s.map((x, i) => [x.type.id, i])).filter(([id]) => id === "yield-merge");
+    check(ySlots.length >= 5, `EXPOSURE: yield-merge is drawn ${ySlots.length} times over the 80 sets (at least 5)`);
+    check(ySlots.every(([, i]) => i < 4), "and only ever in a plain slot, never the fifth, sixth or seventh");
+    check(sets.every((s) => SIGNAL_TYPES.some((t) => t.id === s[4].type.id)) && sets.every((s) => s.slice(0, 4).every((x) => x.type.id === "yield-merge" || TYPES.some((t) => t.id === x.type.id || t.hazardType?.id === x.type.id))), "the fifth is a signal round and the first four are plain rounds or the yield-merge (a hazard round counts as its type)");
+    check(sets.every((s) => s[5].type.pools[s[5].pool].includes(s[5].seed)), "the merge round's seed is from its own pool");
     const own = readFileSync(new URL("../src/game/rounds.js", import.meta.url), "utf8");
-    check(/0x3c6ef372/.test(own) && /rng\(\(setSeed \^ 0x3c6ef372\) >>> 0\)/.test(own), "the merge round has its own stream (setSeed ^ 0x3c6ef372), source text");
-    /* A MERGE TYPE WITH A POOL UNDER THE FLOOR IS NOT DRAWN: a stand-in with 3 seeds in its wait pool (and the real now pool), against one with 5. */
+    check(/rng\(\(setSeed \^ 0x3c6ef372\) >>> 0\), "merge"/.test(own) && /rng\(\(setSeed \^ 0x2545f491\) >>> 0\)/.test(own), "the merge round keeps its stream (setSeed ^ 0x3c6ef372) and the yield draw has its own (setSeed ^ 0x2545f491), source text");
+    /* A YIELD TYPE WITH A POOL UNDER THE FLOOR IS NOT DRAWN: a stand-in with 3 seeds in its wait pool (and the real now pool), against one with 5. */
     const small = { ...YM, id: "stand-in-small", pools: { now: YM.pools.now, wait: YM.pools.wait.slice(0, SIGNAL_MIN - 2) } }, fair = { ...YM, id: "stand-in-fair", pools: { now: YM.pools.now, wait: YM.pools.wait.slice(0, SIGNAL_MIN) } };
     const drawnSmall = [...Array(80)].some((_, i) => drawSet(i + 1, TYPES, SIGNAL_TYPES, [small]).some((x) => x.type.id === small.id));
     const drawnFair = [...Array(80)].some((_, i) => drawSet(i + 1, TYPES, SIGNAL_TYPES, [fair]).some((x) => x.type.id === small.id || x.type.id === fair.id));
-    check(drawnFair, `EXPOSURE: a stand-in merge type with ${SIGNAL_MIN} seeds in each pool is drawn`);
-    check(!drawnSmall, `a stand-in merge type with ${SIGNAL_MIN - 2} seeds in its wait pool is never drawn over 80 sets`);
-    const firstFour = (s, merges) => drawSet(s, TYPES, SIGNAL_TYPES, merges).slice(0, 5).map((x) => [x.type.id, x.pool, x.seed]);
-    check([...Array(200)].every((_, i) => isDeepStrictEqual(firstFour(i + 1, MERGE_TYPES), firstFour(i + 1, []))), "the merge round leaves the first five rounds of every one of 200 sets as the draw without it gives them (its own stream)");
+    check(drawnFair, `EXPOSURE: a stand-in yield type with ${SIGNAL_MIN} seeds in each pool is drawn`);
+    check(!drawnSmall, `a stand-in yield type with ${SIGNAL_MIN - 2} seeds in its wait pool is never drawn over 80 sets`);
+    /* Its own stream: the yield draw moves no round but the one it replaces, and not the signal round or the merge round. */
+    const nonY = (s, ys) => drawSet(s, TYPES, SIGNAL_TYPES, ys).map((x, i) => [x.type.id, x.pool, x.seed, i]);
+    const diff = [...Array(200)].map((_, i) => { const a = nonY(i + 1, YIELD_TYPES), b = nonY(i + 1, []); return a.filter((x, j) => x.join() !== b[j].join()).length; });
+    check(diff.filter((d) => d === 1).length >= 20 && diff.every((d) => d <= 1), `the yield draw changes at most one round of a set and leaves the other six as the draw without it (${diff.filter((d) => d === 1).length} of 200 sets changed one; EXPOSURE at least 20)`);
   }
 
+  /* ===================================================================================================================================================
+     RETIRED IN SLICE 23: THE ACCELERATION-LANE MERGE (`accel-merge`, a frozen go-or-wait decision on `accelEntry`). It leaves the set: the merge slot is the hand-driven merge (WORK-game-slice23.md 1). The type, its pools and
+     round.js's code for it stay in the tree, undrawn; nothing here is deleted, and every line below is kept as it was with its reasoning, and not run: a check of a round no set draws would pass or fail about nothing the player meets.
+     Sections 26.6 to 26.13 are RETIRED: 26.6 (the map), 26.7 (the pools), 26.8 (the freeze), 26.9 (the opening is the sim's own), 26.10 (the entitled), 26.11 and 26.11b (the oracle never marked, the eager and the early marked by reaction only, a cut-in
+     constructed), 26.12 (the signal, and the lane's end), 26.13 (the controls). The same rules now hold of the hand-driven merge in verify-highway 8: noSignal by Jay's forgiving rule (slice 20), failedToYield / forcedBrake by slice 17's path
+     rule, ranOutOfLane, and contact.
+     =================================================================================================================================================== */
+  const RETIRED_ACCEL = true;
+  if (!RETIRED_ACCEL) {
   /* ===================================================================================================================================================
      SLICE 14b: THE ACCELERATION-LANE MERGE (WORK-game-slice14.md 2.1 and its addendum). 26.6 to 26.13. Every negative line has its case-arose line.
      =================================================================================================================================================== */
@@ -2298,7 +2318,7 @@ console.log(`\n26. A YIELD ENTRY, AN ACCELERATION-LANE MERGE, AND A SET OF SIX (
     check(gone.phase === "gone" && gone.decision.mergeAt === gone.world.t && gone.react.entitled.length >= 0 && gone.target === tapped.target, "MERGE is the go: it records the moment, fixes who is entitled, and keeps the thumb's speed");
     check(stopNow(aimed).stop === true && stopNow(aimed).target === 0 && stopNow(rs) === rs, "STOP works while waiting (the speed pad's tap) and does nothing at the freeze");
     check(/signalTap\(rs\)/.test(gsrc) && /mergeNow\(\)/.test(gsrc) && /mergeButtons\(size\)/.test(gsrc) && /mergeRects\(box, BUTTON_MARGIN, BUTTON_H, BUTTON_FROM_BOTTOM\)/.test(gsrc) && /"SIGNAL"/.test(gsrc) && /"MERGE"/.test(gsrc), "Game.jsx draws SIGNAL and MERGE and calls signalTap and release for them (source text)");
-  }
+  }  } // RETIRED_ACCEL
 }
 
 console.log("\n27. THREE LEVELS AND VARIETY (WORK-game-slice15; Jay: \"More variety, most of the intersections look exactly the same and play very simple. Maybe build out the 3 levels of difficulty\")");

@@ -19,7 +19,8 @@
 import { testHighway } from "../map/highway.js";
 import { LANE } from "../map/format.js";
 import { step, DT, atNode } from "../sim/crossing.js";
-import { stepDriver, withDriver } from "../sim/drive.js";
+import { stepDriver, withDriver, aheadOf, placePlayer } from "../sim/drive.js";
+import { sliderFor } from "../sim/player.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact } from "../sim/scene.js";
 import { limitAt, poseOnGraph } from "../sim/graph.js";
@@ -51,6 +52,24 @@ export const EXIT_LANE_M = 600;
 /* Seconds of the shaped world run before the player has the wheel (sim/scene.js worldFor `preroll`; the rounds' is PREROLL, 15): 8 s leaves the player 169 m up its slip road at 76 km/h, so the drive "starts on the on-ramp, moving"
    and the stretch to the exit is the 2.2 km that fits 60 to 90 s [invented, for Jay; the length measured by tools/verify-highway.mjs 1]. */
 export const HIGHWAY_PREROLL = 8;
+/* SPEED YOU CAN FEEL (slice 23; Jay: "the highway isn't zooming past"). [M, tools/scratch/s23/speed.mjs, on a 390 x 760 phone held upright, 100 km/h] the chase camera's own zoom left the ground moving down the screen at 99 px/s, 0.131 screens a second, 7.7 s from the
+   top to the bottom, with the lane dashes (5 m, gap 5 m) crossing a point at 2.8 a second and 165 m of road ahead of the car. So the view TIGHTENS with speed: the zoom is multiplied by up to ZOOM_AT_SPEED at ZOOM_FULL and not at all
+   at ZOOM_FROM or under, but never past the zoom at which the car (which sits `lead` m below the camera's centre) would leave the bottom of the screen -- on a wide, short canvas that cap binds and the view is the chase camera's own.
+   [invented, for Jay; the drive's two rounds, never the endless one.] No effect is added: the same picture, nearer. */
+export const ZOOM_AT_SPEED = 1.3;
+export const ZOOM_FROM = 50 / 3.6, ZOOM_FULL = 100 / 3.6;
+export function speedZoom(k, v, kCap) {
+  const s = Math.max(0, Math.min(1, (v - ZOOM_FROM) / (ZOOM_FULL - ZOOM_FROM)));
+  return Math.min(k * (1 + (ZOOM_AT_SPEED - 1) * s), Math.max(k, kCap));
+}
+
+/* THE MERGE ROUND (slice 23; Jay, 3 December: "It might flow better if you merge here using the manual controls, and the next section begins with you already merged on the highway"): the set's merge slot is
+   the merge onto this highway, by hand, from the top of its on-ramp. The player begins at MERGE_START_V (40 km/h) [invented, for Jay], so the pedal brings the car up to the traffic's speed along the ramp and
+   the lane. The traffic is filled by MERGE_PREROLL s run with the car held at that speed (the sim's own pre-roll holds it at 95% of the limit instead). The round ends when the car is in the right lane and
+   settled for SETTLE_S s, after the MERGE_WATCH s in which a car's reaction to it is read; on running out of the lane (ranOutOfLane, drive.js `forcedIn`); on contact; or at MERGE_TIME_CAP s [invented]. */
+export const MERGE_START_V = 40 / 3.6;
+export const MERGE_PREROLL = 8;
+export const MERGE_TIME_CAP = 60;
 /* The drive is over this far (m) down the exit ramp past its gore [invented], and at this time cap (s) [invented]. */
 export const EXIT_PAST = 40;
 export const TIME_CAP = 180;
@@ -75,12 +94,17 @@ export const HIGHWAY_LEVELS = {
   hard: { cars: 40, trucks: 0.25, skill: -0.45 },
 };
 /* THE POOLS: seeds an oracle (tools/lib/highway-drive.mjs) drives through with no fault, per level, found by tools/measure/highway-seeds.mjs. */
-export const HIGHWAY_POOLS_RUN = "[M, tools/measure/highway-seeds.mjs, 3 December 2026 (slice 21), the oracle of tools/lib/highway-drive.mjs, ASSIST_LOW 0.4, on the counts 30 / 32 / 40: easy seeds 1-40 gave 33 clean (85 to 107 s), medium seeds 1-40 gave 25 (84 to 142 s), hard seeds 1-80 gave 40 (88 to 144 s). On the slice 20 counts (30 / 40 / 55), the same run before the change: easy 33, medium 23, hard 14 of 80. Not clean on hard now: mostly contacts (23 of 80)]";
+export const HIGHWAY_POOLS_RUN = "[M, tools/measure/highway-seeds.mjs 60, 3 December 2026 (slice 23), the oracle of tools/lib/highway-drive.mjs, ASSIST_LOW 0.4, on the counts 30 / 32 / 40, the round BEGUN MERGED (main line, right lane, 95% of the limit, placePlayer at the hand-over), seeds 1-60: easy 56 clean (98 to 107 s), medium 51 (98 to 109 s), hard 39 (98 to 113 s). Slice 21, the round begun on the ramp, seeds 1-40 / 1-40 / 1-80: easy 33 clean (85 to 107 s), medium 25 (84 to 142 s), hard 40 (88 to 144 s). Not clean now: mostly contacts (easy 2, medium 6, hard 12 of 60)]";
 export const HIGHWAY_POOLS = {
-  easy: [1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25, 26, 28, 29, 30, 31, 33, 34, 35, 36, 37, 38, 39, 40],
-  medium: [1, 2, 3, 6, 8, 9, 11, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25, 26, 27, 30, 31, 33, 35, 37, 38],
-  hard: [5, 6, 10, 11, 12, 15, 19, 20, 21, 22, 25, 29, 30, 31, 32, 33, 34, 35, 36, 38, 40, 41, 42, 44, 45, 49, 51, 52, 53, 55, 58, 60, 61, 62, 68, 71, 73, 77, 78, 79],
+  easy: [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 34, 35, 36, 37, 38, 39, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 55, 56, 57, 58, 59, 60],
+  medium: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 34, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 54, 55, 56, 57, 58, 59],
+  hard: [2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 17, 20, 23, 24, 26, 27, 30, 31, 33, 34, 35, 36, 38, 40, 43, 44, 46, 47, 48, 49, 50, 52, 55, 56, 58, 59],
 };
+
+/* THE MERGE ROUND'S POOLS: seeds the oracle drives through with no fault, per level, found by tools/measure/highway-seeds.mjs merge. */
+export const HIGHWAY_MERGE_POOLS_RUN = "[M, tools/measure/highway-seeds.mjs --merge 40, 3 December 2026 (slice 23), the oracle of tools/lib/highway-drive.mjs, ASSIST_LOW 0.4, on the counts 30 / 32 / 40, seeds 1-40: easy 40 clean (40 to 43 s), medium 40 (40 to 43 s), hard 40 (34 to 47 s); none not clean]";
+const MERGE_SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);   // every seed searched was clean, so the pool is the search range
+export const HIGHWAY_MERGE_POOLS = { easy: MERGE_SEEDS, medium: MERGE_SEEDS, hard: MERGE_SEEDS };
 
 export function highwayMap(trucks = 0.15) {
   const m = testHighway();
@@ -93,16 +117,19 @@ export function highwayMap(trucks = 0.15) {
   };
 }
 
-/* The round type for a level and a seed: what Game.jsx and the set's drawing read. `pools` is the level's, so a seed is in `type.pools[pool]` as every round's is. */
-export function highwayType(level = "easy") {
-  const L = HIGHWAY_LEVELS[level], pool = HIGHWAY_POOLS[level] ?? [];
+/* The round type for a level and a seed: what Game.jsx and the set's drawing read. `pools` is the level's, so a seed is in `type.pools[pool]` as every round's is.
+   `mode` "drive" is the last round of the set (slice 23: it begins MERGED, on the highway's main line in the right lane, at the limit); "merge" is the set's merge slot, from the top of the on-ramp. */
+export function highwayType(level = "easy", mode = "drive") {
+  const L = HIGHWAY_LEVELS[level], merge = mode === "merge", pool = (merge ? HIGHWAY_MERGE_POOLS : HIGHWAY_POOLS)[level] ?? [];
   return {
-    id: "highway", title: "The highway", task: "highway", highway: true, level, brief: "Merge onto the highway, change lanes around the traffic, and take your exit. You have the wheel. Use your indicator, and look for the gaps: you can see around cars but not past a truck, and what leaves your view fades.",
-    say: "Take the highway", map: () => highwayMap(L.trucks), start: { road: "on-3", end: "end" }, skill: L.skill, cars: L.cars, pools: { now: pool, wait: [] },
+    id: merge ? "highway-merge" : "highway", title: merge ? "The on-ramp" : "The highway", task: merge ? "highwayMerge" : "highway", highway: true, mode, level,
+    brief: merge ? "Merge onto the highway. You have the wheel: bring the car up to the traffic's speed along the ramp, use your indicator, and move over when there is room."
+      : "Change lanes around the traffic and take your exit. You have the wheel. Use your indicator, and look for the gaps: you can see around cars but not past a truck, and what leaves your view fades.",
+    say: merge ? "Merge onto the highway" : "Take the highway", map: () => highwayMap(L.trucks), start: merge ? { road: "on-3", end: "end" } : { road: "hw-5", end: "end" }, skill: L.skill, cars: L.cars, pools: { now: pool, wait: [] },
   };
 }
-export function highwayEntry(level, rg) {
-  const type = highwayType(level), pool = type.pools.now;
+export function highwayEntry(level, rg, mode = "drive") {
+  const type = highwayType(level, mode), pool = type.pools.now;
   return { type, pool: "now", seed: pool.length ? pool[Math.floor(rg() * pool.length)] : 1, cars: type.cars, level };
 }
 
@@ -178,17 +205,33 @@ export const SAY = [
   () => `Take exit ${EXIT_NO}.`,
 ];
 
-/* The world and the player, built as round.js roundWorld builds them (one call, worldFor, with the options a round passes), with this drive's own pre-roll, and the level's skill dial as the sim's own field. */
+/* The world and the player, built as round.js roundWorld builds them (one call, worldFor, with the options a round passes), with this drive's own pre-roll, and the level's skill dial as the sim's own field.
+   The MERGE round (slice 23) holds the car at MERGE_START_V while the world fills (the sim's pre-roll would carry it up the ramp at 95% of the limit). */
 export function highwayWorld(def) {
-  const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: HIGHWAY_PREROLL });
+  const merge = def.mode === "merge";
+  let r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: merge ? 0 : HIGHWAY_PREROLL });
+  if (merge) {
+    let { me, world } = r;
+    me = { ...me, v: MERGE_START_V };
+    for (let i = 0, n = Math.round(MERGE_PREROLL / DT); i < n; i++) {
+      let slider = sliderFor(Math.max(-1.5, Math.min(1.2, (MERGE_START_V - me.v) * 0.6)), me.v, me.grade ?? 0);
+      const ahead = aheadOf(me, world.course, world);
+      if (ahead.stop) slider = Math.min(slider, ahead.stop.at);
+      me = stepDriver(me, { steer: -(me.off ?? 0) * 0.25 - (me.psi ?? 0) * 2.5, slider, assist: 0 }, world, DT);
+      world = step(withDriver(world, me));
+    }
+    r = { ...r, me, world };
+  }
+  /* CLEAR BY verify-start'S RULE at the hand-over (drive.js placePlayer: nobody within START_NEAR, nobody able to reach a car standing there), after the pre-roll, before the player has seen anything. */
+  r = { ...r, world: placePlayer(r.world, r.me) };
   return def.skill ? { ...r, world: { ...r.world, skill: def.skill } } : r;
 }
 
 export function newHighway(def) {
   const { world, me } = highwayWorld(def);
-  const ex = exitOf(world.course);
+  const merge = def.mode === "merge", ex = merge ? null : exitOf(world.course);
   return {
-    def, world, me, ex, t0: world.t, end: null, events: [], said: [{ n: 0, text: SAY[0](), t: world.t }], n: 0, sigLast: { left: -1e9, right: -1e9 },
+    def, world, me, ex, t0: world.t, end: null, events: [], said: merge ? [{ n: 0, text: SAY[0](), t: world.t }] : [], n: 0, sigLast: { left: -1e9, right: -1e9 },
     leftAt: null, rightSince: null, reached: [false, false, false], laneMiss: false, mv: null, settling: false, react: null, watchUntil: -1, speedSince: null, speeded: false,
     lanes: laneState(me, world).id, ranOut: 0, exited: false, tape: null,
   };
@@ -245,6 +288,14 @@ export function hwTick(hs, inp) {
   /* THE EXAMINER'S VOICE: each step as soon as it is clear, in order. */
   const dist = toExit(me, world, hs.ex), right = !lane.accel && lane.pos === lane.lanes - 1, onThrough = !lane.accel && lane.road !== "on-3";
   const say = (i) => { n = i; said = [...said, { n: i, text: SAY[i](), t }]; };
+  const merge = hs.def?.mode === "merge";
+  let exited = hs.exited, end = null;
+  if (merge) {
+    /* THE MERGE ROUND ENDS (slice 23): the sim forced the car onto the road at the lane's end; or the car is in the highway's right lane, settled for SETTLE_S, and the reaction watch of its move is over. */
+    if (right && onThrough) rightSince = rightSince ?? t; else rightSince = null;
+    if ((me.forcedIn ?? 0) > (prev.me.forcedIn ?? 0)) end = { why: "ranOut" };
+    else if (rightSince != null && t - rightSince >= SETTLE_S && Math.abs(me.off ?? 0) < BEGIN_OFF && t >= watchUntil) end = { why: "merged" };
+  } else {
   if (n === 0) { if (right && onThrough) { rightSince = rightSince ?? t; if (t - rightSince >= SETTLE_S && Math.abs(me.off ?? 0) < BEGIN_OFF) say(1); } else rightSince = null; }
   if (n === 1 && onThrough) {
     if (lane.pos === 0) { reached = [reached[0], true, reached[2]]; leftAt = leftAt ?? t; if (t - leftAt >= HOLD_LEFT) say(2); } else leftAt = null;
@@ -257,8 +308,8 @@ export function hwTick(hs, inp) {
   }
   /* A step still not done when the call comes is not yet a fault (the return to the right lane takes about 13 s, and the call is the latest 1 km out): the wrong lane is the car not in the right one EXIT_LANE_M before the gore. */
   if (n === 3 && !laneMiss && !right && dist <= EXIT_LANE_M && !hs.exited) { events.push(event(hs, "wrongLane", WRONG_LANE)); laneMiss = true; }
+  }
   /* The exit: a right indicator on at some moment in the SIGNAL_LEAD s before the car takes the ramp, the same rule as a lane change. */
-  let exited = hs.exited, end = null;
   if (hs.ex && me.k === hs.ex.k) {
     const p = world.course.at[me.k].layout.paths[me.route], toRoad = world.course.at[me.k].layout.legs[p.to]?.road;
     if (!exited && me.s > p.stopAt && toRoad === EXIT_ROAD) {
@@ -270,7 +321,7 @@ export function hwTick(hs, inp) {
   } else if (hs.ex && (me.k ?? 0) > hs.ex.k) { end = { why: "missedExit" }; events.push(event(hs, "missedExit", MISSED_EXIT)); }
   if (!end && c.fresh?.some((f) => f.kind === "person" || f.atFault)) { end = { why: "contact" }; events.push(event(hs, "collision", TRIGGERS.collision.severity)); }
   if (!end && me.atEdge) end = { why: "edge" };
-  if (!end && t - hs.t0 > TIME_CAP) end = { why: "time" };
+  if (!end && t - hs.t0 > (merge ? MERGE_TIME_CAP : TIME_CAP)) end = { why: "time" };
   me = afterContact(me, c, world).me;
   world = withDriver(world, me);
   return { ...hs, me, world, sigLast, events: [...hs.events, ...events], laneMiss, mv, settling, react, watchUntil, speedSince, speeded, n, leftAt, rightSince, reached, said, exited, lanes: lane.id, end };
@@ -284,9 +335,9 @@ export function highwayVerdict(hs) {
     if (at) { at.count++; continue; }
     faults.push({ id: e.id, count: 1, severity: e.severity, words: e.words ?? faultWords(e.id) });
   }
-  const through = hs.end?.why === "through", worst = faults.reduce((m, f) => Math.max(m, f.severity), 0);
+  const merge = hs.def?.mode === "merge", through = hs.end?.why === (merge ? "merged" : "through"), worst = faults.reduce((m, f) => Math.max(m, f.severity), 0);
   const stars = !through || worst >= 5 ? 0 : worst >= 3 ? 1 : worst >= 1 ? 2 : 3;
-  return { stars, why: hs.end?.why ?? null, faults, praise: [], notes: [], made: null, task: "highway", delay: null, timingStars: null, openAtFreeze: false, hazard: null };
+  return { stars, why: through ? "through" : hs.end?.why ?? null, faults, praise: [], notes: [], made: null, task: merge ? "highwayMerge" : "highway", delay: null, timingStars: null, openAtFreeze: false, hazard: null };
 }
 
 /* ------------------------------------------------------------------ the view cone: what the player's car can see, drawing only (slice 21) */
@@ -373,9 +424,12 @@ export function viewStep(mem, eye, actors, t, lane) {
   return { live, ghosts, hidden, poly, mem: next };
 }
 /* The ghost's pose: where the car's lane takes it from where it was last seen, at its last-seen speed for the time since (the belief rule: they carry on driving properly). */
+/* FOUND IN SLICE 23 (verify-highway 3.3, on the seed the new pools put first, [M, tools/scratch/s23/ghost.mjs]: ghosts of cars within 14 m of their route's end were off by up to 17.5 m at 1 s): poseOnGraph clamps at the end of the route, so a ghost whose lane
+   ends before its time is up froze there while the real car went on into the next node. Past the route's end the ghost now carries on straight along the heading it had at the end, the same belief rule. */
 export function ghostPose(course, g) {
-  const r = g.rec, q = poseOnGraph(course, r.k ?? 0, r.route, r.s + r.v * g.age);
-  return { ...r.actor, x: q.x, y: q.y, heading: q.heading ?? r.actor.heading };
+  const r = g.rec, path = course.at[r.k ?? 0]?.layout.paths[r.route], s = r.s + r.v * g.age, end = path?.length ?? Infinity;
+  const q = poseOnGraph(course, r.k ?? 0, r.route, Math.min(s, end)), heading = q.heading ?? r.actor.heading, over = Math.max(0, s - end), h = (heading * Math.PI) / 180;
+  return { ...r.actor, x: q.x + Math.cos(h) * over, y: q.y + Math.sin(h) * over, heading };
 }
 /* The driver's eye in the plane, the sim's own (sight.js eyeOf) from the player's drawn pose. */
 export const eyeAt = (pose, me) => eyeOf(pose, me);

@@ -14,7 +14,7 @@ import { LEVEL_POOLS, LEVEL_POOL_REPORTS } from "../../src/game/level-pools.js";
 import { drawLevelSet, levelPoolsOf } from "../../src/game/levelset.js";
 import { VARIANTS, variantsOf, FAMILY_OF, FAMILIES } from "../../src/game/levels.js";
 import { TYPES, SIGNAL_TYPES, MERGE_TYPES, SIGNAL_MIN, SET_SIZE } from "../../src/game/rounds.js";
-import { HIGHWAY_POOLS } from "../../src/game/highway.js";
+import { HIGHWAY_POOLS, HIGHWAY_MERGE_POOLS } from "../../src/game/highway.js";
 import { loadMap } from "../../src/map/load.js";
 import { readJSON, writeJSON } from "../../src/storage.js";
 import { driveDecision, driveMerge, oracle, eager, mergeOracle, mergeEager } from "./round-drive.mjs";
@@ -126,7 +126,8 @@ export async function levelChecks(check, { sample = SAMPLE } = {}) {
     let pairs = 0, sameFamily = 0, twice = 0, sets = 0;
     for (const L of LEVELS) for (let s = 1; s <= 80; s++) {
       const set = drawLevelSet(s * 7919 + 13, L); sets++;
-      for (let i = 1; i < set.length; i++) { pairs++; if (set[i].type.family === set[i - 1].type.family) { sameFamily++; if (set[i].type.variant === set[i - 1].type.variant) twice++; } }
+      /* REVISED IN SLICE 23: the sixth and seventh rounds are both highway rounds, which have no map family (undefined === undefined would count them as one family and a repeated variant); the line reads the rounds that have one. The exposure line below is unchanged. */
+      for (let i = 1; i < set.length; i++) { pairs++; if (set[i].type.family != null && set[i].type.family === set[i - 1].type.family) { sameFamily++; if (set[i].type.variant === set[i - 1].type.variant) twice++; } }
     }
     check(sets === 240 && sameFamily >= 80, `EXPOSURE: ${sets} sets drawn, ${pairs} neighbouring pairs, ${sameFamily} of them on the same map family (where a variant could repeat) [M, this run]`);
     check(twice === 0, `over 80 sets at each level, no variant appears twice in a row (${twice} of ${sameFamily} same-family neighbours repeated) [M, this run]`);
@@ -140,7 +141,8 @@ export async function levelChecks(check, { sample = SAMPLE } = {}) {
       const set = drawLevelSet(s * 104729 + 5, L);
       if (set.length < SET_SIZE) short++;
       /* REVISED IN SLICE 19: the seventh round is the highway drive, whose seeds are highway.js HIGHWAY_POOLS at the level (not level-pools.js, which holds the intersection types): it is held to the level and its own pool. */
-      for (const r of set) { rounds++; if (r.level !== L) wrongLevel++; if (r.type.id === "highway") { if (!HIGHWAY_POOLS[L].includes(r.seed)) notInPool++; continue; } const P = levelPoolsOf(r.type.id, L)[r.pool]; if (!P.some(([vi, seed]) => seed === r.seed && variantsOf(r.type.id)[vi].variant === r.type.variant)) notInPool++; }
+      for (const r of set) { rounds++; if (r.level !== L) wrongLevel++; /* REVISED IN SLICE 23: the sixth is the hand-driven merge (highway.js HIGHWAY_MERGE_POOLS at the level), the seventh the drive; both are highway rounds. */
+      if (r.type.highway) { if (!(r.type.mode === "merge" ? HIGHWAY_MERGE_POOLS : HIGHWAY_POOLS)[L].includes(r.seed)) notInPool++; continue; } const P = levelPoolsOf(r.type.id, L)[r.pool]; if (!P.some(([vi, seed]) => seed === r.seed && variantsOf(r.type.id)[vi].variant === r.type.variant)) notInPool++; }
     }
     check(rounds >= 3 * 40 * 4, `EXPOSURE: ${rounds} rounds drawn over 120 sets, ${short} sets shorter than ${SET_SIZE} (a type with no pool at that level, named in LEVEL_POOL_REPORTS)`);
     check(wrongLevel === 0 && notInPool === 0, `every drawn round is from the chosen level's pool for its type, on the variant its seed was found on (${wrongLevel} at another level, ${notInPool} not in the pool) [M, this run]`);
