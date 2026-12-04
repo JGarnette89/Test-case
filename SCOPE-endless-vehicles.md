@@ -44,3 +44,28 @@ Slice 25 builds the five cars, which differ by power and top speed only. This fi
 - **Jay's calls before it is built:**
   1. Is the truck an Endless option like the cars, or its own mode with its own goal?
   2. For the oversized load: escort vehicles, a pilot car, or none?
+
+## JAY'S RULINGS (4 December)
+
+1. **Currency `[Jay]`:** "We could use the stars gained from playing as currency for upgrading."
+   - Stars are already earned per round (the set's results), so B needs no new currency.
+2. **Unlocks `[Jay]`:** "reaching a certain distance will unlock the next tier of car, as the higher tiers will travel further distances faster so the unlock rate will stay consistent."
+   - A tier is unlocked by a best distance in the tier below it.
+   - The thresholds are to be set so the TIME to unlock stays about the same at each tier `[invented, for Jay]`. They are measured, not guessed: the swimmer's distance a minute at each car's top.
+3. **More ways to score in Endless `[Jay]`:** "like a near miss adds to your score chain that gives currency."
+   - A near miss is a pass within a small clearance of another vehicle, without contact `[invented, for Jay: the clearance]`.
+   - Near misses build a chain; the chain pays stars.
+   - Open question: what breaks a chain (contact, time, or a quiet stretch)?
+4. **The truck first, as a drive to try `[Jay]`:** "For now I'd just like to see how the trucks are to drive, if it's fun we could expand to a delivery mode complete with backing."
+   - C's first step is the 53-foot tractor-trailer as an Endless vehicle and nothing more.
+   - The delivery mode with backing waits on Jay saying it is fun.
+5. **The oversized load `[Jay]`:** "Oversized loads with an escort would be great, I'd like to see this go from highway to off-highway (the police/escort directing you) though to challenge the skills of the drivers in both scenarios."
+   - An escorted load that leaves the highway onto local roads, with the escort or police directing the player's moves.
+   - That fits the exam mode's direction machinery: an instruction given in time to be followed.
+   - It comes after the plain truck.
+
+**Order after slice 25:**
+1. A (handling per car).
+2. C1 (the truck to drive in Endless).
+3. B (unlocks by distance, upgrades for stars, and the near-miss chain).
+4. Then, on Jay's word: the delivery mode with backing, and the escorted oversized load.
