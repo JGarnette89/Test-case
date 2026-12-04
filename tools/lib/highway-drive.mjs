@@ -25,9 +25,9 @@ const WN = 0.7, ZETA = 0.9;   // the lane-keeping law's natural frequency (rad/s
 const EXIT_SIGNAL_M = 400;   // m before the gore the exit's signal goes on [instrument]
 
 /* The speed slider of a sound driver: toward PACE of the limit, following a leader at the room the sim's own following model wants, stopping for what is ahead (autopilot.js's own law). */
-export function speedSlider(me, world, pace = PACE) {
+export function speedSlider(me, world, pace = PACE, fixed = null) {
   const posted = limitAt(world.course, me) ?? 27.8;
-  let aim = posted * pace;
+  let aim = fixed ?? posted * pace;   // `fixed` (m/s): a constructed run that holds one speed (slice 23)
   const w = whatStops(me, world), lead = w.leader;
   if (lead && typeof lead.v === "number" && lead.id !== "ped" && Number.isFinite(w.gap)) aim = Math.min(aim, Math.max(0, lead.v + 0.6 * (w.gap - wantedGap(me, lead))));
   let slider = sliderFor(Math.max(-1.5, Math.min(1.2, (aim - me.v) * 0.6)), me.v, me.grade ?? 0, 1);
@@ -36,7 +36,8 @@ export function speedSlider(me, world, pace = PACE) {
   return slider;
 }
 
-export function oracle({ pace = PACE } = {}) {
+/* `takeGap(hs, dir, lane)` (slice 23, for a constructed run): true or false in place of the sim's own gap test, undefined to ask it as always. `fixed`: hold this speed (m/s) instead of PACE of the limit. */
+export function oracle({ pace = PACE, takeGap = null, fixed = null } = {}) {
   let plan = null;        // { dir, t0, sigAt, looked, pos0, moving }
   return (hs) => {
     const { me, world } = hs, t = world.t, lane = laneState(me, world);
@@ -53,7 +54,7 @@ export function oracle({ pace = PACE } = {}) {
       if (!plan.moving) {
         if (t - plan.sigAt >= 1 && (plan.looked == null || t - plan.looked > 0.9)) plan.looked = t;
         if (t - plan.sigAt >= SIGNAL_FOR && plan.looked != null) {
-          const open = lane.accel ? mergeOpen(me, world) : gapOpen(world, me, plan.dir);
+          const open = takeGap?.(hs, plan.dir, lane) ?? (lane.accel ? mergeOpen(me, world) : gapOpen(world, me, plan.dir));
           if (open && t - plan.looked >= CHECK_BEFORE) { plan.moving = true; plan.t0 = t; }
         }
       }
@@ -66,7 +67,7 @@ export function oracle({ pace = PACE } = {}) {
        yaw authority at this speed (player.js yawRateFor) for a natural frequency of WN rad/s and a damping of ZETA [instrument]. */
     const wmax = Math.max(0.02, yawRateFor(1, Math.max(me.v, 5))), kd = (2 * ZETA * WN) / wmax, kp = (WN * WN) / (wmax * Math.max(me.v, 5));
     const steer = Math.max(-1, Math.min(1, -((me.off ?? 0) - lateral) * kp - (me.psi ?? 0) * kd));
-    return { steer, slider: speedSlider(me, world, pace), signal };
+    return { steer, slider: speedSlider(me, world, pace, fixed), signal };
   };
 }
 
