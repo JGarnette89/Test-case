@@ -49,6 +49,7 @@ export const END_WORDS = {
   edge: "You left the map.",
   contact: "Round over: contact.",
   missedExit: "You missed your exit.",
+  ranOut: "You ran out of acceleration lane.",
 };
 
 /* A fault's words: its entry, or the id itself so a gap shows. */
@@ -63,7 +64,7 @@ export const LIGHT_LABEL = "YOUR LIGHT";
 export const ARROW_LABEL = "ARROW";
 
 /* The task in large words, on the intro. */
-export const TASK_WORDS = { straight: "Go straight", left: "Turn left", right: "Turn right", highway: "Take the highway" };
+export const TASK_WORDS = { straight: "Go straight", left: "Turn left", right: "Turn right", highway: "Take the highway", highwayMerge: "Merge onto the highway" };
 
 /* THE DELAY, said: how long after the road became the player's they went. `delay` seconds, one decimal place. */
 export function delayWords(delay, openAtFreeze) {

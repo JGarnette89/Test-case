@@ -9,7 +9,7 @@
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
 import { withGameBody } from "./look.js";
 import { sceneArgs } from "./round.js";
-import { hwTick, highwayVerdict, viewStep, ghostPose, footprintOf, eyeAt, EXIT_NO, toExit, laneState } from "./highway.js";
+import { hwTick, highwayVerdict, speedZoom, viewStep, ghostPose, footprintOf, eyeAt, EXIT_NO, toExit, laneState } from "./highway.js";
 import { DT } from "../sim/crossing.js";
 import { pageMore, pageLeft } from "../sim/pace.js";
 import { driverPose, carriedPlayer, followTarget, headwayOf, aheadOf } from "../sim/drive.js";
@@ -122,7 +122,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     mem = vs.mem;
     const shown = vs.live;
     chase = chase ? chaseStep(chase, { ...p, v: me.v }, dt, { rotate: true }) : newChase({ x: p.x, y: p.y, z: p.z ?? 0 }, p.heading);
-    const k = zoomFor(size.w, size.h, chase.lead, 0.55, 30), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
+    const k0 = zoomFor(size.w, size.h, chase.lead, 0.55, 30), k = endless ? k0 : speedZoom(k0, me.v, zoomFor(1e6, size.h, chase.lead, 0.55, 30)), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
     if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shown, t, lights: world.lights }); drawOverlays(over, size, frameScene); }

@@ -1,5 +1,5 @@
 /* =====================================================================
-   A SET AT A LEVEL (slice 15, section 5): the same six-slot shape as rounds.js drawSet (four plain, the signal round, the merge round), each round drawn from THE LEVEL'S pool for
+   A SET AT A LEVEL (slice 15, section 5; slice 23: the merge round is the hand-driven merge onto the highway, and a yield-merge can take a plain slot): the same shape as rounds.js drawSet (four plain, the signal round, the merge round, the highway), each round drawn from THE LEVEL'S pool for
    its type (level-pools.js, searched and banded by tools/measure/round-seeds-levels.mjs) and played on the variant the seed was found on (levels.js). Pure; the seed is taken
    when Play is pressed, never in a render.
 
@@ -7,7 +7,7 @@
    LEVEL_POOL_REPORTS says which (level-pools.js, from the search). NO VARIANT TWICE IN A ROW: a round never repeats the variant of the round before it when its pool holds another.
    ===================================================================== */
 import { rng } from "../core/rng.js";
-import { TYPES, SIGNAL_TYPES, MERGE_TYPES, SIGNAL_MIN, P_WAIT } from "./rounds.js";
+import { TYPES, SIGNAL_TYPES, YIELD_TYPES, SIGNAL_MIN, P_WAIT, P_YIELD } from "./rounds.js";
 import { variantsOf } from "./levels.js";
 import { LEVEL_POOLS } from "./level-pools.js";
 import { LEVELS } from "./difficulty.js";
@@ -39,14 +39,16 @@ function pick(rg, typeId, level, prev, pools) {
 }
 
 export function drawLevelSet(setSeed, level = DEFAULT_LEVEL, pools = LEVEL_POOLS) {
-  const r = rng(setSeed), plain = TYPES.filter((t) => drawable(t.id, level, pools)), signals = SIGNAL_TYPES.filter((t) => drawable(t.id, level, pools)), merges = MERGE_TYPES.filter((t) => drawable(t.id, level, pools));
+  const r = rng(setSeed), plain = TYPES.filter((t) => drawable(t.id, level, pools)), signals = SIGNAL_TYPES.filter((t) => drawable(t.id, level, pools)), yields = YIELD_TYPES.filter((t) => drawable(t.id, level, pools));
   const set = [];
   const prevOf = () => set[set.length - 1]?.type.variant ?? null;
   for (const t of plain) set.push(pick(r, t.id, level, prevOf(), pools));
   const rs = rng((setSeed ^ 0x7f4a7c15) >>> 0), rm = rng((setSeed ^ 0x3c6ef372) >>> 0);
+  /* A YIELD ENTRY IN ONE PLAIN SLOT (slice 23), as rounds.js drawSet draws it: two rolls and a pick off its own stream, at the levels its pools allow (a pool under the floor is dropped by `drawable`). */
+  const ry = rng((setSeed ^ 0x2545f491) >>> 0), roll = ry(), slot = ry();
+  if (yields.length && set.length && roll < P_YIELD) { const j = Math.floor(slot * set.length), t = yields[Math.floor(ry() * yields.length)]; set[j] = pick(ry, t.id, level, set[j - 1]?.type.variant ?? null, pools); }
   if (signals.length) { const t = signals[Math.floor(rs() * signals.length)]; set.push(pick(rs, t.id, level, prevOf(), pools)); }
-  if (merges.length) { const t = merges[Math.floor(rm() * merges.length)]; set.push(pick(rm, t.id, level, prevOf(), pools)); }
-  /* THE HIGHWAY DRIVE (slice 19), the last round of every set, at the set's level, from its own stream. */
-  if (set.length) set.push(highwayEntry(level, rng((setSeed ^ 0x5bd1e995) >>> 0)));
+  /* THE MERGE ROUND (slice 23), the hand-driven merge onto the highway, from its own stream; then THE HIGHWAY DRIVE (slice 19), the last round of every set, at the set's level, from its own stream. */
+  if (set.length) { set.push(highwayEntry(level, rm, "merge")); set.push(highwayEntry(level, rng((setSeed ^ 0x5bd1e995) >>> 0))); }
   return set;
 }

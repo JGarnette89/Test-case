@@ -645,7 +645,7 @@ export default function Game() {
       {phase === "title" && (
         <div style={S.card}>
           <div style={S.big}>Your Turn</div>
-          <div style={S.sub}>{SET_SIZE} rounds. Decide at the intersections: go now, or wait for your turn. The last is a drive on the highway.</div>
+          <div style={S.sub}>{SET_SIZE} rounds. Decide at the intersections: go now, or wait for your turn. Then you drive onto the highway by hand, and drive on it.</div>
           <div style={S.row} role="group" aria-label="Level">
             {LEVELS.map((L) => <button key={L} style={{ ...(level === L ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLevel(L)} aria-pressed={level === L}>{LEVEL_NAMES[L]}</button>)}
           </div>
