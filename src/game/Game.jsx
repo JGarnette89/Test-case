@@ -31,7 +31,8 @@ import { drawLevelSet, DEFAULT_LEVEL, isLevel } from "./levelset.js";
 import { LEVELS } from "./difficulty.js";
 import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
-import { newEndless, kmOf, betterBest, BEST_KEY, END_WORDS as ENDLESS_END } from "./endless.js";
+import { newEndless, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
+import { CARS, CAR_IDS, DEFAULT_CAR, LAST_CAR_KEY, bestKeyOf } from "./cars.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
 import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD, mergeRects } from "./control.js";
@@ -554,6 +555,26 @@ function gameScene(def) {
   return { ...sc, junctions: sc.junctions.map((j) => (j.signs.some((s) => s.kind === "do-not-enter") ? { ...j, signs: j.signs.filter((s) => s.kind !== "do-not-enter") } : j)) };
 }
 
+/* THE CAR CHOICE (slice 25), opened by Endless on the title: three buttons, each the car's name, its top speed and its 0-100 time (the honest ones, cars.js), and that car's own best. Pure props, so a check renders it. */
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack }) {
+  return (
+    <div style={S.card}>
+      <div style={S.big}>Choose your car</div>
+      <div style={S.sub}>A faster car covers more ground. Each car keeps its own best.</div>
+      {CAR_IDS.map((id) => {
+        const c = CARS[id], b = bests[id] ?? 0;
+        return (
+          <button key={id} style={{ ...(id === last ? S.btn : S.btnGhost), minHeight: 56, flexDirection: "column", gap: 2 }} onClick={() => onPick(id)}>
+            <span style={{ fontSize: 18, fontWeight: 700 }}>{c.name}</span>
+            <span style={{ fontSize: 13, fontWeight: 400 }}>{Math.round(c.top * 3.6)} km/h top · 0-100 in {c.t100.toFixed(1)} s{b > 0 ? ` · best ${kmOf(b).toFixed(1)} km` : ""}</span>
+          </button>
+        );
+      })}
+      <button style={S.btnGhost} onClick={onBack}>Title</button>
+    </div>
+  );
+}
+
 export default function Game() {
   const canvasRef = useRef(null);
   const frozen = useRef(null);                      // the frozen round the loop starts from
@@ -585,16 +606,24 @@ export default function Game() {
   /* ENDLESS (slice 22): its own seed, its best distance (metres, through src/storage.js, read once on mount), and the run's end. */
   const [endless, setEndless] = useState(false);
   const [endSeed, setEndSeed] = useState(1);
-  const [best, setBest] = useState(0);
+  /* SLICE 25: the car, the last one chosen (through src/storage.js), and each car's own best (the Sedan keeps the single best slice 22 wrote, cars.js bestKeyOf). */
+  const [car, setCar] = useState(DEFAULT_CAR);
+  const [bests, setBests] = useState({});
+  const best = bests[car] ?? 0;
   const [endRes, setEndRes] = useState(null);
-  useEffect(() => { let off = false; readJSON(BEST_KEY, 0).then((v) => { if (!off && Number.isFinite(v)) setBest(v); }).catch(() => {}); return () => { off = true; }; }, []);
+  useEffect(() => {
+    let off = false;
+    readJSON(LAST_CAR_KEY, DEFAULT_CAR).then((v) => { if (!off && CARS[v]) setCar(v); }).catch(() => {});
+    CAR_IDS.forEach((id) => readJSON(bestKeyOf(id), 0).then((v) => { if (!off && Number.isFinite(v)) setBests((b) => ({ ...b, [id]: v })); }).catch(() => {}));
+    return () => { off = true; };
+  }, []);
 
   /* BUILDING THE DECISION POINT, after the card has painted (not in the first paint). */
   useEffect(() => {
     if (phase !== "building" || (!cur && !endless)) return undefined;
     let cancelled = false;
     const h = setTimeout(() => {
-      const rs = endless ? newEndless(endSeed) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      const rs = endless ? newEndless(endSeed, { car }) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");
@@ -608,7 +637,7 @@ export default function Game() {
     if (frozen.current.def?.endless) {
       return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, onEnd: (v) => {
         const nb = betterBest(best, v.m);
-        if (nb !== best) { setBest(nb); writeJSON(BEST_KEY, nb).catch(() => {}); }
+        if (nb !== best) { setBests((b) => ({ ...b, [car]: nb })); writeJSON(bestKeyOf(car), nb).catch(() => {}); }
         setEndRes({ ...v, newBest: nb !== best && best > 0 }); setPhase("endresult");
       } });
     }
@@ -632,7 +661,7 @@ export default function Game() {
   const total = stars.reduce((s, n) => s + (n ?? 0), 0);
   const isLast = ix >= plan.length - 1;
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
-  const playEndless = () => { setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
+  const playEndless = (id = car) => { setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
   const play = () => { setEndless(false); const p = drawLevelSet((Math.random() * 2 ** 31) >>> 0, level); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "title"); };
 
   if (phase === "round" || phase === "replay") {
@@ -658,13 +687,15 @@ export default function Game() {
           </div>
           {glOk === false && <div style={S.hint}>3D is not available on this device, so the game uses the Classic look.</div>}
           <button style={S.btn} onClick={play}><Play size={18} /> Play {LEVEL_NAMES[level]}</button>
-          <button style={S.btn} onClick={playEndless}><InfinityIcon size={18} /> Endless{best > 0 ? ` · best ${kmOf(best).toFixed(1)} km` : ""}</button>
+          <button style={S.btn} onClick={() => setPhase("carchoice")}><InfinityIcon size={18} /> Endless</button>
           <div style={S.dim}>Endless is not graded as driving: swim through the traffic until you crash.</div>
           <button style={learn ? S.btn : S.btnGhost} onClick={flipLearn} aria-pressed={learn}><Eye size={18} /> Learn: {learn ? "on" : "off"}</button>
           <div style={S.dim}>Learn draws the game's reasoning over the road while you play: who has the way, and when it opens.</div>
           <div style={S.stamp}>{BUILD}</div>
         </div>
       )}
+
+      {phase === "carchoice" && <CarChoice bests={bests} last={car} onPick={playEndless} onBack={() => setPhase("title")} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
@@ -675,13 +706,13 @@ export default function Game() {
 
       {phase === "endresult" && endRes && (
         <div style={S.card}>
-          <div style={S.dim}>Endless</div>
+          <div style={S.dim}>Endless · {CARS[car].name}</div>
           <div style={S.big}>{kmOf(endRes.m).toFixed(1)} km</div>
           <div style={S.fault}>{ENDLESS_END[endRes.why] ?? endRes.why}</div>
-          <div style={S.sub}>Wave {endRes.wave}. Best {kmOf(best).toFixed(1)} km{endRes.newBest ? " (a new best)" : ""}.</div>
+          <div style={S.sub}>Wave {endRes.wave}. {CARS[car].name} best {kmOf(best).toFixed(1)} km{endRes.newBest ? " (a new best)" : ""}.</div>
           <div style={S.row}>
-            <button style={S.btnGhost} onClick={() => setPhase("title")}>Title</button>
-            <button style={S.btn} onClick={playEndless}><RotateCcw size={18} /> Again</button>
+            <button style={S.btnGhost} onClick={() => setPhase("carchoice")}>Change car</button>
+            <button style={S.btn} onClick={() => playEndless(car)}><RotateCcw size={18} /> Again</button>
           </div>
         </div>
       )}

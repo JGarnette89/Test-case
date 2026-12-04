@@ -11,6 +11,7 @@ import { newHighway, hwTick, laneState, gapOpen, toExit } from "../../src/game/h
 import { mergeOpen } from "../../src/game/merge.js";
 import { LC_TIME } from "../../src/sim/lanechange.js";
 import { sliderFor, yawRateFor } from "../../src/sim/player.js";
+import { inputsOf } from "../../src/game/cars.js";
 import { aheadOf } from "../../src/sim/drive.js";
 import { limitAt } from "../../src/sim/graph.js";
 import { whatStops, DT } from "../../src/sim/crossing.js";
@@ -25,12 +26,12 @@ const WN = 0.7, ZETA = 0.9;   // the lane-keeping law's natural frequency (rad/s
 const EXIT_SIGNAL_M = 400;   // m before the gore the exit's signal goes on [instrument]
 
 /* The speed slider of a sound driver: toward PACE of the limit, following a leader at the room the sim's own following model wants, stopping for what is ahead (autopilot.js's own law). */
-export function speedSlider(me, world, pace = PACE, fixed = null) {
+export function speedSlider(me, world, pace = PACE, fixed = null, car = null) {   // `car` (slice 25, a game/cars.js car): the slider for the acceleration WITH that car's power and its own hold band; absent, the old call
   const posted = limitAt(world.course, me) ?? 27.8;
   let aim = fixed ?? posted * pace;   // `fixed` (m/s): a constructed run that holds one speed (slice 23)
   const w = whatStops(me, world), lead = w.leader;
   if (lead && typeof lead.v === "number" && lead.id !== "ped" && Number.isFinite(w.gap)) aim = Math.min(aim, Math.max(0, lead.v + 0.6 * (w.gap - wantedGap(me, lead))));
-  let slider = sliderFor(Math.max(-1.5, Math.min(1.2, (aim - me.v) * 0.6)), me.v, me.grade ?? 0, 1);
+  let slider = sliderFor(Math.max(-1.5, Math.min(1.2, (aim - me.v) * 0.6)), me.v, me.grade ?? 0, car ? inputsOf(car, me.v).power : 1, car ? car.drag : undefined);
   const stop = aheadOf(me, world.course, world).stop;
   if (stop) slider = Math.min(slider, stop.at);
   return slider;

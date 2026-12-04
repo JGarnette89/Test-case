@@ -88,3 +88,7 @@ Under 40 lines:
 - `s25-sports.png`: the Sports car at its top speed in Endless.
 
 Commit in the worktree. Do not push.
+
+## Addendum, 4 December 2026 (planner): FIVE cars
+
+Five cars [invented, for Jay], replacing the three: Economy 14 s / 150 km/h, Sedan 9 / 190, Tuner 6.5 / 230, Sports 4.5 / 280, Hyper 2.8 / 340. The drive model and the sim change are unchanged; today best is still the Sedan. Section 4 is judged at the Hyper top (340 km/h, 94 m/s). The order line is Economy < Sedan < Tuner < Sports < Hyper in 0-100 and top; sabotage (a) halves the Hyper P. The choice shows five buttons of 44 px or more in a column that fits a 360 px phone. Grip, brakes, steering and size stay as today for all five; handling differences are the next slice.

@@ -182,7 +182,7 @@ const laneOf = (h) => { const m = new Map(h.world.actors.map((a) => [a.id, a]));
   /* 3.5 THE FOLLOW MARK: the target the throttle draws is followTarget's for the car ahead in the lane, and none where nobody is. */
   {
     const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
-    check(/export const followFor = \(me, world, ahead = [^)]*\)\) => \(ahead\.stop \? null : followTarget\(me, headwayOf\(me, world\)\)\)/.test(src) && /drawSlider\(ctx, size, ctl\.state\.slider, me\.v, me\.grade \?\? 0, ahead\.stop, follow\)/.test(src) && /follow = followFor\(me, world, ahead\)/.test(src), "HighwayRun passes drawSlider ahead.stop and followFor(me, world, ahead), which is ahead.stop ? null : followTarget(me, headwayOf(me, world)), MapRoad's own line (source text)");
+    check(/export const followFor = \(me, world, ahead = [^)]*\)\) => \(ahead\.stop \? null : followTarget\(me, headwayOf\(me, world\)\)\)/.test(src) && /drawSlider\(ctx, size, ctl\.state\.slider, (?:me\.v|car \? hudSpeed\(car, me\.v\) : me\.v), me\.grade \?\? 0, ahead\.stop, follow\)/.test(src) && /follow = followFor\(me, world, ahead\)/.test(src), "(REVISED slice 25: Endless's car shows its own speed on the maintain band, hudSpeed; the rounds still pass me.v) HighwayRun passes drawSlider ahead.stop and followFor(me, world, ahead), which is ahead.stop ? null : followTarget(me, headwayOf(me, world)), MapRoad's own line (source text)");
     let withCar = 0, none = 0, same = 0, bad = 0;
     runHighway(defOf("hard", seedH), oracle(), { maxS: 40, hook: (h) => {
       const hw = headwayOf(h.me, h.world), ft = followTarget(h.me, hw);
@@ -534,7 +534,7 @@ console.log("\n11. SPEED YOU CAN FEEL: THE VIEW TIGHTENS WITH SPEED, AND THE CAR
   check([[390, 760], [844, 390], [360, 640], [1024, 768]].every(([w, h]) => [0, 5, 10, 14, 20, 27.8, 35].every((v) => frame(w, h, v, true).carY <= Math.max(0.92, frame(w, h, v, false).carY) + 1e-9)), "on four screens at seven speeds the tightening never takes the car lower than 92% or than the camera's own");
   check(frame(844, 390, V, true).k === frame(844, 390, V, false).k0 && frame(844, 390, V, false).carY >= 0.9, "the case arose: on a wide short screen the car is already at the bottom (so the cap binds and the view is the camera's own)");
   const srcR = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
-  check(/k = endless \? k0 : speedZoom\(k0, me\.v, zoomFor\(1e6, size\.h, chase\.lead, 0\.55, 30\)\)/.test(srcR), "HighwayRun applies it to the merge and highway rounds and not to the endless run (source text)");
+  check(/k = endless \? endlessZoom\(size\.w, size\.h, chase\.lead, k0, me\.v\) : speedZoom\(k0, me\.v, zoomFor\(1e6, size\.h, chase\.lead, 0\.55, 30\)\)/.test(srcR), "HighwayRun applies speedZoom to the merge and highway rounds and the game's own endlessZoom to the endless run (source text; REVISED slice 25: the endless run has its own speed zoom, endless.js endlessZoom, verify-endless 11, and the rounds keep speedZoom unchanged)");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

@@ -4,12 +4,14 @@
    Same lane-keeping law and lane-change shape as tools/lib/highway-drive.mjs (imported where exported, restated where not).
    ===================================================================== */
 import { enTick } from "../../src/game/endless.js";
-import { laneState, adjacent, gapOpen } from "../../src/game/highway.js";
+import { laneState, adjacent, gapOpen, ASSIST_LOW } from "../../src/game/highway.js";
 import { mergeOpen } from "../../src/game/merge.js";
 import { LC_TIME } from "../../src/sim/lanechange.js";
-import { yawRateFor } from "../../src/sim/player.js";
+import { yawRateFor, sliderFor, V_MAX } from "../../src/sim/player.js";
+import { inputsOf, CARS } from "../../src/game/cars.js";
 import { limitAt, poseOnGraph } from "../../src/sim/graph.js";
-import { DT } from "../../src/sim/crossing.js";
+import { DT, step } from "../../src/sim/crossing.js";
+import { stepDriver, withDriver } from "../../src/sim/drive.js";
 import { LANE } from "../../src/map/format.js";
 import { speedSlider } from "./highway-drive.mjs";
 
@@ -28,12 +30,14 @@ export function trafficSpeed(world, me) {
 
 /* `flatOut`: the pedal held down and no lane changed (a player who never lifts: the constructed contact); `bias`: a steady push on the wheel after BIAS_AT s (the constructed leaving of the road). */
 export const BIAS_AT = 8;
-export function swimmer({ flatOut = false, bias = 0 } = {}) {
+export function swimmer({ flatOut = false, bias = 0, car = null, aimOfTop = 0.9, follow = true } = {}) {   // `car` (slice 25): the swimmer drives that car, aiming at `aimOfTop` of its top; `follow` false holds that speed whatever is ahead (the speed-held measurement: lane changes still by the sim's own gap test, contact ends the run)
   let plan = null, ei = 0;
   const closeCalls = [];   // { t, gap } of every lane change completed: the smaller headway, in s, to a car in the lane entered
   const policy = (es) => {
-    const { me, world } = es, t = world.t, lane = laneState(me, world), posted = limitAt(world.course, me) ?? 27.8;
-    const around = trafficSpeed(world, me), aim = Math.min(posted * MAX_AIM, (around ?? posted) + SWIM_OVER);
+    const { me, world } = es, drives = car ?? (es.car ? CARS[es.car] : null), t = world.t, lane = laneState(me, world), posted = limitAt(world.course, me) ?? 27.8;
+    const around = trafficSpeed(world, me), aim = car ? car.top * aimOfTop : Math.min(posted * MAX_AIM, (around ?? posted) + SWIM_OVER, V_MAX);
+    /* THE ORACLE IS A FIXED REFERENCE DRIVER (planner's ruling, 4 December): its pace is capped at V_MAX, 33 m/s, whatever car it is in, because today's car clamped it there and every bar on it was set against that pace. Uncapped in the Sedan (vmax 190) the
+       "holds over the traffic" line read 9.1 km/h against 10.9 in today's car; with the Sedan's vmax omitted, 10.1 [M, same ten seeds, 4 December]. Section 11's runs (`car` passed) keep their own pacing. */
     let want = 0;
     if (flatOut) want = 0;
     else if (lane.accel) want = -1;
@@ -80,7 +84,7 @@ export function swimmer({ flatOut = false, bias = 0 } = {}) {
     const err = (me.off ?? 0) - lateral;
     ei = Math.max(-2, Math.min(2, ei + err * DT));   // an integral term, for what the feedforward does not know of the lane's own arc [instrument]
     const steer = Math.max(-1, Math.min(1, (kappa * Math.max(me.v, 5)) / wmax - err * kp - ei * kp * WN * 0.3 - (me.psi ?? 0) * kd));
-    return { steer: bias && t - (policy.t0 ??= t) > BIAS_AT ? Math.max(-1, Math.min(1, steer + bias)) : steer, slider: flatOut ? 1 : speedSlider(me, world, aim / posted), signal };
+    return { steer: bias && t - (policy.t0 ??= t) > BIAS_AT ? Math.max(-1, Math.min(1, steer + bias)) : steer, slider: flatOut ? 1 : car && !follow ? sliderFor(Math.max(-1.5, Math.min(1.2, (aim - me.v) * 0.6)), me.v, me.grade ?? 0, inputsOf(car, me.v).power, car.drag) : speedSlider(me, world, aim / posted, null, drives), signal };
   };
   policy.closeCalls = closeCalls;
   return policy;
@@ -90,5 +94,20 @@ export function swimmer({ flatOut = false, bias = 0 } = {}) {
 export function runEndless(es0, policy, { maxS = 600, hook = null } = {}) {
   let es = es0;
   for (let i = 0; i < maxS / DT && !es.end; i++) { hook?.(es); es = enTick(es, policy(es)); }
+  return es;
+}
+
+/* THE SPEED-HELD RUN (slice 25, verify-endless section 11 and tools/scratch/s25-met.mjs): the player held at `frac` of the car's top speed (pinned each tick after the sim's own step), steered, signalled and lane-changed by the swimmer, with NO
+   contact judged: the question is what the road offers a car at that speed, not whether the swimmer survives it (it does not: the swimmer does not brake for what it is closing on). `hook(es)` after every tick. [instrument] */
+export function runPinned(es0, car, { frac = 0.9, secs = 60, hook = null } = {}) {
+  let es = es0;
+  const pol = swimmer({ car, aimOfTop: frac, follow: false });
+  for (let i = 0; i < secs / DT; i++) {
+    const inp = pol(es);
+    let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: inp.steer, slider: inp.slider, assist: ASSIST_LOW }, es.world, DT);
+    me = { ...me, v: frac * car.top };
+    es = { ...es, me, world: step(withDriver(es.world, me)) };
+    hook?.(es);
+  }
   return es;
 }

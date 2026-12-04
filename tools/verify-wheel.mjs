@@ -11,7 +11,7 @@
    yes for a car you hit and never for one a lane away; and the pointer
    arithmetic puts the thumb where it says.
    ===================================================================== */
-import { accelFor, yawRateFor, curvatureAt, stepPlayer, playerPose, touching, newPlayer, stepPlayerOn, ASSIST, ACCEL_MAX, BRAKE_MAX, NEUTRAL, HOLD_W, holdAt, holdBand, resistance, T_MAX, V_MAX } from "../src/sim/player.js";
+import { accelFor, yawRateFor, curvatureAt, stepPlayer, playerPose, touching, newPlayer, stepPlayerOn, ASSIST, ACCEL_MAX, BRAKE_MAX, NEUTRAL, HOLD_W, holdAt, holdBand, resistance, DRAG, T_MAX, V_MAX } from "../src/sim/player.js";
 import { controls, sliderValue, STEER_TRAVEL, SLIDER_W, SLIDER_TOP, SIGNAL_ZONE } from "../src/iso/controls.js";
 import { valleyRoad, poseAt, LANE } from "../src/iso/road.js";
 import { seedScene, stepWithPlayer, carsOf, DT } from "../src/iso/world.js";
@@ -221,6 +221,31 @@ console.log("\nLANE ASSIST: it removes drift with the hands off, and never touch
   }
   const inBox = drive(road(0, [0, 2000]), ASSIST.firm, () => 0, 4), inBoxOff = drive(road(0, [0, 2000]), ASSIST.off, () => 0, 4);
   check(inBox.every((m, i) => m.off === inBoxOff[i].off && m.psi === inBoxOff[i].psi), "and inside an intersection it does nothing: the turn there is committed");
+}
+
+/* SLICE 25: THE OPT-IN TOP SPEED. `input.vmax` replaces V_MAX in the speed clamp and its off-road quarter; absent, the world is the old one bit for bit. */
+console.log("\nOPT-IN TOP SPEED (input.vmax, slice 25): absent it is V_MAX, tick for tick");
+{
+  const road = { length: 20000, headingAt: () => 0, edges: { left: -5.4, right: 1.8 }, lane: 3.6 };
+  /* a slider that accelerates, holds, brakes to a stop and goes again, so the clamp, the coast band and the stop are all in the run; off the road for the second half of it (the quarter clamp) */
+  const sliderAt = (i) => (i < 600 ? 1 : i < 800 ? 0 : i < 1000 ? -1 : 1);
+  const run = (extra, offFrom) => { let me = newPlayer(0, 0.9, 0); const tr = [me]; for (let i = 0; i < 1600; i++) { const geom = i >= offFrom ? { ...road, edges: { left: -20, right: -15 } } : road; me = stepPlayerOn(me, { steer: 0, slider: sliderAt(i), assist: 0, ...extra }, geom, 0.05); tr.push(me); } return tr; };
+  for (const [name, off] of [["on the road", 1e9], ["with the second half off it (the quarter clamp)", 800]]) {
+    const a = run({}, off), b = run({ vmax: V_MAX }, off);
+    check(Math.max(...a.map((m) => m.v)) >= V_MAX - 0.5 && a.some((m, i) => i > 1000 && m.v < 0.01 && a[i - 1].v > 0.01 || i > 900 && m.v < 1), `the case arose ${name}: the run reaches ${Math.max(...a.map((m) => m.v)).toFixed(1)} m/s (V_MAX ${V_MAX}) and brakes to a crawl or a stop  [M, this run]`);
+    check(a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i])), `${name}: a world driven with vmax absent is identical, tick for tick (${a.length} ticks), to one driven with vmax: V_MAX`);
+  }
+  const fast = run({ vmax: 55, power: 3, drag: DRAG / 10 }, 1e9), offFast = run({ vmax: 55, power: 3, drag: DRAG / 10 }, 400);   // a tenth of the drag so the pull is enough for 55 m/s (REVISED this slice, the line is this slice's own: it relied on the removed `tref`)
+  check(Math.max(...run({}, 1e9).map((m) => m.v)) <= V_MAX + 1e-9, `the case arose: the old car never passes V_MAX (${Math.max(...run({}, 1e9).map((m) => m.v)).toFixed(2)} m/s)  [M, this run]`);
+  check(Math.max(...fast.map((m) => m.v)) > V_MAX + 5 && Math.max(...fast.map((m) => m.v)) <= 55 + 1e-9, `and with vmax 55 (and the pull for it) the car goes past it, to ${Math.max(...fast.map((m) => m.v)).toFixed(1)} m/s, and no farther than 55  [M, this run]`);
+  check(Math.max(...offFast.slice(500).map((m) => m.v)) <= 55 / 4 + 1e-9 && offFast.slice(500).some((m) => Math.abs(m.v - 55 / 4) < 1e-9), `the case arose: off the road with vmax 55 the clamp binds, at exactly its quarter, ${55 / 4} m/s (never V_MAX/4 = ${V_MAX / 4})  [M, this run]`);
+  /* THE OPT-IN DRAG (slice 25): `input.drag` replaces DRAG in the resistance the throttle and its hold band pay; absent it is DRAG, the old expressions bit for bit. */
+  const dragOf = (extra) => { let me = newPlayer(0, 0.9, 0); const tr = [me]; for (let i = 0; i < 1600; i++) { me = stepPlayerOn(me, { steer: 0, slider: sliderAt(i), assist: 0, ...extra }, road, 0.05); tr.push(me); } return tr; };
+  const d0 = dragOf({}), d1 = dragOf({ drag: DRAG }), dLow = dragOf({ drag: DRAG / 10, vmax: 55, power: 3 });
+  check(Math.max(...d0.map((m) => m.v)) >= V_MAX - 0.5 && d0.some((m, i) => i > 900 && m.v < 1), `the case arose: the drag run reaches ${Math.max(...d0.map((m) => m.v)).toFixed(1)} m/s and brakes to a crawl  [M, this run]`);
+  check(d0.every((m, i) => JSON.stringify(m) === JSON.stringify(d1[i])), `a world driven with drag absent is identical, tick for tick (${d0.length} ticks), to one driven with drag: DRAG`);
+  check(holdBand(20).hi === holdBand(20, 0, DRAG).hi && accelFor(0.9, 20, 0, 1) === accelFor(0.9, 20, 0, 1, DRAG) && resistance(20) === resistance(20, 0, DRAG), "holdBand, accelFor and resistance with drag absent are the old expressions");
+  check(Math.max(...dLow.map((m) => m.v)) > Math.max(...d0.map((m) => m.v)) + 5 && resistance(30, 0, DRAG / 10) < resistance(30), `and a tenth of the drag lets the same pedal go farther: ${Math.max(...dLow.map((m) => m.v)).toFixed(1)} against ${Math.max(...d0.map((m) => m.v)).toFixed(1)} m/s  [M, this run]`);
 }
 if (failed) { console.log(`\n${failed} FAILED`); process.exit(1); }
 console.log("\nOK: the car, the two controls and contact hold up; whether it feels right to drive is the phone's question.");
