@@ -20,7 +20,8 @@ GEO.wheel.rotateX(Math.PI / 2);
 const MATS = new Map();
 const matOf = (hex, extra = {}) => { const k = hex + JSON.stringify(extra); let m = MATS.get(k); if (!m) { m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.55, metalness: 0.25, flatShading: false, ...extra }); MATS.set(k, m); } return m; };
 const GLASS = new THREE.MeshStandardMaterial({ color: 0x1b2632, metalness: 0.5, roughness: 0.15 });
-const TIRE = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.9 });
+const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });   // casts the sun's shadow and draws nothing (slice 24)
+const TIRE =new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.9 });
 const HEAD = new THREE.MeshStandardMaterial({ color: 0xfff1cf, emissive: 0xffd9a0, emissiveIntensity: 1.1 });
 const TAIL_OFF = new THREE.MeshStandardMaterial({ color: 0x4a0c0c, emissive: 0xff2a1a, emissiveIntensity: 0.25 });
 const TAIL_ON = new THREE.MeshStandardMaterial({ color: 0xff2a1e, emissive: 0xff2a1a, emissiveIntensity: 2.6 });
@@ -49,21 +50,26 @@ function buildVehicle(a) {
   const paint = matOf(new THREE.Color(paintOf(a)).getHex());
   const lamps = { tail: [], blink: [] };
   const wheelsAt = (xs) => { for (const x of xs) for (const s of [-1, 1]) root.add(part(GEO.wheel, TIRE, 1, 1, 1, x, 0.34, (s * (W - 0.22)) / 2)); };
+  /* THE SHADOW IS CAST BY THE BODY AT REST, NOT BY THE BODY AS IT LEANS (slice 24, phase 0; Jay, 4 December: the cars' shadows "floating out of place, offset ... not attached to the
+     vehicle"). The game leans and lifts the body for effect (look.js gain 2, `drop` in poseOfVehicle) while the wheels stay on the road, and the sun's shadow of a body hovering up to
+     about a metre is displaced along the sun by lift / tan(elevation), so it hung away from the car. A car's mass is on the road whatever the animation does: each visible body part casts
+     nothing itself, and `bp` adds the same box, un-lifted and un-tilted, to the root as a caster that draws nothing (colorWrite off; a material with `visible` false casts nothing). */
+  const bp = (geo, mat, sx, sy, sz, x, y, z) => { const m = part(geo, mat, sx, sy, sz, x, y, z, false); body.add(m); root.add(part(geo, SHADOW_ONLY, sx, sy, sz, x, y, z, true)); return m; };
   if (kind === "truck") {
     const cabL = 2.2, boxL = L - cabL - 0.2;
-    body.add(part(GEO.box, matOf(0xe9e6df, { metalness: 0.05 }), boxL, H - 0.5, W, -L / 2 + boxL / 2, 0.5 + (H - 0.5) / 2, 0));
-    paintParts.push(body.add(part(GEO.box, paint, cabL, H * 0.8 - 0.4, W - 0.1, L / 2 - cabL / 2, 0.4 + (H * 0.8 - 0.4) / 2, 0)).children.at(-1));
-    body.add(part(GEO.box, GLASS, 0.1, H * 0.28, W - 0.35, L / 2 - 0.05, H * 0.55, 0));
+    bp(GEO.box, matOf(0xe9e6df, { metalness: 0.05 }), boxL, H - 0.5, W, -L / 2 + boxL / 2, 0.5 + (H - 0.5) / 2, 0);
+    paintParts.push(bp(GEO.box, paint, cabL, H * 0.8 - 0.4, W - 0.1, L / 2 - cabL / 2, 0.4 + (H * 0.8 - 0.4) / 2, 0));
+    bp(GEO.box, GLASS, 0.1, H * 0.28, W - 0.35, L / 2 - 0.05, H * 0.55, 0);
     wheelsAt([L / 2 - 0.9, -L / 2 + 1.2, -L / 2 + 2.6]);
   } else if (kind === "bus") {
-    body.add(part(GEO.box, matOf(new THREE.Color(a.colour && a.crashed ? a.colour : "#e8b32a").getHex(), { metalness: 0.05 }), L, H - 0.35, W, 0, 0.35 + (H - 0.35) / 2, 0));
-    body.add(part(GEO.box, GLASS, L - 0.6, 0.9, W + 0.04, 0, H - 0.75, 0));
+    bp(GEO.box, matOf(new THREE.Color(a.colour && a.crashed ? a.colour : "#e8b32a").getHex(), { metalness: 0.05 }), L, H - 0.35, W, 0, 0.35 + (H - 0.35) / 2, 0);
+    bp(GEO.box, GLASS, L - 0.6, 0.9, W + 0.04, 0, H - 0.75, 0);
     wheelsAt([L / 2 - 1.5, -L / 2 + 2.4]);
   } else {
     const h0 = 0.3, bodyH = 0.58, cabH = H - h0 - bodyH;
-    paintParts.push(body.add(part(GEO.box, paint, L, bodyH, W, 0, h0 + bodyH / 2, 0)).children.at(-1));
-    body.add(part(GEO.box, GLASS, L * 0.5, cabH, W * 0.88, -L * 0.04, h0 + bodyH + cabH / 2, 0));
-    paintParts.push(body.add(part(GEO.box, paint, L * 0.46, 0.05, W * 0.8, -L * 0.04, h0 + bodyH + cabH + 0.02, 0)).children.at(-1));
+    paintParts.push(bp(GEO.box, paint, L, bodyH, W, 0, h0 + bodyH / 2, 0));
+    bp(GEO.box, GLASS, L * 0.5, cabH, W * 0.88, -L * 0.04, h0 + bodyH + cabH / 2, 0);
+    paintParts.push(bp(GEO.box, paint, L * 0.46, 0.05, W * 0.8, -L * 0.04, h0 + bodyH + cabH + 0.02, 0));
     wheelsAt([L / 2 - 0.95, -L / 2 + 0.95]);
   }
   /* The lamps: white at the front, red at the back (bright when braking), amber at the four corners (lit while an indicator blinks). Low, as the 2D look sets them. */

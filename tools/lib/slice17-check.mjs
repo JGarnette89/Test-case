@@ -116,57 +116,9 @@ export async function slice17Checks(check, { eagerRead = null } = {}) {
     } else console.log("        no route shares the player's exit without conflicting in this world: the shared-lane branch is not exercised here [M, this run]");
   }
 
-  console.log("  28.3 THE HEADLIGHT BEAM (slice 20; replaces the time ruler)");
-  {
-    /* Sample frames: the freeze, and every 10th tick of the wait, of the wait seeds of every type (plain and signalled), through press and roundTick as the screen does. */
-    const SAMPLE = [...TYPES, ...SIGNAL_TYPES].filter((t) => !t.accel).flatMap((t) => t.pools.wait.slice(0, 3).map((seed) => ({ type: t, seed })));
-    let frames = 0, relMoving = 0, atRest = 0, otherMoving = 0, bends = 0, clipped = 0, fullReach = 0;
-    const bad = { count: [], reach: [], origin: [], extra: [], follows: [] };
-    for (const { type, seed } of SAMPLE) {
-      let rs = toDecision(type, seed, type.cars);
-      if (!rs) continue;
-      for (let i = 0; i < 120 && !rs.end; i++) {
-        if (i % 10 === 0) {
-          frames++;
-          const w = rs.world, me = rs.me, k = me.k ?? 0, rel = new Set(relevantIds(w, me)), beams = beamsOf(w, me), tg = `${type.id}#${seed}@${i}`;
-          for (const a of atNode(w, w.actors, k)) {
-            if (a.id === me.id || a.shadow || a.player || a.route == null) continue;
-            const b1 = beams.filter((r) => r.id === a.id);
-            if (rel.has(a.id) && a.v > AT_REST) {
-              relMoving++;
-              if (b1.length !== 1) { bad.count.push(`${tg} ${a.id} ${b1.length}`); continue; }
-              const b = b1[0], Lq = w.course.at[b.k].layout.paths[b.route];
-              /* THE REACH, stated here: the speed times 2 s along the route from the nose, or to the route's end where that is nearer */
-              const want = Math.min(a.v * 2, Lq.length - b.from);
-              if (Math.abs(b.end - b.from - want) > 0.2) bad.reach.push(`${tg} ${a.id} ${(b.end - b.from).toFixed(2)} vs ${want.toFixed(2)}`);
-              if (a.v * 2 <= Lq.length - b.from) fullReach++; else clipped++;
-              if (!(b.from >= a.s && b.from - a.s <= 8)) bad.origin.push(`${tg} ${a.id} origin ${(b.from - a.s).toFixed(2)} m ahead of the centre`);
-              const P0 = poseOnGraph(w.course, b.k, b.route, b.from), P2 = poseOnGraph(w.course, b.k, b.route, b.end), straight = Math.hypot(P2.x - P0.x, P2.y - P0.y);
-              if (straight > b.end - b.from + 0.2) bad.follows.push(`${tg} ${a.id}`);
-              if (b.end - b.from - straight > 0.5) bends++;
-            } else if (b1.length) bad.extra.push(`${tg} ${a.id} rest/irrelevant`);
-            if (rel.has(a.id) && !(a.v > AT_REST)) atRest++;
-            if (!rel.has(a.id) && a.v > AT_REST) otherMoving++;
-          }
-          for (const r of beams) if (!rel.has(r.id)) bad.extra.push(`${tg} ${r.id} not relevant`);
-        }
-        if (rs.phase === "frozen") rs = press(rs);
-        rs = roundTick(rs);
-      }
-    }
-    check(frames >= 40 && relMoving >= 30, `EXPOSURE: ${frames} frames (the freeze and the wait, every 10th tick) over ${SAMPLE.length} rounds, ${relMoving} relevant moving cars read (at least 40 and 30) [M, this run]`);
-    check(bad.count.length === 0, `each relevant moving car has exactly one beam${bad.count.length ? ` -- not ${bad.count.slice(0, 4).join("; ")}` : ""}`);
-    check(fullReach >= 20, `EXPOSURE: ${fullReach} beams ran their full reach on the route and ${clipped} were cut short by the route's end (at least 20 full) [M, this run]`);
-    check(bad.reach.length === 0, `its reach is speed x 2 s along the car's route from its nose, within 0.2 m (or to the route's end), on every one${bad.reach.length ? ` -- not ${bad.reach.slice(0, 4).join("; ")}` : ""}`);
-    check(bad.origin.length === 0, `the beam starts at the car's nose (between its centre and 8 m ahead of it)${bad.origin.length ? ` -- not ${bad.origin.slice(0, 4).join("; ")}` : ""}`);
-    check(bends >= 1 && bad.follows.length === 0, `EXPOSURE: ${bends} beams round a bend (the route's length is more than 0.5 m longer than the straight line); and no beam is further from the nose, in the plane, than along the route${bad.follows.length ? ` -- not ${bad.follows.slice(0, 4).join("; ")}` : ""}`);
-    check(atRest >= 5 && otherMoving >= 5, `EXPOSURE: ${atRest} relevant cars at rest and ${otherMoving} moving cars that are not relevant were in the sampled frames (at least 5 each) [M, this run]`);
-    check(bad.extra.length === 0, `no beam on a car at rest, on a car that is not relevant, or on anything else: those keep only the plain headlights${bad.extra.length ? ` -- not ${bad.extra.slice(0, 4).join("; ")}` : ""}`);
-    const rsrc = readFileSync(new URL("../../src/game/beam.js", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""), gsrc = readFileSync(new URL("../../src/game/Game.jsx", import.meta.url), "utf8");
-    check(!/fillText|strokeText|measureText|String\(/.test(rsrc), "no text is drawn by the beam's module: no fillText, strokeText, measureText or number-to-string (source text, comments removed)");
-    check(!/openFor|owesWay|openTo|blockedBy|round\.js|reason\.js|verdict/.test(rsrc), "the beam reads no verdict and no opening (beam.js imports neither round.js nor reason.js, and calls neither openFor nor owesWay), and its colour is one fixed fill: it is information, never the answer (source text, comments removed)");
-    check((rsrc.match(/rgba\(/g) ?? []).length === 1, "the beam has exactly one colour (a single rgba in its source), so none changes by verdict");
-    check((gsrc.match(/drawBeams\(ctx/g) ?? []).length === 1 && /import \{ drawBeams \} from "\.\/beam\.js"/.test(gsrc) && gsrc.indexOf("drawBeams(ctx") > gsrc.indexOf("for (const id of relevantIds(world, drawMe))") && gsrc.indexOf("drawBeams(ctx") < gsrc.indexOf("THE GHOSTS"), "Game.jsx draws the beams once, in the 2D overlay after the world and the relevant rings, with the view's own projector (source text)");
-    void setTarget; void LIMIT;
-  }
+  /* 28.3 THE HEADLIGHT BEAM, retired and revised by slice 24 (Jay, 4 December): it is verify-rounds section 29 now (tools/lib/slice24-check.mjs). Line by line:
+     RETIRED "each relevant moving car has exactly one beam" -> REVISED: every vehicle has exactly one (29.1). RETIRED "no beam on a car at rest, on a car that is not relevant" -> it contradicts the ruling (29.2 asserts the opposite).
+     REVISED reach, origin, bend and route-end lines -> 29.3 (reach max(8 m, 2 s), every vehicle, plus the off-route heading case). REVISED the source lines: no text, no verdict import, a single rgba -> 29.2 (also no stage.js import).
+     REVISED "Game.jsx draws the beams once after the relevant rings" -> 29.1: three call sites, each under `if (night)`. */
+  void setTarget; void LIMIT; void beamsOf;
 }

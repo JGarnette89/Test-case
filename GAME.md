@@ -171,6 +171,12 @@ The decision point is the end of an acceleration lane, or the point where a merg
 - `node tools/check.mjs --direct` while iterating. Use `node tools/check.mjs` (the derived set) before saying done; it refuses with `NOTHING CHANGED` on a clean tree.
 - You cannot watch the game run here: the preview delivers no animation frames. Verify by reading, by the checks, and by asking Jay to open it.
 
+## Day or night, the headlight on every vehicle, and the shadow that stays on the road (slice 24; Jay, 4 December; BUILT)
+
+- **Time of day is now a draw, and the dusk is retired.** `timeOf(seed)` (`src/game/daynight.js`, pure) gives day or night from the round's seed, the highway drive's and the merge round's and Endless's alike; P_NIGHT 0.35 `[invented, for Jay]`. The sim never reads it. Day: a higher, whiter sun with short shadows and a brighter sky; no beams. Night: low cool moonlight, a dark sky, lit windows, street lamps (3D); the classic look gets one multiply layer under the beams. The view-cone fog is darker than the night ground so it still reads.
+- **At night every vehicle has a headlight beam, none read from the round.** Reach is max(8 m, 2 s at its speed now) `[invented, for Jay]`; it follows the route through a bend, or the body's heading for a car off its line (changing lanes). Each beam is clipped by a visibility polygon from the nose against the other vehicles' full footprints (`highway.js viewPolygon`), so a car in front throws a shadow. The beam does not know relevance, the verdict or the opening: a relevant and a not relevant car at the same speed have the same beam (verify-rounds 29.2).
+- **The 3D shadow bug (Jay: "floating out of place, offset to the left, not attached").** The sun's shadow came from the visible body, which the game's body motion leans and lifts, so the shadow left the car. The body now casts nothing; an unleaned, unlifted copy of its parts (colour and depth writes off) casts the shadow instead (verify-rounds 29.5).
+
 ## Language
 
 North American road terms, American spelling: intersection, curb, crosswalk, yield, turn signal, color, center. Ontario's "licence" for the noun.

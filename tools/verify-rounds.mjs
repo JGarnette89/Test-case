@@ -26,6 +26,7 @@ import { readFileSync } from "node:fs";
 import { gameLookChecks } from "./lib/game-look-check.mjs";
 import { levelChecks } from "./lib/levels-check.mjs";
 import { slice17Checks } from "./lib/slice17-check.mjs";
+import { slice24Checks } from "./lib/slice24-check.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { TYPES, POOLS_RUN, drawSet, SET_SIZE, HAZARD_MIN, SIGNAL_TYPES, SIGNAL_POOLS_RUN, SIGNAL_MIN, signalCrossroads, arterialSignal, ARTERIAL_POOLS_RUN, POOL_REPORTS, MERGE_TYPES, YIELD_TYPES, MERGE_POOLS_RUN, MERGE_POOL_REPORTS, yieldEntry, accelEntry } from "../src/game/rounds.js";
 import { movementLight, lightAt } from "../src/sim/signal.js";
@@ -2326,6 +2327,8 @@ await levelChecks(check);
 
 console.log("\n28. A REACTION IS A FAULT ONLY IF YOU ENTERED THEIR PATH, AND THE TIME RULER (WORK-game-slice17; Jay, 2 December)");
 await slice17Checks(check, { eagerRead });
+console.log("\n29. DAY OR NIGHT, THE HEADLIGHT ON EVERY VEHICLE, THE LIGHT CUT BY OTHER VEHICLES, THE 3D SHADOW ON THE ROAD (WORK-game-slice24; Jay, 4 December)");
+await slice24Checks(check);
 
 console.log(`\n${failed === 0 ? "ALL PASSED" : `${failed} FAILED`}`);
 process.exit(failed ? 1 : 0);

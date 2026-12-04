@@ -24,10 +24,14 @@ import { controls } from "../iso/controls.js";
 import { signalRects } from "./signalbuttons.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, kmOf } from "./endless.js";
+import { drawBeams, nightLayer } from "./beam.js";
+import { timeOf } from "./daynight.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
 const HAZE = "rgb(52,60,74)", HAZE_ALPHA = 0.66, EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with a soft edge of EDGE_PX [invented, for Jay]
+/* BY NIGHT the fog is darker than the night ground, as by day it is darker than the day's (slice 24) [invented, for Jay]. */
+const HAZE_NIGHT = "rgb(2,4,9)", HAZE_NIGHT_ALPHA = 0.74;
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const AMBER = "#F2B84B";
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -56,7 +60,8 @@ export function exitSigns(world, ex) {
 export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
-  if (stage) stage.setScene(sc);
+  const night = timeOf(def.seed) === "night";   // the drive's own draw of day or night (daynight.js)
+  if (stage) { stage.setScene(sc); stage.setTime(night ? "night" : "day"); }
   let hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, haze = null, mem = new Map();
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls(), held = new Set(), btnIds = new Set();
@@ -126,9 +131,11 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
     if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shown, t, lights: world.lights }); drawOverlays(over, size, frameScene); }
-    else drawFrame(ctx, size, frameScene, { look: "game" });
+    else { drawFrame(ctx, size, frameScene, { look: "game" }); if (night) nightLayer(ctx, size); }
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const poly = (c, pts) => { c.beginPath(); pts.forEach((q, i) => { const [x, y] = view.P(q.x, q.y, p.z ?? 0); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
+    /* THE HEADLIGHT BEAMS (slice 24, beam.js), BY NIGHT: every vehicle in the view, cut by every other vehicle's footprint (the hidden ones cast their shadows too), before the fog so the fog covers what the eye cannot see. */
+    if (night) drawBeams(ctx, { ...view, size }, world, all, new Set(shown.map((a) => a.id)));
 
     /* THE EXIT'S SIGNS, in the world (before the haze: a sign a long way ahead is in the cone). */
     for (const sg of exitSigns(world, hs.ex)) {
@@ -148,11 +155,11 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
       if (hz.width !== canvas.width || hz.height !== canvas.height) { hz.width = canvas.width; hz.height = canvas.height; }
       const hc = hz.getContext("2d"), dpr = canvas.width / size.w;
       hc.setTransform(dpr, 0, 0, dpr, 0, 0); hc.globalCompositeOperation = "source-over"; hc.filter = "none"; hc.clearRect(0, 0, size.w, size.h);
-      hc.fillStyle = HAZE; hc.fillRect(0, 0, size.w, size.h);
+      hc.fillStyle = night ? HAZE_NIGHT : HAZE; hc.fillRect(0, 0, size.w, size.h);
       hc.globalCompositeOperation = "destination-out"; hc.filter = `blur(${EDGE_PX}px)`; hc.fillStyle = "#000";
       poly(hc, vs.poly); hc.fill();
       hc.filter = "none"; hc.globalCompositeOperation = "source-over";
-      ctx.save(); ctx.globalAlpha = HAZE_ALPHA; ctx.drawImage(hz, 0, 0, size.w, size.h); ctx.restore();
+      ctx.save(); ctx.globalAlpha = night ? HAZE_NIGHT_ALPHA : HAZE_ALPHA; ctx.drawImage(hz, 0, 0, size.w, size.h); ctx.restore();
     }
     /* THE GHOSTS: a road user that left the view, carried on in its lane at the speed it was last seen at, translucent with a dashed outline, fading over 3 s: never a live car. */
     for (const g of vs.ghosts) {

@@ -363,9 +363,9 @@ const RAYS = 120;   // the uniform rays that round the polygon's far arc [instru
 const EPS = 2e-4;   // rad either side of a corner's ray, so the polygon steps at the corner [instrument]
 
 /* THE VISIBILITY POLYGON from `eye`: rays in plan view against the occluders' edges, each as far as the nearest edge or VIEW_RANGE, in angle order. `occluders` are corner lists. An occluder the eye is inside is ignored. */
-export function viewPolygon(eye, occluders, range = VIEW_RANGE) {
+export function viewPolygon(eye, occluders, range = VIEW_RANGE, rays = RAYS) {
   const edges = [], angles = [];
-  for (let i = 0; i < RAYS; i++) angles.push((i / RAYS) * 2 * Math.PI - Math.PI);
+  for (let i = 0; i < rays; i++) angles.push((i / rays) * 2 * Math.PI - Math.PI);
   for (const o of occluders) {
     if (inConvex(o, eye) || o.every((q) => Math.hypot(q.x - eye.x, q.y - eye.y) > range + 5)) continue;
     for (let i = 0; i < 4; i++) edges.push([o[i], o[(i + 1) % 4]]);

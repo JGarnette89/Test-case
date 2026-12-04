@@ -5,12 +5,14 @@
    `createStage(canvas)` returns null where WebGL cannot be had (the caller falls back to the classic look). `stage.setScene(sc)` builds the static world once;
    `stage.frame(p)` is the whole of a frame: the camera, the light, every actor, every lens, one render. Nothing here is React state, and nothing is
    allocated per frame but what three.js itself does.
-   The light is the sketch's dusk: a low warm sun with shadows, a cool sky, lit windows, headlamps. Time of day is not a control this slice.
+   The light is a DRAW (slice 24, daynight.js timeOf): by day a high white sun with short shadows and a bright sky, by night a low cool moon, a dark sky, lit windows and street lamps. `stage.setTime`
+   sets it once a round. The dusk the first slices were drawn in is retired.
    ===================================================================== */
 import * as THREE from "three";
 import { newCamera, applyView, BACK } from "./view.js";
 import { buildWorld, setLights } from "./world.js";
 import { newActors, updateActors } from "./actors.js";
+import { buildLamps } from "./lamps.js";
 
 export function hasWebGL() {
   try {
@@ -20,10 +22,13 @@ export function hasWebGL() {
   } catch { return false; }
 }
 
-/* The dusk [invented, from the sketch Jay approved: "That live preview looks great"]. */
-/* Three r155 and later light physically (no legacy factor of pi), so the sketch's r128 intensities are scaled up by about pi. */
-/* Three r155 and later light physically (no legacy factor of pi): the sketch's r128 intensities (0.75 sky, 2.1 sun) are scaled by about pi. */
-const SKY = 0x2b3142, SUN = 0xffc98a, SUN_AT = new THREE.Vector3(-0.55, 0.62, -0.42).normalize();   // from the west-south-west, low
+/* THE TWO TIMES OF DAY [invented, for Jay; the night's moon is the first slices' dusk sun, cooled and dimmed]. Three r155 and later light physically (no legacy factor of pi), so the sketch's r128
+   intensities are scaled up by about pi. `at` is the direction to the light in Three's frame: a low one throws long shadows, a high one short ones. `windows` is the share of the facades' own lit-window
+   intensity shown (a facade's emissive map is the lit windows only). */
+export const LOOKS = {
+  day: { sky: 0xa9cdf0, hemiSky: 0xdfeaff, hemiGround: 0x6e6a55, hemi: 2.6, sun: 0xfff6e6, sunI: 6.4, at: new THREE.Vector3(-0.3, 0.92, -0.22).normalize(), exposure: 1.0, windows: 0 },
+  night: { sky: 0x080c18, hemiSky: 0x3a4a7e, hemiGround: 0x0b0d14, hemi: 1.3, sun: 0x9db6ff, sunI: 2.2, at: new THREE.Vector3(-0.55, 0.62, -0.42).normalize(), exposure: 1.0, windows: 1 },
+};
 const SHADOW_REACH = 70;   // m about the point the camera looks at [instrument: the frame is a few tens of metres across at the game's zoom]
 
 export function createStage(canvas, { dpr = 2 } = {}) {
@@ -34,26 +39,45 @@ export function createStage(canvas, { dpr = 2 } = {}) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  const L0 = LOOKS.day;
+  renderer.toneMappingExposure = L0.exposure;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(SKY);
+  scene.background = new THREE.Color(L0.sky);
   /* The far horizon closes in fog: depth is measured from the camera, which stands BACK from the point it looks at, and the frame is a few tens of metres across [invented, slice 18]. */
-  scene.fog = new THREE.Fog(SKY, BACK + 120, BACK + 320);
+  scene.fog = new THREE.Fog(L0.sky, BACK + 120, BACK + 320);
   const camera = newCamera();
-  scene.add(new THREE.HemisphereLight(0x8fa4d0, 0x3a3326, 2.3));
-  const sun = new THREE.DirectionalLight(SUN, 5.6);
+  const hemi = new THREE.HemisphereLight(L0.hemiSky, L0.hemiGround, L0.hemi);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(L0.sun, L0.sunI);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 400 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
-  let world = null, actors = null, w = 0, h = 0;
+  let world = null, actors = null, lamps = null, scn = null, time = "day", w = 0, h = 0;
+  const sunAt = L0.at.clone();
   const size = { w: 0, h: 0 };
   const api = {
     renderer, scene, camera,
     get world() { return world; },
     get actors() { return actors; },
+    get time() { return time; },
+    /* THE TIME OF DAY, once a round: the sky and fog, the two lights, the exposure, the facades' lit windows and the lamps (built the first time it is night). */
+    setTime(t) {
+      time = t === "night" ? "night" : "day";
+      const L = LOOKS[time];
+      scene.background.set(L.sky); scene.fog.color.set(L.sky);
+      hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGround); hemi.intensity = L.hemi;
+      sun.color.set(L.sun); sun.intensity = L.sunI; sunAt.copy(L.at);
+      renderer.toneMappingExposure = L.exposure;
+      if (world) {
+        world.group.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.emissiveMap) { m.userData.emi0 ??= m.emissiveIntensity; m.emissiveIntensity = L.windows ? m.userData.emi0 : 0; } });
+        if (time === "night" && !lamps && scn) { lamps = buildLamps(scn); world.group.add(lamps); }
+        if (lamps) lamps.visible = time === "night";
+      }
+    },
     setScene(sc) {
+      lamps = null; scn = sc;
       if (world) scene.remove(world.group);
       if (actors) scene.remove(actors.group);
       world = buildWorld(sc);
@@ -68,7 +92,7 @@ export function createStage(canvas, { dpr = 2 } = {}) {
       applyView(camera, { k: p.k, cam: p.cam, rot: p.rot, size, offset: p.offset });
       const c = p.cam;
       sun.target.position.set(c.x, c.z ?? 0, c.y);
-      sun.position.copy(sun.target.position).addScaledVector(SUN_AT, 160);
+      sun.position.copy(sun.target.position).addScaledVector(sunAt, 160);
       sun.target.updateMatrixWorld();
       updateActors(actors, p.actors, p.t);
       setLights(world, p.t, p.lights);
