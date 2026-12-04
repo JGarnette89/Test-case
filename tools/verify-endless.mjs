@@ -306,13 +306,11 @@ if (on(8)) {
     let me = newPlayer(0, 0.9, 0), t100 = null;
     for (let i = 0; i < 120 / DT; i++) { me = stepPlayerOn(me, { steer: 0, slider: 1, assist: 0, ...inputsOf(CARS[id], me.v) }, geom, DT); if (t100 == null && me.v >= 100 / 3.6) t100 = (i + 1) * DT; }
     m[id] = { t100, top: me.v * 3.6 };
-    console.log(`      ${id}: A0 ${CARS[id].A0.toFixed(3)} m/s^2, P ${CARS[id].P.toFixed(1)} W/kg, stated ${STATED[id].t100} s and ${STATED[id].top} km/h; MEASURED 0-100 ${t100.toFixed(2)} s, top after 120 s ${m[id].top.toFixed(1)} km/h  [M, this run]`);
+    console.log(`      ${id}: A0 ${CARS[id].A0.toFixed(3)} m/s^2, P ${CARS[id].P.toFixed(1)} W/kg, drag ${CARS[id].drag}, stated ${STATED[id].t100} s and ${STATED[id].top} km/h; MEASURED 0-100 ${t100.toFixed(2)} s, top after 120 s ${m[id].top.toFixed(1)} km/h  [M, this run]`);
   }
   check(CAR_IDS.every((id) => m[id].t100 != null && m[id].top > 100), "the case arose: every car, driven flat out for 120 s, reached 100 km/h and kept going");
-  /* REVISED, NOT LOOSENED: the spec's line is 0-100 within 10% of the STATED time. It cannot hold for any car: a top is where min(A0, P/v) meets the sim's resistance, which needs A0 >= resistance(top), and
-     that alone is a launch faster than the stated time (cars.js, derived). The line is held against the time the derivation gives and against the stated time as a bound the car must not be SLOWER than. */
-  check(CAR_IDS.every((id) => Math.abs(m[id].t100 - CARS[id].t100) <= 0.1 * CARS[id].t100), `0-100 within 10% of the derived time (cars.js's own integration against the sim's step): ${CAR_IDS.map((id) => `${id} ${m[id].t100.toFixed(2)} against ${CARS[id].t100}`).join("; ")}  [M, this run]`);
-  check(CAR_IDS.every((id) => m[id].t100 <= STATED[id].t100), `no car is slower to 100 than its stated time (the stated times are not reachable with the sim's drag; the cars are quicker): ${CAR_IDS.map((id) => `${id} ${m[id].t100.toFixed(1)} <= ${STATED[id].t100}`).join(", ")}  [M, this run]`);
+  /* RESTORED (planner, 4 December): 0-100 within 10% of the STATED time, which per-car drag (cars.js, real-car order [D]) makes reachable. The sim measures it; the stated times are restated above, not read from cars.js. */
+  check(CAR_IDS.every((id) => Math.abs(m[id].t100 - STATED[id].t100) <= 0.1 * STATED[id].t100), `0-100 within 10% of the STATED time: ${CAR_IDS.map((id) => `${id} ${m[id].t100.toFixed(2)} against ${STATED[id].t100}`).join("; ")}  [M, this run]`);
   check(CAR_IDS.every((id) => Math.abs(m[id].top - STATED[id].top) <= 0.03 * STATED[id].top), `every car settles within 3% of its stated top: ${CAR_IDS.map((id) => `${id} ${m[id].top.toFixed(1)} of ${STATED[id].top}`).join(", ")}  [M, this run]`);
   check(CAR_IDS.every((id, i) => i === 0 || (m[id].t100 < m[CAR_IDS[i - 1]].t100 && m[id].top > m[CAR_IDS[i - 1]].top)) && CAR_IDS.join() === "economy,sedan,tuner,sports,hyper", "and the order Economy < Sedan < Tuner < Sports < Hyper holds in both: each later car is quicker to 100 and has the higher top");
   check(CAR_IDS.every((id) => CARS[id].A0 + 1e-9 >= CARS[id].P / CARS[id].top), "the drive's cap is not under what the road takes at the top (A0 >= P / top), so the top is the power's and not the launch's");

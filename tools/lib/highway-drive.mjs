@@ -10,7 +10,7 @@
 import { newHighway, hwTick, laneState, gapOpen, toExit } from "../../src/game/highway.js";
 import { mergeOpen } from "../../src/game/merge.js";
 import { LC_TIME } from "../../src/sim/lanechange.js";
-import { sliderFor, yawRateFor, resistance } from "../../src/sim/player.js";
+import { sliderFor, yawRateFor } from "../../src/sim/player.js";
 import { inputsOf } from "../../src/game/cars.js";
 import { aheadOf } from "../../src/sim/drive.js";
 import { limitAt } from "../../src/sim/graph.js";
@@ -31,7 +31,7 @@ export function speedSlider(me, world, pace = PACE, fixed = null, car = null) { 
   let aim = fixed ?? posted * pace;   // `fixed` (m/s): a constructed run that holds one speed (slice 23)
   const w = whatStops(me, world), lead = w.leader;
   if (lead && typeof lead.v === "number" && lead.id !== "ped" && Number.isFinite(w.gap)) aim = Math.min(aim, Math.max(0, lead.v + 0.6 * (w.gap - wantedGap(me, lead))));
-  let slider = sliderFor(Math.max(-1.5, Math.min(1.2, (aim - me.v) * 0.6)), me.v, me.grade ?? 0, car ? inputsOf(car, me.v).power : 1, car ? resistance(car.top) : undefined);
+  let slider = sliderFor(Math.max(-1.5, Math.min(1.2, (aim - me.v) * 0.6)), me.v, me.grade ?? 0, car ? inputsOf(car, me.v).power : 1, car ? car.drag : undefined);
   const stop = aheadOf(me, world.course, world).stop;
   if (stop) slider = Math.min(slider, stop.at);
   return slider;
