@@ -150,7 +150,9 @@ export function admits(world, win, car) {
   return !at || inWindow(win, at.lane, at.c);
 }
 
-const far = (poseOf, w, a, from) => { const p = poseOf(w, a); return Math.hypot(p.x - from.x, p.y - from.y) > SIGHT; };
+/* `world.shapeSight` (Endless, 4 December): a screen whose camera never zooms out shows less than SIGHT, and says how far it does show; unset, SIGHT. */
+const sightOf = (world) => world.shapeSight ?? SIGHT;
+const far = (poseOf, w, a, from) => { const p = poseOf(w, a); return Math.hypot(p.x - from.x, p.y - from.y) > sightOf(w); };
 
 /* THE TICK'S SHAPING of `next` (the actors as they will be): the cars to
    retire gone, and at most one car placed. `make(n, k, route, want, kind)`
@@ -188,7 +190,7 @@ export function shape(world, next, { n: n0, make, settle = (c) => c, wantAt, pos
   const r = rng(world.seed * 6151 + (world.tick ?? 0) * 7 + 3);
   /* FAST CARS BEHIND, SLOW CARS AHEAD (`side`, DECISIONS 10.102): with the rule on, a car may also be placed behind the player (out of sight, SIGHT to BEHIND metres back), and which side a car takes is decided by its wanted speed against the player's. */
   const lanes = [...new Set([...win.ahead.keys(), win.road, ...(side ? win.behind.keys() : [])])].flatMap((r) => win.g.lanes.get(r) ?? []).filter((l) => !win.g.special.has(l));
-  const canBehind = side && (win.behind.size > 0 || win.at.c >= SIGHT);
+  const sight = sightOf(world), canBehind = side && (win.behind.size > 0 || win.at.c >= sight);
   const wn = w;
   for (let tries = 0; tries < 4; tries++) {
     let lane = lanes[Math.floor(r() * lanes.length) % lanes.length];
@@ -201,7 +203,7 @@ export function shape(world, next, { n: n0, make, settle = (c) => c, wantAt, pos
     const len = win.g.len.get(roadOf(lane)) ?? 0;
     const c = r() * len;
     const by = aheadBy(win, lane, c), bh = canBehind ? behindBy(win, lane, c) : null;
-    const where = by != null && by >= SIGHT ? "ahead" : bh != null && bh >= SIGHT ? "behind" : null;
+    const where = by != null && by >= sight ? "ahead" : bh != null && bh >= sight ? "behind" : null;
     if (!where) continue;
     /* Where on a path that is: an approach well short of its line, or an exit well past its box. */
     let spot = null;

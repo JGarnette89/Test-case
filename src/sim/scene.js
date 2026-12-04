@@ -28,7 +28,7 @@ const inStream = (world, me) => {
   const vs = world.actors.filter((a) => !a.player && !a.parked && (a.v ?? 0) > 1).map((a) => a.v).sort((x, y) => x - y);
   return !vs.length || me.v >= IN_STREAM * vs[vs.length >> 1];
 };
-const pacerStep = (me, world) => {
+export const pacerStep = (me, world) => {
   const posted = limitAt(world.course, me) ?? 13.9;
   let slider = sliderFor(Math.max(-1.5, Math.min(1.2, (posted * ROLL - me.v) * 0.6)), me.v, me.grade ?? 0);
   const ahead = aheadOf(me, world.course, world);

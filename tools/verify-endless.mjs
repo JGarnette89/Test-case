@@ -15,6 +15,8 @@ import { newEndless, enTick, levelOf, waveAt, kmOf, betterBest, onPaved, BEST_KE
 import { HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
 import { swimmer, runEndless } from "./lib/endless-drive.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
+import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
+import { groundAt, CENTRE_Y } from "../src/iso/freecam.js";
 import { driverPose } from "../src/sim/drive.js";
 import { pavedAt } from "../src/sim/surface.js";
 import { readFileSync, mkdirSync, mkdtempSync, existsSync } from "node:fs";
@@ -42,7 +44,11 @@ const posesOf = (es) => {
 const overlap = (a, b0, m = 0) => { const b = { ...b0, length: (b0.length ?? 4.5) + 2 * m, width: (b0.width ?? 1.8) + 2 * m }, A = footprintOf(a), B = footprintOf(b); return A.some((q) => inPolygon(B, q)) || B.some((q) => inPolygon(A, q)) || inPolygon(A, b) || inPolygon(B, a); };
 
 /* ---------------------------------------------------------------- the runs, made once */
-const SIGHT_M = 400;   // m: shaping's own out-of-sight distance, held against the camera by verify-shaping [D: tools/verify-shaping.mjs]
+/* THE GAME CAMERA'S SIGHT, derived here and not read from endless.js (REVISED 4 December: Endless places cars nearer than shaping's 400 m, at the game screen's own bound): the farthest ground point a screen
+   corner shows from the car, at the chase camera's longest lead with no zoom-out (the game has none), over the screens verify-shaping lists, held either way. [D: iso/chase.js zoomFor, iso/freecam.js groundAt] */
+const SIGHT_M = (() => { let widest = 0; for (const [a, b] of [[360, 780], [393, 851], [412, 915], [430, 932], [768, 1024], [820, 1180], [1024, 1366]]) for (const [w, h] of [[a, b], [b, a]]) {
+  const k = zoomFor(w, h, LEAD_MAX), cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h }, me = groundAt(cam, canvas, w / 2, h * CENTRE_Y + 0.707 * k * LEAD_MAX);
+  for (const [px, py] of [[0, 0], [w, 0], [0, h], [w, h]]) { const g = groundAt(cam, canvas, px, py); widest = Math.max(widest, Math.hypot(g.x - me.x, g.y - me.y)); } } return widest; })();
 let FULL = null;
 function fullRuns() {
   if (FULL) return FULL;
@@ -62,7 +68,8 @@ function fullRuns() {
         if (!ln.accel) rec.gap.push({ wave: e.wave, open: [-1, 1].some((d) => ln.pos + d >= 0 && ln.pos + d < ln.lanes && gapOpen(w, e.me, d)) });
         rec.held.push({ t: w.t - e.t0, n: others.length, target: w.target, wave: e.wave });
         const me = poseOf(w, e.me);
-        rec.near.push({ wave: e.wave, n: others.filter((a) => { const p = poseOf(w, a); return Math.hypot(p.x - me.x, p.y - me.y) < 300; }).length });
+        const ds = others.map((a) => { const p = poseOf(w, a); return Math.hypot(p.x - me.x, p.y - me.y); });
+        rec.near.push({ wave: e.wave, n: ds.filter((d) => d < 300).length, nearest: Math.min(Infinity, ...ds) });
       }
       /* NEW CARS THIS TICK THAT SHAPING PLACED: in the state they first exist in, against the view the screen draws from the player's eye */
       const fresh = w.actors.filter((a) => !known.has(a.id));
@@ -94,7 +101,7 @@ const fmt = (xs) => xs.join(", ");
 if (on(1)) {
   console.log("1. THE ROAD HOLDS TRAFFIC: the cars shaped around the player hold the wave's target");
   const runs = fullRuns();
-  /* The spec's "cars within 300 m of the player" cannot be the shaped count: a 300 m disc of the loop is a fraction of the shaping window (1500 m ahead, 600 m behind), so the shaped count (n) is held and the cars near the player are reported. [D: sim/shaping.js AHEAD, BEHIND] */
+  /* The spec's "cars within 300 m of the player" cannot be the shaped count: a 300 m disc of the loop is a fraction of the shaping window (endless.js WINDOW_AHEAD and WINDOW_BEHIND, 500 and 300 m since 4 December), so the shaped count (n) is held and the cars near the player are reported. */
   const secs = runs.reduce((s, r) => s + r.held.length, 0), long = runs.filter((r) => r.t >= RUN_S - 1).length;
   check(secs >= 600 && runs.every((r) => r.t >= 60), `the case arose: ${secs} one-second samples of the shaped count over ${runs.length} runs, each at least 60 s; ${long} of ${runs.length} runs went the full ${RUN_S} s  [M, this run]`);
   const targets = new Set(runs.flatMap((r) => r.held.map((h) => h.target)));
@@ -105,6 +112,14 @@ if (on(1)) {
     for (const h of r.held) { if (h.n < 0.8 * h.target) { low++; worst = Math.max(worst, low); } else low = 0; }   // [invented: the spec's 20% and 5 s]
   }
   check(worst <= 5, `never more than 20% under the wave's target for more than 5 s: the longest run under it was ${worst} s  [M, this run]`);
+  /* NEVER EMPTY (4 December; Jay: "Every endless run should start with some traffic ahead of you, driving with nothing going on for minutes is the opposite of the instant gameplay endless is supposed to offer"):
+     the run opens with a car on screen, and never goes EMPTY_S s with nobody within 100 m of the player [invented, for Jay]. Slice 22 as shipped went up to 91 s [M, tools/scratch/endless-met.mjs, 180 s, seeds 1-8]. */
+  const EMPTY_S = 20, ON_SCREEN = 150;   // [invented, for Jay]; 150 m: well inside what the game camera shows ahead (SIGHT_M is its widest corner)
+  const opens = runs.map((r) => r.near[0]?.nearest ?? Infinity);
+  check(runs.every((r) => r.near.length >= 30), `the case arose: every run has at least 30 one-second samples of the nearest car (fewest ${Math.min(...runs.map((r) => r.near.length))})`);
+  check(opens.every((d) => d < ON_SCREEN), `every run opens with a car within ${ON_SCREEN} m of the player at its first second: ${opens.map((d) => d.toFixed(0)).join(", ")} m  [M, this run]`);
+  const empty = runs.map((r) => { let run = 0, most = 0; for (const n of r.near) { if (n.nearest >= 100) { run++; most = Math.max(most, run); } else run = 0; } return most; });
+  check(empty.every((x) => x < EMPTY_S), `no run goes ${EMPTY_S} s with nobody within 100 m: the longest per run ${empty.join(", ")} s  [M, this run]`);
   const byWave = new Map();
   for (const r of runs) for (const n of r.near) { const a = byWave.get(n.wave <= 1 ? 1 : n.wave <= 4 ? 4 : n.wave <= 8 ? 8 : 12) ?? []; a.push(n.n); byWave.set(n.wave <= 1 ? 1 : n.wave <= 4 ? 4 : n.wave <= 8 ? 8 : 12, a); }
   const zero = runs.flatMap((r) => r.near).filter((n) => n.n === 0).length, all = runs.flatMap((r) => r.near).length;
@@ -119,15 +134,15 @@ if (on(1)) {
 /* ---------------------------------------------------------------- 2 */
 if (on(2)) {
   console.log("\n2. ESCALATION: the shaped count, the skill dial and the trucks step each wave");
-  /* restated from the spec: cars +3 a wave to the cap 60 by wave 12, the window ahead -73 m a wave to 700, the dial -0.05 a wave to -0.5 (slice 19's Hard, -0.45, at wave 10), trucks +0.02 a wave from 0.1 to 0.3 */
-  const expect = (w) => ({ ahead: Math.max(700, 1500 - 73 * (w - 1)), target: Math.min(60, 30 + 3 * (w - 1)), skill: Math.max(-0.5, Math.round(-0.05 * (w - 1) * 1000) / 1000) || 0, trucks: Math.min(0.3, Math.round((0.1 + 0.02 * (w - 1)) * 1000) / 1000) });
+  /* restated from the spec: cars +3 a wave to the cap 60 by wave 12, the window ahead fixed at 500 m (REVISED 4 December: it narrowed -73 m a wave to 700, and the window is now tight from the start), the dial -0.05 a wave to -0.5 (slice 19's Hard, -0.45, at wave 10), trucks +0.02 a wave from 0.1 to 0.3 */
+  const expect = (w) => ({ ahead: 500, target: Math.min(60, 30 + 3 * (w - 1)), skill: Math.max(-0.5, Math.round(-0.05 * (w - 1) * 1000) / 1000) || 0, trucks: Math.min(0.3, Math.round((0.1 + 0.02 * (w - 1)) * 1000) / 1000) });
   let bad = 0;
   for (let w = 1; w <= 25; w++) { const a = levelOf(w), e = expect(w); if (a.target !== e.target || a.ahead !== e.ahead || Math.abs(a.skill - e.skill) > 1e-9 || Math.abs(a.trucks - e.trucks) > 1e-9) { bad++; console.log(`      wave ${w}: ${JSON.stringify(a)} against ${JSON.stringify(e)}`); } }
   check(bad === 0, `levelOf steps as specified at waves 1 to 25 (${bad} differ)`);
   const L1 = levelOf(1), L10 = levelOf(10), L11 = levelOf(11), L30 = levelOf(30);
   check(L1.target === HIGHWAY_LEVELS.easy.cars && L1.trucks === HIGHWAY_LEVELS.easy.trucks && L1.skill === HIGHWAY_LEVELS.easy.skill, `wave 1 is the Easy highway's: ${JSON.stringify(L1)}`);
   check(Math.abs(L10.skill - HIGHWAY_LEVELS.hard.skill) < 1e-9 && L11.skill < HIGHWAY_LEVELS.hard.skill && L30.skill === L11.skill, `the dial reaches slice 19's Hard (${HIGHWAY_LEVELS.hard.skill}) at wave 10, goes one step past it at wave 11 (${L11.skill}), and stops`);
-  check(L30.trucks === 0.3 && L30.target === 60 && L30.ahead === 700 && levelOf(12).target === 60 && levelOf(10).target < 60 && waveAt(0) === 1 && waveAt(WAVE_S - 0.05) === 1 && waveAt(WAVE_S) === 2 && waveAt(10 * WAVE_S) === 11, "trucks stop at 0.3, the count at its cap, and a wave is 30 s of driving");
+  check(L30.trucks === 0.3 && L30.target === 60 && L30.ahead === 500 && levelOf(12).target === 60 && levelOf(10).target < 60 && waveAt(0) === 1 && waveAt(WAVE_S - 0.05) === 1 && waveAt(WAVE_S) === 2 && waveAt(10 * WAVE_S) === 11, "trucks stop at 0.3, the count at its cap, and a wave is 30 s of driving");
   /* in the runs: the world's own fields carry it */
   const runs = fullRuns();
   let seen = 0, off = 0, redrawn = 0, drawnN = 0;
