@@ -55,10 +55,12 @@ const sightMOf = (ids) => { let widest = 0; for (const [a, b] of [[360, 780], [3
 /* REVISED slice 25: a run places beyond its own car's sight (endless.js sightFor): section 5 runs the default Sedan, section 11 the Hyper car. */
 const SIGHT_M = sightMOf([DEFAULT_CAR]), SIGHT_HYPER = sightMOf(["hyper"]);
 let FULL = null;
+/* THE REFERENCE ORACLE DRIVES THE REFERENCE CAR (planner, 4 December): the full runs of sections 1 to 6 are today's car (`car: null`: no power, vmax or drag; the game itself never passes null, its default is the Sedan), because every bar here was set against it
+   (the swimmer line read 10.9 in it at 200 m, 9.1 in the Sedan, 9.4 in the Sedan with the aim capped at V_MAX [M, 4 December]). The five cars are covered at speed by section 11, which passes each car. */
 function fullRuns() {
   if (FULL) return FULL;
   FULL = SEEDS.map((seed) => {
-    const es0 = newEndless(seed), pol = swimmer(), rec = { gap: [], seed, held: [], near: [], waves: new Map(), placed: [], freeDv: [], contactTicks: 0, overlapTicks: 0, overlapAt: [], nearTicks: 0, ticks: 0, endTickOverlap: null };
+    const es0 = newEndless(seed, { car: null }), pol = swimmer(), rec = { gap: [], seed, held: [], near: [], waves: new Map(), placed: [], freeDv: [], contactTicks: 0, overlapTicks: 0, overlapAt: [], nearTicks: 0, ticks: 0, endTickOverlap: null };
     const known = new Set(es0.world.actors.map((a) => a.id));
     let prev = null;
     const es = runEndless(es0, pol, { maxS: RUN_S, hook: (e) => {
@@ -177,6 +179,7 @@ if (on(2)) {
   }
   const dv = runs.flatMap((r) => r.freeDv), mean = dv.reduce((s, x) => s + x, 0) / Math.max(1, dv.length);
   check(dv.length >= 1000, `the case arose: ${dv.length} samples of the swimmer running free among traffic  [M, this run]`);
+  /* the swimmer's aim is capped at V_MAX (tools/lib/endless-drive.mjs): the oracle's pace does not move with the car's capability; 10.9 in today's car, 9.1 in the Sedan uncapped, 10.1 with its vmax omitted [M, 4 December]. The bar is unchanged. */
   check(mean * 3.6 > 10, `the swimmer holds well over the traffic around it when nothing is in its way: ${(mean * 3.6).toFixed(1)} km/h over (the spec's 20, less where the road is full)  [M, this run]`);
 }
 

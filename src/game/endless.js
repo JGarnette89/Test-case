@@ -74,7 +74,7 @@ export function sightAt(v) {
 /* Each car's own: the camera at ITS top (a slower car never has the camera wider). SIGHT_GAME is the widest of them, the Hyper car's; a run places beyond its own car's, so the Hyper car's 340 km/h view does not push the slower cars' traffic out. */
 /* never under today's 200 (the constant SIGHT_GAME was before this slice): the Sedan's own camera is 185 m, and placing its traffic 15 m nearer than today's made the swimmer hold 8.0 km/h over the traffic where today's 200 held 10.9 [M, controlled comparison on the same ten seeds, 4 December]. */
 export const SIGHT_TODAY = 200;
-export const sightFor = (id) => Math.max(SIGHT_TODAY, Math.ceil(sightAt(CARS[id].top) / 5) * 5);
+export const sightFor = (id) => (id == null ? SIGHT_TODAY : Math.max(SIGHT_TODAY, Math.ceil(sightAt(CARS[id].top) / 5) * 5));   // null: today's car, today's 200 m
 export const SIGHT_GAME = Math.max(...Object.keys(CARS).map(sightFor));
 /* BEFORE THE FIRST FRAME the run is filled around the player: START_PREROLL s of the shaped world with the car rolling at 95% of the limit (scene.js pacerStep), placing cars as near as START_SIGHT
    [invented, for Jay], since nothing is on screen yet; then the player is cleared by verify-start's rule (drive.js placePlayer) and the screen's own SIGHT_GAME holds from the first frame. */

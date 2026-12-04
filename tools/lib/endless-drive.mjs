@@ -7,7 +7,7 @@ import { enTick } from "../../src/game/endless.js";
 import { laneState, adjacent, gapOpen, ASSIST_LOW } from "../../src/game/highway.js";
 import { mergeOpen } from "../../src/game/merge.js";
 import { LC_TIME } from "../../src/sim/lanechange.js";
-import { yawRateFor, sliderFor } from "../../src/sim/player.js";
+import { yawRateFor, sliderFor, V_MAX } from "../../src/sim/player.js";
 import { inputsOf, CARS } from "../../src/game/cars.js";
 import { limitAt, poseOnGraph } from "../../src/sim/graph.js";
 import { DT, step } from "../../src/sim/crossing.js";
@@ -35,7 +35,9 @@ export function swimmer({ flatOut = false, bias = 0, car = null, aimOfTop = 0.9,
   const closeCalls = [];   // { t, gap } of every lane change completed: the smaller headway, in s, to a car in the lane entered
   const policy = (es) => {
     const { me, world } = es, drives = car ?? (es.car ? CARS[es.car] : null), t = world.t, lane = laneState(me, world), posted = limitAt(world.course, me) ?? 27.8;
-    const around = trafficSpeed(world, me), aim = car ? car.top * aimOfTop : Math.min(posted * MAX_AIM, (around ?? posted) + SWIM_OVER);
+    const around = trafficSpeed(world, me), aim = car ? car.top * aimOfTop : Math.min(posted * MAX_AIM, (around ?? posted) + SWIM_OVER, V_MAX);
+    /* THE ORACLE IS A FIXED REFERENCE DRIVER (planner's ruling, 4 December): its pace is capped at V_MAX, 33 m/s, whatever car it is in, because today's car clamped it there and every bar on it was set against that pace. Uncapped in the Sedan (vmax 190) the
+       "holds over the traffic" line read 9.1 km/h against 10.9 in today's car; with the Sedan's vmax omitted, 10.1 [M, same ten seeds, 4 December]. Section 11's runs (`car` passed) keep their own pacing. */
     let want = 0;
     if (flatOut) want = 0;
     else if (lane.accel) want = -1;
