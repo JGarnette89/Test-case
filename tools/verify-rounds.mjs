@@ -286,7 +286,9 @@ console.log("\n7. DETERMINISTIC");
   const s1 = drawSet(12345), s2 = drawSet(12345), s3 = drawSet(54321);
   check(s1.length === SET_SIZE && isDeepStrictEqual(s1.map((r) => [r.type.id, r.pool, r.seed]), s2.map((r) => [r.type.id, r.pool, r.seed])), `a set seed draws the same ${SET_SIZE} rounds twice`);
   check(!isDeepStrictEqual(s1.map((r) => r.seed), s3.map((r) => r.seed)) || !isDeepStrictEqual(s1.map((r) => r.type.id), s3.map((r) => r.type.id)), "and another set seed draws other rounds");
-  check(TYPES.every((t) => s1.some((r) => r.type.id.replace("-hazard", "") === t.id)), "a set holds one of each type (a hazard round counts as its type)");
+  /* REVISED IN SLICE 23: yield-merge is drawn into a plain slot with chance P_YIELD (tools/verify-highway.mjs 10 holds how often) and accel-merge has left the set, so a set no longer holds one of EVERY type; it holds one of each type that is still certain. The two it may lack are named, and 10 of verify-highway holds that they are the only difference. */
+  check((() => { const ids = s1.slice(0, 4).map((r) => r.type.id.replace("-hazard", "")), y = ids.filter((i) => i === "yield-merge").length; return new Set(ids).size === 4 && ids.every((i) => i === "yield-merge" || TYPES.some((t) => t.id === i)) && TYPES.filter((t) => !ids.includes(t.id)).length === y; })(), "a set holds one of each type, but for the slots yield-merge took (a hazard round counts as its type; the four plain slots are distinct, and each type missing was replaced by a yield-merge)");
+  check(s1.slice(0, 4).filter((r) => r.type.id === "yield-merge").length >= 1, "the case arose: the set drawn for this seed holds a yield-merge, so the replacement clause was exercised");
   /* Over many sets: wait drawn at about P_WAIT. [instrument: a tolerance wide enough for 400 draws] */
   let w = 0, n = 0, all = 0, hz = 0, hw = 0;
   /* REVISED IN SLICE 19 (the set is seven, the highway drive last): the highway round has a `now` pool only and is no decision to wait or go, so it is counted apart from the wait share (as a hazard round is) and n + hz + hw is all. */
@@ -328,7 +330,7 @@ console.log("\n9. THE VERDICT TABLE, ON STATED INPUTS");
   const pr = verdictOf(rs([{ id: "letIn", t: 1, severity: 1, praise: true }, { id: "streak", t: 1, severity: 2, praise: true }]));
   check(pr.praise.length === 1 && pr.praise[0].words === WORDS.letIn, "praise with words is shown, praise with none is not");
   /* REVISED IN SLICE 19: the highway drive can end on a missed exit, a fourth not-finished reason with words (the intersection rounds never end on it). */
-  check(Object.keys(END_WORDS).sort().join() === "contact,edge,missedExit,time", "the four not-finished reasons have words (slice 19 added missedExit)");
+  check(Object.keys(END_WORDS).sort().join() === "contact,edge,missedExit,ranOut,time", "the five not-finished reasons have words (slice 19 added missedExit, slice 23 ranOut)");
   /* THE TIMING, stated: the stars by delay, the lower of timing and faults, the notes. */
   check([0, 1.0].every((d) => stars([], { timing: inside(d) }) === 3) && [1.01, 2.5].every((d) => stars([], { timing: inside(d) }) === 2) && [2.51, 3.9].every((d) => stars([], { timing: inside(d) }) === 1), "stars by delay: up to 1.0 s 3, up to 2.5 s 2, later 1");
   check(timingStars({ kind: "early" }) === 3 && timingStars(null) === 3, "going early is not a timing fault (3 timing stars: what it did to the traffic is the verdict's); no timing yet: no limit");
