@@ -23,7 +23,8 @@ import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects } from "./signalbuttons.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
-import { enTick, kmOf } from "./endless.js";
+import { enTick, kmOf, endlessZoom } from "./endless.js";
+import { CARS, hudSpeed } from "./cars.js";
 import { drawBeams, nightLayer } from "./beam.js";
 import { timeOf } from "./daynight.js";
 
@@ -58,7 +59,7 @@ export function exitSigns(world, ex) {
 }
 
 export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
-  const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
+  const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
   const night = timeOf(def.seed) === "night";   // the drive's own draw of day or night (daynight.js)
   if (stage) { stage.setScene(sc); stage.setTime(night ? "night" : "day"); }
@@ -120,14 +121,14 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave } : highwayVerdict(hs), { tape: null, def }); return; }
 
     const me = hs.me, world = hs.world, t = world.t + owed;
-    const all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.name ? { ...a, name: undefined } : a));
+    const all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks
     const p = driverPose(carriedPlayer(me, owed), world.course);
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const vs = viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
     mem = vs.mem;
     const shown = vs.live;
     chase = chase ? chaseStep(chase, { ...p, v: me.v }, dt, { rotate: true }) : newChase({ x: p.x, y: p.y, z: p.z ?? 0 }, p.heading);
-    const k0 = zoomFor(size.w, size.h, chase.lead, 0.55, 30), k = endless ? k0 : speedZoom(k0, me.v, zoomFor(1e6, size.h, chase.lead, 0.55, 30)), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
+    const k0 = zoomFor(size.w, size.h, chase.lead, 0.55, 30), k = endless ? endlessZoom(size.w, size.h, chase.lead, k0, me.v) : speedZoom(k0, me.v, zoomFor(1e6, size.h, chase.lead, 0.55, 30)), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
     if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shown, t, lights: world.lights }); drawOverlays(over, size, frameScene); }
@@ -180,7 +181,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
     drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
-    drawSlider(ctx, size, ctl.state.slider, me.v, me.grade ?? 0, ahead.stop, follow);
+    drawSlider(ctx, size, ctl.state.slider, car ? hudSpeed(car, me.v) : me.v, me.grade ?? 0, ahead.stop, follow);   // the maintain band is drawn against the old car's T_MAX: a car's own speed is shown as the one that costs the same share
     drawWheelBar(ctx, size, ctl.state.steer);
     const blink = Math.floor(now / 400) % 2 === 0;
     for (const r of signalRects(size)) {

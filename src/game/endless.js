@@ -24,6 +24,9 @@ import { sceneArgs } from "./round.js";
 import { ASSIST_LOW } from "./highway.js";
 import { LANE } from "../map/format.js";
 import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
+import { zoomFor, LEAD_MAX } from "../iso/chase.js";
+import { groundAt, CENTRE_Y } from "../iso/freecam.js";
+import { CARS, DEFAULT_CAR, inputsOf, bestKeyOf } from "./cars.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
 
@@ -42,7 +45,35 @@ export const WINDOW_AHEAD = 500, WINDOW_BEHIND = 300;
 /* OUT OF SIGHT ON THIS SCREEN: the game's chase camera has no zoom-out, so it shows at most 183 m from the car on any phone or tablet held either way, against the map screen's 400 m (sim/shaping.js SIGHT)
    [D: zoomFor at LEAD_MAX with no zoom-out, the screens verify-shaping lists; held in tools/verify-endless.mjs]. A car is placed farther than SIGHT_GAME, and never on screen. The 3D look is an orthographic
    camera with the same projection (three/view.js), so the same bound holds. */
-export const SIGHT_GAME = 200;
+/* SLICE 25: the camera now widens with speed (endlessZoom below), so the screen's widest is the fastest car's at its top, and SIGHT_GAME is that, rounded up to 5 m [D: endlessZoom at each car's top over the screens below]. */
+export const VIEW_S = 2.5;   // s of road ahead the camera shows at the car's speed, at least [invented, for Jay: the spec's]
+/* Ground distance from the car to the top-centre of the screen, m, at zoom k and lead `lead` (the chase camera's own anchor: iso/freecam.js groundAt). */
+export function viewAhead(w, h, k, lead = LEAD_MAX) {
+  const cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h }, me = groundAt(cam, canvas, w / 2, h * CENTRE_Y + 0.707 * k * lead), top = groundAt(cam, canvas, w / 2, 0);
+  return Math.hypot(top.x - me.x, top.y - me.y);
+}
+/* THE ENDLESS CAMERA'S ZOOM: the chase zoom (iso/chase.js zoomFor), widened until the road ahead is at least VIEW_S seconds at the car's speed v. The game's own, in src/game only: no sim or iso file is changed. At the old zoom the view ahead
+   was 119 m, 1.7 s at 250 km/h and 2.3 s at 190 [M, tools/verify-endless.mjs section 11]. Never narrower than the chase zoom: below about 171 km/h the old zoom already shows VIEW_S. */
+export function endlessZoom(w, h, lead, k0, v) {
+  const need = VIEW_S * Math.max(0, v);
+  if (viewAhead(w, h, k0, lead) >= need) return k0;
+  let lo = k0 * 0.1, hi = k0;
+  for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (viewAhead(w, h, mid, lead) < need) hi = mid; else lo = mid; }
+  return lo;
+}
+const SCREENS = [[360, 780], [393, 851], [412, 915], [430, 932], [768, 1024], [820, 1180], [1024, 1366]];   // the screens verify-shaping lists, held either way
+/* The farthest ground point a screen corner shows from the car, over the screens, with the camera at the zoom the game gives a car at speed v. */
+export function sightAt(v) {
+  let widest = 0;
+  for (const [a, b] of SCREENS) for (const [w, h] of [[a, b], [b, a]]) {
+    const k = endlessZoom(w, h, LEAD_MAX, zoomFor(w, h, LEAD_MAX), v), cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h }, me = groundAt(cam, canvas, w / 2, h * CENTRE_Y + 0.707 * k * LEAD_MAX);
+    for (const [px, py] of [[0, 0], [w, 0], [0, h], [w, h]]) { const g = groundAt(cam, canvas, px, py); widest = Math.max(widest, Math.hypot(g.x - me.x, g.y - me.y)); }
+  }
+  return widest;
+}
+/* Each car's own: the camera at ITS top (a slower car never has the camera wider). SIGHT_GAME is the widest of them, the Hyper car's; a run places beyond its own car's, so the Hyper car's 340 km/h view does not push the slower cars' traffic out. */
+export const sightFor = (id) => Math.ceil(sightAt(CARS[id].top) / 5) * 5;
+export const SIGHT_GAME = Math.max(...Object.keys(CARS).map(sightFor));
 /* BEFORE THE FIRST FRAME the run is filled around the player: START_PREROLL s of the shaped world with the car rolling at 95% of the limit (scene.js pacerStep), placing cars as near as START_SIGHT
    [invented, for Jay], since nothing is on screen yet; then the player is cleared by verify-start's rule (drive.js placePlayer) and the screen's own SIGHT_GAME holds from the first frame. */
 export const START_PREROLL = 8, START_SIGHT = 40;
@@ -50,7 +81,7 @@ export const START_PREROLL = 8, START_SIGHT = 40;
 export const SKILL_STEP = 0.05, SKILL_FLOOR = -0.5;
 /* The trucks' share rises TRUCK_STEP a wave from 0.1 (Easy's) to at most 0.3 [invented: the spec's]. */
 export const START_TRUCKS = 0.1, TRUCK_STEP = 0.02, TRUCK_CAP = 0.3;
-export const BEST_KEY = "yourturn.endless.best";   // the best distance, through src/storage.js
+export const BEST_KEY = bestKeyOf(DEFAULT_CAR);   // the best distance, through src/storage.js: slice 25 keeps today's single best as the Sedan's, each car its own (cars.js bestKeyOf)
 
 const round3 = (v) => Math.round(v * 1000) / 1000;
 /* Wave number (1-based) after `t` s of driving. */
@@ -81,15 +112,15 @@ export function endlessType() {
 }
 
 /* The world and the player: worldFor with no pre-roll of its own, the run's fields set, then the run's own pre-roll (START_PREROLL, cars placed as near as START_SIGHT), the player cleared, and SIGHT_GAME from there. */
-export function newEndless(seed, { wave = 1 } = {}) {
+export function newEndless(seed, { wave = 1, car = DEFAULT_CAR } = {}) {
   const def = { ...endlessType(), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
   const L = levelOf(wave);
   let world = { ...r.world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT };
   let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
-  world = { ...placePlayer(world, me), shapeSight: SIGHT_GAME };
-  return { def, world, me, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [] };
+  world = { ...placePlayer(world, me), shapeSight: sightFor(car) };
+  return { def, world, me, car, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [] };
 }
 
 /* ON THE PAVED ROAD, as the sim's own grass judges it with the real position on (drive.js, DECISIONS 10.67): within the route's own road edges (half a lane of slack, as player.js), or on any road's drawn surface
@@ -105,7 +136,7 @@ export function onPaved(world, me) {
 
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
-  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: inp.steer ?? 0, slider: inp.slider ?? 0, assist: ASSIST_LOW }, es.world, DT);
+  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: inp.steer ?? 0, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(CARS[es.car], es.me.v ?? 0) : {}) }, es.world, DT);
   const w = step(withDriver(es.world, me));
   const c = playerContact(w, me);
   let world = c.world;
