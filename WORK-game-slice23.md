@@ -99,3 +99,25 @@ Under 40 lines:
 **Renders:** save one render of the merge round mid-ramp and one of the highway round's first frame, `s23-merge.png` and `s23-start.png`, in the scratchpad (`/tmp/claude-0/-home-user-Test-case/0c31354e-3276-580e-9da1-0114f9a98405/scratchpad/`). Say what they show.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 4 December)
+
+**Accepted.** Merged onto b1ac0e8 as 5b1d379. On the merged tree, run one after another and each alone:
+- verify-highway and verify-endless passed;
+- verify-three, verify-core and verify-screens passed;
+- verify-rounds ALL PASSED, 701 ok `[M]`. The count dropped from 749 because sections 26.6 to 26.13 are retired behind `RETIRED_ACCEL`, with their reasoning kept;
+- the build passed (play chunk 168.7 kB gzipped).
+
+**Seen in the renders:**
+- `s23-merge.png`: the player on the on-ramp at 66 km/h, under "Merge onto the highway."
+- `s23-start.png`: the highway round's first frame, in the right lane at 94 km/h of 100.
+
+**For Jay:**
+- **The merge is judged by the forgiving noSignal rule (slice 20).** It is Jay's to overturn.
+- **The view tightens 1.3x from 50 to 100 km/h `[invented, for Jay]`.** Ground speed on screen goes from 99 to 129 px/s `[M]`, and the road ahead from 165 m to 138 m. Endless is unchanged.
+- **The highway pools `[M]`:** easy 56, medium 51 and hard 39 clean of 60, with drives of 98 to 113 s.
+
+**Thin spots:**
+- **Sabotage (a)** fired verify-highway's "at the limit" lines, not a line numbered 2.
+- **verify-rounds prints one CANNOT TELL line** (the autopilot's line-marker rule). It is a report, not a pass.
+- **The executor's commits** carry its own attribution trailer.
