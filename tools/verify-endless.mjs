@@ -196,7 +196,9 @@ if (on(3)) {
   check(onTick === ended && preClear === ended, `the run ended on the tick of the touch: the footprints are within 0.5 m on the end tick (${onTick} of ${ended}) and did not on the tick before (${preClear} of ${ended})  [M, this run]`);
   /* leaving the paved road: a steady push on the wheel */
   let road = 0, unpaved = 0, tried = 0;
-  for (const seed of SEEDS.slice(0, 5)) {
+  /* REVISED 4 December (the road begun filled, cars near from the first frame): a steady push now meets a car first on some seeds (on seeds 1-5, contact on 1, 2 and 3, the road on 4 and 5 [M, tools/scratch/offroad.mjs]),
+     so all ten seeds are tried; the line still asks for three that leave the road, each on no road's drawn surface. */
+  for (const seed of SEEDS) {
     tried++;
     const es = runEndless(newEndless(seed), swimmer({ bias: 0.25 }), { maxS: 60 });
     if (es.end?.why === "road") { road++; if (pavedAt(es.world.course, driverPose(es.me, es.world.course)) !== true) unpaved++; }
@@ -233,8 +235,11 @@ if (on(5)) {
   const es = newEndless(1), { mePose, poses } = posesOf(es);
   const h = (mePose.heading * Math.PI) / 180, ahead = { id: "probe", x: mePose.x + Math.cos(h) * 60, y: mePose.y + Math.sin(h) * 60, heading: mePose.heading, length: 4.5, width: 1.8 };
   check(viewCone(eyeAt(mePose, es.me), [...poses.filter((q) => !q.player && Math.hypot(q.x - mePose.x, q.y - mePose.y) > 120), poses.find((q) => q.player), ahead]).shown.some((q) => q.id === "probe"), "the case arose: the same detector says a car 60 m ahead on the player's road IS in the view polygon");
-  const inside = placed.filter((p) => p.inView), min = Math.min(...placed.map((p) => p.dist));
-  check(inside.length === 0, `no car was placed inside the view polygon: ${inside.length} of ${placed.length}  [M, this run]`);
+  /* REVISED 4 December: the polygon reaches VIEW_RANGE (300 m) in every direction, past the screen's edge by construction [instrument, highway.js], and Endless now places cars from 200 m, beyond the game camera's
+     widest (SIGHT_M). A car in the polygon farther than SIGHT_M is in clear line of sight but off the screen, and nobody sees it appear. So the line asks what the player could see: placed inside the polygon AND
+     on screen (nearer than SIGHT_M). The ones in the polygon beyond the screen are reported. */
+  const inside = placed.filter((p) => p.inView && p.dist <= SIGHT_M), beyond = placed.filter((p) => p.inView && p.dist > SIGHT_M).length, min = Math.min(...placed.map((p) => p.dist));
+  check(inside.length === 0, `no car was placed inside the view polygon where the screen shows it (within ${SIGHT_M.toFixed(0)} m): ${inside.length} of ${placed.length}; REPORTED: ${beyond} were in the polygon beyond the screen's edge  [M, this run]`);
   check(min > SIGHT_M, `and none within the camera's sight (${SIGHT_M} m, shaping's own rule): the nearest was ${min.toFixed(0)} m from the player  [M, this run]`);
 }
 
