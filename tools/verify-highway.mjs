@@ -223,6 +223,13 @@ console.log("\n4. THE SIGNAL YOU CAN FIND, AND THE FORGIVING RULE: A CHANGE IS M
   check(rects.every((r) => r.w >= 44 && r.h >= 44 && r.x >= 0 && r.y >= 0 && r.x + r.w <= size.w - SLIDER_W && r.y + r.h <= size.h), "each is 44 px or more each way, on the screen, and clear of the pedal slider");
   const a = rects[0], b = rects[1];
   check(a.x + a.w <= b.x || b.x + b.w <= a.x, "and the two do not overlap");
+  /* THE STEERING HINT STAYS IN SIGHT (Jay, 4 December: "the instructions for steering (drag to steer) are hidden behind the left and right signal buttons"). The wheel bar and its words, stated here from iso/hud.js
+     drawWheelBar and not read from it: the bar 8 px thick with round ends at x 24 to 24 + min(180, 0.4 w), 22 px above the foot; its 10 px words with their bottom 8 px above the bar; the box below is that with 2 px round it. */
+  const hintBox = (sz) => ({ x: 18, y: sz.h - 22 - 8 - 10 - 2, w: Math.min(180, sz.w * 0.4) + 12, h: 8 + 10 + 4 + 2 + 2 });
+  const sizes = [[360, 640], [390, 760], [412, 915], [768, 1024], [844, 390]];
+  const hits = sizes.flatMap(([w, h]) => { const hb = hintBox({ w, h }); return signalRects({ w, h }).filter((r) => r.x < hb.x + hb.w && hb.x < r.x + r.w && r.y < hb.y + hb.h && hb.y < r.y + r.h).map((r) => `${w}x${h} ${r.kind}`); });
+  check(sizes.every(([w, h]) => { const hb = hintBox({ w, h }); return signalRects({ w, h }).some((r) => r.x < hb.x + hb.w && hb.x < r.x + r.w); }), "the case arose: on every screen tried, a button stands over the hint's columns, so only height keeps them apart");
+  check(hits.length === 0, `neither button covers the steering hint ("steer: drag here") on any of ${sizes.length} screens${hits.length ? `: ${hits.join(", ")}` : ""}`);
   const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
   check(/for \(const r of signalRects\(size\)\) \{[\s\S]{0,400}roundRect\(r\.x, r\.y, r\.w, r\.h/.test(src) && /signalRects\(size\)\.find\(\(r\) => inRect\(r, q\.x, q\.y\)\)[\s\S]{0,120}ctl\.signal\(b\.kind\)/.test(src), "HighwayRun draws every rectangle signalRects gives, lit and blinking, and a tap inside one toggles the stalk (source text)");
 
