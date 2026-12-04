@@ -1,60 +1,118 @@
 /* =====================================================================
-   THE HEADLIGHT BEAM (slice 20; Jay, 3 December: "The indicator needs to show both distance and speed of the approaching vehicle, but without relying on the player interpreting numbers in
-   their head to judge the gap. The long line with the number indicating seconds ... takes the player completely out of the game"). It replaces slice 17's ruler.
+   THE HEADLIGHT BEAMS, BY NIGHT (slice 20 made them; slice 24, Jay 4 December: "give all vehicles headlights that actually cast shadows. Right now only vehicles predicted you have to wait
+   for have headlamps, and it makes it too obvious who you need to wait for. Keep the speed/direction having an affect on the projection of the beams").
 
-   In front of each approaching car the decision frame marks relevant (stage.js relevantIds): a pool of light on the road ahead of it, on that car's own lane, soft and bright at the car and
-   fading to its tip. Its REACH is the road the car covers in BEAM_S seconds at the speed it has NOW [invented, for Jay]: a fast car throws a long beam, a slow one a short beam, a car at rest
-   none. Distance is the car's own place in the world; speed is how far its light reaches toward the player's path. No ticks, no text, no number.
+   EVERY VEHICLE has a beam, at night and never by day (daynight.js): cars, trucks, buses, parked cars, the player's own. Nothing in here reads who is relevant, a verdict or an opening, so a
+   beam can never single anybody out (GAME.md rule 1): it is information about the vehicle, not about the player's decision.
 
-   IT IS INFORMATION, NOT THE ANSWER (GAME.md rule 1): it never changes colour by verdict and nothing in it depends on the player's choice. A car that is not relevant, or is at rest, has only the
-   plain short headlights every car has, so the relevant ones stand out by reach and brightness alone.
+   SPEED AND DIRECTION shape it. The REACH is the road covered in BEAM_S seconds at the vehicle's speed now [invented, for Jay], and never less than BEAM_MIN [invented], so a car at rest or
+   creeping keeps a short pool and does not mark itself out by being dark. The DIRECTION is the vehicle's own route through a bend (graph.js poseOnGraph, the sim's geometry); a vehicle off
+   its route, changing lanes, throws it straight along its body's heading.
 
-   The geometry is the sim's own: a position along the car's route (`s`) turned into a place by graph.js poseOnGraph, so a bend is followed. `beamsOf` is pure (the check reads it); `drawBeams`
-   paints it in the 2D overlay with the view's own projector, additively, so it lies on the road under both looks.
+   THE LIGHT IS CUT by the other vehicles (Jay: "actually cast shadows"): the beam is clipped by a visibility polygon cast in plan view from the vehicle's nose against the other vehicles' FULL
+   footprints, by highway.js's own ray-cast (`viewPolygon`, the one the view cone uses; a second one would be two implementations of one quantity). A car's body stops light though its windows let
+   you see through it, so the light uses full footprints where the view cone uses cores [invented, for Jay]. Light does not pass through a vehicle: the road behind a car, seen from the lamp, is dark.
+
+   `beamsOf` and `litPolygon` are pure (the check reads them); `drawBeams` paints in the 2D overlay with the view's own projector, additively, so it lies on the road under both looks.
    ===================================================================== */
-import { AT_REST } from "../sim/crossing.js";
 import { poseOnGraph } from "../sim/graph.js";
 import { lenOf } from "../sim/traffic.js";
-import { relevantIds } from "./stage.js";
+import { viewPolygon, footprintOf } from "./highway.js";
 
-export const BEAM_S = 2;   // seconds of travel at the car's current speed [invented, for Jay]
-const STEP_M = 1;          // metres between samples of the beam [instrument]
+export const BEAM_S = 2;     // seconds of travel at the vehicle's current speed [invented, for Jay]
+export const BEAM_MIN = 8;   // m: the shortest pool, for a vehicle at rest or slow [invented, for Jay]
+const STEP_M = 2;            // metres between samples of the beam [instrument]
+export const reachOf = (v) => Math.max(BEAM_MIN, (v ?? 0) * BEAM_S);
+/* A vehicle is OFF ITS ROUTE (changing lanes, or driven off its line) when its nose is further than this to the side of the route's, or its heading differs by more than this [invented]. Along the route
+   is not tested: the drawn pose is carried up to a tick past the sim's, which moves it along the route and nowhere else. */
+export const OFF_ROUTE_M = 0.6, OFF_ROUTE_DEG = 8;
+const RAYS_LIT = 36;         // uniform rays of the lit polygon; its corner rays are exact whatever this is [instrument]
+const AROUND = 6;            // m beyond the reach within which another vehicle's footprint can still cast on the beam [instrument]
 
-/* One beam per relevant car moving faster than AT_REST: { id, k, route, from, v, reach, end }. `from` is the car's nose along its route, `reach` is v * BEAM_S, and `end` is where the light
-   stops: `from + reach`, or the route's end where that is nearer (past it the car is another node's). */
-export function beamsOf(world, me) {
-  const k = me.k ?? 0, L = world.course?.at[k]?.layout;
-  if (!L) return [];
+const isVehicle = (p) => !p.ped;
+
+/* One beam per vehicle pose: { id, mode ("route" | "heading"), v, reach, nose, k, route, from, end, pts }. `poses` are the drawn poses ({ id, x, y, z, heading (degrees), length, width, ped }); `world` supplies each one's
+   speed and place on its route (a parked car has none: it is at rest on its heading). `pts` are the beam's centre line from the nose, { x, y, z, h } with h in radians, STEP_M apart. */
+export function beamsOf(world, poses) {
+  const byId = new Map((world.actors ?? []).map((a) => [a.id, a]));
   const out = [];
-  for (const id of relevantIds(world, me)) {
-    const a = world.actors.find((c) => c.id === id), q = a && L.paths[a.route];
-    if (!q || !(a.v > AT_REST)) continue;
-    const from = a.s + lenOf(a) / 2, reach = a.v * BEAM_S;
-    out.push({ id, k: a.k ?? 0, route: a.route, from, v: a.v, reach, end: Math.min(q.length, from + reach) });
+  for (const p of poses) {
+    if (!isVehicle(p)) continue;
+    const a = byId.get(p.id), v = a && a.v > 0 ? a.v : 0, reach = reachOf(v);
+    const hd = ((p.heading ?? 0) * Math.PI) / 180, nose = { x: p.x + (Math.cos(hd) * (p.length ?? 4.5)) / 2, y: p.y + (Math.sin(hd) * (p.length ?? 4.5)) / 2, z: p.z ?? 0 };
+    const q = a && a.route != null ? world.course?.at[a.k ?? 0]?.layout.paths[a.route] : null;
+    let beam = null;
+    if (q) {
+      const from = Math.min(q.length, a.s + lenOf(a) / 2), P0 = poseOnGraph(world.course, a.k ?? 0, a.route, from), h0 = ((P0.heading ?? 0) * Math.PI) / 180;
+      const side = Math.abs(-(nose.x - P0.x) * Math.sin(h0) + (nose.y - P0.y) * Math.cos(h0)), dh = Math.abs((((p.heading ?? 0) - (P0.heading ?? 0) + 540) % 360) - 180);
+      if (side <= OFF_ROUTE_M && dh <= OFF_ROUTE_DEG) {
+        const end = Math.min(q.length, from + reach), n = Math.max(1, Math.ceil((end - from) / STEP_M)), pts = [];
+        for (let i = 0; i <= n; i++) { const r = poseOnGraph(world.course, a.k ?? 0, a.route, from + ((end - from) * i) / n); pts.push({ x: r.x, y: r.y, z: r.z ?? 0, h: ((r.heading ?? 0) * Math.PI) / 180 }); }
+        beam = { mode: "route", k: a.k ?? 0, route: a.route, from, end, nose: { x: P0.x, y: P0.y, z: P0.z ?? 0 }, pts };
+      }
+    }
+    if (!beam) {
+      const n = Math.max(1, Math.ceil(reach / STEP_M)), pts = [];
+      for (let i = 0; i <= n; i++) pts.push({ x: nose.x + Math.cos(hd) * ((reach * i) / n), y: nose.y + Math.sin(hd) * ((reach * i) / n), z: nose.z, h: hd });
+      beam = { mode: "heading", k: a?.k ?? null, route: a?.route ?? null, from: null, end: null, nose, pts };
+    }
+    out.push({ id: p.id, v, reach, ...beam });
   }
   return out;
+}
+
+/* The footprints that can stop light: every vehicle's full footprint, with a bounding circle for the quick test. */
+export function footprints(poses) {
+  return poses.filter(isVehicle).map((p) => ({ id: p.id, poly: footprintOf(p), x: p.x, y: p.y, r: Math.hypot(p.length ?? 4.5, p.width ?? 1.8) / 2 }));
+}
+
+/* THE LIT POLYGON of a beam, in plan: what its lamp can see, out as far as the beam reaches (and a little over, so the wedge is not cut by the polygon's own chords). Null where no other vehicle is
+   near enough to cast on it: the whole wedge is lit. */
+export function litPolygon(beam, fps, rays = RAYS_LIT) {
+  const range = beam.reach + 2, near = fps.filter((f) => f.id !== beam.id && Math.hypot(f.x - beam.nose.x, f.y - beam.nose.y) <= range + AROUND + f.r);
+  if (!near.length) return null;
+  return viewPolygon(beam.nose, near.map((f) => f.poly), range, rays);
 }
 
 /* The wedge: from a car's width at the nose to about a lane at the tip, half-widths in metres [invented]; alpha from ALPHA_NEAR at the car to nothing at the tip [invented]. */
 const HALF_NEAR = 1.0, HALF_FAR = 2.4, ALPHA_NEAR = 0.95;
 
-export function drawBeams(ctx, view, world, me) {
-  const size = view.size;
+/* `poses` are the drawn poses of the frame; `fps` their footprints (given once a frame by the caller, who also draws the road users). `only` limits it to the vehicles drawn (a hidden one throws no light). */
+export function drawBeams(ctx, view, world, poses, only = null) {
+  const size = view.size, fps = footprints(poses);
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  for (const b of beamsOf(world, me)) {
-    if (!(b.end > b.from)) continue;
-    const n = Math.max(2, Math.ceil((b.end - b.from) / STEP_M)), L = [], R = [];
+  for (const b of beamsOf(world, only ? poses.filter((p) => only.has(p.id)) : poses)) {
+    const pts = b.pts, n = pts.length - 1;
+    if (n < 1) continue;
+    const L = [], R = [];
     for (let i = 0; i <= n; i++) {
-      const q = poseOnGraph(world.course, b.k, b.route, b.from + ((b.end - b.from) * i) / n), h = ((q.heading ?? 0) * Math.PI) / 180, half = HALF_NEAR + (HALF_FAR - HALF_NEAR) * (i / n);
-      L.push(view.P(q.x - Math.sin(h) * half, q.y + Math.cos(h) * half, q.z ?? 0)); R.push(view.P(q.x + Math.sin(h) * half, q.y - Math.cos(h) * half, q.z ?? 0));
+      const q = pts[i], half = HALF_NEAR + (HALF_FAR - HALF_NEAR) * (i / n);
+      L.push(view.P(q.x - Math.sin(q.h) * half, q.y + Math.cos(q.h) * half, q.z)); R.push(view.P(q.x + Math.sin(q.h) * half, q.y - Math.cos(q.h) * half, q.z));
     }
     if (L.every(([x, y]) => x < -50 || x > size.w + 50 || y < -50 || y > size.h + 50)) continue;
+    const poly = litPolygon(b, fps);
+    if (poly) {
+      ctx.save();
+      ctx.beginPath();
+      poly.forEach((q, i) => { const [x, y] = view.P(q.x, q.y, b.nose.z); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      ctx.closePath(); ctx.clip();
+    }
     for (let i = 1; i <= n; i++) {
       const a = ALPHA_NEAR * (1 - (i - 0.5) / n) ** 1.1;
       ctx.fillStyle = `rgba(255,236,176,${a.toFixed(3)})`;
       ctx.beginPath(); ctx.moveTo(L[i - 1][0], L[i - 1][1]); ctx.lineTo(L[i][0], L[i][1]); ctx.lineTo(R[i][0], R[i][1]); ctx.lineTo(R[i - 1][0], R[i - 1][1]); ctx.closePath(); ctx.fill();
     }
+    if (poly) ctx.restore();
   }
+  ctx.restore();
+}
+
+/* THE NIGHT IN CLASSIC, one multiply layer under the beams (the 3D look lights its own night): the whole frame times a cool dusk blue [invented, for Jay]. */
+export function nightLayer(ctx, size) {
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  ctx.fillStyle = "#4b5c8e";
+  ctx.fillRect(-4, -4, size.w + 8, size.h + 8);
   ctx.restore();
 }
