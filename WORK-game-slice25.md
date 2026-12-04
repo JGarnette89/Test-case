@@ -92,3 +92,26 @@ Commit in the worktree. Do not push.
 ## Addendum, 4 December 2026 (planner): FIVE cars
 
 Five cars [invented, for Jay], replacing the three: Economy 14 s / 150 km/h, Sedan 9 / 190, Tuner 6.5 / 230, Sports 4.5 / 280, Hyper 2.8 / 340. The drive model and the sim change are unchanged; today best is still the Sedan. Section 4 is judged at the Hyper top (340 km/h, 94 m/s). The order line is Economy < Sedan < Tuner < Sports < Hyper in 0-100 and top; sabotage (a) halves the Hyper P. The choice shows five buttons of 44 px or more in a column that fits a 360 px phone. Grip, brakes, steering and size stay as today for all five; handling differences are the next slice.
+
+## REVIEW OUTCOME (planner, 4 December)
+
+**Accepted after three review rounds.** Merged as 6115e66.
+- **Checks on the merged tree, each run alone:**
+  - verify-wheel, verify-highway, verify-three, verify-screens, verify-core: all passed;
+  - verify-rounds ALL PASSED, 740 ok `[M]`;
+  - the build passed;
+  - verify-endless passed in the worktree at 6eb5d30 (74 ok).
+- **Round 1 was refused:** the stated 0-100 times were unreachable under the sim's drag, about 9x a real car's.
+  - Fixed with an opt-in `input.drag`. Each car now meets its stated 0-100 and top `[M]`.
+  - `tref` is gone.
+- **The swimmer line:** ruled in GAME.md. The full runs drive the reference car, and section 11 covers the five.
+
+**For Jay:**
+- **A faster car does not meet more traffic** `[M, 90% of top, wave 1]`: met within 30 m per minute is Economy 15.8, Sedan 16.3, Tuner 16.3, Sports 13.5, Hyper 11.0. The cars a wave holds are the limit.
+- **The Endless camera widens with speed** to at least 2.5 s of road ahead, and new cars are placed beyond that wider sight.
+- **The five cars, their grip, brakes and size** are `[invented]`: grip, brakes and size are today's car's for all five.
+
+**Thin spots:**
+- The stop and follow marks on the throttle are in today's car's slider coordinates, so they are approximate for fast cars.
+- `s25-choice.png` shows the round-1 times. The code shows the stated ones.
+- There is no render of the Hyper at speed.
