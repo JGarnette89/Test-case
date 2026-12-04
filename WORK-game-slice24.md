@@ -114,3 +114,24 @@ Under 40 lines:
 - `s24-day-3d.png`.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 4 December)
+
+**Accepted.** Merged as bba7588. Checks:
+- verify-rounds ALL PASSED, 740 ok `[M]`. It ran detached and alone on the worktree at 582620d, which differs from the merged tree only by d4a3b81 (the indicator buttons, `signalbuttons.js` and verify-highway), which verify-rounds does not depend on.
+- On the merged tree, each run alone: verify-highway, verify-three, verify-screens and verify-core passed, and the build passed.
+- verify-endless passed in the worktree.
+
+**The shadow bug** was the body's own lean and lift carrying its shadow off the car. An unleaned, invisible copy now casts it: within 0.02 m of at rest, on 18 of 18 measured `[M]`.
+
+**Seen in the renders:**
+- `s24-night-3d.png`: every vehicle lit, with lamps and windows lit.
+- `s24-shadow-after.png`: the shadow under the car, on the side away from the sun.
+
+**For Jay:**
+- The night chance (0.35), the 8 m pool, and light stopped by a car's full body are `[invented]`.
+- The overlay's cost at night was 0.4 to 0.6 ms median and 2.1 ms at p90 `[M]`, on a desktop software canvas, not the phone.
+
+**Thin spots:**
+- **Sabotage (a) used a stand-in** (beams only on moving cars), not the old relevance rule. It fired the every-vehicle line, which the old rule would also break. Line 29.2's pair comparison was not itself exercised by the sabotage.
+- **The day render was not retaken** after the brightness change.
