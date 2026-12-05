@@ -100,6 +100,8 @@ reaches for it.
 
 **THREE AGENTS, THREE LANES (10.60): Codex works in `tools/` and never `src/`; this session owns `src/`; Gemini is parked. Codex has the checks plan's items A and B (B once A is verified and merged), so start neither, and expect `tools/check.mjs` to change under you. TWO DEFECTS IN THE PRODUCT, top of the order when there is room (10.61): IN FLIGHT 36, hard braking, and 42, the speed spread; pull-off points are the one piece of world still to build.**
 
+**[HANDOFF-2026-12-05.md](HANDOFF-2026-12-05.md) IS THE LATEST FOR THE GAME (`play.html`, `src/game/`), AND READ IT FIRST: what is live after slice 25, the next steps in order (handling per car, the truck, unlocks and upgrades), and what waits on Jay.**
+
 **[PROPOSAL-SHORT-GAME-2026-11-24.md](PROPOSAL-SHORT-GAME-2026-11-24.md): a PROPOSAL, NOT RULED -- a short round-based, ad-supported game extracted from the sim, and the Ontario graduated-licensing angle judged on its merits. Nothing changes in the order below until Jay rules on its section 9.**
 
 **[HANDOFF-2026-11-19.md](HANDOFF-2026-11-19.md) IS THE LATEST, AND READ IT FIRST** (it supersedes the 17 November one below): Jay's felt-density ruling (12 to 30 met a minute; lane-width variation is the main mechanism), the two deliberately red checks and why, and what to pick up first.
