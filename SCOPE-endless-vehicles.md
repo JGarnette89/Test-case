@@ -81,7 +81,71 @@ Slice 25 builds the five cars, which differ by power and top speed only. This fi
 - **Each category rises with the tier,** Economy worst and Hyper best.
 - **The same three categories are the upgrade slots in B:** engine, brakes and tyres/steering. A car upgraded in one category stays below the next tier's rating in that category.
 - **The car choice shows the three categories per car,** as bars or levels. Speed and 0-100 stay as they are shown now.
-- **The values per tier are `[invented, for Jay]`,** set from real-car orders of magnitude and stated in `cars.js`:
-  - braking: a stop from 100 km/h of about 40 m (Economy) to about 30 m (Hyper);
-  - grip: about 0.8 g to about 1.2 g.
+- **The values per tier are `[invented, for Jay]`.** SUPERSEDED: the 40-30 m and 0.8-1.2 g first written here are replaced by the table in the next section, which is anchored to today's car.
 - **Measured per car in its check `[M]`:** the stopping distance from 100 km/h, and the steady cornering limit.
+
+## JAY'S RULING (6 December, clarified): three cars per tier, each strongest in one category
+
+"Write out a few different vehicles per level, this is what I meant by splitting into three. For example, 3 different choices in the sedan category that each look different and offer different top stats (for example one will be able to max out speed, the other braking and the other handling as an example) for players to cater to how they end up playing the game."
+
+**So there are 15 cars: five tiers, three cars in each.** Every car in a tier is a specialist in one of the three categories: speed, braking or handling. There is no balanced car in the choice.
+
+### The rule that makes the numbers `[invented, for Jay]`
+
+- **Each tier has a base in each category.** The Sedan's base is today's car exactly: brakes `BRAKE_MAX` 7.5 m/s², grip `GRIP` 6.0 m/s² (0.61 g), 190 km/h. The rounds keep today's car, so the game's feel is anchored to it. Each tier steps up 1.0 m/s² in braking and in grip.
+- **A specialist is half a tier step above base in its lead category, and a quarter step below base in the other two.**
+- **So a specialist never reaches the next tier's base** in its lead category. A higher tier is always better overall, and choosing within a tier is a trade-off, not an upgrade.
+- **Stop** is the distance from 100 km/h, braking alone, as v²/2a `[D: from the brake decel, assuming no reaction time and no road drag]`. The check measures it `[M]`.
+- **Grip** is the steady cornering limit. The check measures it too `[M]`.
+
+| Tier | Car | Lead | Top km/h | 0-100 s | Brake m/s² (stop) | Grip m/s² (g) |
+|---|---|---|---|---|---|---|
+| Economy | Hatch | speed | 170 | 11.5 | 6.25 (62 m) | 4.75 (0.48) |
+| Economy | Wagon | braking | 140 | 15.0 | 7.0 (55 m) | 4.75 (0.48) |
+| Economy | City car | handling | 140 | 15.0 | 6.25 (62 m) | 5.5 (0.56) |
+| Sedan | Fastback | speed | 210 | 7.8 | 7.25 (53 m) | 5.75 (0.59) |
+| Sedan | Estate | braking | 180 | 9.6 | 8.0 (48 m) | 5.75 (0.59) |
+| Sedan | Sport sedan | handling | 180 | 9.6 | 7.25 (53 m) | 6.5 (0.66) |
+| Tuner | Winged hatch | speed | 255 | 5.5 | 8.25 (47 m) | 6.75 (0.69) |
+| Tuner | Big-brake coupe | braking | 220 | 7.0 | 9.0 (43 m) | 6.75 (0.69) |
+| Tuner | Widebody | handling | 220 | 7.0 | 8.25 (47 m) | 7.5 (0.76) |
+| Sports | GT | speed | 310 | 3.7 | 9.25 (42 m) | 7.75 (0.79) |
+| Sports | Mid-engine | braking | 265 | 4.9 | 10.0 (39 m) | 7.75 (0.79) |
+| Sports | Roadster | handling | 265 | 4.9 | 9.25 (42 m) | 8.5 (0.87) |
+| Hyper | Longtail | speed | 370 | 2.4 | 10.25 (38 m) | 8.75 (0.89) |
+| Hyper | Air-brake | braking | 325 | 3.0 | 11.0 (35 m) | 8.75 (0.89) |
+| Hyper | Aero | handling | 325 | 3.0 | 10.25 (38 m) | 9.5 (0.97) |
+
+- **Power** (`A0`, `P`, drag) is derived per car from its 0-100 and top, as slice 25 did.
+- **The names are placeholders,** descriptive on purpose: no real model names. Jay names them.
+- **Real cars stop shorter** (35-40 m from 100 is ordinary) and corner harder. The table follows today's car so the rounds and Endless feel alike. Moving every number up is one change to the tier bases, and it is Jay's call.
+
+### How they look
+
+- **Each car is drawn differently in both looks:** its roof line and height, a wing or none, an open top, wheel size, and its own colour.
+- **Every car is drawn inside today's car's footprint** (4.5 by 1.8 m), because that is the body the sim uses for contact. A car drawn longer than it touches would lie about what hit what (CLAUDE.md item 6). Different sizes wait on the player's body as data (C1).
+- **Style by lead:**
+  - speed cars are low and long-looking, with a spoiler or wing;
+  - braking cars are upright or wide, with big wheels;
+  - handling cars are short-looking, wide-tracked, or open-topped.
+
+### The choice and the bests
+
+- **The car choice on a 360 px phone:** five tier rows, each with three cards of 44 px or more. Each card shows the name, top speed, 0-100, and three bars (speed, braking, handling).
+- **Each of the 15 cars keeps its own best.** A tier's unlock reads the best of any car in the tier below (Jay's unlock ruling).
+
+### Questions for Jay
+
+1. **Within a tier, are all three cars unlocked together,** or one first and the other two for stars?
+2. **Today's best was driven in today's car,** which is none of the three Sedans. Should it become the Sedan tier's best, so it still counts toward unlocking the Tuner?
+3. **The Hyper Longtail at 370 km/h is 103 m/s.** The Endless camera and the placement of new cars were measured to 340. The build re-measures them at 370, and widens them if needed.
+
+### What this changes in A
+
+- **The sim change is the same:** opt-in `input.grip` and `input.brake`.
+- **`cars.js` becomes 15 rows,** and the car choice is redrawn.
+- **The check holds:**
+  - each car's measured stop, grip, 0-100 and top against its row;
+  - the tier order on every category's base;
+  - no specialist reaching the next tier's base in its lead.
+- **The upgrade ceiling in B** becomes: no category is upgraded past the next tier's base.
