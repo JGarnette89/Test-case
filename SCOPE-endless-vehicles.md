@@ -69,3 +69,19 @@ Slice 25 builds the five cars, which differ by power and top speed only. This fi
 2. C1 (the truck to drive in Endless).
 3. B (unlocks by distance, upgrades for stars, and the near-miss chain).
 4. Then, on Jay's word: the delivery mode with backing, and the escorted oversized load.
+
+## JAY'S RULING (6 December): handling per car
+
+"Higher car tiers definitely need better braking and steering, I see breaking it down into 3 categories per level even."
+
+- **Every car is rated in three categories:**
+  - power (acceleration and top speed, built in slice 25);
+  - braking (`input.brake`);
+  - handling (`input.grip`, plus steering response).
+- **Each category rises with the tier,** Economy worst and Hyper best.
+- **The same three categories are the upgrade slots in B:** engine, brakes and tyres/steering. A car upgraded in one category stays below the next tier's rating in that category.
+- **The car choice shows the three categories per car,** as bars or levels. Speed and 0-100 stay as they are shown now.
+- **The values per tier are `[invented, for Jay]`,** set from real-car orders of magnitude and stated in `cars.js`:
+  - braking: a stop from 100 km/h of about 40 m (Economy) to about 30 m (Hyper);
+  - grip: about 0.8 g to about 1.2 g.
+- **Measured per car in its check `[M]`:** the stopping distance from 100 km/h, and the steady cornering limit.
