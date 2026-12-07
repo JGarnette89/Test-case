@@ -186,3 +186,8 @@ Slice 25 builds the five cars, which differ by power and top speed only. This fi
 **Assessment (planner):** no objection to either.
 - Both are part of B (unlocks and upgrades), not new features. They give the upgrade tree a reason to be filled across all 15 cars, which is what Jay is asking for.
 - **The one risk is the grind.** It is held by the prices being measured against hours of play, and by every upgrade staying under the next tier's base, so a maxed car never makes the next tier pointless.
+
+**Today's best `[Jay, 7 December]`:** "Don't worry about preserving the best score from the past build."
+- When the 15 cars land, every car starts with no best.
+- The old single best and slice 25's five per-tier bests are not migrated, and the build may delete their storage keys.
+- This answers the last open question above.
