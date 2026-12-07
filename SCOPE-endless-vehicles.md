@@ -149,3 +149,40 @@ Slice 25 builds the five cars, which differ by power and top speed only. This fi
   - the tier order on every category's base;
   - no specialist reaching the next tier's base in its lead.
 - **The upgrade ceiling in B** becomes: no category is upgraded past the next tier's base.
+
+## JAY'S RULINGS (7 December): unlocks, visible upgrades, and the cross-tier bonus
+
+1. **A tier's three cars unlock together `[Jay]`:** "They unlock together."
+   - This answers the first question above.
+   - The second (where today's best goes) is still open.
+
+2. **Upgrades show on the car `[Jay]`:** "they upgrade visually (or the player is given visual upgrade options) as the upgrade tree is filled out so the player can see their progress. Having one fully upgraded car sitting beside a base looking one will encourage them to play both."
+   - **Each upgrade level in a slot adds a visible part:**
+     - engine: an intake or a hood scoop, then exhausts;
+     - brakes: bigger wheels and calipers;
+     - handling: a lower stance, then a splitter or wing.
+   - The player can choose among a few looks per level `[invented, for Jay: two or three]`. The look never changes the stats.
+   - **Planner's conditions:**
+     - **A part only shows when it is true.** A big-brake look means the brakes are upgraded. This is the rule that a tell must be true, applied to the garage.
+     - **Every part is drawn inside today's car's footprint,** for the same reason as the body styles: the sim's contact body.
+     - **The car choice shows each car as upgraded.** That is where the fully upgraded car sits beside a base one.
+
+3. **A fully upgraded car gives a bonus to one car in the next tier, across archetypes `[Jay]`:** "having a fully upgraded car provides a bonus to one car in the next tier, and these bonuses would be cross-archetype to encourage players to max out all the cars."
+   - **The mapping is a rotation, so every car in the next tier gets exactly one bonus `[invented, for Jay]`:**
+     - speed car → the next tier's braking car;
+     - braking car → the next tier's handling car;
+     - handling car → the next tier's speed car.
+   - **The bonus carries the giver's identity:** it is one free upgrade level in the giver's category, given to the receiver.
+     - Example: a maxed Economy Hatch (speed) gives the Sedan Estate one free engine level.
+     - It always lands in one of the receiver's two weaker categories.
+   - **Planner's conditions:**
+     - **The bonus IS an upgrade level,** not a separate stat modifier. It counts toward the receiver's tree, shows its part, and is held under the same ceiling (the next tier's base). There is one mechanism for "this category is better", not two that can disagree.
+     - **It takes effect when the giver is maxed,** including on a receiver already partly upgraded.
+     - **The Hyper tier has no next tier.** A fully upgraded Hyper gives no bonus. Its reward is how it looks, and a star mark on its card `[invented, for Jay]`.
+     - **"Fully upgraded" needs a tree size.** Three levels per slot `[invented, for Jay]`, so nine per car and 135 across all 15.
+       - Within a level, the steps are sized to each category's room: half a tier step in the lead category, a tier and a quarter in the other two.
+       - The star prices must make the whole tree reachable in a stated number of hours of play. That is measured when B is built, never guessed, and the hours are Jay's call.
+
+**Assessment (planner):** no objection to either.
+- Both are part of B (unlocks and upgrades), not new features. They give the upgrade tree a reason to be filled across all 15 cars, which is what Jay is asking for.
+- **The one risk is the grind.** It is held by the prices being measured against hours of play, and by every upgrade staying under the next tier's base, so a maxed car never makes the next tier pointless.
