@@ -123,3 +123,47 @@ Under 40 lines:
 - `s27-endless-dusk.png`: Endless at dusk.
 
 Commit in the worktree. Do not push.
+
+---
+
+## REVIEW OUTCOME (8 December): ACCEPTED, merged as a327e36
+
+**Gates.**
+- The executor ran `check.mjs` over the other 80 checks: 77 ok. verify-spawnsort and verify-shaping hit the 1200 s cap under a three-way load, then passed when run alone. verify-rounds passed when run alone, and so did vite build.
+- I reran these myself, each run alone:
+  - verify-endless: all passed, 129 ok.
+  - verify-greens: all passed.
+  - verify-preroll: fails, and that failure is not this slice's. See below.
+
+**verify-preroll is red, and that predates this slice.** "test-highway-gen: 8 seeds with a 15 s pre-roll, 1 with a crash, the player hit in 0". I reran it at 948e1b0, whose src is the same as 3136540. It fails with exactly the same line, so it is not slice 27's. It is a traffic crash in the pre-roll of one generated highway seed. I have not chased it, and it is open.
+
+**The sim change is opt-in and goes only through `attempt`.**
+- `world.hornYield` is absent everywhere except Endless. With it absent, the world matches the pre-change hashes on 3 seeds.
+- `hornWanted` reuses `courteous` and the observation axis's registration delay. Both horn branches call `attempt`, so gapFor judges every change. Sabotages (a) and (b) fired on the intended lines.
+- One choice to note: if the right lane exists but `attempt` refuses it, the driver does not try the left. The spec said "right if possible, else left", and "possible" was read as "a lane exists". I accept that reading.
+
+**The finding for Jay: the horn is honest, and weak.**
+- Within 4 s of a honk, 17% of courteous drivers leave the lane, against 4% without one. [M]
+- Discourteous drivers are unmoved: 10% either way. [M]
+- So on a given honk the car ahead usually stays put.
+- If Jay finds it does too little, the levers are his to choose, and none is built:
+  - who responds (anyone who noticed, not only the courteous);
+  - how long the want lasts (4 s now);
+  - letting a honked driver accept a tighter gap.
+
+**The traffic-at-speed fix was in the instrument.** `endless-drive.mjs` clamped ground speed to 33 m/s, so slice 26's meets-a-minute figures were wrong and are marked as such. With the clamp removed, meets a minute at 90% of top speed:
+
+| Car | Meets a minute [M] |
+|---|---|
+| Hatch | 35.5 |
+| Fastback | 57.3 |
+| Winged Hatch | 75.0 |
+| GT | 88.3 |
+| Longtail | 91.3 |
+
+The Fastback rises from 57.3 at wave 1 to 71.5 at wave 5. No src change was needed.
+
+**Process.**
+- The executor disclosed seven post-hoc changes to its own new lines. I read each one, and none loosens a bar in the claim's favour: two swap the instrument for gapFor's own verdict, and one swaps a raw bar for a paired 2-standard-error test.
+- The executor's sabotage (c) was cruder than intended: it skipped every vehicle, not only the parked ones. It still fired on line 9, for the intended reason.
+- I amended the commit's attribution trailer before merging.
