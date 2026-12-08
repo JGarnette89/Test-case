@@ -1,29 +1,50 @@
 /* =====================================================================
-   THE CHOICE OF CAR IN ENDLESS (slice 25; Jay, 4 December 2026: "a good point earlier on rate of speed affecting how much traffic you pass. We should offer the player a few different options for vehicles in the
-   endless scenario, emulating different levels of vehicles from a underpowered economy car all the way up to a car that will reach 200kmh or more."). Pure data and arithmetic, no React.
+   THE CHOICE OF CAR IN ENDLESS (slice 25, Jay 4 December 2026: "offer the player a few different options for vehicles in the endless scenario, from an underpowered economy car all the way up to a car that will reach 200kmh or more";
+   slice 26, Jay 6 December: "Higher car tiers definitely need better braking and steering", three cars per tier "that each look different and offer different top stats (one will max out speed, the other braking and the other handling)").
+   Pure data and arithmetic, no React.
 
-   WHAT A CAR IS: how it pulls and where it stops pulling. NOTHING ELSE: grip, brakes, steering and size are today's car's for all five [invented, for Jay]. Handling differences are the next slice.
-   The sim takes it through three opt-in inputs the game sends each tick: `power` (the drive's share of T_MAX, the boost's own channel, src/game/boost.js), `vmax` and `drag` (sim/player.js, slice 25).
+   FIFTEEN CARS: five tiers, three cars in each, every one a specialist in speed, braking or handling [invented, for Jay: SCOPE-endless-vehicles.md's table]. The Sedan's base is today's car exactly (BRAKE_MAX 7.5, GRIP 6.0, 190 km/h);
+   each tier steps up 1.0 m/s^2 in braking and in grip; a specialist is half a step above its tier's base in its lead category and a quarter below in the other two, so no specialist reaches the next tier's base in its lead.
+   The sim takes a car through five opt-in inputs the game sends each tick (sim/player.js): `power`, `vmax`, `drag` (slice 25) and `brake`, `grip` (slice 26).
 
    HOW IT PULLS, by power and not a constant force: the drive per unit mass is min(A0, P / v), a grip-limited launch A0 and then power over speed. The net acceleration at full throttle is that drive
    less the car's resistance(v) = ROLL + drag v^2 (sim/player.js).
-   THE SIM'S OWN DRAG (0.0025) IS ABOUT NINE TIMES A REAL CAR'S, which made the stated 0-100 times unreachable (a top needs A0 >= resistance(top), a launch faster than stated [M, the first build: 7.7 s for the Economy
-   car's stated 14]). So each car has its own `drag` of real-car order [D: 0.5 x 1.2 kg/m^3 x CdA / mass, 0.0002 to 0.0004 per metre with CdA 0.6 to 0.9 m^2 and 1100 to 1800 kg; the values are invented for Jay, a bigger
+   THE SIM'S OWN DRAG (0.0025) IS ABOUT NINE TIMES A REAL CAR'S, which made the stated 0-100 times unreachable. So each tier has its own `drag` of real-car order [D: 0.5 x 1.2 kg/m^3 x CdA / mass; the values are invented for Jay, a bigger
    drag for the humbler car] and the other two numbers are DERIVED from it:
    THE TOP is where the drive meets the resistance: P / vtop = resistance(vtop), so P = vtop x resistance(vtop) [D].
-   THE 0-100 is then A0's: it falls as A0 rises, so A0 is SOLVED by bisection on a fine Euler integration of dv/dt = drive - resistance for the stated time (A0 never under resistance(vtop), or the top is not reached).
+   THE 0-100 is then A0's: A0 is SOLVED by bisection on a fine Euler integration of dv/dt = drive - resistance for the stated time (never under resistance(vtop), or the top is not reached).
    ===================================================================== */
 import { resistance, T_MAX } from "../sim/player.js";
 
 const KMH = 3.6, V100 = 100 / KMH;
-/* The five cars [invented, for Jay]: the stated 0-100 s and top km/h, the drag, and the paint (its own in both looks; the Sedan's is today's car's white). */
-const SPEC = [
-  { id: "economy", name: "Economy", stated: 14, topKmh: 150, drag: 0.0004, colour: "#e8c547" },
-  { id: "sedan", name: "Sedan", stated: 9, topKmh: 190, drag: 0.00035, colour: "#f4f4f2" },
-  { id: "tuner", name: "Tuner", stated: 6.5, topKmh: 230, drag: 0.0003, colour: "#3a8fd6" },
-  { id: "sports", name: "Sports", stated: 4.5, topKmh: 280, drag: 0.00025, colour: "#d63a3a" },
-  { id: "hyper", name: "Hyper", stated: 2.8, topKmh: 340, drag: 0.0002, colour: "#8a3ad6" },
+/* The tiers: the drag (slice 25's), the base braking and grip (m/s^2), and a colour family of three shades (speed, braking, handling) [invented, for Jay]. */
+export const TIERS = [
+  { id: "economy", name: "Economy", drag: 0.0004, brake: 6.5, grip: 5.0, paint: ["#f2d45c", "#d9b52e", "#b38f12"] },
+  { id: "sedan", name: "Sedan", drag: 0.00035, brake: 7.5, grip: 6.0, paint: ["#8fc2ee", "#4f95d8", "#2a64a8"] },
+  { id: "tuner", name: "Tuner", drag: 0.0003, brake: 8.5, grip: 7.0, paint: ["#7fd29a", "#3fae67", "#1f7d46"] },
+  { id: "sports", name: "Sports", drag: 0.00025, brake: 9.5, grip: 8.0, paint: ["#f08a8a", "#d63a3a", "#9c1f1f"] },
+  { id: "hyper", name: "Hyper", drag: 0.0002, brake: 10.5, grip: 9.0, paint: ["#c9a0ee", "#8a3ad6", "#5a1f9c"] },
 ];
+/* The fifteen [invented, for Jay]: the stated 0-100 s, top km/h, brake and grip (m/s^2). Names are placeholders. */
+const ROWS = [
+  ["hatch", 0, "speed", "Hatch", 11.5, 170, 6.25, 4.75],
+  ["wagon", 0, "braking", "Wagon", 15.0, 140, 7.0, 4.75],
+  ["citycar", 0, "handling", "City car", 15.0, 140, 6.25, 5.5],
+  ["fastback", 1, "speed", "Fastback", 7.8, 210, 7.25, 5.75],
+  ["estate", 1, "braking", "Estate", 9.6, 180, 8.0, 5.75],
+  ["sportsedan", 1, "handling", "Sport sedan", 9.6, 180, 7.25, 6.5],
+  ["wingedhatch", 2, "speed", "Winged hatch", 5.5, 255, 8.25, 6.75],
+  ["bigbrake", 2, "braking", "Big-brake coupe", 7.0, 220, 9.0, 6.75],
+  ["widebody", 2, "handling", "Widebody", 7.0, 220, 8.25, 7.5],
+  ["gt", 3, "speed", "GT", 3.7, 310, 9.25, 7.75],
+  ["midengine", 3, "braking", "Mid-engine", 4.9, 265, 10.0, 7.75],
+  ["roadster", 3, "handling", "Roadster", 4.9, 265, 9.25, 8.5],
+  ["longtail", 4, "speed", "Longtail", 2.4, 370, 10.25, 8.75],
+  ["airbrake", 4, "braking", "Air-brake", 3.0, 325, 11.0, 8.75],
+  ["aero", 4, "handling", "Aero", 3.0, 325, 10.25, 9.5],
+];
+const LEADS = ["speed", "braking", "handling"];
+const SPEC = ROWS.map(([id, tier, lead, name, stated, topKmh, brake, grip]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, name, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: TIERS[tier].paint[LEADS.indexOf(lead)] }));
 
 /* The drive per unit mass at speed v, m/s^2. */
 export const driveAt = (A0, P, v) => Math.min(A0, P / Math.max(v, 1e-6));
@@ -37,9 +58,11 @@ export function t100Of(A0, P, drag) {
 export function deriveCar(topMs, stated, drag) {
   const P = topMs * resistance(topMs, 0, drag), floor = resistance(topMs, 0, drag);
   if (t100Of(floor, P, drag) < stated) return { A0: floor, P, exact: false };
+  /* A stated time under what the power alone allows (the Wagon and the City car: 15.0 s at a 140 km/h top and drag 0.0004 is 15.74 s at an unbounded launch [M, t100Of at A0 200]) is met to within 3% of that floor, not by an unbounded launch [invented]. */
+  const stated0 = stated, tmin = t100Of(200, P, drag), want = Math.max(stated0, tmin * 1.03);
   let lo = floor, hi = 200;
-  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (t100Of(mid, P, drag) > stated) lo = mid; else hi = mid; }
-  return { A0: (lo + hi) / 2, P, exact: true };
+  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (t100Of(mid, P, drag) > want) lo = mid; else hi = mid; }
+  return { A0: (lo + hi) / 2, P, exact: want === stated0 };
 }
 
 export const CARS = Object.fromEntries(SPEC.map((c) => {
@@ -47,12 +70,24 @@ export const CARS = Object.fromEntries(SPEC.map((c) => {
   return [c.id, Object.freeze({ ...c, top, A0: d.A0, P: d.P, exact: d.exact, t100: Math.round(t100Of(d.A0, d.P, c.drag) * 10) / 10 })];
 }));
 export const CAR_IDS = SPEC.map((c) => c.id);
-export const DEFAULT_CAR = "sedan";
+export const DEFAULT_CAR = "fastback";
 export const LAST_CAR_KEY = "yourturn.endless.car";
-/* A car's best distance, through src/storage.js: the Sedan keeps today's single best's own key [invented: the nearest to the car it was driven in]. */
-export const bestKeyOf = (id) => (id === DEFAULT_CAR ? "yourturn.endless.best" : `yourturn.endless.best.${id}`);
+/* A car's best distance, through src/storage.js: each of the fifteen its own [Jay, 7 December: "Don't worry about preserving the best score"]. */
+export const bestKeyOf = (id) => `yourturn.endless.best.${id}`;
+/* The keys of slice 22 and slice 25 (its five), deleted the first time the choice opens (Game.jsx). */
+export const OLD_BEST_KEYS = ["yourturn.endless.best", "yourturn.endless.best.economy", "yourturn.endless.best.sedan", "yourturn.endless.best.tuner", "yourturn.endless.best.sports", "yourturn.endless.best.hyper"];
+/* The fresh start: remove the old keys through a storage adapter (src/storage.js's Storage). Idempotent. */
+export const dropOldBests = (store) => Promise.all(OLD_BEST_KEYS.map((k) => store.remove(k)));
 /* What the game sends the sim each tick for this car at speed v. */
-export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX, vmax: car.top, drag: car.drag });
+export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX, vmax: car.top, drag: car.drag, brake: car.brake, grip: car.grip });
+/* A car's bars, each scaled across all fifteen: 0.12 for the lowest, 1 for the highest. */
+const span = (f) => { const v = SPEC.map(f); return [Math.min(...v), Math.max(...v)]; };
+const RANGE = { speed: span((c) => c.topKmh), braking: span((c) => c.brake), handling: span((c) => c.grip) };
+export const barsOf = (c) => ({
+  speed: 0.12 + 0.88 * (c.topKmh - RANGE.speed[0]) / (RANGE.speed[1] - RANGE.speed[0]),
+  braking: 0.12 + 0.88 * (c.brake - RANGE.braking[0]) / (RANGE.braking[1] - RANGE.braking[0]),
+  handling: 0.12 + 0.88 * (c.grip - RANGE.handling[0]) / (RANGE.handling[1] - RANGE.handling[0]),
+});
 /* The speed to hand the HUD's slider for v: its maintain band is drawn with the old car's drag (iso/hud.js), so a car's speed is shown as the speed whose OLD resistance equals the car's at v. */
 export function hudSpeed(car, v) {
   const want = resistance(v, 0, car.drag);

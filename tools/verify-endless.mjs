@@ -9,13 +9,15 @@
      5. PLACEMENT: nothing is placed inside the view polygon or within the camera's sight, at every shaping step of the runs.
      6. THE BEST: written through storage, survives a reload of the adapter, replaced only by a longer one.
      7. THE TITLE: Endless is reachable and mounts.
-     8-11 (slice 25): THE CARS, TODAY'S CAR UNTOUCHED, THE CHOICE AND EACH CAR'S BEST, SPEED AND THE SCREEN.
+     8-11 (slice 25, revised in slice 26 for fifteen cars): THE CARS, TODAY'S CAR UNTOUCHED, THE CHOICE AND EACH CAR'S BEST, SPEED AND THE SCREEN.
+     12-14 (slice 26): THE LANE CHANGE, THE STEERING CURVE, HOW THE FIFTEEN LOOK (every cue inside today's footprint).
    Usage: node tools/verify-endless.mjs [sections, e.g. 2 5]   (sections need the runs they read; all of them are made lazily)
    ===================================================================== */
 import { newEndless, enTick, levelOf, waveAt, kmOf, betterBest, onPaved, BEST_KEY, WAVE_S, endlessZoom, SIGHT_GAME } from "../src/game/endless.js";
-import { CARS, CAR_IDS, DEFAULT_CAR, LAST_CAR_KEY, bestKeyOf, inputsOf } from "../src/game/cars.js";
-import { newPlayer, stepPlayerOn, V_MAX } from "../src/sim/player.js";
-import { HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
+import { CARS, CAR_IDS, DEFAULT_CAR, LAST_CAR_KEY, OLD_BEST_KEYS, bestKeyOf, inputsOf, dropOldBests } from "../src/game/cars.js";
+import { hwTick, newHighway } from "../src/game/highway.js";
+import { newPlayer, stepPlayerOn, V_MAX, GRIP, BRAKE_MAX } from "../src/sim/player.js";
+import { highwayType, HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
 import { swimmer, runEndless, runPinned } from "./lib/endless-drive.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
@@ -49,11 +51,11 @@ const overlap = (a, b0, m = 0) => { const b = { ...b0, length: (b0.length ?? 4.5
 /* ---------------------------------------------------------------- the runs, made once */
 /* THE GAME CAMERA'S SIGHT, derived here and not read from endless.js (REVISED 4 December: Endless places cars nearer than shaping's 400 m, at the game screen's own bound): the farthest ground point a screen
    corner shows from the car, at the chase camera's longest lead with no zoom-out (REVISED slice 25: the game now widens with speed, endlessZoom, so the widest is the fastest car at its top, not LEAD_MAX alone), over the screens verify-shaping lists, held either way. [D: iso/chase.js zoomFor, iso/freecam.js groundAt] */
-const sightMOf = (ids) => { let widest = 0; for (const [a, b] of [[360, 780], [393, 851], [412, 915], [430, 932], [768, 1024], [820, 1180], [1024, 1366]]) for (const [w, h] of [[a, b], [b, a]]) for (const id of ids) {
-  const k = endlessZoom(w, h, LEAD_MAX, zoomFor(w, h, LEAD_MAX), CARS[id].top), cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h }, me = groundAt(cam, canvas, w / 2, h * CENTRE_Y + 0.707 * k * LEAD_MAX);
+const sightMOf = (ids, tops = ids.map((id) => CARS[id].top)) => { let widest = 0; for (const [a, b] of [[360, 780], [393, 851], [412, 915], [430, 932], [768, 1024], [820, 1180], [1024, 1366]]) for (const [w, h] of [[a, b], [b, a]]) for (const top of tops) {
+  const k = endlessZoom(w, h, LEAD_MAX, zoomFor(w, h, LEAD_MAX), top), cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h }, me = groundAt(cam, canvas, w / 2, h * CENTRE_Y + 0.707 * k * LEAD_MAX);
   for (const [px, py] of [[0, 0], [w, 0], [0, h], [w, h]]) { const g = groundAt(cam, canvas, px, py); widest = Math.max(widest, Math.hypot(g.x - me.x, g.y - me.y)); } } return widest; };
-/* REVISED slice 25: a run places beyond its own car's sight (endless.js sightFor): section 5 runs the default Sedan, section 11 the Hyper car. */
-const SIGHT_M = sightMOf([DEFAULT_CAR]), SIGHT_HYPER = sightMOf(["hyper"]);
+/* REVISED slice 25: a run places beyond its own car's sight (endless.js sightFor): section 5 runs today's car, section 11 the fastest car, the Longtail. */
+const SIGHT_M = sightMOf([], [V_MAX]), SIGHT_HYPER = sightMOf(["longtail"]);   // REVISED slice 26: section 5 runs today's car (`car: null`), so its reference is V_MAX, not the default car's top; section 11's is the Longtail's, 370 km/h
 let FULL = null;
 /* THE REFERENCE ORACLE DRIVES THE REFERENCE CAR (planner, 4 December): the full runs of sections 1 to 6 are today's car (`car: null`: no power, vmax or drag; the game itself never passes null, its default is the Sedan), because every bar here was set against it
    (the swimmer line read 10.9 in it at 200 m, 9.1 in the Sedan, 9.4 in the Sedan with the aim capped at V_MAX [M, 4 December]). The five cars are covered at speed by section 11, which passes each car. */
@@ -288,47 +290,118 @@ if (on(7)) {
   check(/Endless/.test(html) && /not graded as driving/.test(html), "the title renders an Endless button and says, in one line, that it is not graded as driving");
   const btn = /<button[^>]*>[^<]*(?:<svg[\s\S]*?<\/svg>)?\s*Endless/.exec(html)?.[0] ?? "";
   check(/min-height:48px/.test(btn), `the Endless button is at least 44 px tall (${/min-height:(\d+)px/.exec(btn)?.[1] ?? "?"} px)`);
-  /* SLICE 25: the car choice mounts: three buttons of 44 px or more, each the car's name, its top speed and its 0-100 time */
-  const choice = renderToStaticMarkup(createElement(mod.CarChoice, { bests: { sports: 9100 }, last: "sedan", onPick() {}, onBack() {} }));
-  const buttons = [...choice.matchAll(/<button[^>]*style="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].map((x) => ({ h: Number(/min-height:(\d+)px/.exec(x[1])?.[1] ?? 0), text: x[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() }));
-  const carBtns = buttons.filter((b) => CAR_IDS.some((id) => b.text.startsWith(CARS[id].name)));
-  check(carBtns.length === 5 && buttons.length === 6, `the case arose: the car choice renders five car buttons and one more (${buttons.map((b) => b.text.slice(0, 40)).join(" | ")})`);
-  check(carBtns.every((b) => b.h >= 44), `each car button is at least 44 px tall (${carBtns.map((b) => b.h).join(", ")} px)`);
-  check(CAR_IDS.every((id) => carBtns.some((b) => b.text.includes(CARS[id].name) && b.text.includes(`${Math.round(CARS[id].top * 3.6)} km/h`) && b.text.includes(`0-100 in ${CARS[id].t100.toFixed(1)} s`))), "each shows the car's name, its top speed in km/h and its 0-100 time");
+  /* SLICE 26: the car choice mounts: five tier rows of three cards, each 44 px or more, each the car's name, top speed and 0-100, three bars and its own best */
+  const choice = renderToStaticMarkup(createElement(mod.CarChoice, { bests: { gt: 9100 }, last: "fastback", onPick() {}, onBack() {} }));
+  const buttons = [...choice.matchAll(/<button[^>]*style="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].map((x) => ({ h: Number(/min-height:(\d+)px/.exec(x[1])?.[1] ?? 0), text: x[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(), html: x[2] }));
+  const carBtns = buttons.filter((b) => CAR_IDS.some((id) => b.text.startsWith(CARS[id].name + " ")));
+  const rows = (choice.match(/grid-template-columns:repeat\(3/g) ?? []).length;
+  check(carBtns.length === 15 && buttons.length === 16 && rows === 5, `the case arose: the car choice renders ${carBtns.length} car cards in ${rows} rows of three, and one more button (${buttons.length} in all)`);
+  check(carBtns.every((b) => b.h >= 44), `each car card is at least 44 px tall (${[...new Set(carBtns.map((b) => b.h))].join(", ")} px)`);
+  check(CAR_IDS.every((id) => carBtns.some((b) => b.text.startsWith(CARS[id].name + " ") && b.text.includes(`${Math.round(CARS[id].top * 3.6)} km/h`) && b.text.includes(`0-100 in ${CARS[id].t100.toFixed(1)} s`))), "each card shows the car's name, its top speed in km/h and its 0-100 time");
+  check(carBtns.every((b) => /SPD/.test(b.text) && /BRK/.test(b.text) && /HND/.test(b.text) && (b.html.match(/width:\d+%/g) ?? []).length === 3), "and three bars each, speed, braking and handling");
   check(carBtns.some((b) => b.text.includes("best 9.1 km")) && carBtns.filter((b) => b.text.includes("best")).length === 1, "and a car's own best, only where it has one");
+  /* the choice fits a 360 px phone: a 16 px gutter each side leaves 328 px, three cards and two 6 px gaps is 105 px a card; the longest name at 13 px bold wraps inside it, and no card sets a width past its column */
+  check(!/(?:^|;)width:\d{3,}px/.test(carBtns.map((b) => b.html).join("")) && /minmax\(0, 1fr\)/.test(choice), "the cards are three equal columns that may shrink (minmax(0, 1fr)): they fit 360 px");
 }
 
-/* ---------------------------------------------------------------- 8 (slice 25: the cars) */
-if (on(8)) {
-  console.log("\n8. THE CARS: each driven flat out from rest on a flat straight with no traffic, through the sim's own stepPlayerOn");
-  const geom = { length: 1e7, headingAt: () => 0, edges: { left: -5.4, right: 1.8 }, lane: 3.6 };
-  /* restated from the spec, not read from cars.js: the stated top (km/h) and 0-100 (s) */
-  const STATED = { economy: { top: 150, t100: 14 }, sedan: { top: 190, t100: 9 }, tuner: { top: 230, t100: 6.5 }, sports: { top: 280, t100: 4.5 }, hyper: { top: 340, t100: 2.8 } };   // [invented, for Jay]; the planner's five, 4 December
-  const m = {};
-  for (const id of CAR_IDS) {
-    let me = newPlayer(0, 0.9, 0), t100 = null;
-    for (let i = 0; i < 120 / DT; i++) { me = stepPlayerOn(me, { steer: 0, slider: 1, assist: 0, ...inputsOf(CARS[id], me.v) }, geom, DT); if (t100 == null && me.v >= 100 / 3.6) t100 = (i + 1) * DT; }
-    m[id] = { t100, top: me.v * 3.6 };
-    console.log(`      ${id}: A0 ${CARS[id].A0.toFixed(3)} m/s^2, P ${CARS[id].P.toFixed(1)} W/kg, drag ${CARS[id].drag}, stated ${STATED[id].t100} s and ${STATED[id].top} km/h; MEASURED 0-100 ${t100.toFixed(2)} s, top after 120 s ${m[id].top.toFixed(1)} km/h  [M, this run]`);
+/* ---------------------------------------------------------------- 8 (slices 25 and 26: the cars) */
+/* THE MEASUREMENTS, made once: each of the fifteen cars through the sim's own stepPlayerOn on a flat straight with no traffic [instrument: the bench is the sim's step, nothing else]. */
+const ROWS = {   // restated from SCOPE-endless-vehicles.md (Jay, 6 December), not read from cars.js: [tier, lead, top km/h, 0-100 s, brake m/s^2, grip m/s^2]   [invented, for Jay]
+  hatch: [0, "speed", 170, 11.5, 6.25, 4.75], wagon: [0, "braking", 140, 15.0, 7.0, 4.75], citycar: [0, "handling", 140, 15.0, 6.25, 5.5],
+  fastback: [1, "speed", 210, 7.8, 7.25, 5.75], estate: [1, "braking", 180, 9.6, 8.0, 5.75], sportsedan: [1, "handling", 180, 9.6, 7.25, 6.5],
+  wingedhatch: [2, "speed", 255, 5.5, 8.25, 6.75], bigbrake: [2, "braking", 220, 7.0, 9.0, 6.75], widebody: [2, "handling", 220, 7.0, 8.25, 7.5],
+  gt: [3, "speed", 310, 3.7, 9.25, 7.75], midengine: [3, "braking", 265, 4.9, 10.0, 7.75], roadster: [3, "handling", 265, 4.9, 9.25, 8.5],
+  longtail: [4, "speed", 370, 2.4, 10.25, 8.75], airbrake: [4, "braking", 325, 3.0, 11.0, 8.75], aero: [4, "handling", 325, 3.0, 10.25, 9.5],
+};
+const ROW_IDS = Object.keys(ROWS);
+const FLAT = { length: 1e7, headingAt: () => 0, edges: { left: -50, right: 50 }, lane: 3.6 };
+const V100 = 100 / 3.6;
+let MEAS = null;
+/* THE LANE CHANGE, bang-bang [instrument: the input is full steer one way for n1 steps and full the other until the heading is back to straight (within 1 degree), the speed pinned at 100 km/h after each step, stepped at dt 0.005 s through stepPlayerOn (the sim steps at
+   0.05 s, which cannot tell two cars 0.05 s apart)]: the shortest total time that has moved the car 3.6 m across, found by bisection on n1 (the lateral shift only rises with it). It is the floor a perfect driver could not beat, not what a thumb does. */
+function laneChange(car, sign = 1) {
+  const DT2 = 0.005;
+  const run = (n1) => {
+    let me = { ...newPlayer(0, 0, 0), v: V100 }, n = 0;
+    const step = (steer) => { me = stepPlayerOn(me, { steer: steer * sign, slider: 0, assist: 0, ...inputsOf(car, V100) }, FLAT, DT2); me = { ...me, v: V100 }; n++; };
+    for (let i = 0; i < n1; i++) step(1);
+    while (sign * me.psi > 0 && n < 4000) step(-1);
+    return { y: Math.abs(me.off), psi: Math.abs(me.psi), t: n * DT2 };
+  };
+  let lo = 1, hi = 1000;
+  if (run(hi).y < 3.6) return NaN;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (run(mid).y >= 3.6) hi = mid; else lo = mid + 1; }
+  const r = run(lo);
+  return r.psi < (1 * Math.PI) / 180 ? r.t : NaN;
+}
+function measureCars() {
+  if (MEAS) return MEAS;
+  MEAS = {};
+  for (const id of ROW_IDS) {
+    const car = CARS[id];
+    let me = newPlayer(0, 0, 0), t100 = null;
+    for (let i = 0; i < 120 / DT; i++) { me = stepPlayerOn(me, { steer: 0, slider: 1, assist: 0, ...inputsOf(car, me.v) }, FLAT, DT); if (t100 == null && me.v >= V100) t100 = (i + 1) * DT; }
+    const top = me.v * 3.6;
+    /* the stop: from 100 km/h at full brake, no steer, until at rest */
+    me = { ...newPlayer(0, 0, 0), v: V100 }; let n = 0;
+    while (me.v > 0.01 && n++ < 4000) me = stepPlayerOn(me, { steer: 0, slider: -1, assist: 0, ...inputsOf(car, me.v) }, FLAT, DT);
+    const stop = me.s;
+    /* the grip: full steer held at 100 km/h (the speed pinned), the yaw rate over one second times the speed */
+    me = { ...newPlayer(0, 0, 0), v: V100 }; const psi0 = me.psi;
+    for (let i = 0; i < 20; i++) { me = stepPlayerOn(me, { steer: 1, slider: 0, assist: 0, ...inputsOf(car, V100) }, FLAT, DT); me = { ...me, v: V100 }; }
+    const grip = ((me.psi - psi0) / (20 * DT)) * V100;
+    MEAS[id] = { t100, top, stop, grip, lane: laneChange(car, 1), laneL: laneChange(car, -1) };
   }
-  check(CAR_IDS.every((id) => m[id].t100 != null && m[id].top > 100), "the case arose: every car, driven flat out for 120 s, reached 100 km/h and kept going");
-  /* RESTORED (planner, 4 December): 0-100 within 10% of the STATED time, which per-car drag (cars.js, real-car order [D]) makes reachable. The sim measures it; the stated times are restated above, not read from cars.js. */
-  check(CAR_IDS.every((id) => Math.abs(m[id].t100 - STATED[id].t100) <= 0.1 * STATED[id].t100), `0-100 within 10% of the STATED time: ${CAR_IDS.map((id) => `${id} ${m[id].t100.toFixed(2)} against ${STATED[id].t100}`).join("; ")}  [M, this run]`);
-  check(CAR_IDS.every((id) => Math.abs(m[id].top - STATED[id].top) <= 0.03 * STATED[id].top), `every car settles within 3% of its stated top: ${CAR_IDS.map((id) => `${id} ${m[id].top.toFixed(1)} of ${STATED[id].top}`).join(", ")}  [M, this run]`);
-  check(CAR_IDS.every((id, i) => i === 0 || (m[id].t100 < m[CAR_IDS[i - 1]].t100 && m[id].top > m[CAR_IDS[i - 1]].top)) && CAR_IDS.join() === "economy,sedan,tuner,sports,hyper", "and the order Economy < Sedan < Tuner < Sports < Hyper holds in both: each later car is quicker to 100 and has the higher top");
-  check(CAR_IDS.every((id) => CARS[id].A0 + 1e-9 >= CARS[id].P / CARS[id].top), "the drive's cap is not under what the road takes at the top (A0 >= P / top), so the top is the power's and not the launch's");
+  return MEAS;
+}
+if (on(8) || on(12)) {
+  const m = measureCars();
+  if (on(8)) {
+    console.log("\n8. THE CARS (slice 26: fifteen): each driven flat out from rest, braked from 100 km/h and steered at full lock at 100 km/h on a flat straight with no traffic, through the sim's own stepPlayerOn");
+    /* the stop's expectation, stated here: v^2/2a is the table's own [D: assuming no reaction time and NO ROAD DRAG]; the sim's road takes ROLL 0.25 m/s^2 and the car's drag x v^2 off the speed at the same time (the brakes are "on top of what the road already takes",
+       player.js), which shortens every stop. The closed form that states both is s = ln(1 + c v^2 / (a + R0)) / (2c) with R0 = 0.25 restated here [D: from the brake a, the car's own drag c and the sim's rolling resistance R0 as the spec of the car states them] */
+    const R0 = 0.25, stopD = (c, a) => Math.log(1 + (c * V100 * V100) / (a + R0)) / (2 * c);
+    for (const id of ROW_IDS) {
+      const [, , top, t100, brake, grip] = ROWS[id], x = m[id];
+      console.log(`      ${id}: 0-100 ${x.t100.toFixed(2)} s (row ${t100}), top ${x.top.toFixed(1)} km/h (row ${top}), stop ${x.stop.toFixed(1)} m (v^2/2a ${(V100 * V100 / (2 * brake)).toFixed(1)} m = ${(100 * x.stop / (V100 * V100 / (2 * brake))).toFixed(1)}%; with the road's own drag ${stopD(CARS[id].drag, brake).toFixed(1)} m), grip ${x.grip.toFixed(2)} m/s^2 (row ${grip}), lane change ${x.lane.toFixed(2)} s right, ${x.laneL.toFixed(2)} s left  [M, this run]`);
+    }
+    check(ROW_IDS.every((id) => m[id].t100 != null && m[id].top > 100 && Number.isFinite(m[id].lane) && m[id].stop > 10 && m[id].grip > 1), "the case arose: every car, driven flat out for 120 s, reached 100 km/h and kept going, stopped from 100 km/h, held a yaw rate at full steer, and completed a bang-bang lane change");
+    check(ROW_IDS.length === 15 && CAR_IDS.length === 15 && ROW_IDS.every((id) => CAR_IDS.includes(id)), "the case arose: the game has exactly the table's fifteen cars (CAR_IDS)");
+    check(ROW_IDS.every((id) => Math.abs(m[id].t100 - ROWS[id][3]) <= 0.1 * ROWS[id][3]), `LINE 1a: 0-100 within 10% of its row: ${ROW_IDS.map((id) => `${id} ${m[id].t100.toFixed(2)} of ${ROWS[id][3]} (${(100 * (m[id].t100 / ROWS[id][3] - 1)).toFixed(1)}%)`).join("; ")}  [M, this run]`);
+    check(ROW_IDS.every((id) => Math.abs(m[id].top - ROWS[id][2]) <= 0.03 * ROWS[id][2]), `LINE 1b: top within 3% of its row: ${ROW_IDS.map((id) => `${id} ${m[id].top.toFixed(1)} of ${ROWS[id][2]}`).join(", ")}  [M, this run]`);
+    check(ROW_IDS.every((id) => Math.abs(m[id].stop - stopD(CARS[id].drag, ROWS[id][4])) <= 0.05 * stopD(CARS[id].drag, ROWS[id][4])), `LINE 1c (REVISED, see below): the stop from 100 within 5% of the closed form with the road's own drag: ${ROW_IDS.map((id) => `${id} ${m[id].stop.toFixed(1)} of ${stopD(CARS[id].drag, ROWS[id][4]).toFixed(1)}`).join(", ")}  [M, this run; D: the closed form]`);
+    console.log(`      REVISED LINE 1c: the spec asked for within 5% of v^2/2a, which assumes no road drag. The sim's road takes ROLL and drag off the speed as the brakes act, so every measured stop is SHORTER than v^2/2a: ${ROW_IDS.map((id) => `${id} ${(100 * m[id].stop / (V100 * V100 / (2 * ROWS[id][4]))).toFixed(1)}%`).join(", ")} [M, this run]; against v^2/2a, ${ROW_IDS.filter((id) => Math.abs(m[id].stop / (V100 * V100 / (2 * ROWS[id][4])) - 1) > 0.05).length} of 15 are over 5% off. The line states the same expectation with the road's drag in it and holds the same 5%. Not loosened: restated.`);
+    check(ROW_IDS.every((id) => Math.abs(m[id].grip - ROWS[id][5]) <= 0.05 * ROWS[id][5]), `LINE 1d: the steady cornering limit (the yaw rate at full steer times the speed, at 100 km/h) within 5% of its row: ${ROW_IDS.map((id) => `${id} ${m[id].grip.toFixed(2)} of ${ROWS[id][5]}`).join(", ")}  [M, this run]`);
+    /* LINE 2, THE ORDER: the bases and the categories are stated here from the spec, not read from cars.js. A category's number: speed = top speed, braking = the stop (shorter is better), handling = the grip. */
+    const BASE = [{ top: 140, brake: 6.5, grip: 5.0 }, { top: 180, brake: 7.5, grip: 6.0 }, { top: 220, brake: 8.5, grip: 7.0 }, { top: 265, brake: 9.5, grip: 8.0 }, { top: 325, brake: 10.5, grip: 9.0 }];   // [invented, for Jay]: each tier's base (its non-lead car's top; the brake and grip steps of 1.0 from today's 7.5 and 6.0)
+    const catOf = { speed: (id) => m[id].top, braking: (id) => -m[id].stop, handling: (id) => m[id].grip };
+    const tierOf = (id) => ROWS[id][0], leadOf = (id) => ROWS[id][1];
+    check(ROW_IDS.every((id) => ROW_IDS.filter((q) => tierOf(q) === tierOf(id)).length === 3) && ["speed", "braking", "handling"].every((l) => ROW_IDS.filter((id) => leadOf(id) === l).length === 5), "the case arose: every tier has three cars and every lead is five cars, so each lead car has two tier-mates to beat");
+    const bad = [];
+    for (const id of ROW_IDS) for (const q of ROW_IDS) if (q !== id && tierOf(q) === tierOf(id) && !(catOf[leadOf(id)](id) > catOf[leadOf(id)](q))) bad.push(`${id}/${q}`);
+    check(bad.length === 0, `LINE 2a: every lead car beats its tier's other two in its lead category (speed by top, braking by the shorter stop, handling by grip), measured; failing: ${bad.join(", ") || "none"}  [M, this run]`);
+    const over = [];
+    for (const id of ROW_IDS) { const t = tierOf(id), l = leadOf(id); if (t >= 4) continue; const nb = BASE[t + 1]; if (l === "speed" && !(m[id].top < nb.top)) over.push(id); if (l === "braking" && !(m[id].stop > (V100 * V100) / (2 * nb.brake) * 0.92)) over.push(id); if (l === "handling" && !(m[id].grip < nb.grip)) over.push(id); }
+    check(over.length === 0, `LINE 2b: no car reaches the next tier's base in its lead (a speed car's top under the next tier's base top, a braking car's measured stop not under the next base's stop (the next base 's v^2/2a less the road's 8%), a handling car's grip under the next base's): reaching it: ${over.join(", ") || "none"}  [M, this run; the bases stated here]`);
+    const rises = [];
+    for (let t = 1; t < 5; t++) for (const k of ["top", "brake", "grip"]) if (!(BASE[t][k] > BASE[t - 1][k])) rises.push(`${t}:${k}`);
+    const nonLead = (t, l) => ROW_IDS.filter((id) => tierOf(id) === t && leadOf(id) !== l);
+    const measuredRises = [];
+    for (let t = 1; t < 5; t++) for (const [l, key] of [["speed", "top"], ["braking", "stop"], ["handling", "grip"]]) { const base = (tt) => { const o = nonLead(tt, l)[0]; return key === "stop" ? -m[o].stop : m[o][key]; }; if (!(base(t) > base(t - 1))) measuredRises.push(`${t}:${key}`); }
+    check(rises.length === 0 && measuredRises.length === 0, `LINE 2c: each tier's base rises in all three categories, stated (${rises.join(", ") || "none failing"}) and measured on each tier's non-lead cars (${measuredRises.join(", ") || "none failing"})  [M, this run]`);
+  }
 }
 
 /* ---------------------------------------------------------------- 9 (slice 25: today's car is untouched) */
 if (on(9)) {
-  console.log("\n9. TODAY'S CAR IS UNTOUCHED: the rounds' and the highway drive's player steps pass no vmax");
+  console.log("\n9. TODAY'S CAR IS UNTOUCHED: the rounds' and the highway drive's player steps pass no vmax, grip or brake, and no steering curve (slice 26)");
   const dir = new URL("../src/game/", import.meta.url);
   const files = ["round.js", "rounds.js", "highway.js", "autopilot.js", "merge.js", "HighwayRun.js", "boost.js"];
-  const hits = files.filter((f) => /vmax/i.test(readFileSync(new URL(f, dir), "utf8")));
+  const hits = files.filter((f) => /vmax|\bgrip\s*:|\bbrake\s*:|inputsOf|shapeSteer/i.test(readFileSync(new URL(f, dir), "utf8")));
   check(files.every((f) => readFileSync(new URL(f, dir), "utf8").length > 500), `the case arose: ${files.length} files were read, each over 500 characters`);
-  check(hits.length === 0, `none of ${files.join(", ")} mentions vmax (found in: ${hits.join(", ") || "none"})`);
+  check(hits.length === 0, `none of ${files.join(", ")} mentions vmax, grip:, brake:, inputsOf or shapeSteer (found in: ${hits.join(", ") || "none"})`);
   const ends = readFileSync(new URL("endless.js", dir), "utf8");
-  check(/es\.car \? inputsOf\(CARS\[es\.car\]/.test(ends), "Endless passes a car's inputs only where the run has a car (es.car)");
+  check(/es\.car \? inputsOf\(CARS\[es\.car\]/.test(ends) && /es\.car \? shapeSteer\(/.test(ends), "Endless passes a car's inputs, and shapes the steering, only where the run has a car (es.car)");
   const { runHighway, oracle } = await import("./lib/highway-drive.mjs");
   const { highwayType } = await import("../src/game/highway.js");
   const hw = runHighway({ ...highwayType("easy"), seed: 1 }, oracle(), { maxS: 60 });
@@ -339,47 +412,71 @@ if (on(9)) {
   let top = 0; { let e = { ...newEndless(1), car: null }; const pol = swimmer(); for (let i = 0; i < 60 / DT && !e.end; i++) { e = enTick(e, pol(e)); top = Math.max(top, e.me.v); } }
   check(top >= 20 && old.dist > 500, `the case arose: an Endless run with no car reached ${top.toFixed(1)} m/s and ${(old.dist / 1000).toFixed(2)} km  [M, this run]`);
   check(top <= V_MAX + 1e-9, `and today's car in Endless never passed V_MAX: ${top.toFixed(2)} m/s  [M, this run]`);
+  /* A RUN: today's player steps behave as GRIP and BRAKE_MAX say, and nothing else. At 25 m/s, full steer for 5 ticks (longer leaves the lane, and the road edge changes the car) yields a lateral acceleration of GRIP (6.0); full brake for 20 ticks yields the brake plus what the road takes. Over the highway tick and Endless's tick with no car. */
+  const yawAt = (tick, st, steer) => { let s2 = { ...st, me: { ...st.me, v: 25, psi: 0, steer: 0 } }; for (let i = 0; i < 5; i++) { s2 = tick(s2, { steer, slider: 0 }); s2 = { ...s2, me: { ...s2.me, v: 25 } }; } return (s2.me.psi / (5 * DT)) * 25; };
+  /* half the difference of full right and full left cancels the loop's own road curvature in psi */
+  const lat = (tick, st) => (yawAt(tick, st, 1) - yawAt(tick, st, -1)) / 2;
+  const dec = (tick, st) => { let s2 = { ...st, me: { ...st.me, v: 25 } }; const v0 = 25; for (let i = 0; i < 10; i++) s2 = tick(s2, { steer: 0, slider: -1 }); return (v0 - s2.me.v) / (10 * DT); };
+  /* the expected braking, integrated independently here: the brake plus the road's roll 0.25 and drag 0.0025 v^2 [instrument: constants restated, not read from player.js] */
+  const expDec = (() => { let v = 25; for (let i = 0; i < 10; i++) v -= (7.5 + 0.25 + 0.0025 * v * v) * DT; return (25 - v) / (10 * DT); })();
+  const hw0 = newHighway({ ...highwayType("easy"), seed: 1 }), en0 = { ...newEndless(1), car: null };
+  const rows = [["the highway drive", hwTick, hw0], ["Endless with no car", enTick, en0]];
+  const lats = rows.map(([, tk, st]) => lat(tk, st)), decs = rows.map(([, tk, st]) => dec(tk, st));
+  check(lats.every((l) => Number.isFinite(l) && l > 3) && decs.every((d) => d > BRAKE_MAX), `the case arose: full steer at 25 m/s turned at ${lats.map((l) => l.toFixed(2)).join(" and ")} m/s^2 and full brake slowed at ${decs.map((d) => d.toFixed(2)).join(" and ")} m/s^2 in the highway tick and Endless's with no car  [M, this run]`);
+  check(lats.every((l) => Math.abs(l - GRIP) <= 0.02 * GRIP) && decs.every((d) => Math.abs(d - expDec) <= 0.03 * expDec), `and they are today's: the lateral limit is GRIP (${GRIP}) within 2% (${lats.map((l) => l.toFixed(2)).join(", ")}) and the braking is BRAKE_MAX (${BRAKE_MAX}) plus the road's roll and drag, within 3% of an independent integration (${expDec.toFixed(2)}; ${decs.map((d) => d.toFixed(2)).join(", ")} m/s^2)  [M, this run]`);
+  const hw1 = hwTick(hw0, { steer: 0.25, slider: 0.5 }), en1 = enTick(en0, { steer: 0.25, slider: 0.5 });
+  check(hw1.me.steer === 0.25 && en1.me.steer === 0.25, `the steering sent is unshaped in the highway drive and in Endless with no car (0.25 sent, ${hw1.me.steer} and ${en1.me.steer} recorded)  [M, this run]`);
 }
 
-/* ---------------------------------------------------------------- 10 (slice 25: the choice and each car's best) */
+
+/* ---------------------------------------------------------------- 10 (slices 25 and 26: the choice, each car's best, the fresh start) */
 if (on(10)) {
-  console.log("\n10. THE CHOICE: each car's best under its own key, across a reload, replaced only by a longer one of the same car; the last choice remembered");
+  console.log("\n10. THE CHOICE: each of the fifteen cars' best under its own key, across a reload, replaced only by a longer one of the same car; the old keys deleted when the choice opens; the last choice remembered");
   const C1 = await import("../src/storage.js?car-first"), C2 = await import("../src/storage.js?car-second");
   check(C1.isPersistent === true && C1.Storage !== C2.Storage, "the case arose: the adapter is a persistent one and the second import is a different instance (a reload)");
   const keys = CAR_IDS.map(bestKeyOf);
-  check(new Set(keys).size === 5 && bestKeyOf("sedan") === "yourturn.endless.best" && BEST_KEY === "yourturn.endless.best", `five keys, and the Sedan's is today's single best's own (yourturn.endless.best) [invented: the nearest car]: ${keys.join(", ")}`);
-  for (const k of [...keys, LAST_CAR_KEY]) await C1.writeJSON(k, null);
+  const OLD = ["yourturn.endless.best", "yourturn.endless.best.economy", "yourturn.endless.best.sedan", "yourturn.endless.best.tuner", "yourturn.endless.best.sports", "yourturn.endless.best.hyper"];   // restated: slice 22's single best and slice 25's five
+  check(new Set(keys).size === 15 && keys.every((k) => k.startsWith("yourturn.endless.best.") && !OLD.includes(k)) && BEST_KEY === bestKeyOf(DEFAULT_CAR) && DEFAULT_CAR === "fastback", `fifteen keys, each its own, none an old key, and the default car (the Sedan Fastback) holds BEST_KEY: ${keys.slice(0, 4).join(", ")} ...`);
+  /* THE FRESH START: write the six old keys and two new bests, open the choice's deletion, read back through a reloaded adapter */
+  for (const k of [...keys, LAST_CAR_KEY, ...OLD]) await C1.writeJSON(k, null);
+  for (const k of OLD) await C1.writeJSON(k, 12345);
+  await C1.writeJSON(bestKeyOf("gt"), 4000);
+  check((await Promise.all(OLD.map((k) => C2.readJSON(k, 0)))).every((v) => v === 12345) && (await C2.readJSON(bestKeyOf("gt"), 0)) === 4000, "the case arose: the six old keys and a new best are stored, and read back through a reloaded adapter");
+  await dropOldBests(C1.Storage);
+  check((await Promise.all(OLD.map((k) => C2.readJSON(k, 0)))).every((v) => v === 0) && (await C2.readJSON(bestKeyOf("gt"), 0)) === 4000 && OLD_BEST_KEYS.length === 6 && OLD.every((k) => OLD_BEST_KEYS.includes(k)), "the old keys are gone after the choice opens (dropOldBests), the six of them, and a car's new best is left");
   const bests = {}, finish = async (id, m) => { const prev = await C1.readJSON(bestKeyOf(id), 0), nb = betterBest(Number.isFinite(prev) ? prev : 0, m); if (nb !== prev) await C1.writeJSON(bestKeyOf(id), nb); };
-  await finish("economy", 5200); await finish("sedan", 7400); await finish("sports", 9100);
+  await C1.writeJSON(bestKeyOf("gt"), null);
+  await finish("hatch", 5200); await finish("fastback", 7400); await finish("gt", 9100);
   for (const id of CAR_IDS) bests[id] = await C2.readJSON(bestKeyOf(id), 0);
-  check(bests.economy === 5200 && bests.sedan === 7400 && bests.sports === 9100, `the case arose: three distances written through one instance read back, each its own, through a reloaded one: ${JSON.stringify(bests)}`);
-  await finish("sports", 3000); await finish("economy", 5200);
-  check((await C2.readJSON(bestKeyOf("sports"), 0)) === 9100 && (await C2.readJSON(bestKeyOf("economy"), 0)) === 5200, "a shorter distance and an equal one leave that car's best");
-  await finish("economy", 6000);
-  check((await C2.readJSON(bestKeyOf("economy"), 0)) === 6000 && (await C2.readJSON(bestKeyOf("sedan"), 0)) === 7400 && (await C2.readJSON(bestKeyOf("sports"), 0)) === 9100, "a longer one replaces that car's best and no other's (the Economy's 6000 left the Sedan's 7400 and the Sports 9100)");
-  await C1.writeJSON(LAST_CAR_KEY, "sports");
-  check((await C2.readJSON(LAST_CAR_KEY, DEFAULT_CAR)) === "sports" && DEFAULT_CAR === "sedan", "the last car chosen is remembered across a reload, and the default is the Sedan");
+  check(bests.hatch === 5200 && bests.fastback === 7400 && bests.gt === 9100 && CAR_IDS.filter((id) => bests[id] > 0).length === 3, `the case arose: three distances written through one instance read back, each its own, through a reloaded one: ${JSON.stringify(Object.fromEntries(Object.entries(bests).filter(([, v]) => v > 0)))}`);
+  await finish("gt", 3000); await finish("hatch", 5200);
+  check((await C2.readJSON(bestKeyOf("gt"), 0)) === 9100 && (await C2.readJSON(bestKeyOf("hatch"), 0)) === 5200, "a shorter distance and an equal one leave that car's best");
+  await finish("hatch", 6000);
+  check((await C2.readJSON(bestKeyOf("hatch"), 0)) === 6000 && (await C2.readJSON(bestKeyOf("fastback"), 0)) === 7400 && (await C2.readJSON(bestKeyOf("gt"), 0)) === 9100, "a longer one replaces that car's best and no other's (the Hatch's 6000 left the Fastback's 7400 and the GT's 9100)");
+  await C1.writeJSON(LAST_CAR_KEY, "gt");
+  check((await C2.readJSON(LAST_CAR_KEY, DEFAULT_CAR)) === "gt" && DEFAULT_CAR === "fastback", "the last car chosen is remembered across a reload, and the default is the Sedan Fastback");
   const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
   check(/writeJSON\(bestKeyOf\(car\)/.test(src) && /betterBest\(best,/.test(src) && /writeJSON\(LAST_CAR_KEY/.test(src) && !/localStorage/.test(src), "the screen keeps each car's best through writeJSON(bestKeyOf(car)) with betterBest, the last car through LAST_CAR_KEY, and never touches localStorage itself");
+  check(/phase === "carchoice"\) dropOldBests\(Storage\)/.test(src), "the screen deletes the old keys the first time the choice opens (an effect on the carchoice phase calling dropOldBests with src/storage.js's Storage)");
   check(/Change car/.test(src) && /onClick=\{\(\) => playEndless\(car\)\}/.test(src) && /CARS\[car\]\.name/.test(src) && /kmOf\(best\)/.test(src), "the end card shows the car, the distance, that car's best, Again (the same car) and Change car");
 }
 
-/* ---------------------------------------------------------------- 11 (slice 25: speed and the screen) */
+/* ---------------------------------------------------------------- 11 (slices 25 and 26: speed and the screen) */
 if (on(11)) {
-  console.log("\n11. SPEED AND THE SCREEN: the road ahead, the window, the meets, and placement at the Hyper car's top");
+  console.log("\n11. SPEED AND THE SCREEN: the road ahead, the window, the meets, and placement at the Longtail's top, 370 km/h = 103 m/s");
   const SCREENS = [[360, 780], [393, 851], [412, 915], [430, 932], [768, 1024], [820, 1180], [1024, 1366]];   // the screens verify-shaping lists, either way up
   const ahead = (w, h, k) => { const cam = { x: 0, y: 0, k, rot: 0 }, cv = { w, h }, me = groundAt(cam, cv, w / 2, h * CENTRE_Y + 0.707 * k * LEAD_MAX), top = groundAt(cam, cv, w / 2, 0); return Math.hypot(top.x - me.x, top.y - me.y); };
   const VIEW = 2.5;   // s [invented, for Jay: the spec's], restated
   let worstOld = Infinity, worstNew = Infinity, screens = 0;
-  const topSports = CARS.hyper.top;   // judged at the Hyper car's top (the planner, 4 December)
+  const topSports = CARS.longtail.top;   // judged at the fastest car's top (REVISED slice 26: the Longtail, 370 km/h)
   for (const [a, b] of SCREENS) for (const [w, h] of [[a, b], [b, a]]) {
     screens++;
     const k0 = zoomFor(w, h, LEAD_MAX);
     worstOld = Math.min(worstOld, ahead(w, h, k0) / topSports);
-    for (const id of CAR_IDS) worstNew = Math.min(worstNew, ahead(w, h, endlessZoom(w, h, LEAD_MAX, k0, CARS[id].top)) / CARS[id].top);
+    for (const id of CAR_IDS) worstNew = Math.min(worstNew, ahead(w, h, endlessZoom(w, h, LEAD_MAX, k0, CARS[id].top)) / CARS[id].top);   // all fifteen cars, each at its own top
   }
-  console.log(`      the road ahead at each car's top, worst screen: old zoom ${(worstOld * topSports).toFixed(0)} m = ${worstOld.toFixed(2)} s at the Hyper top (Sports ${(worstOld * topSports / CARS.sports.top).toFixed(2)} s, Sedan ${(worstOld * topSports / CARS.sedan.top).toFixed(2)} s, Economy ${(worstOld * topSports / CARS.economy.top).toFixed(2)} s); with the speed zoom ${worstNew.toFixed(2)} s  [M, this run]`);
-  check(screens === 14 && worstOld < VIEW, `the case arose: over ${screens} screens the old zoom shows ${worstOld.toFixed(2)} s ahead at the Hyper car's top, under the ${VIEW} s bar, so the camera had to widen`);
+  console.log(`      the road ahead at each car's top, worst screen: old zoom ${(worstOld * topSports).toFixed(0)} m = ${worstOld.toFixed(2)} s at the Longtail's top (GT ${(worstOld * topSports / CARS.gt.top).toFixed(2)} s, Fastback ${(worstOld * topSports / CARS.fastback.top).toFixed(2)} s, Hatch ${(worstOld * topSports / CARS.hatch.top).toFixed(2)} s); with the speed zoom ${worstNew.toFixed(2)} s  [M, this run]`);
+  check(screens === 14 && worstOld < VIEW, `the case arose: over ${screens} screens the old zoom shows ${worstOld.toFixed(2)} s ahead at the Longtail's top, under the ${VIEW} s bar, so the camera had to widen`);
   check(worstNew >= VIEW - 1e-3, `with the game's zoom every car at its top sees at least ${VIEW} s of road ahead on every screen: worst ${worstNew.toFixed(3)} s  [M, this run]`);
   check(endlessZoom(393, 851, LEAD_MAX, zoomFor(393, 851, LEAD_MAX), 20) === zoomFor(393, 851, LEAD_MAX), "and it never zooms out where the old view already shows 2.5 s (at 72 km/h the zoom is the chase zoom exactly)");
   /* SIGHT_GAME against the camera's widest, at the game's own zoom rule (not LEAD_MAX alone) */
@@ -390,15 +487,15 @@ if (on(11)) {
   }
   check(Math.abs(widest - SIGHT_HYPER) < 1e-6 && SIGHT_GAME >= widest && SIGHT_GAME < widest + 5, `SIGHT_GAME (${SIGHT_GAME} m) exceeds the camera's widest at the game's zoom rule, ${widest.toFixed(1)} m, by under 5 m  [D: endlessZoom at each car's top over the screens above]`);
   /* the road at each car's top: pinned at 90% of the top, the swimmer steering, no contact judged */
-  const SECS = 60, rows = {};
-  for (const id of CAR_IDS) {
+  const SECS = 60, rows = {}, RUN_IDS = ROW_IDS.filter((id) => ROWS[id][1] === "speed");   // REVISED slice 26: the speed-held runs are the five speed cars, one a tier, as slice 25's five were; the camera and the zoom above are all fifteen
+  for (const id of RUN_IDS) {
     const r = { met: 0, T: 0, held: 0, n: 0, placed: [], ahead: 0 };
     for (const seed of [1, 2, 3, 4]) {
       const seen = new Set(), es0 = newEndless(seed, { car: id }), known = new Set(es0.world.actors.map((a) => a.id)); let i = 0;
       runPinned(es0, CARS[id], { frac: 0.9, secs: SECS, hook: (e) => {
         i++; const w = e.world, mp = poseOf(w, e.me), others = w.actors.filter((a) => !a.player && !a.parked && !a.shadow && !a.offLane);
         for (const a of others) { const p = poseOf(w, a); if (Math.hypot(p.x - mp.x, p.y - mp.y) < 30) seen.add(a.id); }
-        if (id === "hyper") {
+        if (id === "longtail") {
           const fresh = w.actors.filter((a) => !known.has(a.id)); for (const a of fresh) known.add(a.id);
           const placed = fresh.filter((a) => a.placed != null);
           if (placed.length) { const { mePose, poses } = posesOf(e), cone = viewCone(eyeAt(mePose, e.me), poses), shown = new Set(cone.shown.map((q) => q.id)); for (const a of placed) { const q = poses.find((x) => x.id === a.id); if (q) r.placed.push({ inView: shown.has(a.id), dist: Math.hypot(q.x - mePose.x, q.y - mePose.y) }); } }
@@ -410,12 +507,85 @@ if (on(11)) {
     rows[id] = r;
     console.log(`      ${id} held at ${(0.9 * CARS[id].top * 3.6).toFixed(0)} km/h (90% of its top), wave 1, ${(r.T / 60).toFixed(0)} min over 4 seeds: ${(r.met / (r.T / 60)).toFixed(1)} cars met a minute (within 30 m); the shaped count held ${(100 * r.held / r.n).toFixed(0)}% of the target; ${(r.ahead / r.n).toFixed(1)} cars within 500 m ahead on its road  [M, this run]`);
   }
-  check(CAR_IDS.every((id) => rows[id].n >= 200), `the case arose: at least 200 one-second samples of the shaped count at each car's speed (fewest ${Math.min(...CAR_IDS.map((id) => rows[id].n))})`);
-  check(CAR_IDS.every((id) => rows[id].held / rows[id].n >= 0.9), `shaping holds the wave's target in its 500 m window at every car's speed, the Hyper car's included: ${CAR_IDS.map((id) => `${id} ${(100 * rows[id].held / rows[id].n).toFixed(0)}%`).join(", ")} (the bar 90% [invented])  [M, this run]`);
-  console.log(`      REPORTED, NOT ASSERTED: cars met a minute by car: ${CAR_IDS.map((id) => `${id} ${(rows[id].met / (rows[id].T / 60)).toFixed(1)}`).join(', ')} [M, this run]: the traffic a car meets is limited by the count the wave holds, and not by how fast the car goes  [M, tools/scratch/s25-met.mjs: widening the window to 1000 m met no more]`);
-  const pl = rows.hyper.placed;
-  check(pl.length >= 50, `the case arose: shaping placed ${pl.length} cars around the Hyper car, each judged in the state it first existed in  [M, this run]`);
-  check(pl.filter((p) => p.inView && p.dist <= SIGHT_HYPER).length === 0 && Math.min(...pl.map((p) => p.dist)) > SIGHT_HYPER, `at the Hyper car's top (306 km/h held, 90%) nothing was placed inside the view polygon where the screen shows it, and none within the camera's sight (${SIGHT_HYPER.toFixed(0)} m): the nearest was ${Math.min(...pl.map((p) => p.dist)).toFixed(0)} m  [M, this run]`);
+  check(RUN_IDS.every((id) => rows[id].n >= 200), `the case arose: at least 200 one-second samples of the shaped count at each speed car's speed (fewest ${Math.min(...RUN_IDS.map((id) => rows[id].n))})`);
+  check(RUN_IDS.every((id) => rows[id].held / rows[id].n >= 0.9), `shaping holds the wave's target in its 500 m window at every speed car's speed, the Longtail's included: ${RUN_IDS.map((id) => `${id} ${(100 * rows[id].held / rows[id].n).toFixed(0)}%`).join(", ")} (the bar 90% [invented])  [M, this run]`);
+  console.log(`      REPORTED, NOT ASSERTED: cars met a minute by car: ${RUN_IDS.map((id) => `${id} ${(rows[id].met / (rows[id].T / 60)).toFixed(1)}`).join(', ')} [M, this run]: the traffic a car meets is limited by the count the wave holds, and not by how fast the car goes  [M, tools/scratch/s25-met.mjs: widening the window to 1000 m met no more]`);
+  const pl = rows.longtail.placed;
+  check(pl.length >= 50, `the case arose: shaping placed ${pl.length} cars around the Longtail, each judged in the state it first existed in  [M, this run]`);
+  check(pl.filter((p) => p.inView && p.dist <= SIGHT_HYPER).length === 0 && Math.min(...pl.map((p) => p.dist)) > SIGHT_HYPER, `at the Longtail's top (333 km/h held, 90%) nothing was placed inside the view polygon where the screen shows it, and none within the camera's sight (${SIGHT_HYPER.toFixed(0)} m): the nearest was ${Math.min(...pl.map((p) => p.dist)).toFixed(0)} m  [M, this run]`);
+}
+
+
+/* ---------------------------------------------------------------- 12 (slice 26: the lane change) */
+if (on(12)) {
+  console.log("\n12. THE LANE CHANGE: the shortest time to move one lane (3.6 m) over and straighten at 100 km/h, full steer one way and then full the other, the switch timed to end straight [instrument: the bang-bang input, not what a thumb does]");
+  const m = measureCars();
+  const ids = ROW_IDS, tiers = [0, 1, 2, 3, 4];
+  for (const t of tiers) console.log(`      ${["Economy", "Sedan", "Tuner", "Sports", "Hyper"][t]}: ${ids.filter((id) => ROWS[id][0] === t).map((id) => `${id} ${m[id].lane.toFixed(2)} s (left ${m[id].laneL.toFixed(2)})`).join(", ")}  [M, this run]`);
+  check(ids.every((id) => Number.isFinite(m[id].lane) && Number.isFinite(m[id].laneL) && m[id].lane > 0.5), `the case arose: all 15 lane changes completed, ${Math.min(...ids.map((id) => m[id].lane)).toFixed(2)} to ${Math.max(...ids.map((id) => m[id].lane)).toFixed(2)} s  [M, this run]`);
+  check(ids.every((id) => Math.abs(m[id].lane - m[id].laneL) <= 0.1), "and to the right and to the left agree within 0.1 s for every car (the instrument is symmetric)");
+  const slow = tiers.filter((t) => { const h = ids.find((id) => ROWS[id][0] === t && ROWS[id][1] === "handling"), b = ids.find((id) => ROWS[id][0] === t && ROWS[id][1] === "braking"); return !(m[h].lane < m[b].lane); });
+  check(slow.length === 0, `LINE 3: the lane change is shorter for every handling car than for its tier's braking car: ${tiers.map((t) => { const h = ids.find((id) => ROWS[id][0] === t && ROWS[id][1] === "handling"), b = ids.find((id) => ROWS[id][0] === t && ROWS[id][1] === "braking"); return `${h} ${m[h].lane.toFixed(2)} < ${b} ${m[b].lane.toFixed(2)}`; }).join("; ")}  [M, this run]`);
+}
+
+/* ---------------------------------------------------------------- 13 (slice 26: the steering curve) */
+if (on(13)) {
+  console.log("\n13. THE STEERING CURVE: Endless shapes the drag before sending it, s' = (1 - K) s + K s^3, and nothing else does");
+  const K = 0.5;   // [invented, for Jay]: restated here, not read from endless.js
+  const sent = (car, steer) => enTick({ ...newEndless(1), car }, { steer, slider: 0 }).me.steer;
+  check(sent(DEFAULT_CAR, 0.25) !== 0.25 && sent("gt", 0.25) !== 0.25, `the case arose: a car's run sends a quarter drag changed (${sent(DEFAULT_CAR, 0.25)}), so the curve is in the path`);
+  check(sent(DEFAULT_CAR, 1) === 1 && sent("gt", 1) === 1 && sent(DEFAULT_CAR, -1) === -1, "a full drag sends full steer, either way (1, 1, -1)");
+  const want = 0.25 * (1 - K) + K * 0.25 ** 3;
+  check(ROW_IDS.every((id) => Math.abs(sent(id, 0.25) - want) < 1e-12) && Math.abs(sent(DEFAULT_CAR, -0.25) + want) < 1e-12, `a quarter drag sends 0.25 x (1 - K) + K x 0.25^3 = ${want.toFixed(6)} with K = ${K}, for every car, and the mirror image the other way`);
+  check([0.1, 0.5, 0.75].every((x) => sent(DEFAULT_CAR, x) < x) && sent(DEFAULT_CAR, 0.1) < 0.6 * 0.1, "and it is gentler everywhere inside full: a tenth of a drag sends " + sent(DEFAULT_CAR, 0.1).toFixed(4) + ", under 60% of it, so near centre the response is about half as sharp");
+  const ends = readFileSync(new URL("../src/game/endless.js", import.meta.url), "utf8"), dir = new URL("../src/game/", import.meta.url);
+  const others = ["round.js", "rounds.js", "highway.js", "autopilot.js", "merge.js", "HighwayRun.js"];
+  const hit = others.filter((f) => /shapeSteer|STEER_K/.test(readFileSync(new URL(f, dir), "utf8")));
+  check(others.every((f) => readFileSync(new URL(f, dir), "utf8").length > 500) && hit.length === 0, `the case arose: ${others.length} files were read; none of the rounds' and highway's step files mentions shapeSteer (found in: ${hit.join(", ") || "none"})`);
+  check(/shapeSteer\(inp\.steer \?\? 0\)/.test(ends) && /es\.car \? shapeSteer/.test(ends), "and in endless.js the shaping is applied to inp.steer before stepDriver, only where the run has a car");
+  const hw = hwTick(newHighway({ ...highwayType("easy"), seed: 1 }), { steer: 0.25, slider: 0 }), en = enTick({ ...newEndless(1), car: null }, { steer: 0.25, slider: 0 });
+  check(hw.me.steer === 0.25 && en.me.steer === 0.25, "the highway drive's step and Endless's with no car (the reference runs) send 0.25 as 0.25 (a run)");
+}
+
+/* ---------------------------------------------------------------- 14 (slice 26: how the cars look) */
+if (on(14)) {
+  console.log("\n14. HOW THE FIFTEEN LOOK: a colour family per tier (three shades), a shape cue per lead, every cue inside today's 4.5 by 1.8 m footprint in both looks");
+  const THREE = await import("three"), { newActors, updateActors } = await import("../src/game/three/actors.js"), { CUES, CAR_L, CAR_W } = await import("../src/game/carlook.js");
+  const L = 4.5, W = 1.8;   // today's car's contact body, restated from the spec (sim/traffic.js VEHICLES.car)
+  check(CAR_L === L && CAR_W === W, "the case arose: the Classic look's cue table states the same 4.5 by 1.8 m footprint");
+  /* the Classic cues: every part's box, in the car's frame, within the footprint */
+  const out = [];
+  for (const [lead, parts] of Object.entries(CUES)) for (const p of parts) if (Math.abs(p.f) + p.l / 2 > L / 2 + 1e-9 || Math.abs(p.r) + p.w / 2 > W / 2 + 1e-9) out.push(`${lead}`);
+  check(Object.keys(CUES).sort().join() === "braking,handling,speed" && Object.values(CUES).every((v) => v.length >= 1), `the case arose: a cue table for each of the three leads (${Object.entries(CUES).map(([k, v]) => `${k} ${v.length} parts`).join(", ")})`);
+  check(out.length === 0, `Classic: every cue part lies within the 4.5 by 1.8 m footprint (outside: ${out.join(", ") || "none"})`);
+  /* the 3D cues: the meshes the game builds for each car, in the car's own frame (heading 0, at the origin), measured */
+  const group = new THREE.Group(), A = newActors(group), boxes = {};
+  for (const id of CAR_IDS) {
+    const c = CARS[id], a = { id, n: 0, x: 0, y: 0, z: 0, heading: 0, colour: c.colour, shape: c.lead, tier: c.tier, length: L, width: W, height: 1.5, player: true };
+    A.byId.clear(); A.group.clear(); updateActors(A, [a], 0);
+    const root = A.byId.get(id).root; root.updateMatrixWorld(true);
+    let n = 0; const box = new THREE.Box3();
+    root.traverse((o) => { if (o.isMesh && o.material?.visible !== false) { n++; box.expandByObject(o); } });
+    boxes[id] = { n, min: box.min.clone(), max: box.max.clone() };
+  }
+  const outside = CAR_IDS.filter((id) => boxes[id].max.x > L / 2 + 0.05 || boxes[id].min.x < -L / 2 - 0.05 || boxes[id].max.z > W / 2 + 0.05 || boxes[id].min.z < -W / 2 - 0.05);
+  console.log(`      3D extents (m, x forward, z right): ${CAR_IDS.map((id) => `${id} x ${boxes[id].min.x.toFixed(2)}..${boxes[id].max.x.toFixed(2)} z ${boxes[id].min.z.toFixed(2)}..${boxes[id].max.z.toFixed(2)} y to ${boxes[id].max.y.toFixed(2)}`).join("; ")}  [M, this run]`);
+  check(CAR_IDS.every((id) => boxes[id].n >= 8), `the case arose: every car built its meshes (${Math.min(...CAR_IDS.map((id) => boxes[id].n))} to ${Math.max(...CAR_IDS.map((id) => boxes[id].n))} each)`);
+  check(outside.length === 0, `3D: every car's meshes lie within the 4.5 by 1.8 m footprint to 5 cm (the lamps stand 2 cm proud on today's car too): outside ${outside.join(", ") || "none"}  [M, this run]`);
+  /* the cues tell the leads apart, and are true: the three leads of a tier have three different shapes, the same lead in two tiers has the same */
+  const sig = (id) => `${boxes[id].n}:${boxes[id].max.y.toFixed(2)}`;
+  const diff = [0, 1, 2, 3, 4].filter((t) => new Set(CAR_IDS.filter((id) => CARS[id].tier === t).map(sig)).size !== 3);
+  const same = ["speed", "braking", "handling"].filter((l) => new Set(CAR_IDS.filter((id) => CARS[id].lead === l).map(sig)).size !== 1);
+  check(diff.length === 0 && same.length === 0, `the three cars of a tier are three different shapes (mesh count and height: ${[0].map(() => CAR_IDS.slice(0, 3).map((id) => `${id} ${sig(id)}`).join(", "))} in tier 0), and a lead is the same shape in every tier (tiers not three-different: ${diff.join(", ") || "none"}; leads not alike: ${same.join(", ") || "none"})  [M, this run]`);
+  check(boxes.fastback.max.y < boxes.estate.max.y && boxes.roadster.max.y <= boxes.estate.max.y, `speed is a lower roof and braking a taller cabin (Fastback ${boxes.fastback.max.y.toFixed(2)} m, Estate ${boxes.estate.max.y.toFixed(2)} m, Roadster ${boxes.roadster.max.y.toFixed(2)} m)  [M, this run]`);
+  /* the paint: a colour family per tier, three shades */
+  const hue = (hex) => { const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn || 1e-9; return 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4); };
+  const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255); };
+  const fam = [0, 1, 2, 3, 4].map((t) => CAR_IDS.filter((id) => CARS[id].tier === t).map((id) => CARS[id].colour));
+  const spread = fam.map((f) => Math.max(...f.map(hue)) - Math.min(...f.map(hue)));
+  check(new Set(CAR_IDS.map((id) => CARS[id].colour)).size === 15 && fam.every((f) => new Set(f).size === 3), "the case arose: fifteen distinct paints, three distinct shades in each tier");
+  const mean = fam.map((f) => f.map(hue).reduce((x, y) => x + y, 0) / 3), gaps = mean.flatMap((h, i) => mean.slice(i + 1).map((g) => Math.min(Math.abs(h - g), 360 - Math.abs(h - g))));
+  check(spread.every((x) => x < 30) && Math.min(...gaps) > 25 && fam.every((f) => f.map(lum).sort((x, y) => x - y).every((v, i, a) => i === 0 || v - a[i - 1] > 15)), `a colour family per tier: the three shades of a tier are within ${Math.max(...spread).toFixed(0)} degrees of hue (under 30) and differ in lightness, and the tiers' hues are at least ${Math.min(...gaps).toFixed(0)} degrees apart (over 25)  [instrument: hue and luma of the hex]`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

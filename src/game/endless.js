@@ -136,9 +136,15 @@ export function onPaved(world, me) {
   return (off >= left - 0.5 && off <= right + 0.5) || pavedAt(world.course, driverPose(me, world.course)) === true;
 }
 
+/* THE STEERING CURVE (slice 26; Jay, 8 December: "Right now it can be hard to steer well enough to hit some gaps"): the finger's drag sets the turn rate in direct proportion, so a small correction on a phone is easily too much.
+   Endless shapes it before sending: s' = (1 - K) s + K s^3. A full drag still gives the full turn; near centre the response is half as sharp (K = 0.5) [invented, for Jay]. Only where the run has a car, as the car's inputs are:
+   the reference runs of today's car (car: null) and the rounds and the highway drive send the drag unshaped. */
+export const STEER_K = 0.5;
+export const shapeSteer = (s, K = STEER_K) => (1 - K) * s + K * s * s * s;
+
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
-  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: inp.steer ?? 0, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(CARS[es.car], es.me.v ?? 0) : {}) }, es.world, DT);
+  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(CARS[es.car], es.me.v ?? 0) : {}) }, es.world, DT);
   const w = step(withDriver(es.world, me));
   const c = playerContact(w, me);
   let world = c.world;
