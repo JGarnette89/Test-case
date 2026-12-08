@@ -104,7 +104,7 @@ export function runPinned(es0, car, { frac = 0.9, secs = 60, hook = null } = {})
   const pol = swimmer({ car, aimOfTop: frac, follow: false });
   for (let i = 0; i < secs / DT; i++) {
     const inp = pol(es);
-    let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: inp.steer, slider: inp.slider, assist: ASSIST_LOW }, es.world, DT);
+    let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: inp.steer, slider: inp.slider, assist: ASSIST_LOW, ...inputsOf(car, es.me.v ?? 0) }, es.world, DT);
     me = { ...me, v: frac * car.top };
     es = { ...es, me, world: step(withDriver(es.world, me)) };
     hook?.(es);

@@ -21,19 +21,18 @@ import { viewOf } from "../iso/project.js";
 import { newChase, chaseStep, zoomFor } from "../iso/chase.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
-import { signalRects } from "./signalbuttons.js";
+import { signalRects, hornRect } from "./signalbuttons.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
-import { enTick, kmOf, endlessZoom } from "./endless.js";
+import { enTick, kmOf, endlessZoom, HORN_MAX } from "./endless.js";
 import { CARS, hudSpeed } from "./cars.js";
 import { paintCarCue } from "./carlook.js";
 import { drawBeams, nightLayer } from "./beam.js";
-import { timeOf } from "./daynight.js";
+import { timeOf, BEAM_STRENGTH, HAZE } from "./daynight.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
-const HAZE = "rgb(52,60,74)", HAZE_ALPHA = 0.66, EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with a soft edge of EDGE_PX [invented, for Jay]
-/* BY NIGHT the fog is darker than the night ground, as by day it is darker than the day's (slice 24) [invented, for Jay]. */
-const HAZE_NIGHT = "rgb(2,4,9)", HAZE_NIGHT_ALPHA = 0.74;
+const EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with a soft edge of EDGE_PX [invented, for Jay]
+/* The fog's colour and strength at each time are daynight.js HAZE: darker than the ground of its own time, by day, at dusk and by night (slice 24, 27) [invented, for Jay]. */
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const AMBER = "#F2B84B";
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -62,9 +61,9 @@ export function exitSigns(world, ex) {
 export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
-  const night = timeOf(def.seed) === "night";   // the drive's own draw of day or night (daynight.js)
-  if (stage) { stage.setScene(sc); stage.setTime(night ? "night" : "day"); }
-  let hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, haze = null, mem = new Map();
+  const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
+  if (stage) { stage.setScene(sc); stage.setTime(time); }
+  let hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, haze = null, mem = new Map();
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls(), held = new Set(), btnIds = new Set();
 
@@ -79,6 +78,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     canvas.setPointerCapture?.(e.pointerId);
     if (stopped || hs.end) return;
     const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight };
+    if (endless && inRect(hornRect(size), q.x, q.y)) { btnIds.add(q.id); hornQ = true; return; }
     const b = signalRects(size).find((r) => inRect(r, q.x, q.y));
     if (b) { btnIds.add(q.id); ctl.signal(b.kind); return; }
     ctl.pointer("down", q.id, q.x, q.y, size, performance.now());
@@ -90,7 +90,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     if (stopped) return;
     if (e.type === "keyup") { held.delete(e.key); return; }
     if (e.repeat) return;
-    if (e.key === "q") ctl.signal("left"); else if (e.key === "e") ctl.signal("right");
+    if (e.key === "q") ctl.signal("left"); else if (e.key === "e") ctl.signal("right"); else if (e.key === "h" && endless) hornQ = true;
     else if (e.key.startsWith("Arrow") || "wasd ".includes(e.key)) held.add(e.key);
     else return;
     e.preventDefault();
@@ -113,7 +113,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     for (let steps = 0; !hs.end && pageMore(owed, steps, performance.now() - sp0); steps++) {
       owed -= DT;
       const sent = ctl.state.signal;
-      hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent });
+      hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent, ...(hornQ ? { horn: true } : {}) }); hornQ = false;   // a horn press is one tick's input
       if (sent && !hs.me.signal) ctl.state.signal = null;   // a lane change cancels the stalk, as a car's does
       if (hs.end && endAt == null) endAt = now;
     }
@@ -139,11 +139,11 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
       /* THE CAR'S SHAPE CUE in the Classic look (carlook.js), over the shared renderer's car; the 3D look builds its own (three/actors.js). */
       const mine = car ? shown.find((a) => a.player) : null;
       if (mine) paintCarCue(ctx, view, mine, car.lead, car.colour, cam.rot);
-      if (night) nightLayer(ctx, size);
+      if (strength) nightLayer(ctx, size, time);
     }
     const poly = (c, pts) => { c.beginPath(); pts.forEach((q, i) => { const [x, y] = view.P(q.x, q.y, p.z ?? 0); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
     /* THE HEADLIGHT BEAMS (slice 24, beam.js), BY NIGHT: every vehicle in the view, cut by every other vehicle's footprint (the hidden ones cast their shadows too), before the fog so the fog covers what the eye cannot see. */
-    if (night) drawBeams(ctx, { ...view, size }, world, all, new Set(shown.map((a) => a.id)));
+    if (strength) drawBeams(ctx, { ...view, size }, world, all, new Set(shown.map((a) => a.id)), strength);
 
     /* THE EXIT'S SIGNS, in the world (before the haze: a sign a long way ahead is in the cone). */
     for (const sg of exitSigns(world, hs.ex)) {
@@ -163,11 +163,11 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
       if (hz.width !== canvas.width || hz.height !== canvas.height) { hz.width = canvas.width; hz.height = canvas.height; }
       const hc = hz.getContext("2d"), dpr = canvas.width / size.w;
       hc.setTransform(dpr, 0, 0, dpr, 0, 0); hc.globalCompositeOperation = "source-over"; hc.filter = "none"; hc.clearRect(0, 0, size.w, size.h);
-      hc.fillStyle = night ? HAZE_NIGHT : HAZE; hc.fillRect(0, 0, size.w, size.h);
+      hc.fillStyle = fog.rgb; hc.fillRect(0, 0, size.w, size.h);
       hc.globalCompositeOperation = "destination-out"; hc.filter = `blur(${EDGE_PX}px)`; hc.fillStyle = "#000";
       poly(hc, vs.poly); hc.fill();
       hc.filter = "none"; hc.globalCompositeOperation = "source-over";
-      ctx.save(); ctx.globalAlpha = night ? HAZE_NIGHT_ALPHA : HAZE_ALPHA; ctx.drawImage(hz, 0, 0, size.w, size.h); ctx.restore();
+      ctx.save(); ctx.globalAlpha = fog.alpha; ctx.drawImage(hz, 0, 0, size.w, size.h); ctx.restore();
     }
     /* THE GHOSTS: a road user that left the view, carried on in its lane at the speed it was last seen at, translucent with a dashed outline, fading over 3 s: never a live car. */
     for (const g of vs.ghosts) {
@@ -196,6 +196,14 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
       ctx.fillStyle = lit ? AMBER : on ? "rgba(242,184,75,0.4)" : "rgba(20,22,26,0.72)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
       ctx.fillStyle = lit ? "#1a1c20" : "#ffffff"; ctx.font = `700 15px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
+    }
+    /* THE HORN (slice 27, Endless): its button with the charges as pips, lit for the length of a honk (the sim's HONK_FOR is the badge's; the button follows the same stamp). */
+    if (endless) {
+      const r = hornRect(size), n = hs.horn?.n ?? 0, honking = me.honkAt != null && world.t - me.honkAt < 0.35;
+      ctx.fillStyle = honking ? AMBER : "rgba(20,22,26,0.72)"; ctx.strokeStyle = honking ? AMBER : n ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.22)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = honking ? "#1a1c20" : n ? "#ffffff" : "rgba(255,255,255,0.45)"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + 18);
+      for (let i = 0; i < HORN_MAX; i++) { ctx.fillStyle = i < n ? AMBER : "rgba(255,255,255,0.22)"; ctx.beginPath(); ctx.arc(r.x + r.w / 2 + (i - (HORN_MAX - 1) / 2) * 14, r.y + r.h - 14, 4.5, 0, Math.PI * 2); ctx.fill(); }
     }
     if (lane.accel && hs.n === 0) { ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.font = `13px ${FONT}`; ctx.textBaseline = "top"; ctx.fillText("Signal, and move over when there is room.", size.w / 2, 120); }
     handle = schedule(tick);

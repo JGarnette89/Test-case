@@ -55,7 +55,8 @@
    coordinate is DISTANCE REMAINING, as everywhere on an exit stretch. The
    offer is the same offer, by the same people, under the same limits.
    ===================================================================== */
-import { soundnessOf, cautionOf, COMPETENT_AT, anticipates } from "../core/driver.js";
+import { soundnessOf, cautionOf, COMPETENT_AT, anticipates, deficitOf } from "../core/driver.js";
+import { REACTION_FLOOR, REGISTER_SPAN } from "../core/perception.js";
 import { decide, clearBetween, vehicleOf, wantedGap } from "./traffic.js";
 import { mergePlan, laneEndRoom, lagNeed } from "./lanechange.js";
 import { changeTime } from "../core/motion.js";
@@ -69,6 +70,16 @@ export const COURTESY_FOR = 4.0;   // s: the undue-delay standard (crossing.js U
 export function courteous(d) {
   const caution = d.caution ?? cautionOf(d.ratings ?? {});
   return soundnessOf(d.ratings ?? {}, "compliance") >= COMPETENT_AT && caution >= COMPETENT_AT;
+}
+
+/* THE PLAYER'S HORN, AS A REQUEST TO MAKE WAY (slice 27; opt-in on `world.hornYield`, absent is today's world exactly). The honked driver notices after their own registration delay (the observation axis,
+   as every noticing here), and whether they respond is `courteous` above: the same drivers who offer a signalling player a gap, one rule for who makes way. One who has noticed WANTS OUT of the player's
+   lane for COURTESY_FOR; whether and when they change is lanechange.js's own gap acceptance (`attempt`: gapFor, their caution, their checks), and a want no gap answers lapses. `me.hornAt` is the honk's
+   time, put on the target by crossing.js from the player's own `honkAt`/`honkTo` (the path the sim's horns already take). */
+export function hornWanted(world, me) {
+  if (!world.hornYield || me.hornAt == null || me.player || !courteous(me)) return false;
+  const noticed = me.hornAt + REACTION_FLOOR + (deficitOf(me.ratings ?? {}, "observation").deficit ?? 0) * REGISTER_SPAN;
+  return world.t >= noticed && world.t < noticed + COURTESY_FOR;
 }
 
 /* WHAT THE PLAYER IS ASKING FOR, if anything: signalling toward a lane of

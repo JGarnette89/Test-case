@@ -19,6 +19,8 @@ import { afterContact } from "../sim/contact.js";
 import { playerContact, worldFor, pacerStep, ROLL } from "../sim/scene.js";
 import { limitAt } from "../sim/graph.js";
 import { placePlayer } from "../sim/drive.js";
+import { placeOf, laneIndexOf } from "../sim/placement.js";
+import { lenOf } from "../sim/traffic.js";
 import { pavedAt } from "../sim/surface.js";
 import { sceneArgs } from "./round.js";
 import { ASSIST_LOW } from "./highway.js";
@@ -85,6 +87,30 @@ export const SKILL_STEP = 0.05, SKILL_FLOOR = -0.5;
 export const START_TRUCKS = 0.1, TRUCK_STEP = 0.02, TRUCK_CAP = 0.3;
 export const BEST_KEY = bestKeyOf(DEFAULT_CAR);   // the best distance, through src/storage.js: slice 25 keeps today's single best as the Sedan's, each car its own (cars.js bestKeyOf)
 
+/* THE HORN THAT CLEARS THE ROAD (slice 27; Jay, 8 December: "We need to find a way to allow the user to clear up the road (power up? Horn working a few times a minute?)"). HORN_MAX charges to start, one back every HORN_EVERY s,
+   a honk spends one and is aimed at the car directly ahead in the player's lane within HORN_RANGE m; with no such car it still sounds and spends nothing [invented, for Jay]. What the honked driver does is the sim's
+   (world.hornYield, courtesy.js hornWanted): a courteous driver who has noticed wants out of the lane and changes only by their own gap acceptance. The horn never moves a car. */
+export const HORN_MAX = 3, HORN_EVERY = 20, HORN_RANGE = 80;
+/* The car directly ahead in the player's lane and its clear road, within HORN_RANGE; null if none. The sim's own lane index (placement.js), as headwayOf reads it, without headwayOf's five-second cut. */
+export function hornTargetOf(world, me) {
+  const at = placeOf(world.course, me.k ?? 0, me.route, me.s);
+  if (!at) return null;
+  let best = null;
+  for (const e of laneIndexOf(world).get(at.lane) ?? []) {
+    if (e.a.id === me.id || e.a.shadowOf === me.id || e.c <= at.c) continue;
+    const clear = e.c - at.c - lenOf(me) / 2 - lenOf(e.a) / 2;
+    if (clear >= 0 && clear <= HORN_RANGE && (!best || clear < best.clear)) best = { id: e.a.id, clear };
+  }
+  return best;
+}
+/* One tick of the charges: a press at a target spends one (and sounds only with one to spend), a press at nobody sounds and spends none, and one comes back each HORN_EVERY s of running short, never above HORN_MAX. */
+export function hornTick(h, dt, pressed, target) {
+  let { n, acc } = h, honk = false;
+  if (pressed && (!target || n > 0)) { honk = true; if (target) n--; }
+  if (n < HORN_MAX) { acc += dt; if (acc >= HORN_EVERY - 1e-9) { n++; acc = 0; } } else acc = 0;
+  return { h: { n, acc }, honk };
+}
+
 const round3 = (v) => Math.round(v * 1000) / 1000;
 /* Wave number (1-based) after `t` s of driving. */
 export const waveAt = (t) => 1 + Math.floor(Math.max(0, t) / WAVE_S);
@@ -118,11 +144,11 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR } = {}) {
   const def = { ...endlessType(), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
   const L = levelOf(wave);
-  let world = { ...r.world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT };
+  let world = { ...r.world, hornYield: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT };
   let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   world = { ...placePlayer(world, me), shapeSight: sightFor(car) };
-  return { def, world, me, car, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [] };
+  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [] };
 }
 
 /* ON THE PAVED ROAD, as the sim's own grass judges it with the real position on (drive.js, DECISIONS 10.67): within the route's own road edges (half a lane of slack, as player.js), or on any road's drawn surface
@@ -145,6 +171,9 @@ export const shapeSteer = (s, K = STEER_K) => (1 - K) * s + K * s * s * s;
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
   let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(CARS[es.car], es.me.v ?? 0) : {}) }, es.world, DT);
+  /* THE HORN: the target is asked of the world as it stands before the tick, as the sim's own playerHonk is. */
+  const tgt = inp.horn ? hornTargetOf(es.world, me) : null, ht = hornTick(es.horn ?? { n: HORN_MAX, acc: 0 }, DT, !!inp.horn, tgt);
+  if (ht.honk) me = { ...me, honkAt: es.world.t, honkTo: tgt ? tgt.id : null };
   const w = step(withDriver(es.world, me));
   const c = playerContact(w, me);
   let world = c.world;
@@ -156,7 +185,7 @@ export function enTick(es, inp) {
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
   me = afterContact(me, c, world).me;
-  return { ...es, me, world: withDriver(world, me), dist, wave, end };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, dist, wave, end };
 }
 
 /* The score: km to one decimal. */

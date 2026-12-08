@@ -42,7 +42,7 @@ import { onRightOf, oncoming, graphOf, edgesOfGraph, poseOnGraph, postedAt, post
 import { playerPoseOn } from "./pose.js";
 import { stepLights, LOOP } from "./actuated.js";
 import { HONK_AGAIN } from "./horn.js";
-import { askOf, askedOf, offerOf, courtesyAccel, mergeAskOf } from "./courtesy.js";
+import { askOf, askedOf, offerOf, courtesyAccel, mergeAskOf, hornWanted } from "./courtesy.js";
 import { rivalDue, asRival } from "./rivals.js";
 import { controlUnder, movementLight } from "./signal.js";
 import { laneStep, lateralOf, lateralRate, changing, LC_SPEED, laneEndRoom, changeRoom, CHANGE_FROM, DEFAULT_MERGE_TOLERANCE } from "./lanechange.js";
@@ -1863,6 +1863,11 @@ function loopDets(world, k) {
 export function step(world) {
   /* THE SKILL DIAL MOVED: everybody on the map redrawn at it, before anybody decides (skill.js). */
   world = applySkill(world);
+  /* THE PLAYER'S HORN AS A REQUEST (courtesy.js hornWanted; opt-in, absent changes nothing): the honk's time goes on the car it is aimed at, once. */
+  if (world.hornYield) {
+    const hp = world.actors.find((a) => a.player);
+    if (hp?.honkTo != null && hp.honkAt != null && (world.t ?? 0) - hp.honkAt < DT * 1.5) world = { ...world, actors: world.actors.map((a) => (a.id === hp.honkTo && a.hornAt !== hp.honkAt ? { ...a, hornAt: hp.honkAt } : a)) };
+  }
   const parkedNow = [];   // cars that pulled into a slot this tick (parking.js)
   /* WHO WAS HONKED AT LAST TICK: a horn is heard at once, by the car it is meant for. */
   const honked = new Set();
@@ -2187,7 +2192,7 @@ export function step(world) {
          lane, so every course the sim had before is untouched. Decided
          from `raw` for who they are -- the ratings, the caution -- and
          from the tick's own view for what is in front of them. */
-      let stepped = world.course.graph && world.laneChanges !== false ? laneStep(world, { ...raw, v: me.v }, out, view) : out;
+      let stepped = world.course.graph && world.laneChanges !== false ? laneStep(world, { ...raw, v: me.v }, world.hornYield && raw.hornAt != null ? { ...out, hornWant: hornWanted(world, raw) } : out, view) : out;
       /* WHAT THE EYES ARE ON NOW, after the lane change has decided this
          tick -- a look it begins is drawn the tick it begins (read before it,
          a prepared change's first look showed a tick late, and the picture was
