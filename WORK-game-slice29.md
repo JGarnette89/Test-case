@@ -1,13 +1,14 @@
-# WORK: game slice 29, a low chase camera with a horizon, as a test (spec, 8 December 2026)
+# WORK: game slice 29, braking you can always use, and a horn every driver answers (spec, 8 December 2026)
 
 **Read first:**
-- [GAME.md](GAME.md);
-- WORK-game-slice16.md (the 3D look), WORK-game-slice22.md (Endless) and WORK-game-slices 25-28, with their review outcomes. **Build on the branch tip after slice 28 is merged.**
-- `src/game/three/view.js` and `stage.js`.
+- [GAME.md](GAME.md).
+- WORK-game-slice26.md, WORK-game-slice27.md and WORK-game-slice28.md, with their review outcomes.
+- `src/game/cars.js` (`inputsOf`), `src/game/endless.js` (`endlessZoom`, `viewAhead`, `sightAt`, the horn) and `src/sim/courtesy.js` (`hornWanted`).
+- **Build on the branch tip after slice 28 is merged.**
 
-**Jay (8 December):** "how low of a chase cam can we get? Low enough to show a horizon even?" He then asked for this test: "yes, queue the low cam test after side-stepping".
-
-**It is a TEST, to find out whether it is fun and whether the phone can draw it.** Build the smallest thing that answers both.
+**Jay, 8 December, after playing slice 27:**
+- "From playing, braking needs to be stronger in general, I want players more or less constantly adjusting their speed and I've had a few times where fully braking will still hit a car that is at the very top of the screen, basically unavoidable. ... it's a clear priority right now."
+- "Make all drivers respond [to the horn], not just the polite ones. This works as a game mechanic first above being totally realistic."
 
 **Be frugal:**
 - no exploratory probes beyond what the spec needs;
@@ -15,65 +16,78 @@
 - a report under 40 lines.
 
 **What not to do:**
-- No change under `src/sim/`, `src/core/`, `src/iso/` or `src/map/`.
+- Nothing under `src/core/`, `src/iso/` or `src/map/` changes.
+- Under `src/sim/`, only `hornWanted` in `courtesy.js` changes.
 - Do not touch `sceneFor`, `actorsOf` or `tools/lib/good-driver.mjs`.
-- No revised line is loosened to pass.
-- **The low camera is Endless only, and 3D only.** Every other screen, and Endless in its usual camera, is drawn exactly as today.
+- No line is loosened to pass.
 
-## 1. The camera `[invented, for Jay]`
+## 1. Braking: a car at the top of the screen is always avoidable
 
-- **A "Low cam" switch** on the Endless car choice, kept through `src/settings.js` or `src/storage.js`, off by default. With it on, Endless runs in the 3D look whatever the look setting says.
-- **A perspective camera** (three's `PerspectiveCamera`), with a vertical field of view of 60 degrees.
-  - It sits 2.5 m up and 7 m behind the car, follows the car's heading eased as the chase camera is now, and looks at a point 20 m ahead of it.
-  - The horizon shows.
-  - Keep it in one function, so the numbers are easy for Jay to change.
-- **Distance haze:** three's linear `Fog` in the sky colour, from 120 m to 300 m. The sky matches the time of day (day, dusk or night).
+**The bar** `[invented, for Jay, from his "basically unavoidable"]`, which must hold for every one of the 15 cars, at every speed up to its top:
+- a STOPPED car (the worst case, a crash ahead) first appears at the top-centre of the screen;
+- the player reacts after `T_REACT` = 0.75 s `[invented, for Jay]`, holding speed until then;
+- the player then holds the slider at full brake;
+- the player stops short of it.
 
-## 2. Where cars appear must stay hidden
+**The screen** is the narrowest one `verify-shaping` lists, at the zoom `endlessZoom` gives at that speed. Measure from the top edge of the screen, unless an HUD element covers the top centre. If one does, measure from its lower edge and say which element it is.
 
-- New traffic is placed beyond the game camera's sight (`world.shapeSight`).
-- In the low camera, that sight is the haze's far end: 300 m, plus a margin `[invented: 20 m]`. Set `shapeSight` from it, so no car appears closer than where the haze is total.
-- **If that leaves the shaping window too thin to hold the traffic,** widen `shapeAhead` as slice 27 did. Report the meets a minute at the Fastback's 90% top, low camera against the usual one `[M]`.
+**The deceleration** is the sim's own:
+- the player's car stepped by `stepPlayerOn` with the car's inputs;
+- not v²/2a by hand. Slice 26 showed hand arithmetic drifting from the sim.
 
-## 3. What the low camera leaves out, for this test
+**How:**
+- In the game only, `brake` becomes speed-dependent: `brakeAt(car, v) = car.brake × max(1, v / V_REF)`.
+- `inputsOf` already receives `v`. The sim's `input.brake` is unchanged.
+- `V_REF` is ONE constant for all cars: the largest that meets the bar for every car `[D: bisection over the 15 cars, the stepped sim]`. One constant keeps the braking cars the best brakes at every speed.
+- Below `V_REF` nothing changes.
+- **Report:**
+  - `V_REF`;
+  - each tier's braking-lead car's full-brake deceleration at 100 km/h, 200 km/h and its top `[D]`;
+  - for the bar, the margin left for each car at its top `[M]`.
 
-These are drawn in 2D over a top-down view, and they do not fit a perspective view:
-- the headlight beams;
-- the view-cone fog;
-- the horn badge.
+**Checks:**
+1. **The bar, by simulation.** For all 15 cars, at their top speed and at 60% of it, the stepped stop with the reaction ends short of the stopped car, on the narrowest screen.
+   - CASE AROSE: with slice 28's constant `car.brake`, the same test hits for at least one car. This proves the bar bites and that Jay's complaint was real. Name the cars that fail.
+2. **Order kept.** Within each tier, the braking-lead car's deceleration is the highest of the three at every speed tested.
+3. **Low speed unchanged.** At or below `V_REF`, the inputs are exactly slice 28's.
+4. **Behind you** `[M, report]`. Stronger braking must not turn into being struck from behind. Over the verify-endless swimmer seeds, report the count of runs ended by a car striking the player from behind, before and after. Not a pass line unless it rises; if it rises, stop and report.
 
-Leave them out, and say so in GAME.md. The cars' own lamps in 3D (`three/lamps.js`) stay, and keep night readable. The HUD (slider, wheel bar, signal and horn buttons, readouts) is screen-space and stays.
+## 2. The horn: every driver who hears it answers
 
-## 4. The cost
+- In `hornWanted`, the `courteous(me)` gate is removed under `world.hornYield`. Every honked driver who has noticed (registration delay as now) wants out of the player's lane for `COURTESY_FOR`.
+- They still change only through `attempt`, so gapFor judges every change. A bold driver accepts a tighter gap by their own caution, as in any change they make.
+- **The horn moves nobody by force.**
 
-- **Measure the frame time on this machine `[M, desktop software canvas, not the phone]`** in Endless at the cap (60 cars), low camera against the usual 3D camera: median and p90.
-- **The on-screen frame counter** must work in the low camera, so Jay can read his phone.
+**Lines in slice27-check / verify-endless:**
+- RETIRED, `[Jay, 8 December]`:
+  - "discourteous drivers: the same with and without a honk";
+  - the source line "hornWanted calls `courteous`".
+- NEW:
+  - over all honked forks, the share who leave the lane within 4 s is clearly higher with the honk (the paired 2-SE test slice 27 uses), and separately so for the discourteous drivers. Case arose: at least 20 forks of each kind;
+  - no horn-caused change makes contact;
+  - every horn-caused change is begun with gapFor's verdict;
+  - hornWanted's body does not call `courteous` (source text);
+  - **report** the shares with and without, for courteous, for discourteous and for all `[M]`.
+- **Sabotage:** put the `courteous(me)` gate back. The discourteous paired line must fire. Restore byte-identically and check by SHA-1.
 
-## 5. Checks
+**Sabotage for section 1:** make `brakeAt` return `car.brake`. Check 1 must fire. Restore, and check by SHA-1.
 
-In verify-three or verify-endless.
+## 3. Gates
 
-Each negative line has its case-arose line.
-1. **The switch:**
-   - off, the Endless frame is the usual camera's (the projection is orthographic, as today);
-   - on, the camera is a perspective camera with the stated numbers.
-2. **Haze and placement:**
-   - with the low camera on, no car is placed within 300 m of the player over a 120 s run at the Fastback's 90% top;
-   - case arose: at least 20 cars were placed.
-3. **The overlays left out:** the beams and the view-cone fog are not drawn with the low camera, and are drawn without it (case arose: a night run).
-4. **The other screens are unchanged:** the rounds and the highway drive never construct a perspective camera (source text and a run).
+- `node tools/check.mjs` (the derived set), with `--jobs 2` at most;
+- verify-endless alone, detached;
+- verify-rounds alone, detached, only if the derived set holds it;
+- vite build.
 
-Run verify-three, verify-endless, verify-screens, verify-core and the build. Run verify-rounds only if `Game.jsx` changes: once, detached and alone, waited for before handing back.
+Run long checks detached (`nohup setsid bash -c "...; echo EXIT \$? >> LOG" &`) and wait with an until-loop.
 
-## 6. Report
+## 4. Report
 
 Under 40 lines:
-- what was built;
-- the frame times `[M]`;
-- the meets a minute, low against usual `[M]`;
-- the lines added.
+- the numbers above, marked;
+- the cars that failed the bar before;
+- each line retired or added;
+- the sabotages and the line each fired;
+- any post-hoc change to your own lines, disclosed.
 
-**Renders** in the scratchpad (`/tmp/claude-0/-home-user-Test-case/0c31354e-3276-580e-9da1-0114f9a98405/scratchpad/`). Say what each shows.
-- `s29-lowcam-day.png`, `s29-lowcam-dusk.png` and `s29-lowcam-night.png`: Endless in the low camera, with traffic ahead and the horizon.
-
-Commit in the worktree. Do not push.
+No renders needed. Commit in the worktree. Do not push.
