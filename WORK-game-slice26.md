@@ -147,3 +147,30 @@ Under 40 lines:
 - `s26-lineup-3d.png` and `s26-lineup-classic.png`: the 15 cars side by side.
 
 Commit in the worktree. Do not push.
+
+## REVIEW OUTCOME (planner, 8 December)
+
+**Accepted.** Built as 13cb8fc and merged onto the branch.
+
+**Checks:**
+- verify-rounds ALL PASSED, 740 ok `[M]`, on the worktree at 13cb8fc.
+- verify-wheel and verify-endless (106 ok) passed, rerun by the planner, each detached.
+- The executor ran verify-highway, verify-three, verify-screens, verify-core and the build: all passed.
+
+**Three sabotages fired the lines they should:**
+- (a) the Aero's grip made equal to the Longtail's;
+- (b) `input.brake` ignored;
+- (c) the player's grip reaching `corner.js`.
+
+**Revised lines, accepted:**
+- **The stop line** now uses the closed form with the road's own resistance acting on top of the brakes. v²/2a was the spec's error: it ignores the road. Measured stops are 5-7% shorter than v²/2a.
+- **The Wagon and City car reach 100 km/h in 16.2 s, against a stated 15.0.** At their 140 km/h top the power floor is 15.7 s. They stay inside the 10% line.
+
+**For Jay:**
+- **The lane change at 100 km/h `[M, bang-bang instrument]`:** from 1.76 s (the Economy cars) down to 1.24 s (the Aero).
+  - Within a tier, the handling car is only about 0.05 to 0.13 s quicker than its tier-mates.
+  - **The difference within a tier is small,** because the grip steps in the table are small `[invented]`. If he cannot feel it, widen the grip steps.
+- **The steering curve (K = 0.5) is on every Endless car** `[invented, for Jay]`.
+- **The Longtail meets 10.8 cars a minute at 333 km/h,** against 16.3 for the Hatch. Slice 27 is to hold this up with speed.
+
+**Thin spot:** in Classic, the speed cars' lower roof is not drawn. Classic shows the cue as an overlay; the 3D look has it.
