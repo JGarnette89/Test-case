@@ -191,3 +191,29 @@ Slice 25 builds the five cars, which differ by power and top speed only. This fi
 - When the 15 cars land, every car starts with no best.
 - The old single best and slice 25's five per-tier bests are not migrated, and the build may delete their storage keys.
 - This answers the last open question above.
+
+## JAY'S ANSWERS (8 December)
+
+1. **Traffic thickens `[Jay]`:** "Yes, traffic gets thicker and thicker. We need to find a way to allow the user to clear up the road (power up? Horn working a few times a minute?)"
+   - **Two parts:**
+     - the traffic thickens with the run, as the waves do now;
+     - it is also held up with the player's speed, so a fast car does not meet less (slice 25 measured the Hyper meeting about a third fewer a minute than the Sedan).
+   - The 60-car cap stays: it is the phone's budget.
+   - **Clearing the road, planner's recommendation: THE HORN, with charges `[invented, for Jay: 3 charges, one back every 20 s]`.** The sim already has a player horn that reaches the driver ahead (verify-greens). In Endless a honk asks the car ahead in the player's lane to move over. It moves only by the sim's own lane-change rules: a gap it judges, keep-right if it knows it, its own steering.
+     - So a honk is a request, not a magic clear. A sound driver pulls over quickly, and a poor or stubborn one may not.
+     - That is the road "visibly full of people making decisions" (DECISIONS 10.41), not a power-up that deletes cars.
+     - It is a driving act, so it needs no new kind of object on the road.
+2. **What breaks a near-miss chain `[Jay]`:** "All 3 would break a chain": contact, a time limit, and a quiet stretch.
+   - Contact ends the run anyway, unless revived.
+   - The time limit: the chain must be added to within a window `[invented, for Jay: 5 s]` of its last near miss.
+   - The quiet stretch: no car within the near-miss clearance for that time.
+   - Built with B.
+3. **Three light levels `[Jay]`:** "Add a Dusk light level, so users get one of 3 each time."
+   - Day, dusk and night, a third each `[invented, for Jay]`, drawn per seed as `timeOf` does now.
+   - Dusk is the light between: a low warm sun, long shadows, beams on and fainter than at night.
+4. **The "2s" bubble, explained to Jay (8 December):** slice 5's badge in the intersection rounds. On an uncontrolled through road, a car you must wait for shows its seconds to the conflict ("2s").
+   - It marks out who to wait for, the same tell Jay had removed from the headlights. It belongs to Your Turn, not Endless.
+   - Waiting on his call.
+5. **The merge round's forgiving noSignal rule:** "Leave this for now."
+
+**Next slice after 26 (slice 27):** the horn that clears the road, traffic held up with speed, and dusk.
