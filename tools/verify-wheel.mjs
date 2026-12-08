@@ -11,7 +11,8 @@
    yes for a car you hit and never for one a lane away; and the pointer
    arithmetic puts the thumb where it says.
    ===================================================================== */
-import { accelFor, yawRateFor, curvatureAt, stepPlayer, playerPose, touching, newPlayer, stepPlayerOn, ASSIST, ACCEL_MAX, BRAKE_MAX, NEUTRAL, HOLD_W, holdAt, holdBand, resistance, DRAG, T_MAX, V_MAX } from "../src/sim/player.js";
+import { accelFor, yawRateFor, curvatureAt, stepPlayer, playerPose, touching, newPlayer, stepPlayerOn, ASSIST, ACCEL_MAX, BRAKE_MAX, NEUTRAL, HOLD_W, holdAt, holdBand, resistance, DRAG, T_MAX, V_MAX, GRIP } from "../src/sim/player.js";
+import { readFileSync } from "node:fs";
 import { controls, sliderValue, STEER_TRAVEL, SLIDER_W, SLIDER_TOP, SIGNAL_ZONE } from "../src/iso/controls.js";
 import { valleyRoad, poseAt, LANE } from "../src/iso/road.js";
 import { seedScene, stepWithPlayer, carsOf, DT } from "../src/iso/world.js";
@@ -246,6 +247,31 @@ console.log("\nOPT-IN TOP SPEED (input.vmax, slice 25): absent it is V_MAX, tick
   check(d0.every((m, i) => JSON.stringify(m) === JSON.stringify(d1[i])), `a world driven with drag absent is identical, tick for tick (${d0.length} ticks), to one driven with drag: DRAG`);
   check(holdBand(20).hi === holdBand(20, 0, DRAG).hi && accelFor(0.9, 20, 0, 1) === accelFor(0.9, 20, 0, 1, DRAG) && resistance(20) === resistance(20, 0, DRAG), "holdBand, accelFor and resistance with drag absent are the old expressions");
   check(Math.max(...dLow.map((m) => m.v)) > Math.max(...d0.map((m) => m.v)) + 5 && resistance(30, 0, DRAG / 10) < resistance(30), `and a tenth of the drag lets the same pedal go farther: ${Math.max(...dLow.map((m) => m.v)).toFixed(1)} against ${Math.max(...d0.map((m) => m.v)).toFixed(1)} m/s  [M, this run]`);
+}
+
+/* SLICE 26: THE OPT-IN GRIP AND BRAKES. `input.grip` replaces GRIP for the player's own car (the yaw limit, the yaw cap in a box, and the scrub band at CLEAN x grip / GRIP); `input.brake` replaces BRAKE_MAX (accelFor's braking, holdAt, holdBand). Absent, the old expressions bit for bit. */
+console.log("\nOPT-IN GRIP AND BRAKES (input.grip, input.brake, slice 26): absent they are GRIP and BRAKE_MAX, tick for tick");
+{
+  const road = { length: 20000, headingAt: () => 0, edges: { left: -5.4, right: 1.8 }, lane: 3.6, box: [250, 420], arcAt: () => 0 };
+  /* accelerates hard, steers a weave (nearly full lock inside a box, so the yaw cap and the scrub are exercised), brakes to a crawl, goes again; off the road for the last quarter */
+  const sliderAt = (i) => (i < 500 ? 1 : i < 700 ? 0 : i < 900 ? -1 : 1), steerAt = (i, s) => (s >= 250 && s <= 420 ? 0.9 * Math.cos(i * 1.5) : 0.015 * Math.cos(i * 0.05))   // a quick weave of nearly full lock inside the box, where the yaw cap and the scrub band are the grip's;
+  const run = (extra) => { let me = newPlayer(0, -1.8, 0); const tr = [me]; for (let i = 0; i < 1600; i++) { const geom = i >= 1200 ? { ...road, edges: { left: -20, right: -15 } } : road; me = stepPlayerOn(me, { steer: steerAt(i, me.s), slider: sliderAt(i), assist: 0, ...extra }, geom, 0.05); tr.push(me); } return tr; };
+  const a = run({}), b = run({ grip: GRIP, brake: BRAKE_MAX });
+  const inBoxTicks = a.filter((m) => m.s >= 250 && m.s <= 420).length;
+  check(Math.max(...a.map((m) => m.v)) >= 20 && inBoxTicks >= 20 && a.some((m, i) => i > 800 && m.v < 1), `the case arose: the run reaches ${Math.max(...a.map((m) => m.v)).toFixed(1)} m/s, spends ${inBoxTicks} ticks inside the box's arc and brakes to a crawl  [M, this run]`);
+  check(a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i])), `a world driven with grip and brake absent is identical, tick for tick (${a.length} ticks), to one driven with grip: GRIP, brake: BRAKE_MAX`);
+  check(accelFor(-1, 20) === accelFor(-1, 20, 0, 1, DRAG, BRAKE_MAX) && holdAt(20, -0.1) === holdAt(20, -0.1, DRAG, BRAKE_MAX) && holdBand(20, -0.1).at === holdBand(20, -0.1, DRAG, BRAKE_MAX).at && yawRateFor(0.7, 20) === yawRateFor(0.7, 20, GRIP), "accelFor, holdAt, holdBand and yawRateFor with the new argument absent are the old expressions");
+  const g = run({ grip: GRIP * 1.6 }), br = run({ brake: BRAKE_MAX * 1.5 });
+  check(g.some((m, i) => m.psi !== a[i].psi) && br.some((m, i) => m.v !== a[i].v), `the case arose: a car with grip x1.6 steers differently from today's (yaw differs) and one braking x1.5 slows differently (speed differs)  [M, this run]`);
+  /* the scrub band, one tick on a tight arc (kappa 0.012 at 25 m/s asks 7.5 m/s^2 of the tyres: past today's GRIP, inside the band of a car with grip 9.6), the same state both ways */
+  const arc = { ...road, box: [0, 1000], arcAt: () => 0.012 }, at = { ...newPlayer(100, -1.8, 0), v: 25 };
+  const dv = (extra) => stepPlayerOn(at, { steer: 0, slider: 0, assist: 0, ...extra }, arc, 0.05).v - stepPlayerOn(at, { steer: 0, slider: 0, assist: 0, ...extra }, { ...arc, arcAt: () => 0 }, 0.05).v;
+  check(dv({}) < -0.05 && dv({ grip: 9.6 }) > dv({}) + 0.05 && dv({ grip: GRIP }) === dv({}), `the case arose: on an arc that asks 7.5 m/s^2 at 90 km/h a tick scrubs ${(-dv({})).toFixed(3)} m/s from today's car and ${(-dv({ grip: 9.6 })).toFixed(3)} from a car with grip 9.6 (its band is scaled with its grip), and grip: GRIP is today's exactly  [M, this run]`);
+  check(yawRateFor(1, 40, 9) > yawRateFor(1, 40) && accelFor(-1, 30, 0, 1, DRAG, 11) < accelFor(-1, 30), `and more grip turns harder at speed (${yawRateFor(1, 40, 9).toFixed(3)} against ${yawRateFor(1, 40).toFixed(3)} rad/s at 144 km/h) and more brake stops harder (${accelFor(-1, 30, 0, 1, DRAG, 11).toFixed(2)} against ${accelFor(-1, 30).toFixed(2)} m/s^2)  [M, this run]`);
+  /* THE TRAFFIC'S CORNERS ARE NOT THE PLAYER'S CAR'S: sim/corner.js takes the traffic's corner speeds from GRIP and no input may reach it. */
+  const corner = readFileSync(new URL("../src/sim/corner.js", import.meta.url), "utf8");
+  check(corner.length > 2000 && /import \{ CLEAN, GRIP \} from "\.\/player\.js"/.test(corner), "the case arose: corner.js was read and imports CLEAN and GRIP from player.js");
+  check(/Math\.sqrt\(GRIP \/ kMax\)/.test(corner) && !/\b(input|inp|driven)\.(grip|brake)\b/.test(corner), "corner.js still reads GRIP for the traffic's corner speeds and never an input (no input.grip or input.brake read)");
 }
 if (failed) { console.log(`\n${failed} FAILED`); process.exit(1); }
 console.log("\nOK: the car, the two controls and contact hold up; whether it feels right to drive is the phone's question.");

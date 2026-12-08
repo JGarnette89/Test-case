@@ -25,6 +25,7 @@ import { signalRects } from "./signalbuttons.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, kmOf, endlessZoom } from "./endless.js";
 import { CARS, hudSpeed } from "./cars.js";
+import { paintCarCue } from "./carlook.js";
 import { drawBeams, nightLayer } from "./beam.js";
 import { timeOf } from "./daynight.js";
 
@@ -121,7 +122,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave } : highwayVerdict(hs), { tape: null, def }); return; }
 
     const me = hs.me, world = hs.world, t = world.t + owed;
-    const all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks
+    const all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour, shape: car.lead, tier: car.tier } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks
     const p = driverPose(carriedPlayer(me, owed), world.course);
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const vs = viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
@@ -130,10 +131,16 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     chase = chase ? chaseStep(chase, { ...p, v: me.v }, dt, { rotate: true }) : newChase({ x: p.x, y: p.y, z: p.z ?? 0 }, p.heading);
     const k0 = zoomFor(size.w, size.h, chase.lead, 0.55, 30), k = endless ? endlessZoom(size.w, size.h, chase.lead, k0, me.v) : speedZoom(k0, me.v, zoomFor(1e6, size.h, chase.lead, 0.55, 30)), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
+    const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
     if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shown, t, lights: world.lights }); drawOverlays(over, size, frameScene); }
-    else { drawFrame(ctx, size, frameScene, { look: "game" }); if (night) nightLayer(ctx, size); }
-    const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
+    else {
+      drawFrame(ctx, size, frameScene, { look: "game" });
+      /* THE CAR'S SHAPE CUE in the Classic look (carlook.js), over the shared renderer's car; the 3D look builds its own (three/actors.js). */
+      const mine = car ? shown.find((a) => a.player) : null;
+      if (mine) paintCarCue(ctx, view, mine, car.lead, car.colour, cam.rot);
+      if (night) nightLayer(ctx, size);
+    }
     const poly = (c, pts) => { c.beginPath(); pts.forEach((q, i) => { const [x, y] = view.P(q.x, q.y, p.z ?? 0); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
     /* THE HEADLIGHT BEAMS (slice 24, beam.js), BY NIGHT: every vehicle in the view, cut by every other vehicle's footprint (the hidden ones cast their shadows too), before the fog so the fog covers what the eye cannot see. */
     if (night) drawBeams(ctx, { ...view, size }, world, all, new Set(shown.map((a) => a.id)));

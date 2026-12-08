@@ -47,18 +47,18 @@ export const ACCEL_MAX = T_MAX - ROLL;     // full throttle from rest on the fla
    when the hill costs more than the engine has -- the car cannot hold
    this speed here, and the screen says so. The throttle's supply is
    linear in the slider, so this is the linear map inverted. */
-export function holdAt(v, grade = 0, drag = DRAG) {
+export function holdAt(v, grade = 0, drag = DRAG, brake = BRAKE_MAX) {   // `brake`: OPT-IN (slice 26), a car's own braking; absent is BRAKE_MAX, the old expression
   const R = resistance(v, grade, drag);
   if (R >= 0) return NEUTRAL + (1 - HOLD_W - NEUTRAL) * (R / T_MAX);   // the band's top reaches 1 exactly at V_MAX on the flat
-  return -NEUTRAL - (1 - NEUTRAL) * (-R / BRAKE_MAX);
+  return -NEUTRAL - (1 - NEUTRAL) * (-R / brake);
 }
 
 /* The band the screen draws: HOLD_W either side of the maintain point
    on the throttle side, where the car holds its speed exactly; a line
    on the brake side (downhill) where it is one point. `lo`/`hi` may
    run past 1, which the screen draws as "can't hold this here". */
-export function holdBand(v, grade = 0, drag = DRAG) {
-  const at = holdAt(v, grade, drag);
+export function holdBand(v, grade = 0, drag = DRAG, brake = BRAKE_MAX) {
+  const at = holdAt(v, grade, drag, brake);
   if (at > NEUTRAL + HOLD_W) return { at, lo: at - HOLD_W, hi: at + HOLD_W };
   return { at, lo: at, hi: at };
 }
@@ -80,16 +80,16 @@ export function holdBand(v, grade = 0, drag = DRAG) {
    band and staying in it as it climbs with the speed and the hill:
    something the player DOES, which is what makes smoothness a skill
    the sheet can read. Continuous and monotone in the slider. */
-export function accelFor(slider, v, grade = 0, power = 1, drag = DRAG) {   // `drag`: OPT-IN like `power` (slice 25); absent is DRAG, the old expressions bit for bit
+export function accelFor(slider, v, grade = 0, power = 1, drag = DRAG, brake = BRAKE_MAX) {   // `drag`: OPT-IN like `power` (slice 25); absent is DRAG, the old expressions bit for bit. `brake`: OPT-IN the same way (slice 26), replacing BRAKE_MAX
   const R = resistance(v, grade, drag), coast = -R;
   if (slider < -NEUTRAL) {
     const frac = (-slider - NEUTRAL) / (1 - NEUTRAL);
-    return coast - frac * BRAKE_MAX;
+    return coast - frac * brake;
   }
   if (slider <= NEUTRAL) return coast;
   /* full throttle's net: negative on a hill steeper than the engine. */
   const top = (power === 1 ? T_MAX : power * T_MAX) - R;       // OPT-IN `power`: the game's boost after GO; absent or 1 is the old expression, bit for bit
-  const { lo, hi } = holdBand(v, grade, drag);
+  const { lo, hi } = holdBand(v, grade, drag, brake);
   if (lo <= NEUTRAL) return coast + ((slider - NEUTRAL) / (1 - NEUTRAL)) * (top - coast);   // no room for a band (downhill): one ramp
   if (slider < lo) return coast * ((lo - slider) / (lo - NEUTRAL));
   if (slider <= hi || hi >= 1) return 0;
@@ -175,10 +175,10 @@ export function slowBand(v, d, vEnd, grade = 0) {
    circle whatever the wheel says. Zero at rest: a stationary car does
    not turn. Positive is right, because headings are clockwise in plan
    with y down (road.js). */
-export function yawRateFor(steer, v) {
+export function yawRateFor(steer, v, grip = GRIP) {   // `grip`: OPT-IN (slice 26), the player's own car's limit; absent is GRIP
   if (v <= 0) return 0;
   const byLock = (v / WHEELBASE) * Math.tan(LOCK);
-  const byGrip = GRIP / v;
+  const byGrip = grip / v;
   return steer * Math.min(byLock, byGrip);
 }
 
@@ -307,13 +307,14 @@ export function stepPlayerOn(me, input, geom, dt) {
   const inBox = !!geom.box && me.s >= geom.box[0] && me.s <= geom.box[1];
   /* OPT-IN `vmax` (slice 25, the game's choice of car), read as `power` is: absent, the top is V_MAX, the old expressions bit for bit. Present, it replaces V_MAX in the clamp below and in its off-road quarter
      (`damagedTop` stays on V_MAX: a damaged car is limped to the same speed whatever it is), and `input.drag` replaces DRAG in the resistance the throttle and its hold band pay. */
-  const vmax = input.vmax ?? V_MAX, drag = input.drag ?? DRAG;
-  let a = accelFor(input.slider, me.v, grade, input.power ?? 1, drag) - (onRoad ? 0 : 1.5);
+  /* SLICE 26: `input.grip` replaces GRIP and `input.brake` replaces BRAKE_MAX for the player's own car only (the traffic's corner speeds, sim/corner.js, stay on GRIP); the scrub band keeps its share of the limit. */
+  const vmax = input.vmax ?? V_MAX, drag = input.drag ?? DRAG, grip = input.grip ?? GRIP, brake = input.brake ?? BRAKE_MAX, clean = input.grip == null ? CLEAN : CLEAN * (grip / GRIP);
+  let a = accelFor(input.slider, me.v, grade, input.power ?? 1, drag, brake) - (onRoad ? 0 : 1.5);
   let kappa = 0, lat = 0, scrub = 0;
   if (inBox) {
     kappa = geom.arcAt ? geom.arcAt(me.s) : 0;
-    lat = Math.abs(kappa * me.v + yawRateFor(input.steer, me.v)) * me.v;
-    scrub = SCRUB * Math.max(0, Math.min(1, (lat - CLEAN) / (GRIP - CLEAN)));
+    lat = Math.abs(kappa * me.v + yawRateFor(input.steer, me.v, grip)) * me.v;
+    scrub = SCRUB * Math.max(0, Math.min(1, (lat - clean) / (grip - clean)));
     a -= scrub;
   } else kappa = curvatureOf(geom, me.s, geom.box);
   const v = Math.max(0, Math.min(onRoad ? vmax : vmax / 4, me.v + a * dt));
@@ -327,11 +328,11 @@ export function stepPlayerOn(me, input, geom, dt) {
   const wheel = input.steer + assist + (input.pull ?? 0);   // a damaged car pulls to one side (DAMAGE)
   let psiDot;
   if (inBox) {
-    const want = kappa * v + yawRateFor(input.steer, v);
-    const cap = v > 0 ? GRIP / v : 0;
+    const want = kappa * v + yawRateFor(input.steer, v, grip);
+    const cap = v > 0 ? grip / v : 0;
     const omega = Math.max(-cap, Math.min(cap, want));
     psiDot = omega - kappa * v * Math.cos(me.psi);
-  } else psiDot = yawRateFor(wheel, v) - kappa * v * Math.cos(me.psi);
+  } else psiDot = yawRateFor(wheel, v, grip) - kappa * v * Math.cos(me.psi);
   const psi = me.psi + psiDot * dt;
   const s = me.s + v * Math.cos(psi) * dt;
   const off = me.off + v * Math.sin(psi) * dt;

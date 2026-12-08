@@ -20,7 +20,7 @@
    ===================================================================== */
 import React, { useEffect, useRef, useState } from "react";
 import { Play, RotateCcw, ChevronRight, Eye, Infinity as InfinityIcon } from "lucide-react";
-import { readJSON, writeJSON } from "../storage.js";
+import { readJSON, writeJSON, Storage } from "../storage.js";
 import { drawReasoning } from "./reason.js";
 import { drawBeams, nightLayer } from "./beam.js";
 import { timeOf } from "./daynight.js";
@@ -32,7 +32,7 @@ import { LEVELS } from "./difficulty.js";
 import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
-import { CARS, CAR_IDS, DEFAULT_CAR, LAST_CAR_KEY, bestKeyOf } from "./cars.js";
+import { CARS, CAR_IDS, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, bestKeyOf, barsOf } from "./cars.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
 import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD, mergeRects } from "./control.js";
@@ -555,21 +555,37 @@ function gameScene(def) {
   return { ...sc, junctions: sc.junctions.map((j) => (j.signs.some((s) => s.kind === "do-not-enter") ? { ...j, signs: j.signs.filter((s) => s.kind !== "do-not-enter") } : j)) };
 }
 
-/* THE CAR CHOICE (slice 25), opened by Endless on the title: three buttons, each the car's name, its top speed and its 0-100 time (the honest ones, cars.js), and that car's own best. Pure props, so a check renders it. */
+/* THE CAR CHOICE (slice 25, redrawn in slice 26 for fifteen cars), opened by Endless on the title: five tier rows of three cards, each 44 px or more and the three across a 360 px phone. A card is the car's name, its top speed and 0-100 (the honest ones,
+   cars.js), three short bars for speed, braking and handling (each scaled across all fifteen: cars.js barsOf), and that car's own best. Pure props, so a check renders it. */
+const BARS = [["speed", "SPD"], ["braking", "BRK"], ["handling", "HND"]];
 export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack }) {
   return (
-    <div style={S.card}>
-      <div style={S.big}>Choose your car</div>
-      <div style={S.sub}>A faster car covers more ground. Each car keeps its own best.</div>
-      {CAR_IDS.map((id) => {
-        const c = CARS[id], b = bests[id] ?? 0;
-        return (
-          <button key={id} style={{ ...(id === last ? S.btn : S.btnGhost), minHeight: 56, flexDirection: "column", gap: 2 }} onClick={() => onPick(id)}>
-            <span style={{ fontSize: 18, fontWeight: 700 }}>{c.name}</span>
-            <span style={{ fontSize: 13, fontWeight: 400 }}>{Math.round(c.top * 3.6)} km/h top · 0-100 in {c.t100.toFixed(1)} s{b > 0 ? ` · best ${kmOf(b).toFixed(1)} km` : ""}</span>
-          </button>
-        );
-      })}
+    <div style={{ ...S.card, maxWidth: 460, gap: 8 }}>
+      <div style={{ ...S.big, fontSize: 28 }}>Choose your car</div>
+      <div style={{ ...S.dim, fontSize: 13 }}>Every tier has a speed, a braking and a handling car. Each car keeps its own best.</div>
+      {TIERS.map((t, ti) => (
+        <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>{t.name.toUpperCase()}</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+            {CAR_IDS.filter((id) => CARS[id].tier === ti).map((id) => {
+              const c = CARS[id], b = bests[id] ?? 0, bars = barsOf(c);
+              return (
+                <button key={id} style={{ ...(id === last ? S.btn : S.btnGhost), minHeight: 96, minWidth: 0, padding: "6px 6px", flexDirection: "column", justifyContent: "flex-start", alignItems: "stretch", gap: 2, textAlign: "left", fontSize: 12 }} onClick={() => onPick(id)} aria-pressed={id === last}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}><span style={{ width: 9, height: 9, borderRadius: 2, flex: "none", background: c.colour, border: "1px solid rgba(0,0,0,0.5)" }} />{c.name}</span>
+                  <span style={{ fontSize: 11, fontWeight: 400, lineHeight: 1.2 }}>{Math.round(c.top * 3.6)} km/h<br />0-100 in {c.t100.toFixed(1)} s</span>
+                  {BARS.map(([key, tag]) => (
+                    <span key={key} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 9, fontWeight: 700, opacity: key === c.lead ? 1 : 0.7 }}>
+                      <span style={{ width: 20, flex: "none" }}>{tag}</span>
+                      <span style={{ flex: 1, height: 4, borderRadius: 2, background: "rgba(128,128,128,0.35)" }}><span style={{ display: "block", height: "100%", width: `${Math.round(bars[key] * 100)}%`, borderRadius: 2, background: "currentColor" }} /></span>
+                    </span>
+                  ))}
+                  {b > 0 && <span style={{ fontSize: 10, fontWeight: 400 }}>best {kmOf(b).toFixed(1)} km</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
       <button style={S.btnGhost} onClick={onBack}>Title</button>
     </div>
   );
@@ -617,6 +633,9 @@ export default function Game() {
     CAR_IDS.forEach((id) => readJSON(bestKeyOf(id), 0).then((v) => { if (!off && Number.isFinite(v)) setBests((b) => ({ ...b, [id]: v })); }).catch(() => {}));
     return () => { off = true; };
   }, []);
+
+  /* THE FRESH START (Jay, 7 December: "Don't worry about preserving the best score"): the first time the choice opens, the old keys (slice 22's single best and slice 25's five) are deleted, through src/storage.js. Idempotent. */
+  useEffect(() => { if (phase === "carchoice") dropOldBests(Storage).catch(() => {}); }, [phase]);
 
   /* BUILDING THE DECISION POINT, after the card has painted (not in the first paint). */
   useEffect(() => {
@@ -706,7 +725,7 @@ export default function Game() {
 
       {phase === "endresult" && endRes && (
         <div style={S.card}>
-          <div style={S.dim}>Endless · {CARS[car].name}</div>
+          <div style={S.dim}>Endless · {CARS[car].tierName} {CARS[car].name}</div>
           <div style={S.big}>{kmOf(endRes.m).toFixed(1)} km</div>
           <div style={S.fault}>{ENDLESS_END[endRes.why] ?? endRes.why}</div>
           <div style={S.sub}>Wave {endRes.wave}. {CARS[car].name} best {kmOf(best).toFixed(1)} km{endRes.newBest ? " (a new best)" : ""}.</div>

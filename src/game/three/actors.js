@@ -21,6 +21,7 @@ const MATS = new Map();
 const matOf = (hex, extra = {}) => { const k = hex + JSON.stringify(extra); let m = MATS.get(k); if (!m) { m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.55, metalness: 0.25, flatShading: false, ...extra }); MATS.set(k, m); } return m; };
 const GLASS = new THREE.MeshStandardMaterial({ color: 0x1b2632, metalness: 0.5, roughness: 0.15 });
 const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });   // casts the sun's shadow and draws nothing (slice 24)
+const DARK = new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 0.6, metalness: 0.2 });
 const TIRE =new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.9 });
 const HEAD = new THREE.MeshStandardMaterial({ color: 0xfff1cf, emissive: 0xffd9a0, emissiveIntensity: 1.1 });
 const TAIL_OFF = new THREE.MeshStandardMaterial({ color: 0x4a0c0c, emissive: 0xff2a1a, emissiveIntensity: 0.25 });
@@ -66,10 +67,30 @@ function buildVehicle(a) {
     bp(GEO.box, GLASS, L - 0.6, 0.9, W + 0.04, 0, H - 0.75, 0);
     wheelsAt([L / 2 - 1.5, -L / 2 + 2.4]);
   } else {
-    const h0 = 0.3, bodyH = 0.58, cabH = H - h0 - bodyH;
+    const h0 = 0.3, bodyH = 0.58, shape = a.shape ?? null;
+    let cabH = H - h0 - bodyH;
     paintParts.push(bp(GEO.box, paint, L, bodyH, W, 0, h0 + bodyH / 2, 0));
-    bp(GEO.box, GLASS, L * 0.5, cabH, W * 0.88, -L * 0.04, h0 + bodyH + cabH / 2, 0);
-    paintParts.push(bp(GEO.box, paint, L * 0.46, 0.05, W * 0.8, -L * 0.04, h0 + bodyH + cabH + 0.02, 0));
+    /* THE FIFTEEN CARS' SHAPE CUES (slice 26, carlook.js is the Classic look's half), all inside today's footprint: speed, a lower roof and a rear wing; braking, a taller, boxier cabin; handling, an open top (a low windscreen, a roll hoop, the seats) [invented, for Jay]. */
+    if (shape === "speed") {
+      cabH *= 0.78;
+      bp(GEO.box, GLASS, L * 0.46, cabH, W * 0.86, -L * 0.06, h0 + bodyH + cabH / 2, 0);
+      paintParts.push(bp(GEO.box, paint, L * 0.42, 0.05, W * 0.78, -L * 0.06, h0 + bodyH + cabH + 0.02, 0));
+      const wy = h0 + bodyH + 0.34, wx = -L / 2 + 0.3;
+      bp(GEO.box, DARK, 0.4, 0.05, W * 0.9, wx, wy, 0);
+      for (const s2 of [-1, 1]) bp(GEO.box, DARK, 0.08, 0.3, 0.08, wx, wy - 0.17, s2 * W * 0.3);
+    } else if (shape === "braking") {
+      cabH *= 1.18;
+      bp(GEO.box, GLASS, L * 0.56, cabH, W * 0.94, -L * 0.04, h0 + bodyH + cabH / 2, 0);
+      paintParts.push(bp(GEO.box, paint, L * 0.58, 0.07, W * 0.92, -L * 0.04, h0 + bodyH + cabH + 0.03, 0));
+    } else if (shape === "handling") {
+      const wh = cabH * 0.5;
+      bp(GEO.box, GLASS, 0.07, wh, W * 0.84, L * 0.1, h0 + bodyH + wh / 2, 0);
+      bp(GEO.box, DARK, 0.1, cabH * 0.7, W * 0.7, -L * 0.14, h0 + bodyH + cabH * 0.35, 0);
+      for (const s2 of [-1, 1]) bp(GEO.box, DARK, 0.5, 0.2, 0.34, -L * 0.02, h0 + bodyH + 0.1, s2 * W * 0.2);
+    } else {
+      bp(GEO.box, GLASS, L * 0.5, cabH, W * 0.88, -L * 0.04, h0 + bodyH + cabH / 2, 0);
+      paintParts.push(bp(GEO.box, paint, L * 0.46, 0.05, W * 0.8, -L * 0.04, h0 + bodyH + cabH + 0.02, 0));
+    }
     wheelsAt([L / 2 - 0.95, -L / 2 + 0.95]);
   }
   /* The lamps: white at the front, red at the back (bright when braking), amber at the four corners (lit while an indicator blinks). Low, as the 2D look sets them. */
@@ -79,7 +100,7 @@ function buildVehicle(a) {
     const tail = part(GEO.box, TAIL_OFF, 0.08, 0.16, 0.38, -L / 2 + 0.02, ly, (s * (W - 0.7)) / 2, false); body.add(tail); lamps.tail.push(tail);
     for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) { const b = part(GEO.box, AMBER_OFF, 0.07, 0.12, 0.2, x, ly - 0.02, (s * (W - 0.22)) / 2, false); b.userData.side = s; body.add(b); lamps.blink.push(b); }
   }
-  return { root, tilt, body, lamps, L, W, H, kind, paintParts, colour: paintOf(a) };
+  return { root, tilt, body, lamps, L, W, H, kind, paintParts, colour: paintOf(a), shape: a.shape ?? null, tier: a.tier ?? 0 };
 }
 
 /* A person: legs that swing, a hi-vis torso, a head; life size times a lift for the phone [invented, as the 2D look's minimum]. */
@@ -109,7 +130,7 @@ export function updateActors(A, actors, t, limit = actors.length) {
     const a = actors[i], id = a.id ?? `n${i}`;
     let e = A.byId.get(id);
     const kind = a.ped ? "ped" : a.kind ?? "car";
-    if (!e || e.kind !== kind || (kind !== "ped" && (e.L !== (a.length ?? CAR.length) || e.W !== (a.width ?? CAR.width)))) {
+    if (!e || e.kind !== kind || (kind !== "ped" && (e.shape !== (a.shape ?? null) || e.tier !== (a.tier ?? 0)) ) || (kind !== "ped" && (e.L !== (a.length ?? CAR.length) || e.W !== (a.width ?? CAR.width)))) {
       if (e) A.group.remove(e.root);
       e = a.ped ? buildPerson(a) : buildVehicle(a);
       e.root.userData = { kind: "actor", id };
