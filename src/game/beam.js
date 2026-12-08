@@ -2,7 +2,7 @@
    THE HEADLIGHT BEAMS, BY NIGHT (slice 20 made them; slice 24, Jay 4 December: "give all vehicles headlights that actually cast shadows. Right now only vehicles predicted you have to wait
    for have headlamps, and it makes it too obvious who you need to wait for. Keep the speed/direction having an affect on the projection of the beams").
 
-   EVERY VEHICLE has a beam, at night and never by day (daynight.js): cars, trucks, buses, parked cars, the player's own. Nothing in here reads who is relevant, a verdict or an opening, so a
+   EVERY VEHICLE has a beam, at night, at dusk at half the strength, and never by day (daynight.js BEAM_STRENGTH): cars, trucks, buses, parked cars, the player's own. Nothing in here reads who is relevant, a verdict or an opening, so a
    beam can never single anybody out (GAME.md rule 1): it is information about the vehicle, not about the player's decision.
 
    SPEED AND DIRECTION shape it. The REACH is the road covered in BEAM_S seconds at the vehicle's speed now [invented, for Jay], and never less than BEAM_MIN [invented], so a car at rest or
@@ -77,8 +77,8 @@ export function litPolygon(beam, fps, rays = RAYS_LIT) {
 /* The wedge: from a car's width at the nose to about a lane at the tip, half-widths in metres [invented]; alpha from ALPHA_NEAR at the car to nothing at the tip [invented]. */
 const HALF_NEAR = 1.0, HALF_FAR = 2.4, ALPHA_NEAR = 0.95;
 
-/* `poses` are the drawn poses of the frame; `fps` their footprints (given once a frame by the caller, who also draws the road users). `only` limits it to the vehicles drawn (a hidden one throws no light). */
-export function drawBeams(ctx, view, world, poses, only = null) {
+/* `strength` (daynight.js BEAM_STRENGTH): night's is 1, dusk's half of it (slice 27); every vehicle's beam is scaled by the same number, so none is singled out. `poses` are the drawn poses of the frame; `fps` their footprints (given once a frame by the caller, who also draws the road users). `only` limits it to the vehicles drawn (a hidden one throws no light). */
+export function drawBeams(ctx, view, world, poses, only = null, strength = 1) {
   const size = view.size, fps = footprints(poses);
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
@@ -99,7 +99,7 @@ export function drawBeams(ctx, view, world, poses, only = null) {
       ctx.closePath(); ctx.clip();
     }
     for (let i = 1; i <= n; i++) {
-      const a = ALPHA_NEAR * (1 - (i - 0.5) / n) ** 1.1;
+      const a = strength * ALPHA_NEAR * (1 - (i - 0.5) / n) ** 1.1;
       ctx.fillStyle = `rgba(255,236,176,${a.toFixed(3)})`;
       ctx.beginPath(); ctx.moveTo(L[i - 1][0], L[i - 1][1]); ctx.lineTo(L[i][0], L[i][1]); ctx.lineTo(R[i][0], R[i][1]); ctx.lineTo(R[i - 1][0], R[i - 1][1]); ctx.closePath(); ctx.fill();
     }
@@ -109,10 +109,11 @@ export function drawBeams(ctx, view, world, poses, only = null) {
 }
 
 /* THE NIGHT IN CLASSIC, one multiply layer under the beams (the 3D look lights its own night): the whole frame times a cool dusk blue [invented, for Jay]. */
-export function nightLayer(ctx, size) {
+export const LAYER = { night: "#4b5c8e", dusk: "#d9ae92" };   // dusk's is a lighter, warm one [invented, for Jay]
+export function nightLayer(ctx, size, time = "night") {
   ctx.save();
   ctx.globalCompositeOperation = "multiply";
-  ctx.fillStyle = "#4b5c8e";
+  ctx.fillStyle = LAYER[time] ?? LAYER.night;
   ctx.fillRect(-4, -4, size.w + 8, size.h + 8);
   ctx.restore();
 }

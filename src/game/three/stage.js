@@ -6,7 +6,7 @@
    `stage.frame(p)` is the whole of a frame: the camera, the light, every actor, every lens, one render. Nothing here is React state, and nothing is
    allocated per frame but what three.js itself does.
    The light is a DRAW (slice 24, daynight.js timeOf): by day a high white sun with short shadows and a bright sky, by night a low cool moon, a dark sky, lit windows and street lamps. `stage.setTime`
-   sets it once a round. The dusk the first slices were drawn in is retired.
+   sets it once a round. Dusk is the third draw (slice 27).
    ===================================================================== */
 import * as THREE from "three";
 import { newCamera, applyView, BACK } from "./view.js";
@@ -22,11 +22,13 @@ export function hasWebGL() {
   } catch { return false; }
 }
 
-/* THE TWO TIMES OF DAY [invented, for Jay; the night's moon is the first slices' dusk sun, cooled and dimmed]. Three r155 and later light physically (no legacy factor of pi), so the sketch's r128
+/* THE THREE TIMES OF DAY [invented, for Jay; the night's moon is the first slices' dusk sun, cooled and dimmed]. Three r155 and later light physically (no legacy factor of pi), so the sketch's r128
    intensities are scaled up by about pi. `at` is the direction to the light in Three's frame: a low one throws long shadows, a high one short ones. `windows` is the share of the facades' own lit-window
    intensity shown (a facade's emissive map is the lit windows only). */
 export const LOOKS = {
   day: { sky: 0xa9cdf0, hemiSky: 0xdfeaff, hemiGround: 0x6e6a55, hemi: 2.6, sun: 0xfff6e6, sunI: 6.4, at: new THREE.Vector3(-0.3, 0.92, -0.22).normalize(), exposure: 1.0, windows: 0 },
+  /* DUSK (slice 27): a low, warm, orange-pink sun, long shadows, a sky between day's and night's, the lamps and the windows lit [invented, for Jay]. */
+  dusk: { sky: 0x8a6a86, hemiSky: 0xa88aa0, hemiGround: 0x3a2f35, hemi: 1.7, sun: 0xff9a5c, sunI: 4.4, at: new THREE.Vector3(-0.75, 0.3, -0.5).normalize(), exposure: 1.0, windows: 1 },
   night: { sky: 0x080c18, hemiSky: 0x3a4a7e, hemiGround: 0x0b0d14, hemi: 1.3, sun: 0x9db6ff, sunI: 2.2, at: new THREE.Vector3(-0.55, 0.62, -0.42).normalize(), exposure: 1.0, windows: 1 },
 };
 const SHADOW_REACH = 70;   // m about the point the camera looks at [instrument: the frame is a few tens of metres across at the game's zoom]
@@ -64,7 +66,7 @@ export function createStage(canvas, { dpr = 2 } = {}) {
     get time() { return time; },
     /* THE TIME OF DAY, once a round: the sky and fog, the two lights, the exposure, the facades' lit windows and the lamps (built the first time it is night). */
     setTime(t) {
-      time = t === "night" ? "night" : "day";
+      time = t === "night" || t === "dusk" ? t : "day";
       const L = LOOKS[time];
       scene.background.set(L.sky); scene.fog.color.set(L.sky);
       hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGround); hemi.intensity = L.hemi;
@@ -72,8 +74,8 @@ export function createStage(canvas, { dpr = 2 } = {}) {
       renderer.toneMappingExposure = L.exposure;
       if (world) {
         world.group.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.emissiveMap) { m.userData.emi0 ??= m.emissiveIntensity; m.emissiveIntensity = L.windows ? m.userData.emi0 : 0; } });
-        if (time === "night" && !lamps && scn) { lamps = buildLamps(scn); world.group.add(lamps); }
-        if (lamps) lamps.visible = time === "night";
+        if (time !== "day" && !lamps && scn) { lamps = buildLamps(scn); world.group.add(lamps); }
+        if (lamps) lamps.visible = time !== "day";
       }
     },
     setScene(sc) {

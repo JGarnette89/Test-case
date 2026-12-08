@@ -371,6 +371,20 @@ export function laneStep(world, me, out, view) {
   const look = Math.max(30, want * LOOK);
   const settling = out.lcDone != null && t - out.lcDone < SETTLE;
 
+  /* THE PLAYER'S HORN (courtesy.js hornWanted, opt-in on world.hornYield): a courteous driver who has noticed it wants out of the player's lane, to the right if there is a lane there, else the left, and
+     changes only through `attempt`: the same gap, looks and caution as any change. A mid-change driver never reaches here; none with no lane to go to stays. */
+  if (out.hornWant && !settling && out.kind !== "bus") {
+    for (const dir of [1, -1]) {
+      const toLeg = beside(layout, leg, dir);
+      if (!toLeg || !layout.legs[toLeg] || layout.legs[toLeg].bay) continue;
+      const route = layout.routesFrom(toLeg).find((r) => layout.paths[r].intent === path.intent && fits(out, layout.paths[r], world.road?.lane));
+      if (!route) continue;
+      const s2 = out.s * (layout.paths[route].stopAt / path.stopAt), moved = attempt(world, out, path, { dir, to: layout.legs[toLeg].pos ?? layout.legs[toLeg].lane, toLeg, route, s2, nb: neighbours(world, out, toLeg, s2, route), horn: true }, T0);
+      return moved.lc && moved.lc !== out.lc ? { ...moved, lc: { ...moved.lc, horn: true }, hornMoves: (out.hornMoves ?? 0) + 1 } : moved;
+    }
+    return out;
+  }
+
   /* KEEP RIGHT. With no reason to be out of the curb lane, the clock
      runs from the moment the reason passed; at this driver's own return
      interval they move back, through the same gap acceptance and
@@ -820,6 +834,13 @@ function exitStep(world, out, layout, path, view) {
     if (turn > BESIDE_TURN || Math.abs(sep - LANE) > BESIDE_SEP) return null;
     return { dir, to: pos + dir, toLeg, route, s2, sep, nb: exitNeighbours(world, out, layout, toLeg, target.length - s2, route, s2) };
   };
+  /* THE PLAYER'S HORN, as on the approach (above): right if there is a lane, else left, through `attempt` and nothing else. */
+  if (out.hornWant) {
+    const o = option(1) ?? option(-1);
+    if (!o) return out;
+    const moved = attempt(world, out, path, { ...o, exit: true, horn: true }, T0);
+    return moved.lc && moved.lc !== out.lc ? { ...moved, lc: { ...moved.lc, horn: true }, hornMoves: (out.hornMoves ?? 0) + 1 } : moved;
+  }
   /* THE MOTIVE, as on the approach: held back by a slower car in this lane. */
   const leader = view?.leader;
   const held = leader && leader.id !== "line" && view.gap <= look && Math.min(want, leader.v ?? 0) <= want - 1;
@@ -981,6 +1002,7 @@ function attempt(world, out, path, best, T0) {
       /* Who they missed: until they notice, they do not brake for that car
          either (crossing.js, following). */
       unseen: missed ? nb.behind.id : null,
+      ...(best.horn ? { hornOk: { leadOk, lagOk, lagSurvivable } } : {}),
       caution, gap: Math.min(leadGap, lagGap), mandatory: !!best.mandatory, keepRight: !!best.keepRight,
       /* How tight, against what a COMPETENT driver (caution 1) would
          need: below 1 is a gap they would have refused. */

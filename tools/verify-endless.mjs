@@ -10,6 +10,7 @@
      6. THE BEST: written through storage, survives a reload of the adapter, replaced only by a longer one.
      7. THE TITLE: Endless is reachable and mounts.
      8-11 (slice 25, revised in slice 26 for fifteen cars): THE CARS, TODAY'S CAR UNTOUCHED, THE CHOICE AND EACH CAR'S BEST, SPEED AND THE SCREEN.
+     15 (slice 27): THE HORN THAT CLEARS THE ROAD. Section 11 also holds slice 27's meets a minute, on a corrected instrument (tools/lib/endless-drive.mjs runPinned).
      12-14 (slice 26): THE LANE CHANGE, THE STEERING CURVE, HOW THE FIFTEEN LOOK (every cue inside today's footprint).
    Usage: node tools/verify-endless.mjs [sections, e.g. 2 5]   (sections need the runs they read; all of them are made lazily)
    ===================================================================== */
@@ -19,6 +20,7 @@ import { hwTick, newHighway } from "../src/game/highway.js";
 import { newPlayer, stepPlayerOn, V_MAX, GRIP, BRAKE_MAX } from "../src/sim/player.js";
 import { highwayType, HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
 import { swimmer, runEndless, runPinned } from "./lib/endless-drive.mjs";
+import { hornChecks } from "./lib/slice27-check.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
 import { groundAt, CENTRE_Y } from "../src/iso/freecam.js";
@@ -509,7 +511,24 @@ if (on(11)) {
   }
   check(RUN_IDS.every((id) => rows[id].n >= 200), `the case arose: at least 200 one-second samples of the shaped count at each speed car's speed (fewest ${Math.min(...RUN_IDS.map((id) => rows[id].n))})`);
   check(RUN_IDS.every((id) => rows[id].held / rows[id].n >= 0.9), `shaping holds the wave's target in its 500 m window at every speed car's speed, the Longtail's included: ${RUN_IDS.map((id) => `${id} ${(100 * rows[id].held / rows[id].n).toFixed(0)}%`).join(", ")} (the bar 90% [invented])  [M, this run]`);
-  console.log(`      REPORTED, NOT ASSERTED: cars met a minute by car: ${RUN_IDS.map((id) => `${id} ${(rows[id].met / (rows[id].T / 60)).toFixed(1)}`).join(', ')} [M, this run]: the traffic a car meets is limited by the count the wave holds, and not by how fast the car goes  [M, tools/scratch/s25-met.mjs: widening the window to 1000 m met no more]`);
+  /* SLICE 27, LINE 6: THE MEETS A MINUTE, on a honest instrument. Slice 26 printed 16.3 (Fastback) and 10.8 (Longtail) here and read the fall as the placement band being crossed too fast. The cause was the instrument: runPinned pinned the car's SPEED after each step but did
+     not pass the car's own vmax, so stepDriver clamped the car's movement at V_MAX, 33 m/s, whatever it was pinned to (ground speed over 20 s: 32.9 m/s for both [M, tools/scratch/s27-probe3.mjs, 8 December]): the "Longtail at 333 km/h" met cars at 33 m/s. runPinned passes
+     inputsOf(car) now. Held at 90% of its top the car meets cars at its own speed, so a faster car meets more. REVISED, and the line it revises: the "REPORTED, NOT ASSERTED" statement that the traffic a car meets is limited by the count and not by how fast the car goes, which was a
+     reading of the broken instrument and is retired. */
+  const metRate = (id) => rows[id].met / (rows[id].T / 60);
+  console.log(`      cars met a minute at 90% of each car's top, wave 1, 4 seeds, 4 minutes each: ${RUN_IDS.map((id) => `${id} ${metRate(id).toFixed(1)}`).join(', ')}  [M, this run]`);
+  check(RUN_IDS.every((id) => metRate(id) >= 1), `the case arose: every speed car met cars (fewest ${Math.min(...RUN_IDS.map(metRate)).toFixed(1)} a minute)  [M, this run]`);
+  check(["wingedhatch", "gt", "longtail"].every((id) => metRate(id) >= metRate("fastback")), `at wave 1, at 90% of each speed car's top, every car faster than the Fastback (the slower Hatch is outside the goal) meets at least as many cars a minute as the Fastback does at its own 90% (the goal [invented, for Jay]): ${RUN_IDS.map((id) => `${id} ${metRate(id).toFixed(1)}`).join(", ")}  [M, this run]`);
+  {
+    const seen5 = []; let T5 = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const seen = new Set(); runPinned(newEndless(seed, { car: "fastback", wave: 5 }), CARS.fastback, { frac: 0.9, secs: SECS, hook: (e) => { const w = e.world, mp = poseOf(w, e.me); for (const a of w.actors) if (!a.player && !a.parked && !a.shadow && !a.offLane) { const p = poseOf(w, a); if (Math.hypot(p.x - mp.x, p.y - mp.y) < 30) seen.add(a.id); } } });
+      seen5.push(seen.size); T5 += SECS;
+    }
+    const m5 = seen5.reduce((s, x) => s + x, 0) / (T5 / 60);
+    console.log(`      the Fastback at wave 5: ${m5.toFixed(1)} cars met a minute against ${metRate("fastback").toFixed(1)} at wave 1  [M, this run]`);
+    check(m5 > metRate("fastback"), `"thicker and thicker": the Fastback meets more cars a minute at wave 5 (${m5.toFixed(1)}) than at wave 1 (${metRate("fastback").toFixed(1)})  [M, this run]`);
+  }
   const pl = rows.longtail.placed;
   check(pl.length >= 50, `the case arose: shaping placed ${pl.length} cars around the Longtail, each judged in the state it first existed in  [M, this run]`);
   check(pl.filter((p) => p.inView && p.dist <= SIGHT_HYPER).length === 0 && Math.min(...pl.map((p) => p.dist)) > SIGHT_HYPER, `at the Longtail's top (333 km/h held, 90%) nothing was placed inside the view polygon where the screen shows it, and none within the camera's sight (${SIGHT_HYPER.toFixed(0)} m): the nearest was ${Math.min(...pl.map((p) => p.dist)).toFixed(0)} m  [M, this run]`);
@@ -586,6 +605,12 @@ if (on(14)) {
   check(new Set(CAR_IDS.map((id) => CARS[id].colour)).size === 15 && fam.every((f) => new Set(f).size === 3), "the case arose: fifteen distinct paints, three distinct shades in each tier");
   const mean = fam.map((f) => f.map(hue).reduce((x, y) => x + y, 0) / 3), gaps = mean.flatMap((h, i) => mean.slice(i + 1).map((g) => Math.min(Math.abs(h - g), 360 - Math.abs(h - g))));
   check(spread.every((x) => x < 30) && Math.min(...gaps) > 25 && fam.every((f) => f.map(lum).sort((x, y) => x - y).every((v, i, a) => i === 0 || v - a[i - 1] > 15)), `a colour family per tier: the three shades of a tier are within ${Math.max(...spread).toFixed(0)} degrees of hue (under 30) and differ in lightness, and the tiers' hues are at least ${Math.min(...gaps).toFixed(0)} degrees apart (over 25)  [instrument: hue and luma of the hex]`);
+}
+
+/* ---------------------------------------------------------------- 15 (slice 27: the horn that clears the road; its lines are in tools/lib/slice27-check.mjs, which runs alone as tools/lib/slice27-run.mjs) */
+if (on(15)) {
+  console.log("\n15. THE HORN THAT CLEARS THE ROAD: a honk is a request the driver ahead decides on; the charges; the world is today's with the flag absent");
+  await hornChecks(check);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

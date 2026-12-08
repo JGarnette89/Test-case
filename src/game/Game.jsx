@@ -23,7 +23,7 @@ import { Play, RotateCcw, ChevronRight, Eye, Infinity as InfinityIcon } from "lu
 import { readJSON, writeJSON, Storage } from "../storage.js";
 import { drawReasoning } from "./reason.js";
 import { drawBeams, nightLayer } from "./beam.js";
-import { timeOf } from "./daynight.js";
+import { timeOf, BEAM_STRENGTH } from "./daynight.js";
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
 import { withGameBody } from "./look.js";
 import { SET_SIZE } from "./rounds.js";
@@ -131,8 +131,8 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
   const sc = gameScene(def);
   /* THE 3D LOOK (slice 16): a WebGL canvas under this one, when the screen gave one and the device can. With none, or when the context cannot be made, drawFrame (the classic look) paints the whole frame and covers it. */
   const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
-  const night = timeOf(def.seed) === "night";   // the round's own draw of day or night (daynight.js)
-  if (stage) { stage.setScene(sc); stage.setTime(night ? "night" : "day"); }
+  const time = timeOf(def.seed), strength = BEAM_STRENGTH[time];   // the round's own draw of day or night (daynight.js)
+  if (stage) { stage.setScene(sc); stage.setTime(time); }
   let rs = rs0;
   sc.world = rs.world; sc.me = rs.me;
   /* THE TAPE (slice 13): the world and the car on every tick from the freeze, kept as references to the world objects the sim already made (as round.js keeps the
@@ -334,7 +334,7 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
       /* THE 3D LOOK: the same camera, actors, clock and lights the classic frame is given (the camera is derived from the projector, three/view.js), the shake carried as a pixel offset; then what drawFrame draws OVER the world, by drawFrame itself (three/overlay.js). */
       stage.frame({ size, k, cam, rot: cam.rot, offset: shk, actors, t: frameScene.t, lights: world.lights });
       drawOverlays(over, size, frameScene);
-    } else { drawFrame(ctx, size, frameScene, { look: "game" }); if (night) nightLayer(ctx, size); }   // the game's own paint for people, signs and intersections (iso/gamelook.js)
+    } else { drawFrame(ctx, size, frameScene, { look: "game" }); if (strength) nightLayer(ctx, size, time); }   // the game's own paint for people, signs and intersections (iso/gamelook.js)
 
     /* THE SKID MARKS: over the road, AFTER the cars (drawFrame is one painter's pass this slice may not edit, so they cannot go under
        the cars). Low alpha dark lines; they stop short of the player's own footprint (stage.js SKID_REAR), so nothing is drawn across
@@ -365,7 +365,7 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
     }
     ctx.restore();
     /* THE HEADLIGHT BEAMS (slice 24, beam.js), BY NIGHT ONLY: every vehicle's, cut by the others' footprints, reaching as far as it travels in 2 s (never under 8 m). Nothing about who must wait is read: information, never the answer. */
-    if (night) drawBeams(ctx, { ...view, size }, world, actors);
+    if (strength) drawBeams(ctx, { ...view, size }, world, actors, null, strength);
     /* THE RELEVANT TRAFFIC, ringed (stage.js relevantIds: conflicts with the player's route, not past it, and at its line, in the box or
        arriving within a few seconds), recomputed from the drawn world every frame, as MapRoad rings a picked driver. */
     if (rs.phase !== "gone") {
@@ -493,8 +493,8 @@ export function runReplay({ canvas, gl = null, run, onDone, raf: schedule = requ
   const ctx = canvas.getContext("2d"), { tape, def } = run;
   const sc = gameScene(def), body = newBody();
   const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
-  const night = timeOf(def.seed) === "night";
-  if (stage) { stage.setScene(sc); stage.setTime(night ? "night" : "day"); }
+  const time = timeOf(def.seed), strength = BEAM_STRENGTH[time];
+  if (stage) { stage.setScene(sc); stage.setTime(time); }
   const t0 = tape[0].t, t1 = tape[tape.length - 1].t;
   let start = 0, lastAt = 0, handle = 0, stopped = false, shown = null, i = 0;
   const closeRect = (size) => ({ x: size.w - CLOSE_RECT.w - CLOSE_RECT.margin, y: CLOSE_RECT.margin, w: CLOSE_RECT.w, h: CLOSE_RECT.h });
@@ -526,9 +526,9 @@ export function runReplay({ canvas, gl = null, run, onDone, raf: schedule = requ
     const cam = { x: shown.x, y: shown.y, z: 0, rot: shown.rot }, k = shown.k;
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t: world.t + carry, lights: world.lights };
     if (stage) { ctx.clearRect(0, 0, size.w, size.h); stage.frame({ size, k, cam, rot: cam.rot, actors, t: frameScene.t, lights: world.lights }); drawOverlays(over, size, frameScene); }
-    else { drawFrame(ctx, size, frameScene, { look: "game" }); if (night) nightLayer(ctx, size); }
+    else { drawFrame(ctx, size, frameScene, { look: "game" }); if (strength) nightLayer(ctx, size, time); }
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
-    if (night) drawBeams(ctx, { ...view, size }, world, actors);
+    if (strength) drawBeams(ctx, { ...view, size }, world, actors, null, strength);
     drawReasoning(ctx, { ...view, size }, { def, me, decision: run.decision, tape }, world);
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     ctx.fillStyle = AMBER; ctx.font = `700 22px ${FONT}`;

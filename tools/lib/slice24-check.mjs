@@ -8,10 +8,11 @@ import * as THREE from "three";
 import { TYPES, SIGNAL_TYPES } from "../../src/game/rounds.js";
 import { toDecision, press, roundTick } from "../../src/game/round.js";
 import { relevantIds } from "../../src/game/stage.js";
-import { beamsOf, footprints, litPolygon, drawBeams, reachOf, BEAM_MIN, BEAM_S } from "../../src/game/beam.js";
+import { beamsOf, footprints, litPolygon, drawBeams, reachOf, BEAM_MIN, BEAM_S, LAYER } from "../../src/game/beam.js";
 import { inPolygon, newHighway, highwayType } from "../../src/game/highway.js";
 import { newEndless, enTick } from "../../src/game/endless.js";
-import { timeOf, P_NIGHT } from "../../src/game/daynight.js";
+import { timeOf, NIGHT_BELOW, DUSK_BELOW, BEAM_STRENGTH, HAZE } from "../../src/game/daynight.js";
+import { C } from "../../src/theme.js";
 import { carriedPose } from "../../src/sim/crossing.js";
 import { parkedPoses } from "../../src/sim/parking.js";
 import { driverPose, carriedPlayer } from "../../src/sim/drive.js";
@@ -74,35 +75,53 @@ export async function slice24Checks(check) {
   /* ---------------------------------------------------------------- 1. day and night */
   console.log("  29.1 DAY OR NIGHT, from the seed (Jay, 4 December)");
   {
-    let same = true, share = 0;
-    for (let s = 1; s <= 1000; s++) { if (timeOf(s) !== timeOf(s)) same = false; if (timeOf(s) === "night") share++; }
+    /* REVISED in slice 27 (Jay, 8 December: "Add a Dusk light level, so users get one of 3 each time"): the three lines below, which were "both times occur", "the night share is within 0.30 to 0.40 (P_NIGHT)" and "by day no beam is drawn: every drawBeams call is guarded by `if (night)`". */
+    let same = true; const shares = { day: 0, dusk: 0, night: 0 };
+    for (let s = 1; s <= 1000; s++) { if (timeOf(s) !== timeOf(s)) same = false; shares[timeOf(s)]++; }
     check(same, "timeOf is deterministic: the same seed gives the same time, over seeds 1 to 1000");
-    check(share >= 1 && share <= 999, `CASE AROSE: both times occur over seeds 1 to 1000 (${share} night) [M, this run]`);
-    check(share / 1000 >= 0.30 && share / 1000 <= 0.40, `over 1000 seeds the night share is within 0.30 to 0.40 (${(share / 10).toFixed(1)}%, P_NIGHT ${P_NIGHT}) [M, this run]`);
-    /* by day no beam is drawn: every drawBeams call in the screens is under `if (night)`, and there are calls to guard (source text) */
+    check(Object.values(shares).every((n) => n >= 1) && Object.values(shares).reduce((a, b) => a + b, 0) === 1000, `CASE AROSE: all three times occur over seeds 1 to 1000 (${shares.day} day, ${shares.dusk} dusk, ${shares.night} night, and nothing else) [M, this run]`);
+    check(Object.values(shares).every((n) => n / 1000 >= 0.30 && n / 1000 <= 0.37) && Math.abs(NIGHT_BELOW - 1 / 3) < 1e-12 && Math.abs(DUSK_BELOW - 2 / 3) < 1e-12, `over 1000 seeds each of day, dusk and night is within 0.30 to 0.37 (${shares.day / 10}%, ${shares.dusk / 10}%, ${shares.night / 10}%; the thresholds 1/3 and 2/3) [M, this run]`);
+    /* by day no beam is drawn: every drawBeams call in the screens is under `if (strength)`, strength is BEAM_STRENGTH of the time, and day's is 0 (source text) */
     const gsrc = readFileSync(new URL("../../src/game/Game.jsx", import.meta.url), "utf8"), hsrc = readFileSync(new URL("../../src/game/HighwayRun.js", import.meta.url), "utf8");
-    const calls = (gsrc.match(/drawBeams\(ctx/g) ?? []).length + (hsrc.match(/drawBeams\(ctx/g) ?? []).length, guarded = (gsrc.match(/if \(night\) drawBeams\(ctx/g) ?? []).length + (hsrc.match(/if \(night\) drawBeams\(ctx/g) ?? []).length;
+    const calls = (gsrc.match(/drawBeams\(ctx/g) ?? []).length + (hsrc.match(/drawBeams\(ctx/g) ?? []).length, guarded = (gsrc.match(/if \(strength\) drawBeams\(ctx/g) ?? []).length + (hsrc.match(/if \(strength\) drawBeams\(ctx/g) ?? []).length;
+    const reads = (gsrc.match(/strength = BEAM_STRENGTH\[time\]/g) ?? []).length + (hsrc.match(/strength = BEAM_STRENGTH\[time\]/g) ?? []).length;
     check(calls >= 3, `CASE AROSE: the screens call drawBeams (${calls} calls: the round, its replay and the highway drive) [M, this run]`);
-    check(guarded === calls, `by day no beam is drawn: every one of the ${calls} drawBeams calls is guarded by \`if (night)\` (source text)`);
+    check(guarded === calls && reads === 3 && BEAM_STRENGTH.day === 0 && BEAM_STRENGTH.dusk === 0.5 * BEAM_STRENGTH.night && BEAM_STRENGTH.night === 1, `by day no beam is drawn: every one of the ${calls} drawBeams calls is guarded by \`if (strength)\`, each screen's strength is BEAM_STRENGTH[time] (${reads} reads), and the table is day 0, dusk 0.5, night 1 (source text and the table)`);
     check((gsrc.match(/timeOf\(def\.seed\)/g) ?? []).length === 2 && (hsrc.match(/timeOf\(def\.seed\)/g) ?? []).length === 1, "each screen reads the time from its own def's seed through the one timeOf: the round, its replay, and the highway drive (which is also the merge round and Endless) (source text)");
     /* by night every vehicle has a beam */
     let veh = 0, miss = [], total = 0;
     for (const f of frames()) { const b = beamsOf(f.world, f.poses), vs = f.poses.filter((p) => !p.ped); veh += vs.length; total++; for (const p of vs) if (b.filter((x) => x.id === p.id).length !== 1) miss.push(`${f.tg} ${p.id}`); if (b.length !== vs.length) miss.push(`${f.tg} count ${b.length}/${vs.length}`); }
     check(veh >= 500, `CASE AROSE: ${veh} vehicles over ${total} sampled frames (at least 500) [M, this run]`);
     check(miss.length === 0, `by night every vehicle has exactly one beam: cars, trucks, buses, parked cars and the player's${miss.length ? ` -- not ${miss.slice(0, 4).join("; ")}` : ""}`);
-    /* the sim is identical by day and by night: drawing a night frame between ticks reads the world and writes nothing; 20 sampled ticks, the world's own state hashed with and without the drawing */
+    /* SLICE 27, LINE 9 (new; the line above is slice 24's, and stands as it was): every vehicle's beam is DRAWN at dusk and at night, at the strength of its time, and by day none is. Each vehicle of the sampled frames is drawn alone at night's strength and at dusk's. */
+    let drawnN = 0, drawnD = 0, notDrawn = [], ratioBad = [], pairs9 = 0, k9 = 0;
+    for (const f of frames()) {
+      if (k9++ % 4) continue;
+      for (const p of f.poses.filter((q) => !q.ped)) {
+        const one = (s) => { const c = recorder(); drawBeams(c, PLANE, f.world, f.poses.filter((q) => q.id === p.id), null, s); return c.fills; };
+        const n = one(BEAM_STRENGTH.night), d = one(BEAM_STRENGTH.dusk);
+        if (n.length > 0) drawnN++; if (d.length > 0) drawnD++;
+        if (n.length === 0 || d.length !== n.length) notDrawn.push(`${f.tg} ${p.id} night ${n.length} dusk ${d.length}`);
+        else { pairs9++; const al = (s) => Number(/,([0-9.]+)\)$/.exec(s)[1]); if (Math.abs(al(d[0]) * 2 - al(n[0])) > 0.0025) ratioBad.push(`${f.tg} ${p.id} ${al(d[0])} vs ${al(n[0])}`); }
+      }
+    }
+    check(drawnN >= 100, `CASE AROSE: ${drawnN} vehicles drawn alone at night's strength over every fourth sampled frame, ${drawnD} of them at dusk's (at least 100) [M, this run]`);
+    check(notDrawn.length === 0, `every vehicle's beam is drawn at dusk as at night: the same strips on each of the ${pairs9} vehicles${notDrawn.length ? ` -- not ${notDrawn.slice(0, 4).join("; ")}` : ""}`);
+    check(pairs9 >= 100 && ratioBad.length === 0, `dusk's strength is half of night's: the first strip's alpha at dusk is half of night's on each of the ${pairs9} vehicles (to the 3 decimals the fill carries)${ratioBad.length ? ` -- not ${ratioBad.slice(0, 4).join("; ")}` : ""}`);
+    /* the sim is identical by day, dusk and by night: drawing a night or dusk frame between ticks reads the world and writes nothing (by day the screens draw nothing: the guard line above); 20 sampled ticks, the world's own state hashed with and without the drawing. REVISED in slice 27: the frame is drawn at both strengths. */
     const type = TYPES[0], seed = type.pools.wait[0], hash = (w) => JSON.stringify(w.actors.map((a) => [a.id, +a.s.toFixed(6), +a.v.toFixed(6), a.k ?? 0]));
-    let A = toDecision(type, seed, type.cars), B = toDecision(type, seed, type.cars), diff = 0, drew = 0;
+    let A = toDecision(type, seed, type.cars), B = toDecision(type, seed, type.cars), diff = 0, drew = 0, drewD = 0;
     for (let i = 0; i < 200 && !A.end && !B.end; i++) {
       if (A.phase === "frozen") { A = press(A); B = press(B); }
       A = roundTick(A); B = roundTick(B);
       if (i % 10 === 0) {
-        const ctx = recorder(); drawBeams(ctx, PLANE, B.world, posesOf(B.world)); drew += ctx.fills.length > 0 ? 1 : 0;
+        const ctx = recorder(); drawBeams(ctx, PLANE, B.world, posesOf(B.world), null, BEAM_STRENGTH.night); drew += ctx.fills.length > 0 ? 1 : 0;
+        const cd = recorder(); drawBeams(cd, PLANE, B.world, posesOf(B.world), null, BEAM_STRENGTH.dusk); drewD += cd.fills.length > 0 ? 1 : 0;
         if (hash(A.world) !== hash(B.world)) diff++;
       }
     }
-    check(drew >= 18, `CASE AROSE: a night frame was drawn at ${drew} of 20 sampled ticks (at least 18) [M, this run]`);
-    check(diff === 0, "the sim is identical with a night frame drawn between its ticks and without: 20 sampled ticks, every car's place and speed the same (drawing reads the world and writes nothing)");
+    check(drew >= 18 && drewD >= 18, `CASE AROSE: a night frame was drawn at ${drew} and a dusk frame at ${drewD} of 20 sampled ticks (at least 18 each) [M, this run]`);
+    check(diff === 0, "the sim is identical with a night and a dusk frame drawn between its ticks and without: 20 sampled ticks, every car's place and speed the same (drawing reads the world and writes nothing); by day nothing is drawn (REVISED, slice 27: dusk added)");
     const simDir = ["sim", "core", "map"].flatMap((d) => readdirRec(new URL(`../../src/${d}/`, import.meta.url)));
     check(simDir.length > 50 && !simDir.some((f) => /daynight|timeOf|beam\.js/.test(readFileSync(f, "utf8"))), `no file of src/sim, src/core or src/map (${simDir.length} read) names the time of day or the beams: the sim cannot depend on them (source text)`);
   }
@@ -116,12 +135,12 @@ export async function slice24Checks(check) {
       for (const p of vs) if (!bs.some((b) => b.id === p.id)) noBeam.push(`${f.tg} ${p.id}`);
       const R = bs.filter((b) => f.rel.has(b.id)), O = bs.filter((b) => !f.rel.has(b.id));
       relN += R.length; otherN += O.length;
-      const first = (b) => { const c = recorder(); drawBeams(c, PLANE, { ...f.world, actors: f.world.actors }, f.poses.filter((p) => p.id === b.id)); return c.fills; };
+      const first = (b, s = 1) => { const c = recorder(); drawBeams(c, PLANE, { ...f.world, actors: f.world.actors }, f.poses.filter((p) => p.id === b.id), null, s); return c.fills; };   // REVISED, slice 27: at a strength (night 1, dusk 0.5)
       for (const r of R) for (const o of O) {
         if (Math.abs(r.v - o.v) > 0.05) continue;
         pairs++;
         if (Math.abs(r.reach - o.reach) > 0.2) badReach.push(`${f.tg} ${r.id}/${o.id} ${r.reach.toFixed(2)} vs ${o.reach.toFixed(2)}`);
-        if (pairs % 7 === 0) { const a = first(r), c = first(o); if (a[0] !== c[0] || Math.abs(a.length - c.length) > 1) badBright.push(`${f.tg} ${r.id}/${o.id}`); }
+        if (pairs % 7 === 0) for (const s of [BEAM_STRENGTH.night, BEAM_STRENGTH.dusk]) { const a = first(r, s), c = first(o, s); if (a[0] !== c[0] || Math.abs(a.length - c.length) > 1) badBright.push(`${f.tg} ${r.id}/${o.id} at strength ${s}`); }
       }
     }
     check(relN >= 50 && otherN >= 50, `CASE AROSE: ${relN} beams on cars the round marks relevant and ${otherN} on cars it does not (at least 50 each) [M, this run]`);
@@ -237,7 +256,7 @@ export async function slice24Checks(check) {
   /* ---------------------------------------------------------------- 5. the 3D shadow stays on the road */
   console.log("  29.5 THE 3D SHADOW TOUCHES THE CAR (Jay, 4 December: \"floating out of place, offset ... not attached to the vehicle\")");
   {
-    const sun = LOOKS.night.at.clone(), sunDay = LOOKS.day.at.clone();
+    const sun = LOOKS.night.at.clone(), sunDay = LOOKS.day.at.clone(), sunDusk = LOOKS.dusk.at.clone();   // REVISED, slice 27: dusk joins night and day
     /* The shadow of a set of meshes on the road: the convex hull of their box corners projected along the light onto y = 0 (the shadow of a convex body is the hull of its vertices' shadows). */
     const hullOf = (pts) => {
       const P = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), H = [];
@@ -268,7 +287,7 @@ export async function slice24Checks(check) {
       const e = mk(lean), casters = e.root.children.filter((m) => m.isMesh && m.castShadow && m.material.colorWrite === false), visible = [];
       e.body.traverse((m) => { if (m.isMesh) visible.push(m); });
       check(casters.length >= 2 && visible.length >= 2 && visible.every((m) => !m.castShadow), `CASE AROSE (${id}): ${casters.length} shadow casters at rest on the root and ${visible.length} visible body parts that cast nothing themselves`);
-      for (const at of [sun, sunDay]) {
+      for (const at of [sun, sunDay, sunDusk]) {
         const sh = shadowOf(casters, at), r0 = shadowOf(rest.root.children.filter((m) => m.isMesh && m.castShadow && m.material.colorWrite === false), at), vis = shadowOf(visible, at);
         tested++;
         if (Math.hypot(sh.c[0] - r0.c[0], sh.c[1] - r0.c[1]) > 0.02) offs.push(`${id} ${Math.hypot(sh.c[0] - r0.c[0], sh.c[1] - r0.c[1]).toFixed(3)} m`);
@@ -278,16 +297,38 @@ export async function slice24Checks(check) {
         const away = [-at.x, -at.z], al = Math.hypot(away[0], away[1]), u = [away[0] / al, away[1] / al];
         const sx = Math.abs(u[0] * right[0] + u[1] * right[1]) > Math.abs(u[0] * fwd[0] + u[1] * fwd[1]) ? right : fwd, half = sx === right ? W / 2 : L / 2, dir = Math.sign(u[0] * sx[0] + u[1] * sx[1]);
         const edge = [sx[0] * dir * half, sx[1] * dir * half], beyond = [edge[0] + sx[0] * dir * 0.3, edge[1] + sx[1] * dir * 0.3];
-        if (!inHull(sh.hull, edge) || !inHull(sh.hull, beyond)) touchBad.push(`${id} ${at === sun ? "night" : "day"}`);
+        if (!inHull(sh.hull, edge) || !inHull(sh.hull, beyond)) touchBad.push(`${id} ${at === sun ? "night" : at === sunDusk ? "dusk" : "day"}`);
         if (lean && Math.hypot(vis.c[0] - r0.c[0], vis.c[1] - r0.c[1]) > 0.3) hover++;
         if (lean) seen++;
       }
     }
-    check(tested >= 18 && seen >= 12, `CASE AROSE: ${tested} shadows measured (3 vehicle kinds, rest and two leans, night and day sun), ${seen} of them leaning`);
-    check(hover >= 6, `CASE AROSE (the instrument sees the old defect): the shadow of the leaning body itself, as before this slice, is displaced more than 0.3 m from the body at rest in ${hover} of those ${seen} leaning shadows [M, this run]`);
+    check(tested >= 27 && seen >= 18, `CASE AROSE: ${tested} shadows measured (3 vehicle kinds, rest and two leans, night, day and dusk sun), ${seen} of them leaning (REVISED, slice 27: the bars were 18 and 12 with two suns, and are 27 and 18 with three)`);
+    check(hover >= 9, `CASE AROSE (the instrument sees the old defect): the shadow of the leaning body itself, as before this slice, is displaced more than 0.3 m from the body at rest in ${hover} of those ${seen} leaning shadows [M, this run]`);
     check(offs.length === 0, `a leaning or lifted vehicle's shadow is the shadow of the body at rest: its centroid is within 0.02 m of the at-rest one, on all ${tested}${offs.length ? ` -- not ${offs.slice(0, 4).join("; ")}` : ""}`);
     check(lowBad.length === 0, `the shadow-casting body is on the road: its lowest point is within 0.5 m of it, on all ${tested}${lowBad.length ? ` -- not ${lowBad.slice(0, 4).join("; ")}` : ""}`);
     check(touchBad.length === 0, `the car's shadow touches its footprint on the side away from the light: the footprint's far edge midpoint and the road 0.3 m beyond it are in the shadow, on all ${tested}${touchBad.length ? ` -- not ${touchBad.slice(0, 4).join("; ")}` : ""}`);
+  }
+
+  /* ---------------------------------------------------------------- 6. dusk (slice 27) */
+  console.log("  29.6 DUSK (slice 27; Jay, 8 December: \"Add a Dusk light level, so users get one of 3 each time\")");
+  {
+    const hex = (n) => [(n >> 16) & 255, (n >> 8) & 255, n & 255], css = (s) => (s.startsWith("#") ? hex(parseInt(s.slice(1), 16)) : /(\d+),(\d+),(\d+)/.exec(s).slice(1, 4).map(Number));
+    const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const Ld = LOOKS.dusk, Lday = LOOKS.day, Ln = LOOKS.night;
+    /* the 3D dusk: a LOW sun (the light's elevation, at.y, below day's and below night's moon: long shadows), WARM (red over green over blue), a sky between day's and night's, the windows lit */
+    check(Ld.at.y < Lday.at.y && Ld.at.y < Ln.at.y && Ld.at.y < 0.4, `the dusk sun is low: its elevation (the light's y, normalised) is ${Ld.at.y.toFixed(2)}, under day's ${Lday.at.y.toFixed(2)} and night's ${Ln.at.y.toFixed(2)}, so its shadows are the longest (${(1 / Math.tan(Math.asin(Ld.at.y))).toFixed(1)} times the height) [M, this run]`);
+    const [r, g, b] = hex(Ld.sun);
+    check(r > g && g > b && Lday.sun !== Ld.sun, `the dusk sun is warm: orange-pink, red ${r} over green ${g} over blue ${b}`);
+    check(lum(hex(Ld.sky)) > lum(hex(Ln.sky)) && lum(hex(Ld.sky)) < lum(hex(Lday.sky)), `the dusk sky is between day's and night's: luminance ${lum(hex(Ld.sky)).toFixed(0)} against night's ${lum(hex(Ln.sky)).toFixed(0)} and day's ${lum(hex(Lday.sky)).toFixed(0)} [M, this run]`);
+    const ssrc = readFileSync(new URL("../../src/game/three/stage.js", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    check(Ld.windows === 1 && Lday.windows === 0 && /time !== "day" && !lamps && scn/.test(ssrc) && /lamps\.visible = time !== "day"/.test(ssrc), "the windows are lit at dusk (windows 1, day's 0) and the street lamps are built and shown at every time but day (source text, comments removed)");
+    /* Classic: a lighter, warm multiply layer */
+    const Ld2 = css(LAYER.dusk), Ln2 = css(LAYER.night);
+    check(lum(Ld2) > lum(Ln2) && Ld2[0] > Ld2[2] && Ln2[2] > Ln2[0], `Classic's dusk layer is lighter than night's (luminance ${lum(Ld2).toFixed(0)} against ${lum(Ln2).toFixed(0)}) and warm where night's is cool (dusk red ${Ld2[0]} over blue ${Ld2[2]}; night blue ${Ln2[2]} over red ${Ln2[0]})`);
+    /* the view cone's fog is darker than the ground of its own time: Classic's grass under the time's multiply layer, and for the 3D look the grass lit by the time's hemisphere light, one test for both */
+    const grass = css(C.grass), under = (layer) => grass.map((x, i) => (x * layer[i]) / 255);
+    const lits = { day: lum(grass), dusk: lum(under(Ld2)), night: lum(under(Ln2)) };
+    for (const t of ["day", "dusk", "night"]) check(lum(css(HAZE[t].rgb)) < lits[t], `the view cone's fog reads at ${t}: its colour is darker than the ${t} ground (luminance ${lum(css(HAZE[t].rgb)).toFixed(0)} against ${lits[t].toFixed(0)}) [M, this run]`);
   }
   void newHighway; void highwayType;
 }
