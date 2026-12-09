@@ -3,7 +3,7 @@
    asked of the player as a sound twin at caution 1) says a sound driver would, and holds SWIM_OVER over the traffic around it, overtaking what is slower. It reads the sim's own state and nothing about what is coming.
    Same lane-keeping law and lane-change shape as tools/lib/highway-drive.mjs (imported where exported, restated where not).
    ===================================================================== */
-import { enTick } from "../../src/game/endless.js";
+import { enTick, STEER_K } from "../../src/game/endless.js";
 import { laneState, adjacent, gapOpen, ASSIST_LOW } from "../../src/game/highway.js";
 import { mergeOpen } from "../../src/game/merge.js";
 import { LC_TIME } from "../../src/sim/lanechange.js";
@@ -19,6 +19,7 @@ export const SWIM_OVER = 20 / 3.6;   // m/s: the spec's "20 km/h over the traffi
 export const AROUND = [-100, 200];   // m behind and ahead of the player, along its road, that count as "the traffic around it" [instrument]
 export const MAX_AIM = 1.3;          // of the posted limit: where the swimmer stops wanting more [instrument]
 const SIGNAL_FOR = 2.1, CHECK_BEFORE = 0.6;   // as highway-drive.mjs [instrument]
+const TAU_LATERAL = 1.0, SWAY_MAX = 4.0;   // the sideways-speed plant's lane-keeping time constant (s) and the finger's full sideways speed for a car of the sim's grip (m/s) [instrument; SWAY_MAX restates slice 33's 4.0, invented, for Jay]
 const WN = 0.7, ZETA = 0.9;                    // the lane-keeping law's natural frequency and damping [instrument]
 const smooth = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p));
 
@@ -83,7 +84,15 @@ export function swimmer({ flatOut = false, bias = 0, car = null, aimOfTop = 0.9,
     const kappa = ((((h1 - h0 + 180) % 360) + 360) % 360 - 180) * Math.PI / 180 / 15;
     const err = (me.off ?? 0) - lateral;
     ei = Math.max(-2, Math.min(2, ei + err * DT));   // an integral term, for what the feedforward does not know of the lane's own arc [instrument]
-    const steer = Math.max(-1, Math.min(1, (kappa * Math.max(me.v, 5)) / wmax - err * kp - ei * kp * WN * 0.3 - (me.psi ?? 0) * kd));
+    let steer = Math.max(-1, Math.min(1, (kappa * Math.max(me.v, 5)) / wmax - err * kp - ei * kp * WN * 0.3 - (me.psi ?? 0) * kd));
+    /* SLICE 33: where the run has a car the finger sets the car's SIDEWAYS SPEED (src/game/sideways.js), not its turn rate, so the swimmer there steers as a player of that plant would: the sideways speed that closes the error over TAU_LATERAL plus the lane change's own
+       rate, as the fraction of the finger that makes it once the drag's curve (slice 26) has been undone. The road's curvature is the controller's own. The reference car's run (es.car null) keeps the law above, bit for bit. */
+    if (es.car) {
+      const x = plan?.moving ? (t - plan.t0) / LC_TIME : 2, rate = plan?.moving && x > 0 && x < 1 ? (plan.dir * LANE * 6 * x * (1 - x)) / LC_TIME : 0;
+      const u = Math.max(-1, Math.min(1, (rate - err / TAU_LATERAL) / (SWAY_MAX * (drives.grip / 6.0))));
+      steer = u; for (let i = 0; i < 8; i++) steer -= ((1 - STEER_K) * steer + STEER_K * steer ** 3 - u) / ((1 - STEER_K) + 3 * STEER_K * steer * steer);   // the inverse of shapeSteer, by Newton (monotone)
+      steer = Math.max(-1, Math.min(1, steer));
+    }
     return { steer: bias && t - (policy.t0 ??= t) > BIAS_AT ? Math.max(-1, Math.min(1, steer + bias)) : steer, slider: flatOut ? 1 : car && !follow ? sliderFor(Math.max(-1.5, Math.min(1.2, (aim - me.v) * 0.6)), me.v, me.grade ?? 0, inputsOf(car, me.v).power, car.drag) : speedSlider(me, world, aim / posted, null, drives), signal };
   };
   policy.closeCalls = closeCalls;
