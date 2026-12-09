@@ -73,11 +73,11 @@ export function courteous(d) {
 }
 
 /* THE PLAYER'S HORN, AS A REQUEST TO MAKE WAY (slice 27; opt-in on `world.hornYield`, absent is today's world exactly). The honked driver notices after their own registration delay (the observation axis,
-   as every noticing here), and whether they respond is `courteous` above: the same drivers who offer a signalling player a gap, one rule for who makes way. One who has noticed WANTS OUT of the player's
+   as every noticing here), and EVERY honked driver responds, the polite and the rest [Jay, 8 December, slice 29: "Make all drivers respond, not just the polite ones. This works as a game mechanic first above being totally realistic."]. One who has noticed WANTS OUT of the player's
    lane for COURTESY_FOR; whether and when they change is lanechange.js's own gap acceptance (`attempt`: gapFor, their caution, their checks), and a want no gap answers lapses. `me.hornAt` is the honk's
    time, put on the target by crossing.js from the player's own `honkAt`/`honkTo` (the path the sim's horns already take). */
 export function hornWanted(world, me) {
-  if (!world.hornYield || me.hornAt == null || me.player || !courteous(me)) return false;
+  if (!world.hornYield || me.hornAt == null || me.player) return false;
   const noticed = me.hornAt + REACTION_FLOOR + (deficitOf(me.ratings ?? {}, "observation").deficit ?? 0) * REGISTER_SPAN;
   return world.t >= noticed && world.t < noticed + COURTESY_FOR;
 }
