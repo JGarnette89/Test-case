@@ -80,3 +80,14 @@ Under 40 lines:
 - `s30-lowcam-day.png`, `s30-lowcam-dusk.png` and `s30-lowcam-night.png`: Endless in the low camera, with traffic ahead and the horizon.
 
 Commit in the worktree. Do not push.
+
+---
+
+## REVIEW OUTCOME (9 December 2026)
+
+Accepted with one fix (e40c7c4).
+
+- **Fixed: cars popped in through thin haze.** The low camera was given the view cone's cars (`vs.live`). The cone stops at `VIEW_RANGE` 300 m, nearer than the haze's end for 9 of the 15 cars (the Longtail's ends at 365 m), so a car the player was closing on appeared at 300 m, where the haze was only 64% to 94% of the way to total. With the low camera the stage is now given every actor. In perspective the depth buffer hides what is behind a truck and the fog hides what is far. New line in section 18: cars more than 10 m past 300 m reach the stage, 2191 car-frames over the run [M]. The +10 m is an instrument: the cone admits a car whose footprint reaches inside it, and a first version at +0 m passed with the old code (2 car-frames). Sabotaged with the old `shown`: the line fails at 0 car-frames, and the file is restored by SHA-1.
+- **Gates on the final tree.** verify-three, verify-check-runner, verify-screens and verify-core passed; verify-endless passed (338 lines). verify-rounds hit its 1200 s cap when it ran alongside the others, and passed when run alone (exit 0, ALL PASSED). verify-preroll was not run; it is red at baseline.
+- **Renders read (day, night):** a horizon about 42% down the screen and traffic ahead in the haze. At night the beams are off and the cars' lamps stay. The player's car fills much of the lower third and the sky is large. Both are Jay's call; `LOW_CAM` is one place.
+- **Open for Jay:** a frame-counter reading on the phone, with the device's state. Desktop SwiftShader readings say nothing about the phone. He should also say whether the low camera reads better than the chase camera for braking in time.
