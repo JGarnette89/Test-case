@@ -10,6 +10,7 @@
      6. THE BEST: written through storage, survives a reload of the adapter, replaced only by a longer one.
      7. THE TITLE: Endless is reachable and mounts.
      8-11 (slice 25, revised in slice 26 for fifteen cars): THE CARS, TODAY'S CAR UNTOUCHED, THE CHOICE AND EACH CAR'S BEST, SPEED AND THE SCREEN.
+     18 (slice 30): THE LOW CHASE CAMERA, a test (tools/lib/slice30-check.mjs; alone: node tools/lib/slice30-run.mjs).
      17 (slice 29): BRAKING YOU CAN ALWAYS USE (tools/lib/slice29-check.mjs); slice 29 also changes 15's discourteous lines (every driver answers the horn).
      15 (slice 27): THE HORN THAT CLEARS THE ROAD. Section 11 also holds slice 27's meets a minute, on a corrected instrument (tools/lib/endless-drive.mjs runPinned).
      12-14 (slice 26): THE LANE CHANGE, THE STEERING CURVE, HOW THE FIFTEEN LOOK (every cue inside today's footprint).
@@ -23,6 +24,7 @@ import { highwayType, HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, f
 import { swimmer, runEndless, runPinned } from "./lib/endless-drive.mjs";
 import { hornChecks } from "./lib/slice27-check.mjs";
 import { brakingChecks } from "./lib/slice29-check.mjs";
+import { lowCamChecks } from "./lib/slice30-check.mjs";
 import { strafeChecks, strafeContact, untouched as strafeUntouched, measure as strafeMeasure } from "./lib/slice28-check.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
@@ -633,6 +635,12 @@ if (on(16)) {
 if (on(17)) {
   console.log("\n17. BRAKING YOU CAN ALWAYS USE: a stopped car at the top of the screen is avoidable for all fifteen cars at every speed, the braking cars keep the best brakes, low speed is slice 28's");
   brakingChecks(check);   // the "behind you" report is 6 minutes of swimmer runs and is run alone: node tools/lib/slice29-run.mjs (behindReport)
+}
+
+/* ---------------------------------------------------------------- 18 (slice 30: the low chase camera test; its lines are in tools/lib/slice30-check.mjs, which runs alone as tools/lib/slice30-run.mjs) */
+if (on(18)) {
+  console.log("\n18. THE LOW CHASE CAMERA (a test): a haze per car past its stopping distance, a perspective camera 2.5 m up and 7 m behind, traffic placed beyond the haze, the top-down overlays left out, the other screens untouched");
+  await lowCamChecks(check);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

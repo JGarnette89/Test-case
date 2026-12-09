@@ -18,7 +18,8 @@ import { drawFrame } from "../iso/draw.js";
 import { createStage } from "./three/stage.js";
 import { overlayContext, drawOverlays } from "./three/overlay.js";
 import { viewOf } from "../iso/project.js";
-import { newChase, chaseStep, zoomFor } from "../iso/chase.js";
+import { newChase, chaseStep, zoomFor, UP_HEADING } from "../iso/chase.js";
+import { lowFog } from "./lowcam.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects, hornRect } from "./signalbuttons.js";
@@ -58,12 +59,16 @@ export function exitSigns(world, ex) {
   return out;
 }
 
-export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+/* SLICE 30, THE LOW CHASE CAMERA (lowcam.js; Endless and the 3D look only): with `low` and a stage, the frame is the perspective camera at the car, in the car's own haze, and the 2D overlays that are a top-down drawing -- the headlight beams,
+   the view-cone fog and the ghosts, the exit signs and the horn badge -- are not drawn (they do not fit a perspective view); the cars' own lamps in 3D, the HUD and a frame counter (median and 90th percentile of the last 90 frames, for Jay's phone) are. `makeStage` is createStage, replaceable by a check. */
+export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
-  const stage = gl ? createStage(gl) : null, over = overlayContext(ctx);
+  const stage = gl ? makeStage(gl) : null, over = overlayContext(ctx);
+  const lowOn = !!(low && stage && endless && car), haze = lowOn ? lowFog(hs0.car) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
+  let counter = "";
   const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
   if (stage) { stage.setScene(sc); stage.setTime(time); }
-  let hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, haze = null, mem = new Map();
+  let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, hzCanvas = null, mem = new Map();
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls(), held = new Set(), btnIds = new Set();
 
@@ -106,7 +111,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
   const tick = (now) => {
     if (stopped) return;
     const size = fit(), dt = lastAt ? Math.min(0.25, Math.max(0, (now - lastAt) / 1000)) : 0;
+    const raw = lastAt ? now - lastAt : 0;
     lastAt = now;
+    if (lowOn && raw > 0) { frames.push(raw); if (frames.length > 90) frames.shift(); if (frames.length >= 10 && (tickN++ % 15) === 0) { const q = frames.slice().sort((a, b) => a - b); counter = `${q[Math.floor(q.length / 2)].toFixed(1)} ms median · ${q[Math.floor(q.length * 0.9)].toFixed(1)} ms p90 · low cam`; } }
     if (held.size) ctl.keys(held, dt);
     owed += dt;
     const sp0 = performance.now();
@@ -133,7 +140,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
-    if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shown, t, lights: world.lights }); drawOverlays(over, size, frameScene); }
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: all, t, lights: world.lights, low: { heading: UP_HEADING - chase.rot, fogNear: haze.near, fogFar: haze.far } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shown, t, lights: world.lights }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
       /* THE CAR'S SHAPE CUE in the Classic look (carlook.js), over the shared renderer's car; the 3D look builds its own (three/actors.js). */
@@ -143,10 +151,10 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     }
     const poly = (c, pts) => { c.beginPath(); pts.forEach((q, i) => { const [x, y] = view.P(q.x, q.y, p.z ?? 0); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
     /* THE HEADLIGHT BEAMS (slice 24, beam.js), BY NIGHT: every vehicle in the view, cut by every other vehicle's footprint (the hidden ones cast their shadows too), before the fog so the fog covers what the eye cannot see. */
-    if (strength) drawBeams(ctx, { ...view, size }, world, all, new Set(shown.map((a) => a.id)), strength);
+    if (strength) drawBeams(ctx, { ...view, size }, world, lowOn ? [] : all, new Set(shown.map((a) => a.id)), strength);   // slice 30: with the low camera no vehicle is given, so no beam is drawn (a beam is a top-down drawing)
 
     /* THE EXIT'S SIGNS, in the world (before the haze: a sign a long way ahead is in the cone). */
-    for (const sg of exitSigns(world, hs.ex)) {
+    for (const sg of lowOn ? [] : exitSigns(world, hs.ex)) {
       const [x, y] = view.P(sg.x, sg.y, sg.z);
       if (x < -80 || x > size.w + 80 || y < -80 || y > size.h + 80) continue;
       const w = Math.max(54, 9 * k), h = Math.max(24, 3.4 * k);
@@ -158,7 +166,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
     }
     /* THE VIEW CONE (slice 21), as Commandos draws it: the world as it is inside the polygon the eye can see, and outside it the ground dark, cool and grey with a soft edge. The fog is solid on a scratch
        canvas with the polygon cut out of it (blurred, so the edge is soft), then laid over the picture. The cars outside the view were not drawn. */
-    const hz = (haze = haze ?? (win?.document ? win.document.createElement("canvas") : null));
+    const hz = lowOn ? null : (hzCanvas = hzCanvas ?? (win?.document ? win.document.createElement("canvas") : null));
     if (hz) {
       if (hz.width !== canvas.width || hz.height !== canvas.height) { hz.width = canvas.width; hz.height = canvas.height; }
       const hc = hz.getContext("2d"), dpr = canvas.width / size.w;
@@ -170,13 +178,14 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, raf: schedule =
       ctx.save(); ctx.globalAlpha = fog.alpha; ctx.drawImage(hz, 0, 0, size.w, size.h); ctx.restore();
     }
     /* THE GHOSTS: a road user that left the view, carried on in its lane at the speed it was last seen at, translucent with a dashed outline, fading over 3 s: never a live car. */
-    for (const g of vs.ghosts) {
+    for (const g of lowOn ? [] : vs.ghosts) {
       poly(ctx, footprintOf(ghostPose(world.course, g)));
       ctx.fillStyle = `rgba(214,226,240,${(0.34 * g.alpha).toFixed(3)})`; ctx.fill();
       ctx.setLineDash([6, 4]); ctx.strokeStyle = `rgba(255,255,255,${(0.9 * g.alpha).toFixed(3)})`; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
     }
 
     /* THE HUD, on the canvas. */
+    if (lowOn && counter) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 48, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 52); }
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     /* ENDLESS draws its score here, on the canvas: the distance in km to one decimal and the wave beside it, and nothing else of the examiner's voice. */
     const say = endless ? `${kmOf(hs.dist).toFixed(1)} km` : hs.said[hs.said.length - 1]?.text ?? "";
