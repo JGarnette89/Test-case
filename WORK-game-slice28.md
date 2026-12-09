@@ -95,3 +95,15 @@ Under 40 lines:
 - the sabotages.
 
 Commit in the worktree. Do not push.
+
+---
+
+## REVIEW OUTCOME (9 December)
+
+Accepted, merged from ad1d878.
+
+- **Diff read.** `input.strafe` in `stepPlayerOn` is opt-in, applies outside a box only, and is old-expression when absent or 0. Endless sends it only where the run has a car. The badge and `arrivalSeconds` are gone, with nothing else reading them.
+- **Reran alone, detached:** verify-wheel OK; verify-endless all passed, 147 ok, 0 FAILED [M, review run]. Section 16's measurements reproduce the executor's to the millisecond (Longtail 1.290 s to 1.150 s lane change; 1.104 m to 2.147 m in the first 0.5 s of full steer).
+- **The executor's derived set** ran in three parts across two container restarts (7, 30, then 42 by name). Everything ran and passed except verify-preroll, which is red at baseline 948e1b0 with the same line and is still open.
+- **Not done:** a render of an uncontrolled round (both rounds drawn were four-way stops), and a render of Endless side-stepping. The badge's exposure is verify-rounds' line: 70 relevant arriving cars over 128 observations [M].
+- **One choice made by the executor, not the spec:** no side-step inside an intersection box. That is harmless in Endless, which has no boxes on the highway.
