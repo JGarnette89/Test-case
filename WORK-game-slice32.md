@@ -47,4 +47,6 @@ The default is held as source text.
 
 The horizon still shows: NDC y is 0.142 on every frame [M].
 
-**Gates:** see below.
+**Gates on 342d460** (slices 31 and 32 together):
+- verify-rounds, run alone and directly: ALL PASSED, exit 0.
+- `node tools/check.mjs verify-check-runner verify-core verify-endless verify-highway verify-screens verify-three`: 6 of 6 passed, wall 1133 s, exit 0.

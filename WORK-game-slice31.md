@@ -153,7 +153,11 @@ Commit in the worktree. Do not push.
 - **The size of the reward could not be measured:** the pinned swimmer made 1 lane change in 8 minutes, so the "signals 2 s ahead against never" comparison holds almost nothing [M].
 - What can be said is derived: the chain never decays except by a full reset. A player who signals 2 s ahead every 10 s in traffic adds 0.2 a change and 1.2 a minute, reaching x5 in about 3.3 minutes; the score then grows 5 times as fast as the distance [D: from LINK_GOOD 2, MULT_PER 0.1, MULT_MAX 5, assuming a link at least every 12 s]. Jay's play will say whether that is too generous.
 
-**Gates on b967cde:** see the log lines appended below once the runs finish.
+**Gates on b967cde:** the derived set, 6 of 6 passed (verify-endless 1193 s).
+
+**Gates on 342d460** (the shipped tree, slices 31 and 32 together):
+- verify-rounds, run alone and directly: ALL PASSED, exit 0.
+- `node tools/check.mjs verify-check-runner verify-core verify-endless verify-highway verify-screens verify-three`: 6 of 6 passed, wall 1133 s, exit 0.
 
 **Left for later, recorded:**
 - locate.js names the next intersection one tick before the sim re-bases. One change falls on that tick in the quick runs and is set aside by name.
