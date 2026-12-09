@@ -233,7 +233,7 @@ export function whyRelevant(world, me, a) {
   /* "holds" (review, 25 November): the sim's own sound driver (caution 1) must yield to it, however far out. Without this, 24 of 108 wait
      seeds showed NO car at the freeze [M, verify-rounds, slice 5's first run]: the careful driver's conservative gap waits for a car more
      than ARRIVE_WITHIN out, and the player was asked to wait for something they were not shown. The car that makes it a wait round decides
-     the decision, so it is shown, with its seconds (arrivalSeconds), and the player judges whether to thread the needle. */
+     the decision, so it is shown, with no number (slice 28), and the player judges whether to thread the needle. */
   /* A car waiting in the box (slice 11b: the sim's `waitingLeft`) is asked at its line, as the round asks its opening (box.js lineTwin): the oncoming that makes it a wait is shown. */
   if (me.waitingLeft ? holdsBox(me, world, a, playerLight(null, me, world)) : blockedBy({ ...me, caution: 1 }, a, L, 1, world.t ?? 0, world.lights?.[me.k ?? 0]?.live ?? null)) return "holds";   // with the world's own actuated light (undefined on every map without a signal: the same call as before)
   return null;
@@ -271,22 +271,6 @@ export function stopOrder(world, me) {
     if (a.stoppedAt - prev > SAME_MOMENT) n++;
     prev = a.stoppedAt;
     out.push({ id: a.id, n, you: a.id === me.id || !!a.player, stoppedAt: a.stoppedAt });
-  }
-  return out;
-}
-
-/* THE SECONDS TO THE CONFLICT of a relevant car that is arriving and not in the order above: [{ id, secs }], whole seconds, from its
-   distance to the conflict and its speed (the same quantity whyRelevant's time filter reads). */
-export function arrivalSeconds(world, me) {
-  const k = me.k ?? 0, L = world.course?.at[k]?.layout;
-  if (!L) return [];
-  /* A merge round's number over a car behind is the time its own gap takes to close at its own speed (merge.js shownCars `secs`), whole seconds. */
-  if (laneOf(me, world)) return shownCars(me, world).filter((c) => c.rel === "behind").map((c) => ({ id: c.id, secs: Math.round(c.secs) }));
-  const numbered = new Set(stopOrder(world, me).map((r) => r.id)), out = [];
-  for (const a of atNode(world, world.actors, k)) {
-    const why = whyRelevant(world, me, a);
-    if (numbered.has(a.id) || !(why === "arriving" || (why === "holds" && a.v > AT_REST))) continue;
-    out.push({ id: a.id, secs: Math.round(theirIn(L, me, a) / a.v) });
   }
   return out;
 }

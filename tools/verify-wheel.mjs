@@ -273,5 +273,22 @@ console.log("\nOPT-IN GRIP AND BRAKES (input.grip, input.brake, slice 26): absen
   check(corner.length > 2000 && /import \{ CLEAN, GRIP \} from "\.\/player\.js"/.test(corner), "the case arose: corner.js was read and imports CLEAN and GRIP from player.js");
   check(/Math\.sqrt\(GRIP \/ kMax\)/.test(corner) && !/\b(input|inp|driven)\.(grip|brake)\b/.test(corner), "corner.js still reads GRIP for the traffic's corner speeds and never an input (no input.grip or input.brake read)");
 }
+/* SLICE 28: THE OPT-IN SIDE-STEP. `input.strafe` (m/s, signed) adds strafe x dt to the offset beside the heading's own, outside a box; absent or 0 the expression is the old one bit for bit. */
+console.log("\nOPT-IN SIDE-STEP (input.strafe, slice 28): absent it is the old offset, tick for tick; 1 m/s moves the car 1 m a second more");
+{
+  const road = { length: 20000, headingAt: () => 0, edges: { left: -5.4, right: 1.8 }, lane: 3.6, box: [250, 420], arcAt: () => 0 };
+  const sliderAt = (i) => (i < 500 ? 1 : i < 700 ? 0 : i < 900 ? -1 : 1), steerAt = (i, s) => (s >= 250 && s <= 420 ? 0.9 * Math.cos(i * 1.5) : 0.015 * Math.cos(i * 0.05));
+  const run = (extra, n = 1600) => { let me = newPlayer(0, -1.8, 0); const tr = [me]; for (let i = 0; i < n; i++) { me = stepPlayerOn(me, { steer: steerAt(i, me.s), slider: sliderAt(i), assist: 0, ...extra }, road, 0.05); tr.push(me); } return tr; };
+  const a = run({}), z = run({ strafe: 0 }), p = run({ strafe: 1 }, 40);
+  const inBoxTicks = a.filter((m) => m.s >= 250 && m.s <= 420).length;
+  check(Math.max(...a.map((m) => m.v)) >= 20 && inBoxTicks >= 20, `the case arose: the run reaches ${Math.max(...a.map((m) => m.v)).toFixed(1)} m/s and spends ${inBoxTicks} ticks inside the box's arc  [M, this run]`);
+  check(a.every((m, i) => JSON.stringify(m) === JSON.stringify(z[i])), `a world driven with strafe absent is identical, tick for tick (${a.length} ticks), to one driven with strafe: 0`);
+  /* in a straight, no-box stretch with the speed pinned and the wheel centred, 1 m/s is exactly 1 m a second of offset beyond 0 (stated here: 20 ticks of 0.05 s = 1 s) */
+  const straight = { length: 20000, headingAt: () => 0, edges: { left: -50, right: 50 }, lane: 3.6 };
+  const off = (strafe) => { let me = { ...newPlayer(0, 0, 0), v: 20 }; for (let i = 0; i < 20; i++) { me = stepPlayerOn(me, { steer: 0, slider: 0, assist: 0, strafe }, straight, 0.05); me = { ...me, v: 20 }; } return me.off; };
+  check(Math.abs((off(1) - off(0)) - 1) < 1e-9 && Math.abs((off(-2.5) - off(0)) + 2.5) < 1e-9 && off(0) === 0, `the case arose: strafe: 1 moves off by ${(off(1) - off(0)).toFixed(6)} m in a second more than 0 (the wheel centred, 20 m/s), -2.5 by ${(off(-2.5) - off(0)).toFixed(6)}, and 0 by ${off(0)}  [M, this run]`);
+  const inB = (st) => { let me = { ...newPlayer(300, 0, 0), v: 20 }; for (let i = 0; i < 10; i++) { me = stepPlayerOn(me, { steer: 0, slider: 0, assist: 0, strafe: st }, road, 0.05); me = { ...me, v: 20, s: 300 }; } return me.off; };
+  check(inB(1) === inB(0), "inside a box the side-step adds nothing (the offset there is the arc's own record)");
+}
 if (failed) { console.log(`\n${failed} FAILED`); process.exit(1); }
 console.log("\nOK: the car, the two controls and contact hold up; whether it feels right to drive is the phone's question.");
