@@ -1,5 +1,5 @@
 /* =====================================================================
-   THE LOW CHASE CAMERA, A TEST (slice 30; Jay, 8 December: "how low of a chase cam can we get? Low enough to show a horizon even?"). Endless and the 3D look only, behind a switch on the car choice, off by default.
+   THE LOW CHASE CAMERA, A TEST (slice 30; Jay, 8 December: "how low of a chase cam can we get? Low enough to show a horizon even?"). Endless and the 3D look only, behind a switch on the car choice, ON by default since slice 32 (Jay, 9 December).
    Pure, no three, no React: the numbers Jay may want to change live here in ONE place, and the haze is derived from each car's own braking.
 
    THE CAMERA [invented, for Jay]: a perspective camera, LOW_CAM.fov degrees vertically, LOW_CAM.up m above the car's ground and LOW_CAM.back m behind it, looking at the point LOW_CAM.look m ahead of the CAR on the ground, following
@@ -13,7 +13,9 @@ import { newPlayer, stepPlayerOn } from "../sim/player.js";
 import { DT } from "../sim/crossing.js";
 import { CARS, inputsOf } from "./cars.js";
 
-export const LOW_CAM = Object.freeze({ fov: 60, up: 2.5, back: 7, look: 20 });
+/* SLICE 32 (Jay, 9 December: "Low cam as default, need a FoV change to let the user see slightly more to the left, right and behind"; "go with the planned numbers"): 60, 2.5, 7 became 72, 3, 9. On a 412 x 915 phone held upright that is
+   36 degrees across instead of 29; 3.0 m either side level with the car instead of 1.9; 9.5 m either side 20 m ahead instead of 7.0; the ground seen to 5.7 m behind the car's centre instead of 3.5 [D: pinhole geometry, the screen's aspect]. */
+export const LOW_CAM = Object.freeze({ fov: 72, up: 3, back: 9, look: 20 });   // [Jay: the planned numbers, 9 December]
 export const HAZE_LEN = 180;      // m from the haze's start to where it is total [invented, for Jay: the spec's]
 export const SIGHT_MARGIN = 20;   // m past the haze's end that new traffic is placed [invented: the spec's]
 export const T_REACT = 0.75;      // s: slice 29's reaction, holding speed [invented, for Jay: the spec's, restated]

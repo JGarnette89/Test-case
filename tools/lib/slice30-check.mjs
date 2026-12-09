@@ -110,17 +110,17 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   check(off.rec.renders.length >= 60 && on.rec.renders.length >= 60, `the case arose: ${off.rec.renders.length} frames rendered with the switch off and ${on.rec.renders.length} with it on, none ended early (${off.frames} and ${on.frames} of 100)  [M, this run]`);
   check(off.rec.renders.every((r) => r.ortho && !r.persp), `OFF: every frame of the Endless run is rendered with an orthographic camera, as today (${off.rec.renders.length} frames)`);
   check(off.rec.renders.every((r) => r.near === BACK + 120 && r.far === BACK + 320), `OFF: and with the usual fog, ${BACK + 120} to ${BACK + 320} (as slice 18 set it)`);
-  check(on.rec.renders.every((r) => r.persp && !r.ortho && r.fov === 60 && Math.abs(r.aspect - W / H) < 1e-9), `ON: every frame is a perspective camera, vertical field of view 60 degrees, the screen's aspect (${on.rec.renders.length} frames)`);
+  check(on.rec.renders.every((r) => r.persp && !r.ortho && r.fov === 72 && Math.abs(r.aspect - W / H) < 1e-9), `ON: every frame is a perspective camera, vertical field of view 72 degrees (REVISED slice 32, from 60), the screen's aspect (${on.rec.renders.length} frames)`);
   /* the camera's place from what the stage was asked for: the car's place and heading, restated here */
   let worstPos = 0, worstAim = 0, worstHead = 0, horizon = [];
   on.rec.params.forEach((p, i) => {
     if (!p.low) return;
     const r = on.rec.renders[i], a = (p.low.heading * Math.PI) / 180, f = [Math.cos(a), Math.sin(a)], c = p.cam;
-    const want = [c.x - 7 * f[0], c.z + 2.5, c.y - 7 * f[1]];   // 7 m behind and 2.5 m up, in three's (x, up, y) frame
+    const want = [c.x - 9 * f[0], c.z + 3, c.y - 9 * f[1]];   // 9 m behind and 3 m up, in three's (x, up, y) frame (REVISED slice 32, from 7 and 2.5)
     worstPos = Math.max(worstPos, Math.hypot(r.pos[0] - want[0], r.pos[1] - want[1], r.pos[2] - want[2]));
     const ahead = new THREE.Vector4(c.x + 20 * f[0], c.z, c.y + 20 * f[1], 1).applyMatrix4(r.vp);   // the point 20 m ahead of the car on the ground
     worstAim = Math.max(worstAim, Math.hypot(ahead.x / ahead.w, ahead.y / ahead.w));
-    const far = new THREE.Vector4(c.x + 5e4 * f[0], c.z + 2.5, c.y + 5e4 * f[1], 1).applyMatrix4(r.vp);   // the horizon: a point very far ahead at the camera's own height
+    const far = new THREE.Vector4(c.x + 5e4 * f[0], c.z + 3, c.y + 5e4 * f[1], 1).applyMatrix4(r.vp);   // the horizon: a point very far ahead at the camera's own height
     horizon.push(far.y / far.w);
     const me = p.actors.find((x) => x.player);
     if (me) { let d = Math.abs((((me.heading - p.low.heading) % 360) + 540) % 360 - 180); worstHead = Math.max(worstHead, d); }
@@ -132,7 +132,28 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   const beyond = on.rec.params.filter((p) => p.low).reduce((n, p) => n + farOf(p), 0), beyondOff = off.rec.params.reduce((n, p) => n + farOf(p), 0);
   check(CAR_IDS.filter((id) => hazeFor(id).end > VIEW_RANGE).length > 0 && lowFog("fastback").far > 0 && hazeFor("fastback").end > VIEW_RANGE, `the case arose: the Fastback's haze ends at ${hazeFor("fastback").end} m, past the view cone's ${VIEW_RANGE} m (${CAR_IDS.filter((id) => hazeFor(id).end > VIEW_RANGE).length} of 15 cars' do)`);
   check(beyond > 0, `ON: cars more than 10 m beyond the view cone's ${VIEW_RANGE} m are given to the stage, for the fog to fade in (${beyond} car-frames over the run; with the switch off ${beyondOff})  [M, this run]`);
-  check(worstPos < 1e-9 && worstAim < 1e-6, `ON: the camera is 2.5 m up and 7 m behind the car, along its heading, and looks at the ground point 20 m ahead of the car (worst ${worstPos.toExponential(1)} m, ${worstAim.toExponential(1)} NDC)  [M, this run; the three numbers invented, for Jay: lowcam.js LOW_CAM = ${JSON.stringify(LOW_CAM)}]`);
+  check(worstPos < 1e-9 && worstAim < 1e-6, `ON: the camera is 3 m up and 9 m behind the car (REVISED slice 32, from 2.5 and 7), along its heading, and looks at the ground point 20 m ahead of the car (worst ${worstPos.toExponential(1)} m, ${worstAim.toExponential(1)} NDC)  [M, this run; the numbers Jay's, 9 December: lowcam.js LOW_CAM = ${JSON.stringify(LOW_CAM)}]`);
+  /* SLICE 32 (Jay, 9 December: "see slightly more to the left, right and behind"): what the real camera shows, ground points projected through every frame's own view-projection. The planned edges [D: pinhole geometry, lowview]:
+     3.0 m either side level with the car (it was 1.9), 9.5 m either side 20 m ahead (it was 7.0), the ground to 5.7 m behind the car's centre (it was 3.5). Each is held both ways: a point a little inside the edge is on the screen, one a
+     little outside is not, so neither a wider nor a narrower camera passes. */
+  const ndcOf = (r, c, f, along, side) => { const n = [-f[1], f[0]], v = new THREE.Vector4(c.x + along * f[0] + side * n[0], c.z, c.y + along * f[1] + side * n[1], 1).applyMatrix4(r.vp); return { x: v.x / v.w, y: v.y / v.w, w: v.w }; };
+  const onScreen = (q) => q.w > 0 && Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1;
+  const wide = { car: [], ahead: [], back: [] };
+  on.rec.params.forEach((p, i) => {
+    if (!p.low) return;
+    const r = on.rec.renders[i], h = (p.low.heading * Math.PI) / 180, f = [Math.cos(h), Math.sin(h)], c = p.cam;
+    wide.car.push(onScreen(ndcOf(r, c, f, 0, 2.8)) && onScreen(ndcOf(r, c, f, 0, -2.8)) && !onScreen(ndcOf(r, c, f, 0, 3.2)) && !onScreen(ndcOf(r, c, f, 0, -3.2)));
+    wide.ahead.push(onScreen(ndcOf(r, c, f, 20, 9.2)) && onScreen(ndcOf(r, c, f, 20, -9.2)) && !onScreen(ndcOf(r, c, f, 20, 9.8)) && !onScreen(ndcOf(r, c, f, 20, -9.8)));
+    wide.back.push(onScreen(ndcOf(r, c, f, -5.5, 0)) && !onScreen(ndcOf(r, c, f, -5.9, 0)));
+  });
+  const allOf = (xs) => xs.length > 0 && xs.every(Boolean);
+  check(wide.car.length === on.rec.renders.length && wide.car.length >= 60, `the case arose: the ground was projected through all ${wide.car.length} frames' cameras  [M, this run]`);
+  check(allOf(wide.car), `SLICE 32, MORE TO THE SIDES: level with the car the ground 2.8 m either side is on the screen and 3.2 m is not, on every frame (it was 1.9 m)  [M, this run; the planned 3.0 m D: pinhole geometry]`);
+  check(allOf(wide.ahead), `and 20 m ahead, 9.2 m either side is on the screen and 9.8 m is not, on every frame (it was 7.0 m)  [M, this run; the planned 9.5 m]`);
+  check(allOf(wide.back), `SLICE 32, MORE BEHIND: the ground 5.5 m behind the car's centre is on the screen and 5.9 m is not, on every frame (it was 3.5 m)  [M, this run; the planned 5.7 m]`);
+  const gm32 = read("src/game/Game.jsx");
+  check(/const \[lowCam, setLowCam\] = useState\(true\)/.test(gm32) && /readJSON\(LOWCAM_KEY, true\)\.then\(\(v\) => \{ if \(!off && v === false\) setLowCam\(false\)/.test(gm32) && /const useLow = endless && lowCam && glOk === true/.test(gm32), "SLICE 32, THE DEFAULT: the low cam starts on, a stored false (a player who turned it off) is kept, and without WebGL the run is the usual one  [source text]");
+
   check(horizon.length > 0 && horizon.every((y) => y > 0.05 && y < 0.5), `THE HORIZON SHOWS: the horizon line lands above the screen's centre and inside the picture on every frame (NDC y ${Math.min(...horizon).toFixed(3)} to ${Math.max(...horizon).toFixed(3)}; 0 is the middle, 1 the top)  [M, this run]`);
   check(worstHead < 8, `the camera follows the car's heading, eased as the chase camera is (within ${worstHead.toFixed(2)} degrees of the car's drawn heading over the run, on the loop's gentle road; the bar 8 degrees [invented])  [M, this run]`);
   /* THE EASING, on a run that turns: the wheel held left for 2 s; the car's heading moves, and the camera's follows it eased, never ahead of the car and never more than the bar behind */

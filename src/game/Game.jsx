@@ -56,7 +56,7 @@ import { newBoost, boostStep, isHard, lagOf, shakeOf, streaksOf, spawnPuffs, PUF
 const DPR_CAP = 2;
 const LEVEL_KEY = "yourturn.level";   // the chosen level, through src/storage.js (slice 15)
 const LEVEL_NAMES = { easy: "EASY", medium: "MEDIUM", hard: "HARD" };
-const LOWCAM_KEY = "yourturn.lowcam";   // slice 30: the low chase camera test in Endless, true or false, through src/storage.js; off by default
+const LOWCAM_KEY = "yourturn.lowcam";   // slice 30: the low chase camera in Endless, true or false, through src/storage.js; ON by default since slice 32 (Jay, 9 December: "Low cam as default"), a stored false (the player turned it off) kept
 const LOOK_KEY = "yourturn.look";   // "3d" or "classic", through src/storage.js (slice 16); 3D by default
 const LEARN_KEY = "yourturn.learn";   // the "Learn" switch, through src/storage.js
 const AFTER_END = 600;    // ms the round keeps drawing after it ends, so the player sees what happened [invented; slice 4: from 1000]
@@ -564,7 +564,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowC
     <div style={{ ...S.card, maxWidth: 460, gap: 8 }}>
       <div style={{ ...S.big, fontSize: 28 }}>Choose your car</div>
       <div style={{ ...S.dim, fontSize: 13 }}>Every tier has a speed, a braking and a handling car. Each car keeps its own best.</div>
-      {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off"} (a test: a low camera behind the car, with a horizon and haze, 3D only)</button>}
+      {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
       {TIERS.map((t, ti) => (
         <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>{t.name.toUpperCase()}</div>
@@ -606,8 +606,8 @@ export default function Game() {
   useEffect(() => { let off = false; readJSON(LOOK_KEY, "3d").then((v) => { if (!off && (v === "3d" || v === "classic")) setLook(v); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickLook = (v) => { setLook(v); writeJSON(LOOK_KEY, v).catch(() => {}); };
   /* SLICE 30, THE LOW CAM TEST: the switch on the car choice, kept through src/storage.js, off by default; with it on Endless runs in the 3D look whatever the look setting says (where the device can). */
-  const [lowCam, setLowCam] = useState(false);
-  useEffect(() => { let off = false; readJSON(LOWCAM_KEY, false).then((v) => { if (!off && v === true) setLowCam(true); }).catch(() => {}); return () => { off = true; }; }, []);
+  const [lowCam, setLowCam] = useState(true);
+  useEffect(() => { let off = false; readJSON(LOWCAM_KEY, true).then((v) => { if (!off && v === false) setLowCam(false); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickLowCam = (v) => { setLowCam(v); writeJSON(LOWCAM_KEY, v).catch(() => {}); };
   const [endless, setEndless] = useState(false);
   const useLow = endless && lowCam && glOk === true;
