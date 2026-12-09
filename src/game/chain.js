@@ -54,16 +54,16 @@ export function laneTrackStep(tr, s, cfg = CHAIN) {
   const since = { left: s.signal === "left" ? (tr.since.left ?? s.t0) : null, right: s.signal === "right" ? (tr.since.right ?? s.t0) : null };
   const prev = tr.lane, lane = s.lane;
   const same = !!prev && prev.k === lane.k && prev.exit === lane.exit && prev.base === lane.base;
-  let change = null, centre = tr.centre;   // kept across a seam: the car is in the same lane of the road, whatever the node calls it
-  if (same && (prev.accel || lane.accel) && (prev.pos !== lane.pos || prev.accel !== lane.accel)) centre = null;   // into or out of an acceleration lane: not a lane of the carriageway, so no change; the car has not been centred in the lane it is now in
+  let change = null, centre = tr.centre, moved = false;   // kept across a seam: the car is in the same lane of the road, whatever the node calls it
+  if (same && (prev.accel || lane.accel) && (prev.pos !== lane.pos || prev.accel !== lane.accel)) { centre = null; moved = true; }   // into or out of an acceleration lane: not a lane of the carriageway, so no change; the car has not been centred in the lane it is now in
   else if (same && prev.pos !== lane.pos) {
     const dir = (s.off ?? 0) > 0 ? "left" : "right";   // after the re-base the offset is on the side the car came FROM (drive.js laneChange: off - d x lane)
     const lead = centre && centre.since[dir] != null ? centre.t - centre.since[dir] : null;
     const tier = linkFor(lead, cfg), traffic = !!s.near();
     change = { t: s.t, dir, moveT: centre?.t ?? null, lead, tier: tier.tier, links: traffic ? tier.links : 0, traffic };
-    centre = null;
+    centre = null; moved = true;
   } else if (Math.abs(s.off ?? 0) <= cfg.MOVE_OFF) centre = { t: s.t, since: { ...since } };
-  return { tr: { since, centre, lane }, change };
+  return { tr: { since, centre, lane }, change, moved };   // moved: the car went into another lane this tick, an acceleration lane's edge included (enTick cancels the stalk on it)
 }
 
 /* ------------------------------------------------------------------ a near miss */
@@ -134,18 +134,18 @@ const live = (a) => !a.player && !a.shadow && !a.shadowOf && !a.parked && !a.off
 const bodyOf = (world, a) => { const p = poseOf(world, a); return { id: a.id, x: p.x, y: p.y, rot: p.rot, length: p.length, width: p.width, v: a.v ?? 0 }; };
 
 /* ONE TICK of the chain, from the state the sim has just produced: `me` and `world` after the step, `inp` what was sent, `t0` the clock before it, `end` whether this tick ended the run (a tick of contact adds no link), `dm` the metres driven. Reads
-   and writes nothing but what it returns: { chain, score, track, pop, chainLog }. */
+   and writes nothing but what it returns: { chain, score, track, pop, chainLog, moved }; `moved` is not state, enTick reads it and drops it. */
 export function chainObserve(es, { me, world, inp, t0, end, dm }, cfg = CHAIN) {
   const base = newChainState(), st = { chain: es.chain ?? base.chain, score: es.score ?? 0, track: es.track ?? base.track, pop: es.pop ?? null, chainLog: es.chainLog ?? base.chainLog };
   const t = world.t;
-  let links = 0, pop = st.pop, track = st.track, log = st.chainLog;
+  let links = 0, pop = st.pop, track = st.track, log = st.chainLog, moved = false;
   if (!end) {
     const ls = laneState(me, world), mine = bodyOf(world, me);
     const others = world.actors.filter(live).map((a) => bodyOf(world, a));
     const lane = { k: me.k ?? 0, base: ls.leg?.base ?? ls.id, exit: me.s > ls.path.clearAt, pos: ls.pos, accel: !!ls.accel };
     const lr = laneTrackStep(track.lane, { t0, t, signal: inp.signal ?? null, off: me.off ?? 0, lane, near: () => others.some((o) => Math.hypot(o.x - mine.x, o.y - mine.y) <= cfg.NEAR_TRAFFIC) }, cfg);
     const pr = passTrackStep(track.pass, mine, others, cfg);
-    track = { lane: lr.tr, pass: pr.pt };
+    track = { lane: lr.tr, pass: pr.pt }; moved = lr.moved;
     let word = null;
     const rank = { SIGNAL: 1, CLOSE: 2, "GREAT SIGNAL": 3 };
     const add = (w) => { if (!word || rank[w] > rank[word]) word = w; };
@@ -160,5 +160,5 @@ export function chainObserve(es, { me, world, inp, t0, end, dm }, cfg = CHAIN) {
     if (word) pop = { word, t };
   }
   const chain = chainStep(st.chain, links, t, cfg);
-  return { chain, score: scoreStep(st.score, dm, chain.mult), track, pop, chainLog: log };
+  return { chain, score: scoreStep(st.score, dm, chain.mult), track, pop, chainLog: log, moved };
 }
