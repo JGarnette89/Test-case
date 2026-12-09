@@ -21,6 +21,7 @@ import { newPlayer, stepPlayerOn, V_MAX, GRIP, BRAKE_MAX } from "../src/sim/play
 import { highwayType, HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
 import { swimmer, runEndless, runPinned } from "./lib/endless-drive.mjs";
 import { hornChecks } from "./lib/slice27-check.mjs";
+import { strafeChecks, strafeContact, untouched as strafeUntouched, measure as strafeMeasure } from "./lib/slice28-check.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
 import { groundAt, CENTRE_Y } from "../src/iso/freecam.js";
@@ -611,6 +612,17 @@ if (on(14)) {
 if (on(15)) {
   console.log("\n15. THE HORN THAT CLEARS THE ROAD: a honk is a request the driver ahead decides on; the charges; the world is today's with the flag absent");
   await hornChecks(check);
+}
+
+/* ---------------------------------------------------------------- 16 (slice 28: the side-step at speed; its lines are in tools/lib/slice28-check.mjs) */
+if (on(16)) {
+  console.log("\n16. THE SIDE-STEP AT SPEED (Endless): a sideways speed on top of the turn, none below 100 km/h, more for a handling car, on the car's real position, and today's car untouched");
+  strafeChecks(check);
+  await strafeContact(check);
+  strafeUntouched(check);
+  const M = strafeMeasure();
+  for (const [id, r] of Object.entries(M)) console.log(`      ${id} at ${r.kmh.toFixed(0)} km/h (90% of top) [M, this run; instrument: bang-bang at dt 0.005 s, the speed pinned]: lane change ${r.laneWithout.toFixed(3)} s without the side-step, ${r.laneWith.toFixed(3)} s with; sideways in the first 0.5 s of full steer ${r.halfWithout.toFixed(3)} m without, ${r.halfWith.toFixed(3)} m with`);
+  check(Object.values(M).every((r) => Number.isFinite(r.laneWithout) && Number.isFinite(r.laneWith)), "the case arose: all three cars completed a lane change, with and without");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

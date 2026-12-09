@@ -335,7 +335,9 @@ export function stepPlayerOn(me, input, geom, dt) {
   } else psiDot = yawRateFor(wheel, v, grip) - kappa * v * Math.cos(me.psi);
   const psi = me.psi + psiDot * dt;
   const s = me.s + v * Math.cos(psi) * dt;
-  const off = me.off + v * Math.sin(psi) * dt;
+  /* SLICE 28: `input.strafe` (m/s, signed, positive the way a positive steer turns) is a sideways velocity added to the offset beside the heading's own, outside a box and only where
+     it is given: absent or 0, the expression is the old one bit for bit. It moves the real position (`off`), so contact, locate and the traffic see it. */
+  const off = input.strafe && !inBox ? me.off + v * Math.sin(psi) * dt + input.strafe * dt : me.off + v * Math.sin(psi) * dt;
 
   /* The turn's record: kept while the car is in the box of a path that
      turns, judged when it leaves. */

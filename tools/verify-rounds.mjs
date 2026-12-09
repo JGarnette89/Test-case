@@ -54,7 +54,7 @@ import { viewOf } from "../src/iso/project.js";
 import { UP_HEADING } from "../src/iso/chase.js";
 import { driverPose, carriedPlayer } from "../src/sim/drive.js";
 import { poseOnGraph } from "../src/sim/graph.js";
-import { relevantIds, screechAt, settleAt, introAt, frameCamera, decisionFrame, skidLines, stopOrder, arrivalSeconds, SAME_MOMENT, FAST, speedOf, SCREECH, SETTLE, INTRO_END, replayAt, ghostOf, GHOST_INSET, GHOST_ALPHA, ARRIVE_WITHIN, SCREECH_MIN_M, REPLAY, REPLAY_RATE } from "../src/game/stage.js";
+import { relevantIds, screechAt, settleAt, introAt, frameCamera, decisionFrame, skidLines, stopOrder, SAME_MOMENT, FAST, speedOf, SCREECH, SETTLE, INTRO_END, replayAt, ghostOf, GHOST_INSET, GHOST_ALPHA, ARRIVE_WITHIN, SCREECH_MIN_M, REPLAY, REPLAY_RATE } from "../src/game/stage.js";
 import { lenOf } from "../src/sim/traffic.js";
 import { aheadOf } from "../src/sim/drive.js";
 import { REACTION_FLOOR } from "../src/core/perception.js";
@@ -571,18 +571,24 @@ console.log("\n13. THE STOPPING ORDER (slice 5): numbered from stoppedAt, held t
   check(A.wrong.length === 0, `blockedBy (the sim's own call) says the car numbered j must yield to the one numbered i, in all ${A.pairs} pairs${A.wrong.length ? ` -- not ${A.wrong.slice(0, 5).join(" ")}` : ""}`);
   check(A.reverse.length === 0, `...and never the other way round, in any of them${A.reverse.length ? ` -- not ${A.reverse.slice(0, 5).join(" ")}` : ""}`);
   console.log(`        order pairs [M, this run]: ${A.pairs} over ${A.freezes} all-way freezes and ${A.ticks} waiting ticks (only ${A.pairsFreeze} at the freeze itself: the player has usually just stopped and the others are not yet at their lines)`);
-  const twoWay = freezes.filter((e) => e.x.type.id.startsWith("two-way")), secsWrong = [];
-  /* THE SECONDS, at a road with no stop: whole seconds of the car's own distance over its speed, for the arriving cars that are not numbered. */
-  let secsN = 0;
+  /* SLICE 28: THE "Ns" BADGE IS GONE (Jay, 8 December: "remove the 2s bubble too"). RETIRED: "N arriving cars labelled with their seconds" (EXPOSURE) and "each is labelled with its own distance
+     to the conflict over its speed, in whole seconds, and no other car is". Both read arrivalSeconds, which no longer exists, so a line left on it would assert about nothing. Their place is the
+     three lines below: the case arose (an arriving unnumbered car on a road with no stop, by this check's own statement, conflictingNow), the drawing function is live (so the negative reads
+     something), and no badge is labelled with seconds (source text). The drawing itself is rendered by tools/scratch/s28/render.mjs. */
+  const twoWay = freezes.filter((e) => e.x.type.id.startsWith("two-way"));
+  let arrN = 0, scanN = 0;
   const scan = [...twoWay.map((e) => e.rs), ...twoWay.filter((e) => e.x.pool === "wait").slice(0, 20).map((e) => { let w = press(e.rs); for (let i = 0; i < 20 && !w.end; i++) w = roundTick(w); return w; })];
   for (const rs of scan) {
-    const mine = arrivalSeconds(rs.world, rs.me), ownArr = conflictingNow(rs).filter((c) => c.why === "arriving" || (c.why === "holds" && c.a.v > AT_REST)), numberedIds = new Set(stopOrder(rs.world, rs.me).map((r) => r.id));
-    const want = ownArr.filter((c) => !numberedIds.has(c.a.id));
-    secsN += mine.length;
-    if (mine.length !== want.length || want.some((c) => !mine.some((m) => m.id === c.a.id && m.secs === Math.round(c.secs)))) secsWrong.push(`${rs.def.id}@${rs.world.t.toFixed(2)}`);
+    const numberedIds = new Set(stopOrder(rs.world, rs.me).map((r) => r.id));
+    scanN++; arrN += conflictingNow(rs).filter((c) => (c.why === "arriving" || (c.why === "holds" && c.a.v > AT_REST)) && !numberedIds.has(c.a.id)).length;
   }
-  check(secsN >= 20, `EXPOSURE: ${secsN} arriving cars labelled with their seconds over ${scan.length} two-way observations (at least 20) [M, this run]`);
-  check(secsWrong.length === 0, `each is labelled with its own distance to the conflict over its speed, in whole seconds, and no other car is${secsWrong.length ? ` -- not ${secsWrong.slice(0, 5).join(" ")}` : ""}`);
+  check(arrN >= 20, `EXPOSURE: ${arrN} relevant arriving cars on a road with no stop, over ${scanN} two-way observations (at least 20), the case the removed badge used to label [M, this run]`);
+  {
+    const gsrc = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), st = readFileSync(new URL("../src/game/stage.js", import.meta.url), "utf8");
+    const badgeCalls = gsrc.split("\n").filter((l) => /\bbadge\(/.test(l) && !/const badge =/.test(l));
+    check(badgeCalls.length >= 2, `EXPOSURE: the screen still draws ${badgeCalls.length} badge calls (the stopping order and the player's YOU), so the line below is reading a live drawing function (at least 2) (source text)`);
+    check(!/arrivalSeconds/.test(gsrc) && !/arrivalSeconds/.test(st) && !badgeCalls.some((l) => /secs|\}s[`"']/.test(l)), "no \"Ns\" badge is drawn in any round, in either look: Game.jsx draws the one set of badges both looks share, and it neither calls arrivalSeconds nor labels a badge with seconds (source text)");
+  }
 }
 
 console.log("\n14. FORCED BRAKING AND THREADING THE NEEDLE (slice 5, slice 13): the traffic's own tick-to-tick braking, past HARSH_AT, by an entitled driver the sim's reason says is braking for the player");
@@ -726,10 +732,10 @@ console.log("\n16. THE WORLD ARRIVES WITH YOU (slice 6): the replay, which world
     let worlds = 0, threw = [], ringedWorlds = 0, orderedWorlds = 0;
     for (const { x, rs } of frozen) for (const { world } of rs.decision.replay) {
       const meAt = world.actors.find((a) => a.player && !a.shadow);
-      try { relevantIds(world, meAt); stopOrder(world, meAt); arrivalSeconds(world, meAt); worlds++; if (relevantIds(world, meAt).length) ringedWorlds++; if (stopOrder(world, meAt).length) orderedWorlds++; }
+      try { relevantIds(world, meAt); stopOrder(world, meAt); worlds++; if (relevantIds(world, meAt).length) ringedWorlds++; if (stopOrder(world, meAt).length) orderedWorlds++; }
       catch (err) { threw.push(`${tag(x)}@${world.t.toFixed(2)}:${String(err.message).slice(0, 40)}`); }
     }
-    check(worlds >= 1000 && threw.length === 0, `${worlds} replayed worlds are read by relevantIds, stopOrder and arrivalSeconds without throwing (at least 1000) [M, this run]${threw.length ? ` -- threw ${threw.slice(0, 4).join(" ")}` : ""}`);
+    check(worlds >= 1000 && threw.length === 0, `${worlds} replayed worlds are read by relevantIds and stopOrder without throwing (at least 1000) [M, this run]${threw.length ? ` -- threw ${threw.slice(0, 4).join(" ")}` : ""}`);
     check(ringedWorlds > 0 && orderedWorlds > 0, `EXPOSURE: ${ringedWorlds} of those worlds have a ringed car and ${orderedWorlds} a numbered one (so the reading was of something)`);
   }
 

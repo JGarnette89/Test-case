@@ -14,6 +14,7 @@
    ===================================================================== */
 import { testLoop } from "../map/samples.js";
 import { step, DT } from "../sim/crossing.js";
+import { GRIP } from "../sim/player.js";
 import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact, worldFor, pacerStep, ROLL } from "../sim/scene.js";
@@ -168,9 +169,18 @@ export function onPaved(world, me) {
 export const STEER_K = 0.5;
 export const shapeSteer = (s, K = STEER_K) => (1 - K) * s + K * s * s * s;
 
+/* THE SIDE-STEP AT SPEED (slice 28; Jay, 8 December: "make the car strafe slightly at higher speeds so the user is moving side to side a bit instead of pointing just the nose"):
+   a sideways speed on top of the turn, the shaped steer x STRAFE_MAX x a ramp of the speed (0 at 100 km/h, 1 at 300 km/h) x the car's grip over the sim's GRIP, so a handling car steps more,
+   eased first-order with STRAFE_TAU so a flick does not jump the car sideways. Endless's own car only: the rounds and the highway drive never send it. All three constants [invented, for Jay]. */
+export const STRAFE_MAX = 2.5, STRAFE_TAU = 0.25, STRAFE_V0 = 100 / 3.6, STRAFE_V1 = 300 / 3.6;
+export const strafeRamp = (v, v0 = STRAFE_V0) => Math.max(0, Math.min(1, (v - v0) / (STRAFE_V1 - v0)));
+export const strafeTarget = (car, v, steer, v0 = STRAFE_V0) => steer * STRAFE_MAX * strafeRamp(v, v0) * (car.grip / GRIP);
+export const strafeEase = (prev, target, dt = DT) => prev + (target - prev) * (1 - Math.exp(-dt / STRAFE_TAU));
+
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
-  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(CARS[es.car], es.me.v ?? 0) : {}) }, es.world, DT);
+  const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(CARS[es.car], es.me.v ?? 0, shaped), DT) : 0;
+  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(CARS[es.car], es.me.v ?? 0) : {}), ...(es.car ? { strafe } : {}) }, es.world, DT);
   /* THE HORN: the target is asked of the world as it stands before the tick, as the sim's own playerHonk is. */
   const tgt = inp.horn ? hornTargetOf(es.world, me) : null, ht = hornTick(es.horn ?? { n: HORN_MAX, acc: 0 }, DT, !!inp.horn, tgt);
   if (ht.honk) me = { ...me, honkAt: es.world.t, honkTo: tgt ? tgt.id : null };
@@ -185,7 +195,7 @@ export function enTick(es, inp) {
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
   me = afterContact(me, c, world).me;
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, dist, wave, end };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end };
 }
 
 /* The score: km to one decimal. */

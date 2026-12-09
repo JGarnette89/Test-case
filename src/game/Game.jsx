@@ -45,7 +45,7 @@ import { createStage, hasWebGL } from "./three/stage.js";
 import { overlayContext, drawOverlays } from "./three/overlay.js";
 import { viewOf } from "../iso/project.js";
 import { newChase, chaseStep, zoomFor } from "../iso/chase.js";
-import { INTRO_END, RING_MIN_PX, REPLAY_RATE, introAt, frameCamera, decisionFrame, skidLines, relevantIds, stopOrder, arrivalSeconds, speedOf, replayAt, ghostOf, ghostBox } from "./stage.js";
+import { INTRO_END, RING_MIN_PX, REPLAY_RATE, introAt, frameCamera, decisionFrame, skidLines, relevantIds, stopOrder, speedOf, replayAt, ghostOf, ghostBox } from "./stage.js";
 import { panFree, pinchFree } from "../iso/freecam.js";
 import { newBody } from "../iso/body.js";
 import { BUILD } from "../iso/perf.js";
@@ -400,7 +400,7 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
         ctx.restore();
       }
       /* THE STOPPING ORDER (stage.js stopOrder, from each car's own stoppedAt) in a disc above each car at its line, the player's reading YOU;
-         an arriving car on a road with no stop shows its seconds to the conflict. Recomputed every frame, so it updates while the player waits. */
+         (slice 28: an arriving car's seconds to the conflict are no longer drawn). Recomputed every frame, so it updates while the player waits. */
       const badge = (id, text, you) => {
         const pose = actors.find((a) => a.id === id);
         if (!pose) return;
@@ -415,7 +415,6 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
       };
       for (const r of stopOrder(world, drawMe)) badge(r.id, r.you ? `YOU ${r.n}` : `${r.n}`, r.you);
       if (def.accel) badge(drawMe.id, "YOU", true);   // a car among thirty is not found by its place at a line: a merge round names the player
-      for (const r of arrivalSeconds(world, drawMe)) badge(r.id, `${r.secs}s`, false);
     }
 
     /* THE REASONING, LIVE (slice 13, the "Learn" switch on the title screen): the claims, the conflict rings, the way bar and the words, over the freeze, the hold
