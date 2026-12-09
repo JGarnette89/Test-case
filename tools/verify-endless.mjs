@@ -27,6 +27,7 @@ import { hornChecks } from "./lib/slice27-check.mjs";
 import { brakingChecks } from "./lib/slice29-check.mjs";
 import { lowCamChecks } from "./lib/slice30-check.mjs";
 import { chainChecks } from "./lib/slice31-check.mjs";
+import { sidewaysChecks } from "./lib/slice33-check.mjs";
 import { strafeChecks, strafeContact, untouched as strafeUntouched, measure as strafeMeasure } from "./lib/slice28-check.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
@@ -625,7 +626,7 @@ if (on(15)) {
 
 /* ---------------------------------------------------------------- 16 (slice 28: the side-step at speed; its lines are in tools/lib/slice28-check.mjs) */
 if (on(16)) {
-  console.log("\n16. THE SIDE-STEP AT SPEED (Endless): a sideways speed on top of the turn, none below 100 km/h, more for a handling car, on the car's real position, and today's car untouched");
+  console.log("\n16. THE SIDE-STEP AT SPEED (Endless; RETIRED FROM A CAR'S RUN AT SLICE 33, so lines 1 to 4 measure its kept functions through a copy of the old input line and line 6 states that Endless sends none): a sideways speed on top of the turn, none below 100 km/h, more for a handling car, on the car's real position, and today's car untouched");
   strafeChecks(check);
   await strafeContact(check);
   strafeUntouched(check);
@@ -650,6 +651,12 @@ if (on(18)) {
 if (on(19)) {
   console.log("\n19. THE CHAIN: signalled lane changes and near misses link into a multiplier on the distance score, in traffic only, broken by a quiet stretch, kept per car as a score");
   await chainChecks(check);
+}
+
+/* ---------------------------------------------------------------- 20 (slice 33: release stops the slide; its lines are in tools/lib/slice33-check.mjs, which runs alone as tools/lib/slice33-run.mjs) */
+if (on(20)) {
+  console.log("\n20. RELEASE STOPS THE SLIDE (Endless): the finger sets the car's sideways speed, letting go settles it into a lane, Jay's two-lane move at speed stays on the road, the old law does not, the reference car and the highway round untouched");
+  await sidewaysChecks(check);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

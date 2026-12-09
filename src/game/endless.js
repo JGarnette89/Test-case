@@ -32,6 +32,7 @@ import { groundAt, CENTRE_Y } from "../iso/freecam.js";
 import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf } from "./cars.js";
 import { newChainState, chainObserve } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
+import { sidewaysTick } from "./sideways.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
 
@@ -184,8 +185,10 @@ export const strafeEase = (prev, target, dt = DT) => prev + (target - prev) * (1
 
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
-  const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(CARS[es.car], es.me.v ?? 0, shaped), DT) : 0;
-  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(CARS[es.car], es.me.v ?? 0) : {}), ...(es.car ? { strafe } : {}) }, es.world, DT);
+  /* SLICE 33 (sideways.js): where the run has a car the finger sets the car's SIDEWAYS SPEED and letting go settles it into a lane, so the wheel the sim gets is the controller's, the lane assist is off (the settle is the assist now) and
+     no side-step is sent (slice 28's strafe is retired here: sideways motion is the command itself). A run with no car sends what it always did. */
+  const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, sw = es.car ? sidewaysTick({ ...es, carDef: CARS[es.car] }, shaped) : null;
+  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: sw ? sw.steer : shaped, slider: inp.slider ?? 0, assist: es.car ? 0 : ASSIST_LOW, ...(es.car ? inputsOf(CARS[es.car], es.me.v ?? 0) : {}) }, es.world, DT);
   /* THE HORN: the target is asked of the world as it stands before the tick, as the sim's own playerHonk is. */
   const tgt = inp.horn ? hornTargetOf(es.world, me) : null, ht = hornTick(es.horn ?? { n: HORN_MAX, acc: 0 }, DT, !!inp.horn, tgt);
   if (ht.honk) me = { ...me, honkAt: es.world.t, honkTo: tgt ? tgt.id : null };
@@ -205,7 +208,7 @@ export function enTick(es, inp) {
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
   me = afterContact(me, c, world).me;
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe: 0, vyCmd: sw ? sw.vy : undefined, dist, wave, end, ...ch };
 }
 
 /* The score: km to one decimal. */

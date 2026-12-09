@@ -343,10 +343,10 @@ export async function chainChecks(check, { quick = false } = {}) {
 
   /* ---- 19.8 the world is untouched ---- */
   console.log("  19.8 THE WORLD IS UNTOUCHED: the same seed and inputs make the same world with the chain code in and out");
-  const { fingerprints } = await import("./slice31-fp.mjs");
-  const gold = JSON.parse(read("tools/lib/slice31-golden.json")), now = fingerprints();
+  const { fingerprints } = await import("./slice33-fp.mjs");
+  const gold = JSON.parse(read("tools/lib/slice33-golden.json")), now = fingerprints();
   check(Object.keys(gold).length === 4 && swim.some((r) => r.es.chainLog.length > 0), `the case arose: the chain code ran on the swimmer (${swim.reduce((n, r) => n + r.es.chainLog.length, 0)} chain events in the runs), and the golden holds four seeds`);
-  check(Object.keys(gold).every((k) => now[k] === gold[k]), `Endless seeds 1 to 4, the Fastback driven 60 s by the swimmer: the hash of every car's place, speed, route and lane change, and the player's place, offset and speed, equals the one the tree BEFORE the chain printed (tools/lib/slice31-golden.json, commit ee93b16) on all four  [M, this run and the baseline's]`);
+  check(Object.keys(gold).every((k) => now[k] === gold[k]), `Endless seeds 1 to 4, the reference car (car: null; re-pointed from the Fastback at slice 33, whose controller moves a car's run by design) driven 60 s by the swimmer: the hash of every car's place, speed, route and lane change, and the player's place, offset and speed, equals the one the tree BEFORE the chain printed (tools/lib/slice33-golden.json; printed by commit ee93b16 AND by 7e8fcef, the same four hashes) on all four  [M, this run and both baselines, 9 December]`);
   const src = read("src/game/endless.js");
   const chainSrc = read("src/game/chain.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
   check(!/\bworld\.[A-Za-z_]+\s*=[^=]/.test(chainSrc) && !/\bme\.[A-Za-z_]+\s*=[^=]/.test(chainSrc) && !/Object\.assign/.test(chainSrc) && /chainObserve\(es, \{ me, world, inp,/.test(src) && /\.\.\.ch \}/.test(src), "chain.js assigns no field of a world or a car, and enTick merges what it returns (chain, score, track, pop, chainLog) into the state and nothing else  [source text]");
