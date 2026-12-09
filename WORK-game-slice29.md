@@ -91,3 +91,20 @@ Under 40 lines:
 - any post-hoc change to your own lines, disclosed.
 
 No renders needed. Commit in the worktree. Do not push.
+
+---
+
+## REVIEW OUTCOME (9 December)
+
+Accepted with one change, merged from c9b24ff plus a review fix.
+
+- **The bar as specified gave V_REF 6.3 m/s,** bound by the LANDSCAPE screens, where the distance pill takes a third of the height and the view is 1.4 s at 300 km/h. That meant 160 m/s² (16 g) at the Air-brake's top, and 4.4 times the brake already at 100 km/h. Asked "does this result make sense": no. It is a landscape camera defect, and brakes must not paper over it.
+- **The review fix:** the bar is held on upright screens only. That gives V_REF 11.8 m/s, 42.5 km/h [D: bisection, 11.893].
+  - Braking-lead decelerations at 100 km/h are 17 to 27 m/s², about 2.3 to 2.7 times the car's own [D].
+  - At the top, the Longtail is about 89 m/s² and the Hatch about 25 [D: the review's script, scratchpad vref.mjs].
+  - The worst margin is 0.56 m (Fastback) [M, review run].
+  - With the constant brake, 13 of 15 cars hit at their top [M].
+- **Still to come:** landscape is unmet at top speed. The low cam (slice 30) and the landscape camera are where that belongs.
+- **Reruns at the fix, alone and detached:** verify-endless all passed, 158 ok; verify-highway, verify-screens and verify-core OK [M, review run]. Horn lines as the executor's: courteous 3% to 15%, discourteous 9% to 25%, 39 horn changes, none with contact.
+- **verify-rounds is not rerun at the fix.** It reads no car inputs, and the executor ran it alone at 6.3 and it passed. verify-preroll is red at baseline, with the same line.
+- **Struck from behind** [M, executor, at 6.3]: 0 before, 0 after, over 150 runs. That is thin: it cannot tell "safe" from "never arose".
