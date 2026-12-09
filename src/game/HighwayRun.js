@@ -140,7 +140,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: shown, t, lights: world.lights, low: { heading: UP_HEADING - chase.rot, fogNear: haze.near, fogFar: haze.far } });   // the car's own place, not the chase camera's lead; no overlays
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: all, t, lights: world.lights, low: { heading: UP_HEADING - chase.rot, fogNear: haze.near, fogFar: haze.far } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shown, t, lights: world.lights }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });

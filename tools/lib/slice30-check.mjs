@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import * as THREE from "three";
 import { CARS, CAR_IDS } from "../../src/game/cars.js";
 import { newEndless, withLowCam, sightFor } from "../../src/game/endless.js";
-import { highwayType, newHighway } from "../../src/game/highway.js";
+import { highwayType, newHighway, VIEW_RANGE } from "../../src/game/highway.js";
 import { timeOf } from "../../src/game/daynight.js";
 import { createStage, LOOKS } from "../../src/game/three/stage.js";
 import { BACK, newLowCamera, applyLowView } from "../../src/game/three/view.js";
@@ -127,6 +127,11 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   });
   console.log(`        worst camera position error ${worstPos.toExponential(1)} m; the point 20 m ahead lands ${worstAim.toExponential(1)} from the screen's centre (NDC); the horizon at NDC y ${Math.min(...horizon).toFixed(3)} to ${Math.max(...horizon).toFixed(3)}; the camera's heading is within ${worstHead.toFixed(2)} degrees of the car's  [M, this run]`);
   check(on.rec.params.filter((p) => p.low).length === on.rec.renders.length, "the case arose: every frame of the run carried the low camera's parameters");
+  /* REVIEW (slice 30): the stage is given every actor, not the view cone's, which stops at VIEW_RANGE (300 m) -- nearer than the haze's end for 9 of 15 cars, so with the cone cars popped in through thin haze */
+  const farOf = (p) => { const me = p.actors.find((x) => x.player); return me ? p.actors.filter((x) => !x.player && Math.hypot(x.x - me.x, x.y - me.y) > VIEW_RANGE + 10).length : 0; };   // +10 m [instrument]: the cone admits a car whose footprint reaches inside it, so a centre can sit a few metres past 300 m
+  const beyond = on.rec.params.filter((p) => p.low).reduce((n, p) => n + farOf(p), 0), beyondOff = off.rec.params.reduce((n, p) => n + farOf(p), 0);
+  check(CAR_IDS.filter((id) => hazeFor(id).end > VIEW_RANGE).length > 0 && lowFog("fastback").far > 0 && hazeFor("fastback").end > VIEW_RANGE, `the case arose: the Fastback's haze ends at ${hazeFor("fastback").end} m, past the view cone's ${VIEW_RANGE} m (${CAR_IDS.filter((id) => hazeFor(id).end > VIEW_RANGE).length} of 15 cars' do)`);
+  check(beyond > 0, `ON: cars more than 10 m beyond the view cone's ${VIEW_RANGE} m are given to the stage, for the fog to fade in (${beyond} car-frames over the run; with the switch off ${beyondOff})  [M, this run]`);
   check(worstPos < 1e-9 && worstAim < 1e-6, `ON: the camera is 2.5 m up and 7 m behind the car, along its heading, and looks at the ground point 20 m ahead of the car (worst ${worstPos.toExponential(1)} m, ${worstAim.toExponential(1)} NDC)  [M, this run; the three numbers invented, for Jay: lowcam.js LOW_CAM = ${JSON.stringify(LOW_CAM)}]`);
   check(horizon.length > 0 && horizon.every((y) => y > 0.05 && y < 0.5), `THE HORIZON SHOWS: the horizon line lands above the screen's centre and inside the picture on every frame (NDC y ${Math.min(...horizon).toFixed(3)} to ${Math.max(...horizon).toFixed(3)}; 0 is the middle, 1 the top)  [M, this run]`);
   check(worstHead < 8, `the camera follows the car's heading, eased as the chase camera is (within ${worstHead.toFixed(2)} degrees of the car's drawn heading over the run, on the loop's gentle road; the bar 8 degrees [invented])  [M, this run]`);
