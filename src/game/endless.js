@@ -29,7 +29,8 @@ import { LANE } from "../map/format.js";
 import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 import { zoomFor, LEAD_MAX } from "../iso/chase.js";
 import { groundAt, CENTRE_Y } from "../iso/freecam.js";
-import { CARS, DEFAULT_CAR, inputsOf, bestKeyOf } from "./cars.js";
+import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf } from "./cars.js";
+import { newChainState, chainObserve } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -87,7 +88,7 @@ export const START_PREROLL = 8, START_SIGHT = 40;
 export const SKILL_STEP = 0.05, SKILL_FLOOR = -0.5;
 /* The trucks' share rises TRUCK_STEP a wave from 0.1 (Easy's) to at most 0.3 [invented: the spec's]. */
 export const START_TRUCKS = 0.1, TRUCK_STEP = 0.02, TRUCK_CAP = 0.3;
-export const BEST_KEY = bestKeyOf(DEFAULT_CAR);   // the best distance, through src/storage.js: slice 25 keeps today's single best as the Sedan's, each car its own (cars.js bestKeyOf)
+export const BEST_KEY = scoreKeyOf(DEFAULT_CAR);   // the best SCORE of the default car, through src/storage.js (slice 31: the best is the score, each car its own, cars.js scoreKeyOf)
 
 /* THE HORN THAT CLEARS THE ROAD (slice 27; Jay, 8 December: "We need to find a way to allow the user to clear up the road (power up? Horn working a few times a minute?)"). HORN_MAX charges to start, one back every HORN_EVERY s,
    a honk spends one and is aimed at the car directly ahead in the player's lane within HORN_RANGE m; with no such car it still sounds and spends nothing [invented, for Jay]. What the honked driver does is the sim's
@@ -150,7 +151,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR } = {}) {
   let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   world = { ...placePlayer(world, me), shapeSight: sightFor(car) };
-  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [] };
+  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [], ...newChainState() };
 }
 
 /* SLICE 30, THE LOW CAMERA'S RUN: the same run with new traffic placed beyond the car's own haze plus 20 m (lowcam.js lowSightFor) in place of the usual camera's sight. Applied once, after newEndless, which sets the sight last. */
@@ -194,12 +195,14 @@ export function enTick(es, inp) {
   if (es.end) { me = afterContact(me, c, world).me; return { ...es, me, world: withDriver(world, me) }; }
   let end = null, dist = es.dist + me.v * DT;
   const wave = es.fixedWave ?? waveAt(world.t - es.t0);
+  /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
+  const ch = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT });
   if (wave !== es.wave) { const L = levelOf(wave); world = { ...world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead }; }
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
   me = afterContact(me, c, world).me;
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch };
 }
 
 /* The score: km to one decimal. */

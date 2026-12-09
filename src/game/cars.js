@@ -72,10 +72,12 @@ export const CARS = Object.fromEntries(SPEC.map((c) => {
 export const CAR_IDS = SPEC.map((c) => c.id);
 export const DEFAULT_CAR = "fastback";
 export const LAST_CAR_KEY = "yourturn.endless.car";
-/* A car's best distance, through src/storage.js: each of the fifteen its own [Jay, 7 December: "Don't worry about preserving the best score"]. */
+/* A car's best distance, slice 26 to 30's key, in metres: RETIRED in slice 31, which keeps the best SCORE instead (scoreKeyOf) and drops these (OLD_BEST_KEYS) [Jay, 7 December: "Don't worry about preserving the best score"]. */
 export const bestKeyOf = (id) => `yourturn.endless.best.${id}`;
-/* The keys of slice 22 and slice 25 (its five), deleted the first time the choice opens (Game.jsx). */
-export const OLD_BEST_KEYS = ["yourturn.endless.best", "yourturn.endless.best.economy", "yourturn.endless.best.sedan", "yourturn.endless.best.tuner", "yourturn.endless.best.sports", "yourturn.endless.best.hyper"];
+/* A car's best SCORE (slice 31, chain.js: metres driven times the multiplier), through src/storage.js: each of the fifteen its own. */
+export const scoreKeyOf = (id) => `yourturn.endless.score.${id}`;
+/* The keys of slice 22 and slice 25 (its five) and slice 26's fifteen km bests, deleted the first time the choice opens (Game.jsx). */
+export const OLD_BEST_KEYS = ["yourturn.endless.best", "yourturn.endless.best.economy", "yourturn.endless.best.sedan", "yourturn.endless.best.tuner", "yourturn.endless.best.sports", "yourturn.endless.best.hyper", ...SPEC.map((c) => bestKeyOf(c.id))];
 /* The fresh start: remove the old keys through a storage adapter (src/storage.js's Storage). Idempotent. */
 export const dropOldBests = (store) => Promise.all(OLD_BEST_KEYS.map((k) => store.remove(k)));
 /* BRAKING YOU CAN ALWAYS USE (slice 29; Jay, 8 December: "fully braking will still hit a car that is at the very top of the screen, basically unavoidable"): in the game only, the brake grows with speed above V_REF,

@@ -9,6 +9,7 @@
      5. PLACEMENT: nothing is placed inside the view polygon or within the camera's sight, at every shaping step of the runs.
      6. THE BEST: written through storage, survives a reload of the adapter, replaced only by a longer one.
      7. THE TITLE: Endless is reachable and mounts.
+     19 (slice 31): THE CHAIN: lane-change and near-miss links, the multiplier, the score and its per-car best, the chain on the HUD and the end screen.
      8-11 (slice 25, revised in slice 26 for fifteen cars): THE CARS, TODAY'S CAR UNTOUCHED, THE CHOICE AND EACH CAR'S BEST, SPEED AND THE SCREEN.
      18 (slice 30): THE LOW CHASE CAMERA, a test (tools/lib/slice30-check.mjs; alone: node tools/lib/slice30-run.mjs).
      17 (slice 29): BRAKING YOU CAN ALWAYS USE (tools/lib/slice29-check.mjs); slice 29 also changes 15's discourteous lines (every driver answers the horn).
@@ -17,7 +18,7 @@
    Usage: node tools/verify-endless.mjs [sections, e.g. 2 5]   (sections need the runs they read; all of them are made lazily)
    ===================================================================== */
 import { newEndless, enTick, levelOf, waveAt, kmOf, betterBest, onPaved, BEST_KEY, WAVE_S, endlessZoom, SIGHT_GAME } from "../src/game/endless.js";
-import { CARS, CAR_IDS, DEFAULT_CAR, LAST_CAR_KEY, OLD_BEST_KEYS, bestKeyOf, inputsOf, dropOldBests } from "../src/game/cars.js";
+import { CARS, CAR_IDS, DEFAULT_CAR, LAST_CAR_KEY, OLD_BEST_KEYS, bestKeyOf, scoreKeyOf, inputsOf, dropOldBests } from "../src/game/cars.js";
 import { hwTick, newHighway } from "../src/game/highway.js";
 import { newPlayer, stepPlayerOn, V_MAX, GRIP, BRAKE_MAX } from "../src/sim/player.js";
 import { highwayType, HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
@@ -25,6 +26,7 @@ import { swimmer, runEndless, runPinned } from "./lib/endless-drive.mjs";
 import { hornChecks } from "./lib/slice27-check.mjs";
 import { brakingChecks } from "./lib/slice29-check.mjs";
 import { lowCamChecks } from "./lib/slice30-check.mjs";
+import { chainChecks } from "./lib/slice31-check.mjs";
 import { strafeChecks, strafeContact, untouched as strafeUntouched, measure as strafeMeasure } from "./lib/slice28-check.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
@@ -267,8 +269,8 @@ if (on(6)) {
   check(S1.isPersistent === true && S1.Storage !== S2.Storage, `the case arose: the adapter is a persistent one (${S1.Storage.name}) and the second import is a different instance (a reload)`);
   check(Number.isFinite(await S1.readJSON(BEST_KEY, NaN)) === false, "nothing is stored before the first run (the key reads as absent)");
   const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
-  /* REVISED slice 25: the screen writes each car's best through bestKeyOf(car), the Sedan's being BEST_KEY's own key (section 10 holds the three). */
-  check(/betterBest\(best,/.test(src) && /writeJSON\(bestKeyOf\(car\)/.test(src) && !/localStorage/.test(src), "the screen keeps the best through writeJSON(bestKeyOf(car)) with betterBest, and never touches localStorage itself");
+  /* REVISED slice 31: the screen writes each car's best SCORE through scoreKeyOf(car), the default car's being BEST_KEY's own key (section 10 holds the three). */
+  check(/betterBest\(best,/.test(src) && /writeJSON\(scoreKeyOf\(car\)/.test(src) && !/localStorage/.test(src), "the screen keeps the best through writeJSON(scoreKeyOf(car)) with betterBest, and never touches localStorage itself");
   let best = 0;
   const finish = async (m) => { const nb = betterBest(best, m); if (nb !== best) { best = nb; await S1.writeJSON(BEST_KEY, nb); } };
   await finish(5200);
@@ -306,7 +308,7 @@ if (on(7)) {
   check(carBtns.every((b) => b.h >= 44), `each car card is at least 44 px tall (${[...new Set(carBtns.map((b) => b.h))].join(", ")} px)`);
   check(CAR_IDS.every((id) => carBtns.some((b) => b.text.startsWith(CARS[id].name + " ") && b.text.includes(`${Math.round(CARS[id].top * 3.6)} km/h`) && b.text.includes(`0-100 in ${CARS[id].t100.toFixed(1)} s`))), "each card shows the car's name, its top speed in km/h and its 0-100 time");
   check(carBtns.every((b) => /SPD/.test(b.text) && /BRK/.test(b.text) && /HND/.test(b.text) && (b.html.match(/width:\d+%/g) ?? []).length === 3), "and three bars each, speed, braking and handling");
-  check(carBtns.some((b) => b.text.includes("best 9.1 km")) && carBtns.filter((b) => b.text.includes("best")).length === 1, "and a car's own best, only where it has one");
+  check(carBtns.some((b) => b.text.includes("best 9,100")) && carBtns.filter((b) => b.text.includes("best")).length === 1, "and a car's own best score, only where it has one (REVISED slice 31: a score, not km)");
   /* the choice fits a 360 px phone: a 16 px gutter each side leaves 328 px, three cards and two 6 px gaps is 105 px a card; the longest name at 13 px bold wraps inside it, and no card sets a width past its column */
   check(!/(?:^|;)width:\d{3,}px/.test(carBtns.map((b) => b.html).join("")) && /minmax\(0, 1fr\)/.test(choice), "the cards are three equal columns that may shrink (minmax(0, 1fr)): they fit 360 px");
 }
@@ -443,31 +445,32 @@ if (on(10)) {
   console.log("\n10. THE CHOICE: each of the fifteen cars' best under its own key, across a reload, replaced only by a longer one of the same car; the old keys deleted when the choice opens; the last choice remembered");
   const C1 = await import("../src/storage.js?car-first"), C2 = await import("../src/storage.js?car-second");
   check(C1.isPersistent === true && C1.Storage !== C2.Storage, "the case arose: the adapter is a persistent one and the second import is a different instance (a reload)");
-  const keys = CAR_IDS.map(bestKeyOf);
+  /* REVISED slice 31: the best is a SCORE, under yourturn.endless.score.<car>; the fifteen km keys of slice 26 are old keys now, deleted with the six before them. */
+  const keys = CAR_IDS.map(scoreKeyOf), KM15 = CAR_IDS.map((id) => `yourturn.endless.best.${id}`);
   const OLD = ["yourturn.endless.best", "yourturn.endless.best.economy", "yourturn.endless.best.sedan", "yourturn.endless.best.tuner", "yourturn.endless.best.sports", "yourturn.endless.best.hyper"];   // restated: slice 22's single best and slice 25's five
-  check(new Set(keys).size === 15 && keys.every((k) => k.startsWith("yourturn.endless.best.") && !OLD.includes(k)) && BEST_KEY === bestKeyOf(DEFAULT_CAR) && DEFAULT_CAR === "fastback", `fifteen keys, each its own, none an old key, and the default car (the Sedan Fastback) holds BEST_KEY: ${keys.slice(0, 4).join(", ")} ...`);
+  check(new Set(keys).size === 15 && keys.every((k) => k.startsWith("yourturn.endless.score.") && !OLD.includes(k)) && BEST_KEY === scoreKeyOf(DEFAULT_CAR) && DEFAULT_CAR === "fastback", `fifteen keys, each its own, none an old key, and the default car (the Sedan Fastback) holds BEST_KEY: ${keys.slice(0, 4).join(", ")} ...`);
   /* THE FRESH START: write the six old keys and two new bests, open the choice's deletion, read back through a reloaded adapter */
   for (const k of [...keys, LAST_CAR_KEY, ...OLD]) await C1.writeJSON(k, null);
   for (const k of OLD) await C1.writeJSON(k, 12345);
-  await C1.writeJSON(bestKeyOf("gt"), 4000);
-  check((await Promise.all(OLD.map((k) => C2.readJSON(k, 0)))).every((v) => v === 12345) && (await C2.readJSON(bestKeyOf("gt"), 0)) === 4000, "the case arose: the six old keys and a new best are stored, and read back through a reloaded adapter");
+  await C1.writeJSON(scoreKeyOf("gt"), 4000);
+  check((await Promise.all(OLD.map((k) => C2.readJSON(k, 0)))).every((v) => v === 12345) && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 4000, "the case arose: the six old keys and a new best are stored, and read back through a reloaded adapter");
   await dropOldBests(C1.Storage);
-  check((await Promise.all(OLD.map((k) => C2.readJSON(k, 0)))).every((v) => v === 0) && (await C2.readJSON(bestKeyOf("gt"), 0)) === 4000 && OLD_BEST_KEYS.length === 6 && OLD.every((k) => OLD_BEST_KEYS.includes(k)), "the old keys are gone after the choice opens (dropOldBests), the six of them, and a car's new best is left");
-  const bests = {}, finish = async (id, m) => { const prev = await C1.readJSON(bestKeyOf(id), 0), nb = betterBest(Number.isFinite(prev) ? prev : 0, m); if (nb !== prev) await C1.writeJSON(bestKeyOf(id), nb); };
-  await C1.writeJSON(bestKeyOf("gt"), null);
+  check((await Promise.all(OLD.map((k) => C2.readJSON(k, 0)))).every((v) => v === 0) && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 4000 && OLD_BEST_KEYS.length === 21 && [...OLD, ...KM15].every((k) => OLD_BEST_KEYS.includes(k)), "the old keys are gone after the choice opens (dropOldBests), the six and the fifteen km keys among the 21, and a car's new best is left");
+  const bests = {}, finish = async (id, m) => { const prev = await C1.readJSON(scoreKeyOf(id), 0), nb = betterBest(Number.isFinite(prev) ? prev : 0, m); if (nb !== prev) await C1.writeJSON(scoreKeyOf(id), nb); };
+  await C1.writeJSON(scoreKeyOf("gt"), null);
   await finish("hatch", 5200); await finish("fastback", 7400); await finish("gt", 9100);
-  for (const id of CAR_IDS) bests[id] = await C2.readJSON(bestKeyOf(id), 0);
+  for (const id of CAR_IDS) bests[id] = await C2.readJSON(scoreKeyOf(id), 0);
   check(bests.hatch === 5200 && bests.fastback === 7400 && bests.gt === 9100 && CAR_IDS.filter((id) => bests[id] > 0).length === 3, `the case arose: three distances written through one instance read back, each its own, through a reloaded one: ${JSON.stringify(Object.fromEntries(Object.entries(bests).filter(([, v]) => v > 0)))}`);
   await finish("gt", 3000); await finish("hatch", 5200);
-  check((await C2.readJSON(bestKeyOf("gt"), 0)) === 9100 && (await C2.readJSON(bestKeyOf("hatch"), 0)) === 5200, "a shorter distance and an equal one leave that car's best");
+  check((await C2.readJSON(scoreKeyOf("gt"), 0)) === 9100 && (await C2.readJSON(scoreKeyOf("hatch"), 0)) === 5200, "a shorter distance and an equal one leave that car's best");
   await finish("hatch", 6000);
-  check((await C2.readJSON(bestKeyOf("hatch"), 0)) === 6000 && (await C2.readJSON(bestKeyOf("fastback"), 0)) === 7400 && (await C2.readJSON(bestKeyOf("gt"), 0)) === 9100, "a longer one replaces that car's best and no other's (the Hatch's 6000 left the Fastback's 7400 and the GT's 9100)");
+  check((await C2.readJSON(scoreKeyOf("hatch"), 0)) === 6000 && (await C2.readJSON(scoreKeyOf("fastback"), 0)) === 7400 && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 9100, "a longer one replaces that car's best and no other's (the Hatch's 6000 left the Fastback's 7400 and the GT's 9100)");
   await C1.writeJSON(LAST_CAR_KEY, "gt");
   check((await C2.readJSON(LAST_CAR_KEY, DEFAULT_CAR)) === "gt" && DEFAULT_CAR === "fastback", "the last car chosen is remembered across a reload, and the default is the Sedan Fastback");
   const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
-  check(/writeJSON\(bestKeyOf\(car\)/.test(src) && /betterBest\(best,/.test(src) && /writeJSON\(LAST_CAR_KEY/.test(src) && !/localStorage/.test(src), "the screen keeps each car's best through writeJSON(bestKeyOf(car)) with betterBest, the last car through LAST_CAR_KEY, and never touches localStorage itself");
+  check(/writeJSON\(scoreKeyOf\(car\)/.test(src) && /betterBest\(best,/.test(src) && /writeJSON\(LAST_CAR_KEY/.test(src) && !/localStorage/.test(src), "the screen keeps each car's best through writeJSON(scoreKeyOf(car)) with betterBest, the last car through LAST_CAR_KEY, and never touches localStorage itself");
   check(/phase === "carchoice"\) dropOldBests\(Storage\)/.test(src), "the screen deletes the old keys the first time the choice opens (an effect on the carchoice phase calling dropOldBests with src/storage.js's Storage)");
-  check(/Change car/.test(src) && /onClick=\{\(\) => playEndless\(car\)\}/.test(src) && /CARS\[car\]\.name/.test(src) && /kmOf\(best\)/.test(src), "the end card shows the car, the distance, that car's best, Again (the same car) and Change car");
+  check(/Change car/.test(src) && /onClick=\{\(\) => playEndless\(car\)\}/.test(src) && /CARS\[car\]\.name/.test(src) && /pointsText\(best\)/.test(src), "the end card shows the car, the distance, that car's best, Again (the same car) and Change car");
 }
 
 /* ---------------------------------------------------------------- 11 (slices 25 and 26: speed and the screen) */
@@ -641,6 +644,12 @@ if (on(17)) {
 if (on(18)) {
   console.log("\n18. THE LOW CHASE CAMERA (a test): a haze per car past its stopping distance, a perspective camera 2.5 m up and 7 m behind, traffic placed beyond the haze, the top-down overlays left out, the other screens untouched");
   await lowCamChecks(check);
+}
+
+/* ---------------------------------------------------------------- 19 (slice 31: the chain; its lines are in tools/lib/slice31-check.mjs, which runs alone as tools/lib/slice31-run.mjs) */
+if (on(19)) {
+  console.log("\n19. THE CHAIN: signalled lane changes and near misses link into a multiplier on the distance score, in traffic only, broken by a quiet stretch, kept per car as a score");
+  await chainChecks(check);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

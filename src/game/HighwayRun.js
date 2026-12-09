@@ -25,6 +25,7 @@ import { controls } from "../iso/controls.js";
 import { signalRects, hornRect } from "./signalbuttons.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, kmOf, endlessZoom, HORN_MAX } from "./endless.js";
+import { CHAIN, pointsText, multText, quietLeft } from "./chain.js";
 import { CARS, hudSpeed } from "./cars.js";
 import { paintCarCue } from "./carlook.js";
 import { drawBeams, nightLayer } from "./beam.js";
@@ -126,7 +127,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
     }
     owed = hs.end ? 0 : pageLeft(owed);
     sc.world = hs.world; sc.me = hs.me;
-    if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave } : highwayVerdict(hs), { tape: null, def }); return; }
+    if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1 } : highwayVerdict(hs), { tape: null, def }); return; }
 
     const me = hs.me, world = hs.world, t = world.t + owed;
     const all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour, shape: car.lead, tier: car.tier } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks
@@ -187,13 +188,34 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
     /* THE HUD, on the canvas. */
     if (lowOn && counter) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 48, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 52); }
     ctx.textAlign = "center"; ctx.textBaseline = "top";
-    /* ENDLESS draws its score here, on the canvas: the distance in km to one decimal and the wave beside it, and nothing else of the examiner's voice. */
-    const say = endless ? `${kmOf(hs.dist).toFixed(1)} km` : hs.said[hs.said.length - 1]?.text ?? "";
-    ctx.font = `700 19px ${FONT}`;
-    const bw = Math.min(size.w - 32, ctx.measureText(say).width + 32);
-    ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, 78, bw, 34, 17); ctx.fill();
-    ctx.fillStyle = AMBER; ctx.textBaseline = "middle"; ctx.fillText(say, size.w / 2, 95); ctx.textBaseline = "top";
-    if (endless) { ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, (size.w + bw) / 2 + 10, 95); ctx.textAlign = "center"; ctx.textBaseline = "top"; }
+    /* ENDLESS draws its SCORE here, on the canvas (slice 31): points with a thousands separator, the km beneath it, smaller; the wave on the right; and on the left, with a chain live, the multiplier with a thin bar that drains over the
+       quiet stretch, and the word of the last link for a second. Nothing is React state. Without a chain nothing is drawn at the left. */
+    if (endless) {
+      const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km`, ch = hs.chain ?? { links: 0, mult: 1 };
+      ctx.font = `700 18px ${FONT}`;
+      const bw = Math.min(size.w - 32, ctx.measureText(pts).width + 32), left = (size.w - bw) / 2;   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
+      ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, 78, bw, 34, 17); ctx.fill();
+      ctx.fillStyle = AMBER; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pts, size.w / 2, 91);
+      ctx.font = `600 10px ${FONT}`; ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.fillText(kmText, size.w / 2, 104);
+      ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, left + bw + 10, 95);
+      if (ch.links > 0) {
+        const xr = left - 10, q = quietLeft(ch, world.t);
+        ctx.font = `700 19px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(multText(ch.mult), xr, 92);
+        ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(xr - 56, 103, 56, 3);
+        ctx.fillStyle = AMBER; ctx.fillRect(xr - 56 * q, 103, 56 * q, 3);
+        const age = hs.pop ? world.t - hs.pop.t : Infinity;
+        if (age >= 0 && age < CHAIN.POP_S) {
+          ctx.globalAlpha = Math.min(1, (CHAIN.POP_S - age) / 0.3); ctx.font = `700 13px ${FONT}`; ctx.fillStyle = hs.pop.word === "CLOSE" ? "#ff9a8f" : "#8fd694"; ctx.fillText(hs.pop.word, xr, 118); ctx.globalAlpha = 1;
+        }
+      }
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+    } else {
+      const say = hs.said[hs.said.length - 1]?.text ?? "";
+      ctx.font = `700 19px ${FONT}`;
+      const bw = Math.min(size.w - 32, ctx.measureText(say).width + 32);
+      ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, 78, bw, 34, 17); ctx.fill();
+      ctx.fillStyle = AMBER; ctx.textBaseline = "middle"; ctx.fillText(say, size.w / 2, 95); ctx.textBaseline = "top";
+    }
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
     drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
