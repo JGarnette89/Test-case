@@ -56,6 +56,23 @@ export function facade(seed) {
 /* The pool of light under a lamp and the soft shadow blob [a map symbol]. */
 export const glow = () => make(128, 128, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, w); }, { repeat: false });
 
+/* THE HORN'S ANSWER (slice 35, hornCue.js): a white disc with a black "!" for a driver who has noticed, an amber disc with a black arrow pointing to the right of the screen for one who is moving over (the sprite's own rotation turns it to the left). */
+const CUE = new Map();
+function cue(key, paint) {
+  if (CUE.has(key)) return CUE.get(key);
+  const t = make(128, 128, (g, w) => { g.lineWidth = 8; g.strokeStyle = "#111114"; paint(g, w, w / 2 - 6); }, { repeat: false });
+  CUE.set(key, t);
+  return t;
+}
+export const cueBadge = () => cue("badge", (g, w, R) => {
+  g.fillStyle = "#ffffff"; g.beginPath(); g.arc(w / 2, w / 2, R, 0, 2 * Math.PI); g.fill(); g.stroke();
+  g.fillStyle = "#111114"; g.font = "800 92px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("!", w / 2, w / 2 + 6);
+});
+export const cueArrow = () => cue("arrow", (g, w, R) => {
+  g.fillStyle = "#ffb020"; g.beginPath(); g.arc(w / 2, w / 2, R, 0, 2 * Math.PI); g.fill(); g.stroke();
+  g.fillStyle = "#111114"; g.beginPath(); g.moveTo(w / 2 + 40, w / 2); g.lineTo(w / 2 - 4, w / 2 - 34); g.lineTo(w / 2 - 4, w / 2 - 13); g.lineTo(w / 2 - 38, w / 2 - 13); g.lineTo(w / 2 - 38, w / 2 + 13); g.lineTo(w / 2 - 4, w / 2 + 13); g.lineTo(w / 2 - 4, w / 2 + 34); g.closePath(); g.fill();
+});
+
 /* A sign's face: the game look's own drawFace (iso/gamelook.js) on a canvas, so a face reads exactly as it does in 2D. Cached per kind and variant. */
 const FACES = new Map();
 export const FACE_S = 200, FACE_W = 256, FACE_H = 330;

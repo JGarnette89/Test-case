@@ -186,7 +186,8 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   const beams = (r) => r.log.fills.filter((f) => f.startsWith("rgba(255,236,176,")).length;
   const hzOf = (r) => r.log.images.filter((i) => typeof i === "object" && i && "clientWidth" in i).length;
   console.log(`        a night run of ${nOff.frames} frames [M, this run]: switch off, ${beams(nOff)} beam fills and ${hzOf(nOff)} view-cone fog draws; switch on, ${beams(nOn)} and ${hzOf(nOn)}`);
-  check(timeOf(night) === "night" && nOff.frames >= 60 && nOn.frames >= 60 && beams(nOff) > 0 && hzOf(nOff) >= 60, `the case arose: at night with the switch off the beams are drawn (${beams(nOff)} fills) and the view-cone fog every frame (${hzOf(nOff)} of ${nOff.frames})  [M, this run]`);
+  check(timeOf(night) === "night" && nOff.frames >= 60 && nOn.frames >= 60 && hzOf(nOff) >= 60, `the case arose: at night with the switch off the view-cone fog is drawn every frame (the 2D beam fills are the plain 2D look's alone since slice 35, so ${beams(nOff)} here) (${hzOf(nOff)} of ${nOff.frames})  [M, this run]`);
+  check(beams(nOff) === 0, `OFF (superseded by slice 35): the 3D look draws its beams as a mesh, so the 2D overlay beams are not drawn (${beams(nOff)} fills; the mesh is checked in 35.1)`);
   check(beams(nOn) === 0, `ON: the headlight beams are not drawn at night (${beams(nOn)} beam fills over ${nOn.frames} frames)`);
   check(hzOf(nOn) === 0, `ON: the view-cone fog is not drawn (${hzOf(nOn)} draws over ${nOn.frames} frames)`);
   const src = read("src/game/HighwayRun.js");

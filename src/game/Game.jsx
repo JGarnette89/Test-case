@@ -334,7 +334,7 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t: world.t + carry, lights: world.lights };
     if (stage) {
       /* THE 3D LOOK: the same camera, actors, clock and lights the classic frame is given (the camera is derived from the projector, three/view.js), the shake carried as a pixel offset; then what drawFrame draws OVER the world, by drawFrame itself (three/overlay.js). */
-      stage.frame({ size, k, cam, rot: cam.rot, offset: shk, actors, t: frameScene.t, lights: world.lights });
+      stage.frame({ size, k, cam, rot: cam.rot, offset: shk, actors, t: frameScene.t, lights: world.lights, beams: { world, poses: actors, strength, reach: 400 } });   // slice 35: the beams are a mesh on the road in the stage, drawn below with the same light as the other looks
       drawOverlays(over, size, frameScene);
     } else { drawFrame(ctx, size, frameScene, { look: "game" }); if (strength) nightLayer(ctx, size, time); }   // the game's own paint for people, signs and intersections (iso/gamelook.js)
 
@@ -367,7 +367,7 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
     }
     ctx.restore();
     /* THE HEADLIGHT BEAMS (slice 24, beam.js), BY NIGHT ONLY: every vehicle's, cut by the others' footprints, reaching as far as it travels in 2 s (never under 8 m). Nothing about who must wait is read: information, never the answer. */
-    if (strength) drawBeams(ctx, { ...view, size }, world, actors, null, strength);
+    if (strength && !stage) drawBeams(ctx, { ...view, size }, world, actors, null, strength);   // the plain 2D look's; the 3D look has the mesh in the stage (slice 35)
     /* THE RELEVANT TRAFFIC, ringed (stage.js relevantIds: conflicts with the player's route, not past it, and at its line, in the box or
        arriving within a few seconds), recomputed from the drawn world every frame, as MapRoad rings a picked driver. */
     if (rs.phase !== "gone") {
@@ -526,10 +526,10 @@ export function runReplay({ canvas, gl = null, run, onDone, raf: schedule = requ
     shown = shown ? { x: shown.x + (fr.cam.x - shown.x) * a, y: shown.y + (fr.cam.y - shown.y) * a, z: 0, k: shown.k + (fr.k - shown.k) * a, rot: fr.rot } : { ...fr.cam, k: fr.k, rot: fr.rot };
     const cam = { x: shown.x, y: shown.y, z: 0, rot: shown.rot }, k = shown.k;
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t: world.t + carry, lights: world.lights };
-    if (stage) { ctx.clearRect(0, 0, size.w, size.h); stage.frame({ size, k, cam, rot: cam.rot, actors, t: frameScene.t, lights: world.lights }); drawOverlays(over, size, frameScene); }
+    if (stage) { ctx.clearRect(0, 0, size.w, size.h); stage.frame({ size, k, cam, rot: cam.rot, actors, t: frameScene.t, lights: world.lights, beams: { world, poses: actors, strength, reach: 400 } }); drawOverlays(over, size, frameScene); }
     else { drawFrame(ctx, size, frameScene, { look: "game" }); if (strength) nightLayer(ctx, size, time); }
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
-    if (strength) drawBeams(ctx, { ...view, size }, world, actors, null, strength);
+    if (strength && !stage) drawBeams(ctx, { ...view, size }, world, actors, null, strength);   // the plain 2D look's; the 3D look has the mesh in the stage (slice 35)
     drawReasoning(ctx, { ...view, size }, { def, me, decision: run.decision, tape }, world);
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     ctx.fillStyle = AMBER; ctx.font = `700 22px ${FONT}`;
