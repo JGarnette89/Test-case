@@ -30,6 +30,7 @@ import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 import { zoomFor, LEAD_MAX } from "../iso/chase.js";
 import { groundAt, CENTRE_Y } from "../iso/freecam.js";
 import { CARS, DEFAULT_CAR, inputsOf, bestKeyOf } from "./cars.js";
+import { lowSightFor } from "./lowcam.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
 
@@ -151,6 +152,9 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR } = {}) {
   world = { ...placePlayer(world, me), shapeSight: sightFor(car) };
   return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [] };
 }
+
+/* SLICE 30, THE LOW CAMERA'S RUN: the same run with new traffic placed beyond the car's own haze plus 20 m (lowcam.js lowSightFor) in place of the usual camera's sight. Applied once, after newEndless, which sets the sight last. */
+export const withLowCam = (es) => (es.car ? { ...es, world: { ...es.world, shapeSight: lowSightFor(es.car) } } : es);
 
 /* ON THE PAVED ROAD, as the sim's own grass judges it with the real position on (drive.js, DECISIONS 10.67): within the route's own road edges (half a lane of slack, as player.js), or on any road's drawn surface
    (sim/surface.js); and inside an intersection's box, where the committed arc is the road. */

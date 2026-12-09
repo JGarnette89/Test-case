@@ -9,7 +9,7 @@
    sets it once a round. Dusk is the third draw (slice 27).
    ===================================================================== */
 import * as THREE from "three";
-import { newCamera, applyView, BACK } from "./view.js";
+import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.js";
 import { buildWorld, setLights } from "./world.js";
 import { newActors, updateActors } from "./actors.js";
 import { buildLamps } from "./lamps.js";
@@ -33,9 +33,9 @@ export const LOOKS = {
 };
 const SHADOW_REACH = 70;   // m about the point the camera looks at [instrument: the frame is a few tens of metres across at the game's zoom]
 
-export function createStage(canvas, { dpr = 2 } = {}) {
+export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) {   // `renderer`: a stand-in for a check in Node, which has no GPU (slice 30); the game never passes one
   let renderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" }); } catch { return null; }
+  try { renderer = given ?? new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" }); } catch { return null; }
   renderer.setPixelRatio(Math.min(dpr, (typeof window !== "undefined" && window.devicePixelRatio) || 1));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -46,8 +46,10 @@ export function createStage(canvas, { dpr = 2 } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(L0.sky);
   /* The far horizon closes in fog: depth is measured from the camera, which stands BACK from the point it looks at, and the frame is a few tens of metres across [invented, slice 18]. */
-  scene.fog = new THREE.Fog(L0.sky, BACK + 120, BACK + 320);
+  scene.fog = new THREE.Fog(L0.sky, BACK + 120, BACK + 320);   // the low camera sets its own near and far each frame, and the usual camera's are put back (slice 30)
   const camera = newCamera();
+  let lowCamera = null;   // slice 30: made the first time a frame asks for it
+  const FOG0 = { near: BACK + 120, far: BACK + 320 };
   const hemi = new THREE.HemisphereLight(L0.hemiSky, L0.hemiGround, L0.hemi);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(L0.sun, L0.sunI);
@@ -86,19 +88,27 @@ export function createStage(canvas, { dpr = 2 } = {}) {
       scene.add(world.group);
       actors = newActors(scene);
     },
-    /* p = { size: { w, h }, k, cam: { x, y, z }, rot, offset, actors, t, lights } */
+    /* p = { size: { w, h }, k, cam: { x, y, z }, rot, offset, actors, t, lights }; with `low` = { heading, fogNear, fogFar } (slice 30) the frame is the low perspective camera at the car `cam`, and the haze is the car's own */
     frame(p) {
       if (!world) return;
       if (p.size.w !== w || p.size.h !== h) { w = p.size.w; h = p.size.h; renderer.setSize(w, h, false); }
       size.w = w; size.h = h;
-      applyView(camera, { k: p.k, cam: p.cam, rot: p.rot, size, offset: p.offset });
+      const low = p.low ?? null;
+      if (low) {
+        lowCamera ??= newLowCamera();
+        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size, far: low.fogFar + 100 });
+        scene.fog.near = low.fogNear; scene.fog.far = low.fogFar;
+      } else {
+        applyView(camera, { k: p.k, cam: p.cam, rot: p.rot, size, offset: p.offset });
+        scene.fog.near = FOG0.near; scene.fog.far = FOG0.far;
+      }
       const c = p.cam;
       sun.target.position.set(c.x, c.z ?? 0, c.y);
       sun.position.copy(sun.target.position).addScaledVector(sunAt, 160);
       sun.target.updateMatrixWorld();
       updateActors(actors, p.actors, p.t);
       setLights(world, p.t, p.lights);
-      renderer.render(scene, camera);
+      renderer.render(scene, low ? lowCamera : camera);
     },
     dispose() { renderer.dispose(); renderer.forceContextLoss(); },
   };

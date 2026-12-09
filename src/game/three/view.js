@@ -13,8 +13,9 @@
 
    Pure but for Three's own classes: no canvas, so the check runs it in Node.
    ===================================================================== */
-import { OrthographicCamera, Vector3, Matrix4 } from "three";
+import { OrthographicCamera, PerspectiveCamera, Vector3, Matrix4 } from "three";
 import { lensOf } from "../../iso/project.js";
+import { LOW_CAM } from "../lowcam.js";
 
 /* How far back along the line of sight the camera stands, and the depth range around it [instrument: only the ordering of depths matters, and a map is a few hundred metres across]. */
 export const BACK = 600;
@@ -55,4 +56,17 @@ export function screenOf(camera, size, x, y, z, out = [0, 0]) {
   V.set(x, z, y).applyMatrix4(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   out[0] = ((V.x + 1) / 2) * size.w; out[1] = ((1 - V.y) / 2) * size.h;
   return out;
+}
+
+/* THE LOW CHASE CAMERA (slice 30, lowcam.js LOW_CAM): a perspective camera LOW_CAM.up m above the car and LOW_CAM.back m behind it along its heading, looking at the ground LOW_CAM.look m ahead of the car. `heading` is the car's, in degrees,
+   in the sim's frame (forward is (cos, sin) in x, y); `car` is { x, y, z }. Only the Endless screen with the switch on builds one: nothing else constructs a perspective camera. */
+export const newLowCamera = () => new PerspectiveCamera(LOW_CAM.fov, 1, 0.5, 1000);
+export function applyLowView(camera, { car, heading, size, far = 1000 }) {
+  const a = (heading * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), z = car.z ?? 0;
+  camera.fov = LOW_CAM.fov; camera.aspect = size.w / size.h; camera.near = 0.5; camera.far = far;
+  camera.position.set(car.x - c * LOW_CAM.back, z + LOW_CAM.up, car.y - s * LOW_CAM.back);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(car.x + c * LOW_CAM.look, z, car.y + s * LOW_CAM.look);
+  camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+  return camera;
 }

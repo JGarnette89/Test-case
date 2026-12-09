@@ -31,7 +31,7 @@ import { drawLevelSet, DEFAULT_LEVEL, isLevel } from "./levelset.js";
 import { LEVELS } from "./difficulty.js";
 import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
-import { newEndless, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
+import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { CARS, CAR_IDS, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, bestKeyOf, barsOf } from "./cars.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
@@ -55,6 +55,7 @@ import { newBoost, boostStep, isHard, lagOf, shakeOf, streaksOf, spawnPuffs, PUF
 const DPR_CAP = 2;
 const LEVEL_KEY = "yourturn.level";   // the chosen level, through src/storage.js (slice 15)
 const LEVEL_NAMES = { easy: "EASY", medium: "MEDIUM", hard: "HARD" };
+const LOWCAM_KEY = "yourturn.lowcam";   // slice 30: the low chase camera test in Endless, true or false, through src/storage.js; off by default
 const LOOK_KEY = "yourturn.look";   // "3d" or "classic", through src/storage.js (slice 16); 3D by default
 const LEARN_KEY = "yourturn.learn";   // the "Learn" switch, through src/storage.js
 const AFTER_END = 600;    // ms the round keeps drawing after it ends, so the player sees what happened [invented; slice 4: from 1000]
@@ -557,11 +558,12 @@ function gameScene(def) {
 /* THE CAR CHOICE (slice 25, redrawn in slice 26 for fifteen cars), opened by Endless on the title: five tier rows of three cards, each 44 px or more and the three across a 360 px phone. A card is the car's name, its top speed and 0-100 (the honest ones,
    cars.js), three short bars for speed, braking and handling (each scaled across all fifteen: cars.js barsOf), and that car's own best. Pure props, so a check renders it. */
 const BARS = [["speed", "SPD"], ["braking", "BRK"], ["handling", "HND"]];
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack }) {
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowCam = false, onLowCam = null }) {
   return (
     <div style={{ ...S.card, maxWidth: 460, gap: 8 }}>
       <div style={{ ...S.big, fontSize: 28 }}>Choose your car</div>
       <div style={{ ...S.dim, fontSize: 13 }}>Every tier has a speed, a braking and a handling car. Each car keeps its own best.</div>
+      {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off"} (a test: a low camera behind the car, with a horizon and haze, 3D only)</button>}
       {TIERS.map((t, ti) => (
         <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>{t.name.toUpperCase()}</div>
@@ -602,7 +604,13 @@ export default function Game() {
   useEffect(() => { setGlOk(hasWebGL()); }, []);
   useEffect(() => { let off = false; readJSON(LOOK_KEY, "3d").then((v) => { if (!off && (v === "3d" || v === "classic")) setLook(v); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickLook = (v) => { setLook(v); writeJSON(LOOK_KEY, v).catch(() => {}); };
-  const use3d = look === "3d" && glOk === true;
+  /* SLICE 30, THE LOW CAM TEST: the switch on the car choice, kept through src/storage.js, off by default; with it on Endless runs in the 3D look whatever the look setting says (where the device can). */
+  const [lowCam, setLowCam] = useState(false);
+  useEffect(() => { let off = false; readJSON(LOWCAM_KEY, false).then((v) => { if (!off && v === true) setLowCam(true); }).catch(() => {}); return () => { off = true; }; }, []);
+  const pickLowCam = (v) => { setLowCam(v); writeJSON(LOWCAM_KEY, v).catch(() => {}); };
+  const [endless, setEndless] = useState(false);
+  const useLow = endless && lowCam && glOk === true;
+  const use3d = (look === "3d" || useLow) && glOk === true;
   const glRef = useRef(null);
   /* THE LEVEL (slice 15): chosen on the title screen, remembered through src/storage.js, read once on mount. */
   const [level, setLevel] = useState(DEFAULT_LEVEL);
@@ -619,7 +627,6 @@ export default function Game() {
   const cur = plan[ix];
   const def = cur?.type;
   /* ENDLESS (slice 22): its own seed, its best distance (metres, through src/storage.js, read once on mount), and the run's end. */
-  const [endless, setEndless] = useState(false);
   const [endSeed, setEndSeed] = useState(1);
   /* SLICE 25: the car, the last one chosen (through src/storage.js), and each car's own best (the Sedan keeps the single best slice 22 wrote, cars.js bestKeyOf). */
   const [car, setCar] = useState(DEFAULT_CAR);
@@ -641,7 +648,7 @@ export default function Game() {
     if (phase !== "building" || (!cur && !endless)) return undefined;
     let cancelled = false;
     const h = setTimeout(() => {
-      const rs = endless ? newEndless(endSeed, { car }) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      const rs = endless ? (useLow ? withLowCam(newEndless(endSeed, { car })) : newEndless(endSeed, { car })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");
@@ -653,7 +660,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
-      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, onEnd: (v) => {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, onEnd: (v) => {
         const nb = betterBest(best, v.m);
         if (nb !== best) { setBests((b) => ({ ...b, [car]: nb })); writeJSON(bestKeyOf(car), nb).catch(() => {}); }
         setEndRes({ ...v, newBest: nb !== best && best > 0 }); setPhase("endresult");
@@ -713,7 +720,7 @@ export default function Game() {
         </div>
       )}
 
-      {phase === "carchoice" && <CarChoice bests={bests} last={car} onPick={playEndless} onBack={() => setPhase("title")} />}
+      {phase === "carchoice" && <CarChoice bests={bests} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
