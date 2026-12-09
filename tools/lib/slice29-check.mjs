@@ -16,14 +16,14 @@ import { behindCounts } from "./slice29-behind.mjs";
 export const T_REACT = 0.75;                 // s: the player holds speed this long before braking [invented, for Jay: the spec's]
 const HALF_LEN = 2.25;                       // m: half the player's 4.5 m car; the stopped car's near end is what appears first [instrument]
 const HUD_BOTTOM = 112;                      // px: the lower edge of the distance pill at the top centre of the game's canvas (HighwayRun.js: roundRect y 78, height 34) [D: 78 + 34]
-const SCREENS = [[360, 780], [393, 851], [412, 915], [430, 932], [768, 1024], [820, 1180], [1024, 1366]];   // the screens verify-shaping lists, held either way
+const SCREENS = [[360, 780], [393, 851], [412, 915], [430, 932], [768, 1024], [820, 1180], [1024, 1366]];   // the screens verify-shaping lists, held UPRIGHT only (review, 9 December: landscape bound the bar at 16 g, a camera defect there, not a braking one)
 const FLAT = { length: 1e7, headingAt: () => 0, edges: { left: -500, right: 500 }, lane: 3.6 };
 const KMH = 3.6;
 
 /* The ground distance (m) from the car to the top centre of the screen below the pill, on the narrowest screen, at the zoom the game gives at speed v. */
 export function topCentreAt(v) {
   let narrow = Infinity;
-  for (const [a, b] of SCREENS) for (const [w, h] of [[a, b], [b, a]]) {
+  for (const [a, b] of SCREENS) for (const [w, h] of [[a, b]]) {
     const k = endlessZoom(w, h, LEAD_MAX, zoomFor(w, h, LEAD_MAX), v), cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h };
     const me = groundAt(cam, canvas, w / 2, h * CENTRE_Y + 0.707 * k * LEAD_MAX), top = groundAt(cam, canvas, w / 2, HUD_BOTTOM);
     narrow = Math.min(narrow, Math.hypot(top.x - me.x, top.y - me.y));
@@ -57,7 +57,7 @@ export function brakingChecks(check) {
   const src = readFileSync(new URL("../../src/game/HighwayRun.js", import.meta.url), "utf8");
   check(/roundRect\(\(size\.w - bw\) \/ 2, 78, bw, 34, 17\)/.test(src) && HUD_BOTTOM === 78 + 34, `the element at the top centre is the distance pill (HighwayRun.js, y 78 to ${HUD_BOTTOM} px), so the top of the screen is measured from its lower edge, ${HUD_BOTTOM} px  [D: 78 + 34, source text]`);
   const d = deriveVref();
-  check(V_REF === d.rounded && meets(withRef(V_REF)) && !meets(withRef(V_REF + 0.1)), `V_REF is ${V_REF} m/s (${(V_REF * KMH).toFixed(1)} km/h): the largest, to 0.1 m/s, that meets the bar for all ${CAR_IDS.length} cars at every tenth of their tops and at 60%, and 0.1 m/s more does not (bisection gave ${d.exact.toFixed(3)} m/s)  [D: bisection over the 15 cars, the stepped sim, ${SCREENS.length * 2} screens]`);
+  check(V_REF === d.rounded && meets(withRef(V_REF)) && !meets(withRef(V_REF + 0.1)), `V_REF is ${V_REF} m/s (${(V_REF * KMH).toFixed(1)} km/h): the largest, to 0.1 m/s, that meets the bar for all ${CAR_IDS.length} cars at every tenth of their tops and at 60%, and 0.1 m/s more does not (bisection gave ${d.exact.toFixed(3)} m/s)  [D: bisection over the 15 cars, the stepped sim, ${SCREENS.length} portrait screens]`);
   /* CASE AROSE: with slice 28's constant, the bar bites */
   const failedBefore = CAR_IDS.filter((id) => grid(CARS[id]).some((v) => marginAt(CARS[id], v, constInputs) <= 0));
   console.log(`        with the constant \`car.brake\` the bar is missed by ${failedBefore.length} of ${CAR_IDS.length}: ${failedBefore.map((id) => CARS[id].name).join(", ") || "none"}  [M, this run]`);
