@@ -111,3 +111,51 @@ Commit in the worktree. Do not push.
 
 - **Low cam:** "DOPE. Feels like a genuinely different experience. Runs great." No frame numbers were given.
 - **Steering at very high speed:** in the Sport sedan, moving from the right lane to the far left at very high speed, he could not keep the car on the road. He called this a first impression. Measure it before changing anything: for each car at its top, a full-steer two-lane move and how far it overshoots the far lane, against the road edge.
+
+## REVIEW OUTCOME (9 December 2026)
+
+**Accepted, with one defect fixed in review.** Built as specified in 1eea45d; review commits a92deba and b967cde.
+
+**The defect: Endless never turned the signal off after a lane change.** `hwTick` cancels the stalk on a change and `enTick` did not, so the button stayed lit until the player tapped it off. Against the chain this was a farm:
+- One tap paid GREAT SIGNAL on every later change the same way.
+- Sabotage S1 below printed it: the third change of a there-back-there run, with no new tap, read a 24.05 s lead [M, slice31-run --stalk].
+- The traffic's courtesy also kept answering a signal already spent.
+
+**The fix** (endless.js, chain.js):
+- `laneTrackStep` reports the side the car just moved to (`moved`, a lane of the carriageway or an acceleration lane's edge).
+- `enTick` cancels the car's signal only when it points that way. HighwayRun's existing rule (`if (sent && !hs.me.signal) ctl.state.signal = null`) then turns the button off.
+- A signal already put on the other way, for the next move, is left on.
+- The world is unchanged: the sim reads the stalk from each tick's input, so the cancel reaches the world only through the button. The golden fingerprint of seeds 1 to 4 still equals ee93b16's [M, `node tools/lib/slice31-fp.mjs`, this tree].
+
+**Section 19.11, THE STALK** (`stalkChecks`; `node tools/lib/slice31-run.mjs --stalk` runs it alone in 7 s). It runs on the real `enTick` with the button modelled as HighwayRun keeps it, on seeds 1 to 3 with the road emptied, so no contact ends the runs:
+- **The runs:** three changes each, there, back and there again. In every run the first change was signalled with a 5.6 s lead.
+- **The button goes off:** the button and the car's signal are both off for every tick of the second after the first change.
+- **No new tap, no lead:** the third change, the same way as the first, has no lead.
+- **The control, re-tapped at 20 s:** the third change has a 6.0 s lead.
+- **Tapped at 17 s, during the change back (which landed at 18.8 s):** the signal survives the change back, and the third change has a 9.0 s lead.
+- Every line above is [M, this run]. A source-text line holds HighwayRun's button rule.
+
+**Sabotages of the fix**, restored and confirmed by SHA-1 (ca69be45):
+- **S1, the cancel removed (`if (false)`):** 2 lines fired, "after the first change the stalk is off" and "the third change ... has no lead" (24.05 s on all three seeds).
+- **S2, the cancel made direction-blind** (the first review version, `if (moved && me.signal)`): 1 line fired, "the change back did not cancel it", with no lead on any seed. This line found that version's fault before it shipped: it switched off a signal the player had put on for the next move.
+
+**The executor's sabotages** (report, not rerun here), each read by its assertion:
+- 2.0 s boundary moved to 1.5 s: 3 lines fired.
+- Traffic guard removed: 2.
+- QUIET set to 1e9: 6.
+- Score not multiplied: 2.
+- Near miss counted twice: it passed at first. The check was fixed (the pinned runs go through the score restatement, and a case-arose line now needs at least one near-miss link), and after that 1 line fired.
+
+**Measured** (executor's report, `tools/lib/slice31-report.mjs`):
+- **Near misses for the swimmer at speed, 10 seeds, 39 min:** 148 passes, 2 near misses, 0.05 a minute. 3% of clear passes are within 0.6 m, 4% within 1.0 m and 9% within 1.4 m [M].
+- **The Fastback pinned at 90%:** 1% of passes within 1.0 m and 6% within 1.4 m [M].
+- So 1.0 m is deliberate, as asked: a centred pass in the next lane clears by about 1.9 m [D: from a 3.7 m lane and a 1.8 m car].
+- **The size of the reward could not be measured:** the pinned swimmer made 1 lane change in 8 minutes, so the "signals 2 s ahead against never" comparison holds almost nothing [M].
+- What can be said is derived: the chain never decays except by a full reset. A player who signals 2 s ahead every 10 s in traffic adds 0.2 a change and 1.2 a minute, reaching x5 in about 3.3 minutes; the score then grows 5 times as fast as the distance [D: from LINK_GOOD 2, MULT_PER 0.1, MULT_MAX 5, assuming a link at least every 12 s]. Jay's play will say whether that is too generous.
+
+**Gates on b967cde:** see the log lines appended below once the runs finish.
+
+**Left for later, recorded:**
+- locate.js names the next intersection one tick before the sim re-bases. One change falls on that tick in the quick runs and is set aside by name.
+- A car riding the lane edge after a change has no move start for the next change, so that change has no lead and pays nothing.
+- The acceleration lane's taper flips between "A0" and lane 2 in locate.js.
