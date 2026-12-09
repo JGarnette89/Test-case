@@ -378,41 +378,7 @@ export async function chainChecks(check, { quick = false } = {}) {
   check(/best 12,480/.test(html) && /best 7</.test(html) && !/ km</.test(html.replace(/\d+ km\/h/g, "")), "the car choice card renders each car's best score with a thousands separator (GT 12,480, Hatch 7) and no km best  [M, this run: the bundled CarChoice]");
   check(pointsText(1234567.4) === "1,234,567" && pointsText(999) === "999" && pointsText(0) === "0" && pointsText(12480.49) === "12,480" && pointsText(12480.5) === "12,481", "the score reads as whole points with a thousands separator: 1,234,567, 999, 0, 12,480, 12,481  [stated in the check]");
 
-  /* ---- 19.11 the stalk (slice 31 review) ---- */
-  console.log("  19.11 THE STALK: a lane change cancels the signal, as a car's does, so one tap pays one change; on the real enTick with the button as HighwayRun keeps it");
-  const stalkRun = (seed, retap) => {
-    const es0 = emptied(newEndless(seed, { car: "fastback" })), d = dirFor(es0), moves = [{ at: 5, dir: d }, { at: 12, dir: -d }, { at: 19, dir: d }];
-    const name = (x) => (x < 0 ? "left" : "right");
-    let stalk = null, pos0 = null, ei = 0;
-    const offAfterFirst = [];
-    const policy = (es) => {
-      const { me, world } = es, t = world.t - es.t0, lane = laneState(me, world);
-      if (stalk && !me.signal) stalk = null;   // HighwayRun.js: "if (sent && !hs.me.signal) ctl.state.signal = null"
-      if (Math.abs(t - 2) < DT / 2) stalk = name(d);   // one tap, before the first move only
-      if (retap && Math.abs(t - 16) < DT / 2) stalk = name(d);   // the control: tapped again before the third
-      pos0 ??= lane.pos;
-      const X = moves.reduce((x, m) => x + (t >= m.at ? m.dir * LANE * smooth((t - m.at) / LC_TIME) : 0), 0), lateral = X - (lane.pos - pos0) * LANE;
-      const WN = 0.7, ZETA = 0.9, wmax = Math.max(0.02, yawRateFor(1, Math.max(me.v, 5))), kd = (2 * ZETA * WN) / wmax, kp = (WN * WN) / (wmax * Math.max(me.v, 5));
-      const h0 = poseOnGraph(world.course, me.k ?? 0, me.route, me.s).rot ?? 0, h1 = poseOnGraph(world.course, me.k ?? 0, me.route, me.s + 15).rot ?? h0;
-      const kappa = ((((h1 - h0 + 180) % 360) + 360) % 360 - 180) * Math.PI / 180 / 15, err = (me.off ?? 0) - lateral;
-      ei = Math.max(-2, Math.min(2, ei + err * DT));
-      if (t > 9 && t < 11) offAfterFirst.push({ stalk, sig: me.signal ?? null });
-      return { steer: Math.max(-1, Math.min(1, (kappa * Math.max(me.v, 5)) / wmax - err * kp - ei * kp * WN * 0.3 - (me.psi ?? 0) * kd)), slider: 0, signal: stalk };
-    };
-    const r = record(es0, REAL, policy, Math.round(26 / DT));
-    return { seed, d, r, lanes: r.es.chainLog.filter((e) => e.kind === "lane"), offAfterFirst };
-  };
-  const stalkSeeds = SEEDS.slice(0, 3), once = stalkSeeds.map((sd) => stalkRun(sd, false)), again = stalkSeeds.map((sd) => stalkRun(sd, true));
-  const fmt = (x) => x.lanes.map((e) => `${e.dir} ${e.lead == null ? "no lead" : e.lead.toFixed(1) + " s"}`).join(", ");
-  console.log(`        one tap: ${once.map((x) => `seed ${x.seed}: ${fmt(x)}`).join("; ")}  [M, this run]`);
-  console.log(`        tapped again before the third: ${again.map((x) => `seed ${x.seed}: ${fmt(x)}`).join("; ")}  [M, this run]`);
-  const three = (x) => !x.r.es.end && x.lanes.length === 3 && x.lanes[0].dir === x.lanes[2].dir && x.lanes[1].dir !== x.lanes[0].dir;
-  check([...once, ...again].every(three), `the case arose: on ${stalkSeeds.length} seeds, with and without the second tap, the car changed lane three times, there, back, and there again, with no end to the run  [M, this run]`);
-  check(once.every((x) => x.lanes[0].lead >= 2), `the case arose: the first change of each run was signalled, with a lead of ${once.map((x) => x.lanes[0].lead?.toFixed(1)).join(", ")} s  [M, this run]`);
-  check(once.every((x) => x.offAfterFirst.length > 10 && x.offAfterFirst.every((o) => o.stalk === null && o.sig === null)), "after the first change the stalk is off: the button (HighwayRun's) and the car's signal, every tick from 9 s to 11 s on every seed  [M, this run]");
-  check(once.every((x) => x.lanes[2].lead == null), `so the third change, the same way as the first with no new tap, has no lead and pays nothing: ${once.map((x) => x.lanes[2].lead ?? "none").join(", ")}  [M, this run]`);
-  check(again.every((x) => x.lanes[2].lead >= 2), `and the control: tapped again at 16 s, the third change has its own lead, ${again.map((x) => x.lanes[2].lead?.toFixed(1)).join(", ")} s  [M, this run]`);
-  check(/if \(sent && !hs\.me\.signal\) ctl\.state\.signal = null/.test(read("src/game/HighwayRun.js")), "and the screen turns the button off when the car's signal comes back off  [source text]");
+  stalkChecks(check, SEEDS);
 
   /* ---- 19.10 the HUD ---- */
   console.log("  19.10 THE HUD: the score pill always; the multiplier and its bar only with a chain; the link's word for a second");
@@ -480,4 +446,50 @@ async function hudChecks(check) {
   const src = read("src/game/HighwayRun.js");
   check(!/useState|setState/.test(src.replace(/\/\*[\s\S]*?\*\//g, "")), "nothing in the frame loop touches React state  [source text]");
   return { none, live };
+}
+
+/* SECTION 19.11, THE STALK (slice 31 review): Endless never cancelled the signal after a lane change, so one tap paid GREAT SIGNAL on every later change the same way. A change now cancels a stalk pointing the way just moved, and only that. Its own function so `slice31-run.mjs --stalk` runs it alone. */
+export function stalkChecks(check, SEEDS) {
+  /* ---- 19.11 the stalk (slice 31 review) ---- */
+  console.log("  19.11 THE STALK: a lane change cancels the signal, as a car's does, so one tap pays one change; on the real enTick with the button as HighwayRun keeps it");
+  const stalkRun = (seed, retapAt) => {
+    const es0 = emptied(newEndless(seed, { car: "fastback" })), d = dirFor(es0), moves = [{ at: 5, dir: d }, { at: 14, dir: -d }, { at: 23, dir: d }];
+    const name = (x) => (x < 0 ? "left" : "right");
+    let stalk = null, pos0 = null, ei = 0;
+    const offAfterFirst = [], atSecond = [];
+    const policy = (es) => {
+      const { me, world } = es, t = world.t - es.t0, lane = laneState(me, world);
+      if (stalk && !me.signal) stalk = null;   // HighwayRun.js: "if (sent && !hs.me.signal) ctl.state.signal = null"
+      if (Math.abs(t - 2) < DT / 2) stalk = name(d);   // one tap, before the first move only
+      if (retapAt != null && Math.abs(t - retapAt) < DT / 2) stalk = name(d);   // tapped again for the third: at 20 s (the second change done), or at 17 s (the second still under way)
+      pos0 ??= lane.pos;
+      const X = moves.reduce((x, m) => x + (t >= m.at ? m.dir * LANE * smooth((t - m.at) / LC_TIME) : 0), 0), lateral = X - (lane.pos - pos0) * LANE;
+      const WN = 0.7, ZETA = 0.9, wmax = Math.max(0.02, yawRateFor(1, Math.max(me.v, 5))), kd = (2 * ZETA * WN) / wmax, kp = (WN * WN) / (wmax * Math.max(me.v, 5));
+      const h0 = poseOnGraph(world.course, me.k ?? 0, me.route, me.s).rot ?? 0, h1 = poseOnGraph(world.course, me.k ?? 0, me.route, me.s + 15).rot ?? h0;
+      const kappa = ((((h1 - h0 + 180) % 360) + 360) % 360 - 180) * Math.PI / 180 / 15, err = (me.off ?? 0) - lateral;
+      ei = Math.max(-2, Math.min(2, ei + err * DT));
+      const lanesNow = es.chainLog.filter((e) => e.kind === "lane");
+      if (lanesNow.length === 2 && Math.abs(lanesNow[1].t - es.world.t) < 1e-9) atSecond.push({ stalk, sig: me.signal ?? null });   // the tick the second change (the other way) was made
+      const first = es.chainLog.find((e) => e.kind === "lane");
+      if (first && es.world.t > first.t && es.world.t <= first.t + 1 + 1e-9) offAfterFirst.push({ stalk, sig: me.signal ?? null });
+      return { steer: Math.max(-1, Math.min(1, (kappa * Math.max(me.v, 5)) / wmax - err * kp - ei * kp * WN * 0.3 - (me.psi ?? 0) * kd)), slider: 0, signal: stalk };
+    };
+    const r = record(es0, REAL, policy, Math.round(32 / DT));
+    return { seed, d, r, lanes: r.es.chainLog.filter((e) => e.kind === "lane"), offAfterFirst, atSecond, retapAt };
+  };
+  const stalkSeeds = SEEDS.slice(0, 3), once = stalkSeeds.map((sd) => stalkRun(sd, null)), again = stalkSeeds.map((sd) => stalkRun(sd, 20)), during = stalkSeeds.map((sd) => stalkRun(sd, 17));
+  const fmt = (x) => x.lanes.map((e) => `${e.dir} ${e.lead == null ? "no lead" : e.lead.toFixed(1) + " s"}`).join(", ");
+  console.log(`        one tap: ${once.map((x) => `seed ${x.seed}: ${fmt(x)}`).join("; ")}  [M, this run]`);
+  console.log(`        tapped at 17 s, during the change back: ${during.map((x) => `seed ${x.seed}: ${fmt(x)} (the change back at ${(x.lanes[1].t - x.r.es.t0).toFixed(1)} s)`).join("; ")}  [M, this run]`);
+  console.log(`        tapped again before the third: ${again.map((x) => `seed ${x.seed}: ${fmt(x)}`).join("; ")}  [M, this run]`);
+  const three = (x) => !x.r.es.end && x.lanes.length === 3 && x.lanes[0].dir === x.lanes[2].dir && x.lanes[1].dir !== x.lanes[0].dir;
+  check([...once, ...again, ...during].every(three), `the case arose: on ${stalkSeeds.length} seeds, with and without the second tap, the car changed lane three times, there, back, and there again, with no end to the run  [M, this run]`);
+  check(once.every((x) => x.lanes[0].lead >= 2), `the case arose: the first change of each run was signalled, with a lead of ${once.map((x) => x.lanes[0].lead?.toFixed(1)).join(", ")} s  [M, this run]`);
+  check(once.every((x) => x.offAfterFirst.length >= 19 && x.offAfterFirst.every((o) => o.stalk === null && o.sig === null)), "after the first change the stalk is off: the button (HighwayRun's) and the car's signal, every tick of the second after the change, on every seed  [M, this run]");
+  check(once.every((x) => x.lanes[2].lead == null), `so the third change, the same way as the first with no new tap, has no lead and pays nothing: ${once.map((x) => x.lanes[2].lead ?? "none").join(", ")}  [M, this run]`);
+  check(again.every((x) => x.lanes[2].lead >= 2), `and the control: tapped again at 20 s, the third change has its own lead, ${again.map((x) => x.lanes[2].lead?.toFixed(1)).join(", ")} s  [M, this run]`);
+  check(during.every((x) => x.atSecond.length === 1 && x.lanes[1].t - x.r.es.t0 > 17), `the case arose: tapped at 17 s, the stalk was put on the next way while the car was still changing back, on every seed (the change back at ${during.map((x) => (x.lanes[1].t - x.r.es.t0).toFixed(1)).join(", ")} s)  [M, this run]`);
+  check(during.every((x) => x.atSecond[0].stalk === (x.d < 0 ? "left" : "right") && x.atSecond[0].sig === (x.d < 0 ? "left" : "right") && x.lanes[2].lead >= 2), `and the change back did not cancel it (a signal for the next move stays): the button and the car's signal both still on at that tick, and the third change has its lead, ${during.map((x) => x.lanes[2].lead?.toFixed(1)).join(", ")} s  [M, this run]`);
+  check(/if \(sent && !hs\.me\.signal\) ctl\.state\.signal = null/.test(read("src/game/HighwayRun.js")), "and the screen turns the button off when the car's signal comes back off  [source text]");
+
 }

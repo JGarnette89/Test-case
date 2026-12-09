@@ -54,16 +54,17 @@ export function laneTrackStep(tr, s, cfg = CHAIN) {
   const since = { left: s.signal === "left" ? (tr.since.left ?? s.t0) : null, right: s.signal === "right" ? (tr.since.right ?? s.t0) : null };
   const prev = tr.lane, lane = s.lane;
   const same = !!prev && prev.k === lane.k && prev.exit === lane.exit && prev.base === lane.base;
-  let change = null, centre = tr.centre, moved = false;   // kept across a seam: the car is in the same lane of the road, whatever the node calls it
-  if (same && (prev.accel || lane.accel) && (prev.pos !== lane.pos || prev.accel !== lane.accel)) { centre = null; moved = true; }   // into or out of an acceleration lane: not a lane of the carriageway, so no change; the car has not been centred in the lane it is now in
+  let change = null, centre = tr.centre, moved = null;
+  const side = (s.off ?? 0) > 0 ? "left" : "right";   // after a re-base the offset is on the side the car came FROM (drive.js laneChange: off - d x lane)   // kept across a seam: the car is in the same lane of the road, whatever the node calls it
+  if (same && (prev.accel || lane.accel) && (prev.pos !== lane.pos || prev.accel !== lane.accel)) { centre = null; moved = side; }   // into or out of an acceleration lane: not a lane of the carriageway, so no change; the car has not been centred in the lane it is now in
   else if (same && prev.pos !== lane.pos) {
-    const dir = (s.off ?? 0) > 0 ? "left" : "right";   // after the re-base the offset is on the side the car came FROM (drive.js laneChange: off - d x lane)
+    const dir = side;
     const lead = centre && centre.since[dir] != null ? centre.t - centre.since[dir] : null;
     const tier = linkFor(lead, cfg), traffic = !!s.near();
     change = { t: s.t, dir, moveT: centre?.t ?? null, lead, tier: tier.tier, links: traffic ? tier.links : 0, traffic };
-    centre = null; moved = true;
+    centre = null; moved = dir;
   } else if (Math.abs(s.off ?? 0) <= cfg.MOVE_OFF) centre = { t: s.t, since: { ...since } };
-  return { tr: { since, centre, lane }, change, moved };   // moved: the car went into another lane this tick, an acceleration lane's edge included (enTick cancels the stalk on it)
+  return { tr: { since, centre, lane }, change, moved };   // moved: "left" or "right" when the car went into another lane this tick, an acceleration lane's edge included (enTick cancels a stalk pointing that way), else null
 }
 
 /* ------------------------------------------------------------------ a near miss */
@@ -138,7 +139,7 @@ const bodyOf = (world, a) => { const p = poseOf(world, a); return { id: a.id, x:
 export function chainObserve(es, { me, world, inp, t0, end, dm }, cfg = CHAIN) {
   const base = newChainState(), st = { chain: es.chain ?? base.chain, score: es.score ?? 0, track: es.track ?? base.track, pop: es.pop ?? null, chainLog: es.chainLog ?? base.chainLog };
   const t = world.t;
-  let links = 0, pop = st.pop, track = st.track, log = st.chainLog, moved = false;
+  let links = 0, pop = st.pop, track = st.track, log = st.chainLog, moved = null;
   if (!end) {
     const ls = laneState(me, world), mine = bodyOf(world, me);
     const others = world.actors.filter(live).map((a) => bodyOf(world, a));
