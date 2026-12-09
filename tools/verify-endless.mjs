@@ -10,6 +10,7 @@
      6. THE BEST: written through storage, survives a reload of the adapter, replaced only by a longer one.
      7. THE TITLE: Endless is reachable and mounts.
      8-11 (slice 25, revised in slice 26 for fifteen cars): THE CARS, TODAY'S CAR UNTOUCHED, THE CHOICE AND EACH CAR'S BEST, SPEED AND THE SCREEN.
+     17 (slice 29): BRAKING YOU CAN ALWAYS USE (tools/lib/slice29-check.mjs); slice 29 also changes 15's discourteous lines (every driver answers the horn).
      15 (slice 27): THE HORN THAT CLEARS THE ROAD. Section 11 also holds slice 27's meets a minute, on a corrected instrument (tools/lib/endless-drive.mjs runPinned).
      12-14 (slice 26): THE LANE CHANGE, THE STEERING CURVE, HOW THE FIFTEEN LOOK (every cue inside today's footprint).
    Usage: node tools/verify-endless.mjs [sections, e.g. 2 5]   (sections need the runs they read; all of them are made lazily)
@@ -21,6 +22,7 @@ import { newPlayer, stepPlayerOn, V_MAX, GRIP, BRAKE_MAX } from "../src/sim/play
 import { highwayType, HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
 import { swimmer, runEndless, runPinned } from "./lib/endless-drive.mjs";
 import { hornChecks } from "./lib/slice27-check.mjs";
+import { brakingChecks } from "./lib/slice29-check.mjs";
 import { strafeChecks, strafeContact, untouched as strafeUntouched, measure as strafeMeasure } from "./lib/slice28-check.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
@@ -347,7 +349,9 @@ function measureCars() {
     const top = me.v * 3.6;
     /* the stop: from 100 km/h at full brake, no steer, until at rest */
     me = { ...newPlayer(0, 0, 0), v: V100 }; let n = 0;
-    while (me.v > 0.01 && n++ < 4000) me = stepPlayerOn(me, { steer: 0, slider: -1, assist: 0, ...inputsOf(car, me.v) }, FLAT, DT);
+    /* REVISED slice 29 (named, not loosened): lines 1c and 2b are about each car's STATED braking, `car.brake` against the closed form and the next tier's base, so this stop is measured with the car's own constant brake, exactly what \`inputsOf\` sent before slice 29.
+       The game's speed-dependent brake (cars.js brakeAt, above V_REF) makes the 100 km/h stop 2.5 times shorter on purpose [M, this run: hatch 23.0 m against 58.0 m]; that is held by section 17, not here. */
+    while (me.v > 0.01 && n++ < 4000) me = stepPlayerOn(me, { steer: 0, slider: -1, assist: 0, ...inputsOf(car, me.v), brake: car.brake }, FLAT, DT);
     const stop = me.s;
     /* the grip: full steer held at 100 km/h (the speed pinned), the yaw rate over one second times the speed */
     me = { ...newPlayer(0, 0, 0), v: V100 }; const psi0 = me.psi;
@@ -623,6 +627,12 @@ if (on(16)) {
   const M = strafeMeasure();
   for (const [id, r] of Object.entries(M)) console.log(`      ${id} at ${r.kmh.toFixed(0)} km/h (90% of top) [M, this run; instrument: bang-bang at dt 0.005 s, the speed pinned]: lane change ${r.laneWithout.toFixed(3)} s without the side-step, ${r.laneWith.toFixed(3)} s with; sideways in the first 0.5 s of full steer ${r.halfWithout.toFixed(3)} m without, ${r.halfWith.toFixed(3)} m with`);
   check(Object.values(M).every((r) => Number.isFinite(r.laneWithout) && Number.isFinite(r.laneWith)), "the case arose: all three cars completed a lane change, with and without");
+}
+
+/* ---------------------------------------------------------------- 17 (slice 29: braking you can always use; its lines are in tools/lib/slice29-check.mjs, which runs alone as tools/lib/slice29-run.mjs) */
+if (on(17)) {
+  console.log("\n17. BRAKING YOU CAN ALWAYS USE: a stopped car at the top of the screen is avoidable for all fifteen cars at every speed, the braking cars keep the best brakes, low speed is slice 28's");
+  brakingChecks(check);   // the "behind you" report is 6 minutes of swimmer runs and is run alone: node tools/lib/slice29-run.mjs (behindReport)
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

@@ -78,8 +78,16 @@ export const bestKeyOf = (id) => `yourturn.endless.best.${id}`;
 export const OLD_BEST_KEYS = ["yourturn.endless.best", "yourturn.endless.best.economy", "yourturn.endless.best.sedan", "yourturn.endless.best.tuner", "yourturn.endless.best.sports", "yourturn.endless.best.hyper"];
 /* The fresh start: remove the old keys through a storage adapter (src/storage.js's Storage). Idempotent. */
 export const dropOldBests = (store) => Promise.all(OLD_BEST_KEYS.map((k) => store.remove(k)));
+/* BRAKING YOU CAN ALWAYS USE (slice 29; Jay, 8 December: "fully braking will still hit a car that is at the very top of the screen, basically unavoidable"): in the game only, the brake grows with speed above V_REF,
+   brakeAt = car.brake x max(1, v / V_REF). V_REF is ONE constant for all fifteen cars, so the braking cars keep the best brakes at every speed; at or below it the brake is the car's own, exactly slice 28's.
+   V_REF = 11.8 m/s (42.5 km/h): the largest, to 0.1 m/s, for which every car stops short of a stopped car first seen at the top of the screen (below the distance pill, narrowest PORTRAIT screen, endlessZoom), after
+   0.75 s of reaction and then full brake, at every tenth of its top and at 60% [D: bisection over the 15 cars, the stepped sim; tools/lib/slice29-check.mjs].
+   PORTRAIT ONLY (review, 9 December): held sideways the pill takes a third of the screen, the view is 1.4 s at 300 km/h, and the bar gave V_REF 6.3 and 16 g at the Air-brake's top -- a camera defect in landscape
+   that brakes must not paper over. The sim's `input.brake` is unchanged. */
+export const V_REF = 11.8;
+export const brakeAt = (car, v) => car.brake * Math.max(1, v / V_REF);
 /* What the game sends the sim each tick for this car at speed v. */
-export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX, vmax: car.top, drag: car.drag, brake: car.brake, grip: car.grip });
+export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX, vmax: car.top, drag: car.drag, brake: brakeAt(car, v), grip: car.grip });
 /* A car's bars, each scaled across all fifteen: 0.12 for the lowest, 1 for the highest. */
 const span = (f) => { const v = SPEC.map(f); return [Math.min(...v), Math.max(...v)]; };
 const RANGE = { speed: span((c) => c.topKmh), braking: span((c) => c.brake), handling: span((c) => c.grip) };

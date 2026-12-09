@@ -18,7 +18,7 @@ export const FORK_S = 4, FORK_EVERY = 5, FORK_FROM = 10;   // s [instrument: the
 const TICKS = Math.round(FORK_S / DT);
 
 /* One run's forks: for each, { seed, t, courteous, A: {lc, left}, B: {lc, left, horn, hornLc, crash} } for the target. */
-export function collectForks({ courteousQuota = 170, otherQuota = 30, maxSeeds = 120, seconds = 160 } = {}) {
+export function collectForks({ courteousQuota = 170, otherQuota = 80, maxSeeds = 150, seconds = 160 } = {}) {
   const out = [], need = { true: courteousQuota, false: otherQuota };
   const count = (k) => out.filter((f) => String(f.courteous) === k).length;
   for (let seed = 1; seed <= maxSeeds && (count("true") < need.true || count("false") < need.false); seed++) {
@@ -74,7 +74,14 @@ export async function hornChecks(check, forks = collectForks()) {
   console.log(`        paired: ${b} courteous forks left only with the honk, ${c} only without it [M, this run]`);
   check(b - c > 2 * Math.sqrt(b + c), `the share of courteous drivers who have left the lane within ${FORK_S} s is clearly higher with the honk: ${(100 * cA).toFixed(0)}% without, ${(100 * cB).toFixed(0)}% with; paired, ${b} left only with the honk and ${c} only without, and ${b} - ${c} exceeds 2 sqrt(${b} + ${c}) = ${(2 * Math.sqrt(b + c)).toFixed(1)}, about two standard errors of the paired difference [instrument] [M, this run]`);
   check(D.length >= 20, `CASE AROSE: at least 20 honks at discourteous drivers (${D.length}) [M, this run]`);
-  check(Math.abs(dB - dA) < 1e-9 && D.every((f) => f.A.lc === f.B.lc), `discourteous drivers: the share who leave within ${FORK_S} s is the same with and without a honk (${(100 * dA).toFixed(0)}% and ${(100 * dB).toFixed(0)}%), and on every one of the ${D.length} forks the lane changes counted are the same`);
+  /* RETIRED [Jay, 8 December, slice 29: "Make all drivers respond [to the horn], not just the polite ones"]: the line "discourteous drivers: the same with and without a honk" (every fork's lane changes counted the same). It stated
+     slice 27's rule, that only the courteous answer; that rule is gone from hornWanted, so the line is replaced by the two below, not loosened. */
+  const bd = D.filter((f) => left(f, "B") && !left(f, "A")).length, cd = D.filter((f) => left(f, "A") && !left(f, "B")).length;
+  console.log(`        paired: ${bd} discourteous forks left only with the honk, ${cd} only without it [M, this run]`);
+  check(bd - cd > 2 * Math.sqrt(bd + cd), `separately, the share of discourteous drivers who have left the lane within ${FORK_S} s is clearly higher with the honk: ${(100 * dA).toFixed(0)}% without, ${(100 * dB).toFixed(0)}% with; paired, ${bd} left only with the honk and ${cd} only without, and ${bd} - ${cd} exceeds 2 sqrt(${bd} + ${cd}) = ${(2 * Math.sqrt(bd + cd)).toFixed(1)}  [instrument] [M, this run]`);
+  const aA = share(forks, (f) => left(f, "A")), aB = share(forks, (f) => left(f, "B")), ba = forks.filter((f) => left(f, "B") && !left(f, "A")).length, ca = forks.filter((f) => left(f, "A") && !left(f, "B")).length;
+  console.log(`        shares leaving within ${FORK_S} s, without and with the honk [M, this run]: courteous ${(100 * cA).toFixed(1)}% and ${(100 * cB).toFixed(1)}% (${C.length} forks), discourteous ${(100 * dA).toFixed(1)}% and ${(100 * dB).toFixed(1)}% (${D.length}), all ${(100 * aA).toFixed(1)}% and ${(100 * aB).toFixed(1)}% (${forks.length})`);
+  check(ba - ca > 2 * Math.sqrt(ba + ca), `and over all ${forks.length} honked forks the share is clearly higher with the honk: ${(100 * aA).toFixed(0)}% without, ${(100 * aB).toFixed(0)}% with; paired, ${ba} only with and ${ca} only without, ${ba} - ${ca} exceeds 2 sqrt(${ba} + ${ca}) = ${(2 * Math.sqrt(ba + ca)).toFixed(1)}  [instrument] [M, this run]`);
   console.log("  15.2 NOTHING IS FORCED: a honk is a request, and a change goes through the driver's own gap acceptance");
   const hornLcs = forks.flatMap((f) => f.B.hornLcs), contacts = forks.filter((f) => f.B.hits > f.A.hits || (f.B.end === "contact" && f.A.end !== "contact"));
   check(hornLcs.length >= 20, `CASE AROSE: at least 20 horn-caused lane changes (${hornLcs.length}, from ${C.filter((f) => f.B.hornLcs.length).length} of ${C.length} courteous forks) [M, this run]`);
@@ -91,7 +98,10 @@ export async function hornChecks(check, forks = collectForks()) {
   const okAll = hornLcs.every((h) => h.ok && h.ok.leadOk && h.ok.lagSurvivable && (h.ok.lagOk || h.missed));
   check(hornLcs.length > 0 && gaps.every((g) => g >= 1.5) && okAll, `every horn-caused change was begun with gapFor's own verdict in hand: the lead gap acceptable, the car behind able to stop (its floor), and the lag gap acceptable or the look missed, all ${hornLcs.length} of them, each in a gap of at least 1.5 m (gapFor's floor, restated) [M, this run]`);
   const src = readFileSync(new URL("../../src/sim/courtesy.js", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  check(/export function hornWanted[^]*?\n}\n/.exec(src)?.[0]?.includes("courteous(me)"), "whether a driver makes way is `courteous`, the rule the courtesy gap uses: hornWanted calls it and has no rule of its own (source text, comments removed)");
+  /* RETIRED [Jay, 8 December, slice 29]: the line "hornWanted calls `courteous`". REPLACED by its opposite, which is the slice's own statement. The case arose: the function's body is found (a non-empty match). */
+  const hw = /export function hornWanted[^]*?\n}\n/.exec(src)?.[0] ?? "";
+  check(hw.length > 50 && /world\.hornYield/.test(hw), "CASE AROSE: hornWanted's body is found in courtesy.js and still gates on the opt-in `world.hornYield` (source text, comments removed)");
+  check(!/courteous/.test(hw), "hornWanted's body does not call `courteous`: whether a driver answers the horn is not a matter of temperament (source text, comments removed)");
 
   console.log("  15.3 THE CHARGES");
   const es0 = newEndless(2, { car: null });

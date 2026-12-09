@@ -90,7 +90,7 @@ export const BEST_KEY = bestKeyOf(DEFAULT_CAR);   // the best distance, through 
 
 /* THE HORN THAT CLEARS THE ROAD (slice 27; Jay, 8 December: "We need to find a way to allow the user to clear up the road (power up? Horn working a few times a minute?)"). HORN_MAX charges to start, one back every HORN_EVERY s,
    a honk spends one and is aimed at the car directly ahead in the player's lane within HORN_RANGE m; with no such car it still sounds and spends nothing [invented, for Jay]. What the honked driver does is the sim's
-   (world.hornYield, courtesy.js hornWanted): a courteous driver who has noticed wants out of the lane and changes only by their own gap acceptance. The horn never moves a car. */
+   (world.hornYield, courtesy.js hornWanted): every honked driver who has noticed wants out of the lane (slice 29: not only the courteous) and changes only by their own gap acceptance. The horn never moves a car. */
 export const HORN_MAX = 3, HORN_EVERY = 20, HORN_RANGE = 80;
 /* The car directly ahead in the player's lane and its clear road, within HORN_RANGE; null if none. The sim's own lane index (placement.js), as headwayOf reads it, without headwayOf's five-second cut. */
 export function hornTargetOf(world, me) {
