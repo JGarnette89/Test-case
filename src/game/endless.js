@@ -208,7 +208,7 @@ export function enTick(es, inp) {
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
   me = afterContact(me, c, world).me;
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe: 0, vyCmd: sw ? sw.vy : undefined, dist, wave, end, ...ch };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe: 0, vyCmd: sw ? sw.vy : undefined, vyLock: sw ? sw.lock : undefined, dist, wave, end, ...ch };
 }
 
 /* The score: km to one decimal. */

@@ -9,6 +9,7 @@
      5. PLACEMENT: nothing is placed inside the view polygon or within the camera's sight, at every shaping step of the runs.
      6. THE BEST: written through storage, survives a reload of the adapter, replaced only by a longer one.
      7. THE TITLE: Endless is reachable and mounts.
+     20 (slice 33) MOVED to tools/verify-sideways.mjs (amendment 2).
      19 (slice 31): THE CHAIN: lane-change and near-miss links, the multiplier, the score and its per-car best, the chain on the HUD and the end screen.
      8-11 (slice 25, revised in slice 26 for fifteen cars): THE CARS, TODAY'S CAR UNTOUCHED, THE CHOICE AND EACH CAR'S BEST, SPEED AND THE SCREEN.
      18 (slice 30): THE LOW CHASE CAMERA, a test (tools/lib/slice30-check.mjs; alone: node tools/lib/slice30-run.mjs).
@@ -27,7 +28,7 @@ import { hornChecks } from "./lib/slice27-check.mjs";
 import { brakingChecks } from "./lib/slice29-check.mjs";
 import { lowCamChecks } from "./lib/slice30-check.mjs";
 import { chainChecks } from "./lib/slice31-check.mjs";
-import { sidewaysChecks, run as sidewaysRun } from "./lib/slice33-check.mjs";
+import { run as sidewaysRun } from "./lib/slice33-check.mjs";
 import { strafeChecks, strafeContact, untouched as strafeUntouched, measure as strafeMeasure } from "./lib/slice28-check.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
@@ -219,12 +220,18 @@ if (on(3)) {
   let road = 0, unpaved = 0, tried = 0;
   /* REVISED 4 December (the road begun filled, cars near from the first frame): a steady push now meets a car first on some seeds (on seeds 1-5, contact on 1, 2 and 3, the road on 4 and 5 [M, tools/scratch/offroad.mjs]),
      so all ten seeds are tried; the line still asks for three that leave the road, each on no road's drawn surface. */
+  /* REVISED AT SLICE 33 AMENDMENT 2 (10 December; Jay: "Soft wall at the edge", boxes included): HOLDING THE FINGER CAN NO LONGER TAKE A CAR OFF THE ROAD in Endless, so a steady full push now leaves it on 0 of 10 seeds [M, this section on the merged tree before the revision]: it was leaving
+     through the intersection boxes, where the wall did not reach, and now it does. The road's edge still ends the run when something else puts the car there (a shove from a contact does), so the car is put 2.0 m past the road's edge (the half lane of slack onPaved allows is 0.5 m; the half-lane to the
+     edge is 1.8 m: (across - mine - 0.5) x 3.6 from the lane's centre, restated) with the finger off, as a shove would, and the line asks that the run ends "road" on the first ticks. */
   for (const seed of SEEDS) {
     tried++;
-    const es = runEndless(newEndless(seed), swimmer({ bias: 1.0 }), { maxS: 60 });
+    let es = newEndless(seed);
+    const L = es.world.course.at[es.me.k ?? 0].layout, leg = L.legs[L.paths[es.me.route].from], mine = leg.pos ?? leg.lane ?? 0, across = leg.across ?? leg.lanes ?? 1;
+    es = { ...es, me: { ...es.me, off: (across - mine - 0.5) * 3.6 + 2.0 } };
+    for (let i = 0; i < 20 && !es.end; i++) es = enTick(es, { steer: 0, slider: 0 });
     if (es.end?.why === "road") { road++; if (pavedAt(es.world.course, driverPose(es.me, es.world.course)) !== true) unpaved++; }
   }
-  check(road >= 3, `the case arose: a steady full push on the wheel left the paved road on ${road} of ${tried} seeds  [M, this run]`);
+  check(road >= 3, `the case arose: a car put 2.0 m past the road's edge ended the run on the road's edge on ${road} of ${tried} seeds  [M, this run]`);
   check(unpaved === road, `and at the end the car is on no road's drawn surface (${unpaved} of ${road}); ended "road"`);
   /* no contact: the run goes on */
   const runs = fullRuns();
@@ -663,11 +670,7 @@ if (on(19)) {
   await chainChecks(check);
 }
 
-/* ---------------------------------------------------------------- 20 (slice 33: release stops the slide; its lines are in tools/lib/slice33-check.mjs, which runs alone as tools/lib/slice33-run.mjs) */
-if (on(20)) {
-  console.log("\n20. RELEASE STOPS THE SLIDE (Endless): the finger sets the car's sideways speed, letting go settles it into a lane, Jay's two-lane move at speed stays on the road, the old law does not, the reference car and the highway round untouched");
-  await sidewaysChecks(check);
-}
+/* ---------------------------------------------------------------- 20 (slice 33: release stops the slide) MOVED, amendment 2 (10 December): it is tools/verify-sideways.mjs now */
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

@@ -1,4 +1,4 @@
-/* SLICE 33: RELEASE STOPS THE SLIDE (Endless). Run as verify-endless section 20, or alone: node tools/lib/slice33-run.mjs [--quick].
+/* SLICE 33: RELEASE STOPS THE SLIDE (Endless). Run as tools/verify-sideways.mjs [--quick] (it was verify-endless section 20 until amendment 2).
    Every expectation is stated HERE and never read from src/game/sideways.js: the finger sets the sideways speed at shaped steer x 4.0 m/s x (the car's grip / 6.0) [invented, for Jay]; letting go settles into a lane
    (sign(d) x min(VY_MAX', sqrt(2 x 0.8 grip x |d|), |d| / 0.3 s) [invented, for Jay]); the shaped steer is 0.5 s + 0.5 s^3 (slice 26). Every negative line has its case-arose line directly above it.
    The move is Jay's (WORK-game-slice33 section 1): a two-lane move left from the right lane, on Endless's own enTick, the road emptied, the speed pinned at 60% and at 100% of the car's top. */
@@ -16,6 +16,10 @@ import { lanesHere } from "../../src/game/sideways.js";   // the instrument only
 /* the release places, metres from the start in the right lane [instrument]: far enough in to have built its full sideways speed (the ramp takes v^2 / 2a = 0.278 grip m, 2.6 m for the Aero) and short enough of the far wall that the soft wall has not yet slowed it
    (it starts at 0.278 grip m from the outermost centre, 7.2 - 2.6 = 4.6 m in): the case-arose line below measures it, at 0.9 of the full speed */
 const PLACES = [3, 3.4, 3.8, 4.2, 4.6];
+/* AMENDMENT 2, EDGE RELEASES [instrument]: the five places above rarely put the stop point just inside a lane centre, which is where a car that turned back would turn back least and where a tick's rounding could flip the target. Three more runs per car
+   and speed release when the stop point (the check's own: y - (vy x 0.1 s + vy^2 / (2 x 0.8 grip))) first falls to the middle lane's centre (3.6 m from the far-left centre) plus this much; the first tick at or under it lands up to half a metre
+   short of it, so together they reach 0 to 0.5 m inside the centre. They release mid-ramp (the car is still gaining speed), so the 0.9 x VY_MAX line counts the five places only. */
+const EDGE = [-0.02, -0.12, -0.22];
 const SETTLE_BY = 4.5;   // s after the release by which the car must be in a lane at rest: an instrument bound for the lane TARGET line, not Jay's 1.2 s [instrument]
 const GRIP_REF = 6.0, VYMAX = 4.0, TAU_SETTLE = 0.3, A_SET = 0.8;   // restated [invented, for Jay]; GRIP_REF is the sim's GRIP
 const shape = (s) => 0.5 * s + 0.5 * s ** 3;
@@ -82,67 +86,89 @@ export function moveChecks(check, R, expectN = 30) {
   }
 }
 
-/* LINE 1d. The hold-on (amendment 1; Jay, 10 December: "Soft wall at the edge"): holding the finger cannot take the car off the road, and does not carry it past the outermost lane's centre by more than 0.3 m [invented, for Jay]. */
+/* LINE 1d. The hold-on (amendment 1; Jay, 10 December: "Soft wall at the edge"): holding the finger cannot take the car off the road, and does not carry it past the outermost lane's centre by more than 0.3 m [invented, for Jay].
+   AMENDMENT 2, PART 4: the whole 6 s is read, through the intersection boxes the road has (the cut at the first box tick is gone): 'on the road' is onPaved, which is true inside a box by construction, so the wall is read there by the car's
+   own lateral position, past() below, on every tick. */
 export function holdChecks(check, ids = CAR_IDS, speeds = [0.6, 1.0]) {
   const hiY = 7.2;   // the outermost (right) lane's centre from the far-left centre: the road has three lanes here, the start is the right lane (y0 = 7.2 is printed by every run)
   for (const [name, pol, secs, edge, sign] of [["full left from the near lane, held 6 s", pd, 6, 0, -1], ["the mirror: full right from the far-left lane, held 6 s", pd2, 6, hiY, 1]]) {
     const rs = []; for (const id of ids) for (const f of speeds) rs.push(run(id, f, pol, { seconds: secs, start: sign > 0 ? { off: -hiY } : null }));
-    /* A run is read up to the first tick inside an intersection's box: there the controller hands the shaped steer through as before (2.8% of a swimmer's ticks, DECISIONS: slice 33), so a full-left hold through a box is the sim's own steering [instrument, reported below] */
-    const cut = (r) => { const i = r.tr.findIndex((q) => q.box); return i < 0 ? r.tr : r.tr.slice(0, i); };
-    const rd = (r) => cut(r);
-    const n = rs.length, atEdge = (r) => Math.min(...rd(r).map((q) => Math.abs(q.y - edge))), past = (r) => Math.max(...rd(r).map((q) => sign * (q.y - edge)));
-    const reach = rs.filter((r) => atEdge(r) <= 0.3).length, off = rs.filter((r) => cut(r).some((q) => !q.on)), worst = rs.reduce((m, r) => (past(r) > past(m) ? r : m), rs[0]);
-    const boxed = rs.filter((r) => cut(r).length < r.tr.length), boxOff = boxed.filter((r) => r.tr.some((q) => !q.on));
-    check(Math.abs(rs[0].y0 - (sign < 0 ? hiY : 0)) < 0.01 && reach === n, `LINE 1d, the case arose: ${reach} of ${n} runs of ${name} reach within 0.3 m of the outermost lane's centre before any box  [M, this run]`);
-    check(off.length === 0, `LINE 1d: never off the paved road before a box: ${off.length} of ${n} runs of ${name} have a tick where onPaved fails${off.length ? " (cars: " + [...new Set(off.map((r) => r.id))].join(", ") + ")" : ""}  [M, this run]`);
-    console.log(`      worst point past the outermost lane's centre, ${name}: ${past(worst).toFixed(3)} m (${worst.id}, ${(worst.V * 3.6).toFixed(0)} km/h)  [M, this run]`);
-    console.log(`      ${boxed.length} of ${n} runs of ${name} reached an intersection's box within ${secs} s with the finger still held; ${boxOff.length} of those left the road in or after it (the shaped steer goes through the box as it always did; the wall does not work there)  [M, this run]`);
-    check(past(worst) <= 0.3, `LINE 1d: the worst is at most 0.3 m past the outermost centre [invented, for Jay]: ${past(worst).toFixed(3)} m`);
+    const n = rs.length, atEdge = (r) => Math.min(...r.tr.map((q) => Math.abs(q.y - edge))), past = (r) => Math.max(...r.tr.map((q) => sign * (q.y - edge)));
+    const reach = rs.filter((r) => atEdge(r) <= 0.3).length, off = rs.filter((r) => r.tr.some((q) => !q.on)), worst = rs.reduce((m, r) => (past(r) > past(m) ? r : m), rs[0]);
+    const boxed = rs.filter((r) => r.tr.some((q) => q.box)), boxOff = boxed.filter((r) => r.tr.some((q) => !q.on)), boxPast = boxed.length ? Math.max(...boxed.map((r) => Math.max(...r.tr.filter((q) => q.box).map((q) => sign * (q.y - edge))))) : NaN;
+    check(Math.abs(rs[0].y0 - (sign < 0 ? hiY : 0)) < 0.01 && reach === n, `LINE 1d, the case arose: ${reach} of ${n} runs of ${name} reach within 0.3 m of the outermost lane's centre  [M, this run]`);
+    check(boxed.length >= 1, `LINE 1d, through a box, the case arose: ${boxed.length} of ${n} runs of ${name} were inside an intersection's box on some tick of the 6 s with the finger held  [M, this run]`);
+    check(off.length === 0, `LINE 1d: never off the paved road, boxes included: ${off.length} of ${n} runs of ${name} have a tick where onPaved fails${off.length ? " (cars: " + [...new Set(off.map((r) => r.id))].join(", ") + ")" : ""}  [M, this run]`);
+    console.log(`      worst point past the outermost lane's centre, ${name}: ${past(worst).toFixed(3)} m (${worst.id}, ${(worst.V * 3.6).toFixed(0)} km/h); inside a box ${boxPast.toFixed(3)} m; ${boxOff.length} of the ${boxed.length} runs through a box left the road  [M, this run]`);
+    check(past(worst) <= 0.3, `LINE 1d: the worst, through the boxes too, is at most 0.3 m past the outermost centre [invented, for Jay]: ${past(worst).toFixed(3)} m`);
   }
 }
 
-/* LINE 2. Held full left from the right lane's centre until the car has gone `place` metres, then released; 15 cars x 2 speeds x 5 places. */
+/* LINE 2. Held full left from the right lane's centre until the car has gone `place` metres, then released; 15 cars x 2 speeds x 5 places.
+   AMENDMENT 2 (Jay, 10 December: "Carry on to next lane"): letting go never turns the car back. The expected lane is the first lane centre at or beyond the stop point at the release, in the direction of travel, stated here: the stop point is
+   y - (vy x 0.1 s + vy^2 / (2 x 0.8 grip)) [D: the heading loop trails the command by about two ticks, 0.1 s; the stop at 0.8 grip as the law's], clamped to the leftmost lane. The time bar is the least time to cover the run's own distance to
+   that lane (start at vy0, accelerate and brake at 0.8 grip, speed capped at 4.0 x grip / 6.0, end at rest) plus 0.7 s for the approach tail [D: SETTLE_TAU 0.3 x ln(2 m / 0.3 m) = 0.57 s, rounded up]. */
+export const minTime = (D, v0, vmax, a) => {
+  const vp = Math.sqrt(a * D + (v0 * v0) / 2);   // the peak speed of a bang-bang from v0 over D ending at rest [D: (vp^2 - v0^2) / 2a + vp^2 / 2a = D]
+  if (vp <= vmax) return (vp - v0) / a + vp / a;
+  const d1 = (vmax * vmax - v0 * v0) / (2 * a), d3 = (vmax * vmax) / (2 * a);
+  return (vmax - v0) / a + Math.max(0, D - d1 - d3) / vmax + vmax / a;
+};
 export function settleChecks(check, ids = CAR_IDS, places = PLACES, expectCars = 15) {
-  let arose = 0, total = 0, slow = 0, over = 0, overRev = 0, overStraight = 0, worstStraight = -Infinity, nRev = 0, nStraight = 0,  notHeld = 0, strayed = 0, minRatio = Infinity, endedOff = 0, worstEnd = 0, never = 0;
+  let arose = 0, total = 0, slow = 0, over = 0, notHeld = 0, strayed = 0, minRatio = Infinity, endedOff = 0, worstEnd = 0, never = 0, wrongLane = 0, carried = 0, notNearest = 0, backWorst = 0, backBad = 0, rev = 0, overshoot = 0;
+  let worst = null;
   const per = {};
-  for (const id of ids) for (const f of [0.6, 1.0]) for (const place of places) {
+  let standard = 0, justInside = 0;
+  for (const id of ids) for (const f of [0.6, 1.0]) for (const spec of [...places.map((place) => ({ place })), ...EDGE.map((edge) => ({ edge }))]) {
     total++;
-    const rel = {};
-    const pol = (es, t, y0, st) => { if (st.rel) return 0; if (y0 - yOf(es) >= place) { st.rel = { t, y: yOf(es), vy: -vyOf(es) }; rel.x = st.rel; return 0; } return -1; };
+    const rel = {}, a0 = A_SET * CARS[id].grip;
+    const pol = (es, t, y0, st) => {
+      if (st.rel) return 0;
+      const y = yOf(es), vy = -vyOf(es);
+      if (spec.place != null ? y0 - y >= spec.place : vy > 0.5 && y - (vy * 0.1 + vy * vy / (2 * a0)) <= LANE + spec.edge) { st.rel = { t, y, vy }; rel.x = st.rel; return 0; }
+      return -1;
+    };
     const r = run(id, f, pol, { seconds: 8 });
     const x = rel.x, vymax = VYMAX * CARS[id].grip / GRIP_REF, aSet = A_SET * CARS[id].grip;
     if (!x) { slow++; continue; }
-    if (x.vy >= 0.9 * vymax) arose++;
-    minRatio = Math.min(minRatio, x.vy / vymax);
-    const laneRel = Math.round(x.y / LANE);
+    if (spec.place != null) { standard++; if (x.vy >= 0.9 * vymax) arose++; minRatio = Math.min(minRatio, x.vy / vymax); }
+    { const sY = x.y - (x.vy * 0.1 + x.vy * x.vy / (2 * aSet)), c = LANE; if (c - sY > 0 && c - sY <= 0.4 && x.y > c) justInside++; }   // the middle lane's centre lay up to 0.4 m inside the stopping distance
+    const stopY = x.y - (x.vy * 0.1 + x.vy * x.vy / (2 * aSet)), tgt = Math.max(0, Math.floor(stopY / LANE + 1e-9)), near = Math.max(0, Math.round(stopY / LANE));
+    const ahead = Math.max(0, Math.floor(x.y / LANE + 1e-9));   // the first lane centre ahead of the car
+    if (tgt < ahead) carried++;                 // a centre lay inside the stopping distance and the car had to carry on past it
     const after = r.tr.filter((q) => q.t > x.t);
     const at45 = r.tr.find((q) => q.t >= x.t + SETTLE_BY - 1e-9);
     if (!at45 || Math.abs(at45.y - Math.round(at45.y / LANE) * LANE) > 0.3 || Math.abs(at45.vy) >= 0.2) endedOff++; else worstEnd = Math.max(worstEnd, Math.abs(at45.y - Math.round(at45.y / LANE) * LANE));
     const ok = (q) => Math.abs(q.y - Math.round(q.y / LANE) * LANE) <= 0.3 && Math.abs(q.vy) < 0.2;
     const k = after.findIndex(ok), kStop = after.findIndex((q) => -q.vy < 0.2);   // the sideways speed in the direction it was going, first under 0.2 m/s
-    const bound = x.vy / aSet + 0.7;   // the amendment's bar: the stopping time vy0 / aSet plus 0.7 s for the approach [D: SETTLE_TAU 0.3 x ln(2 m / 0.3 m) = 0.57 s, rounded up]
+    const D = x.y - tgt * LANE, minT = minTime(D, x.vy, vymax, aSet), bound = minT + 0.7;
     const tStop = kStop < 0 ? Infinity : after[kStop].t - x.t, tSet = k < 0 ? Infinity : after[k].t - x.t;
     const P = (per[id] ??= { n: 0, tStop: 0, tAfter: 0, tSet: 0, excess: -Infinity, over: 0 });
     P.n++; P.tStop = Math.max(P.tStop, tStop); P.tAfter = Math.max(P.tAfter, tSet - tStop); P.tSet = Math.max(P.tSet, tSet); P.excess = Math.max(P.excess, tSet - bound);
+    if (!worst || tSet - bound > worst.ex) worst = { ex: tSet - bound, id, f, spec: spec.place != null ? `place ${spec.place} m` : `edge ${spec.edge}`, vy0: x.vy, D, vmax: vymax, aSet, minT, bound, tSet, tgt, stopY, y: x.y };
     if (k < 0) never++;
-    const rev = after.some((q) => -q.vy < -0.2);   // the car's sideways speed turned the other way after the release: it passed its lane before it could stop, and came back
-    if (rev) nRev++; else { nStraight++; worstStraight = Math.max(worstStraight, tSet - bound); }
-    const late = tSet - bound > DT + 1e-9;   // beyond one tick: the settle time is read on the 0.05 s ticks, so the bound cannot be told apart from it any finer [instrument]
-    if (!(tSet <= bound + 1e-9)) { over++; P.over++; if (rev) overRev++; else if (late) overStraight++; continue; }
+    if (after.some((q) => -q.vy < -0.2)) rev++;   // the car's sideways speed turned the other way after the release
+    const fy = after[after.length - 1].y, furthest = Math.min(...after.map((q) => q.y)), back = fy - furthest;   // the furthest point reached (leftmost) against where it settled
+    backWorst = Math.max(backWorst, back); if (back > 0.1) backBad++;
+    if (Math.round(fy / LANE) !== near) notNearest++;
+    if (Math.round(fy / LANE) !== tgt) wrongLane++;
+    if (!(tSet <= bound + 1e-9)) { over++; P.over++; continue; }
     const hold = after.filter((q) => q.t >= after[k].t && q.t <= after[k].t + 2.0);
     if (!hold.every(ok)) { notHeld++; continue; }
-    const fin = Math.round(after[after.length - 1].y / LANE);
-    if (Math.abs(fin - laneRel) > 1) strayed++;
+    if (Math.round(fy / LANE) - near < -1) strayed++;   // RESTATED, amendment 2: one lane beyond the lane the old law would have chosen (the nearest to the stop point), not beyond the lane it was released in: the second needs the finger to stop short of where the car goes (see line 3)
+    overshoot = Math.max(overshoot, back);
   }
-  check(total === expectCars * 2 * places.length && arose === total && slow === 0, `LINE 2, the case arose: the car was moving sideways at least 0.9 x its VY_MAX (4.0 m/s x grip / 6.0) at the release in ${arose} of ${total} runs (the least ${(minRatio).toFixed(3)} of it; ${slow} never reached the place)  [M, this run]`);
-  for (const [id, P] of Object.entries(per)) console.log(`      ${id.padEnd(11)} sideways stop ${P.tStop.toFixed(2)} s (worst of ${P.n}), then to within 0.3 m of a lane at under 0.2 m/s ${P.tAfter.toFixed(2)} s more, settled ${P.tSet.toFixed(2)} s after the release; the most over the bar vy0 / (0.8 grip) + 0.7 s: ${P.excess.toFixed(2)} s; runs over the bar: ${P.over} of ${P.n}  [M, this run]`);
-  check(never === 0 && over === 0, `LINE 2: settled (off within 0.3 m of a lane centre, sideways speed under 0.2 m/s) within the stopping time vy0 / (0.8 grip) plus 0.7 s [D: SETTLE_TAU 0.3 x ln(2 m / 0.3 m) = 0.57 s, rounded up; amendment 1] of that run's own vy0: ${total - over - slow} of ${total} runs did, ${never} never did  [M, this run]`);
-  console.log(`      the runs that never turned back: ${nStraight} of ${total}, the most over the bar ${worstStraight.toFixed(2)} s; the runs that turned back (stopped past the lane they were going to, and returned): ${nRev} of ${total}, ${overRev} of them over the bar  [M, this run]`);
-  check(overRev > 0, `LINE 2, the cause, the case arose: ${overRev} of the ${over} runs over the bar turned back (the car's sideways speed went the other way by more than 0.2 m/s after the release)  [M, this run]`);
-  check(overStraight === 0, `LINE 2, the cause: no run that did not turn back is over the bar by more than one 0.05 s tick [instrument]: ${overStraight} are (the law as written: the lane chosen is the nearest to the stopping point, which can lie inside the stopping distance, and a car that has to come back from rest takes 2 x sqrt(r / aSet) and more)  [M, this run]`);
+  check(total === expectCars * 2 * (places.length + EDGE.length) && arose === standard && standard === expectCars * 2 * places.length && slow === 0, `LINE 2, the case arose: the car was moving sideways at least 0.9 x its VY_MAX (4.0 m/s x grip / 6.0) at the release in ${arose} of the ${standard} runs released at the five places (and ${total - standard} more released by the stop point, mid-ramp) (the least ${(minRatio).toFixed(3)} of it; ${slow} never reached the place)  [M, this run]`);
+  for (const [id, P] of Object.entries(per)) console.log(`      ${id.padEnd(11)} sideways stop ${P.tStop.toFixed(2)} s (worst of ${P.n}), then to within 0.3 m of a lane at under 0.2 m/s ${P.tAfter.toFixed(2)} s more, settled ${P.tSet.toFixed(2)} s after the release; the most over the bar: ${P.excess.toFixed(2)} s; runs over the bar: ${P.over} of ${P.n}  [M, this run]`);
+  if (worst) console.log(`      the worst run against its bar: ${worst.id} at ${(worst.f * 100).toFixed(0)}%, released (${worst.spec}) at y ${worst.y.toFixed(2)} m with vy0 ${worst.vy0.toFixed(2)} m/s: stop point ${worst.stopY.toFixed(2)} m, target lane ${worst.tgt} (${(worst.tgt * LANE).toFixed(1)} m), D ${worst.D.toFixed(2)} m, vmax ${worst.vmax.toFixed(2)} m/s, aSet ${worst.aSet.toFixed(2)} m/s^2: least time ${worst.minT.toFixed(2)} s, bar ${worst.bound.toFixed(2)} s, settled at ${worst.tSet.toFixed(2)} s (${worst.ex >= 0 ? "+" : ""}${worst.ex.toFixed(2)} s)  [M, this run; D: the formula]`);
+  check(never === 0 && over === 0, `LINE 2: settled (off within 0.3 m of a lane centre, sideways speed under 0.2 m/s) within the least time to cover the run's own distance to its target lane at 0.8 grip, speed capped at VY_MAX, plus 0.7 s [D: amendment 2]: ${total - over - slow} of ${total} runs did, ${never} never did  [M, this run]`);
   check(notHeld === 0, `LINE 2: and, where it settled in time, stays so for the next 2 s: ${notHeld} runs did not  [M, this run]`);
   check(endedOff === 0, `LINE 2, the lane is the target: ${SETTLE_BY} s after the release every one of the ${total} runs is within 0.3 m of a lane centre (the worst ${worstEnd.toFixed(3)} m) with sideways speed under 0.2 m/s  [M, this run; ${SETTLE_BY} s is an instrument bound]`);
-  check(strayed === 0, `LINE 2: it never settles more than one lane beyond the lane it was released in: ${strayed} of ${total} did  [M, this run]`);
+  check(strayed === 0, `LINE 2 (restated, amendment 2: "it may land up to one lane further than the player meant"): it never settles more than one lane beyond the lane nearest to the stop point at the release (the lane the old law chose): ${strayed} of ${total} did  [M, this run]`);
+  /* AMENDMENT 2, the two new lines. The case arose first: in how many runs the nearest lane centre lay inside the stopping distance, so that the old law (the nearest centre to the stop point) would have turned the car back. */
+  check(carried >= 1 && justInside >= 1, `LINE 2, the case arose for 'never travels back': in ${carried} of ${total} runs a lane centre lay inside the stopping distance (${justInside} of them by at most 0.4 m: the runs a turn back of under 0.4 m would show in) at the release and the car had to carry on past it; ${notNearest} of ${total} settled one lane further than the nearest to the stop point (the old law's lane); ${rev} turned their sideways speed back by more than 0.2 m/s  [M, this run]`);
+  check(backBad === 0, `LINE 2: the car never travels back: the furthest point reached less the settled point is at most 0.1 m [invented, for Jay] in all ${total} runs: the worst ${backWorst.toFixed(3)} m (${backBad} over)  [M, this run]`);
+  check(wrongLane === 0, `LINE 2: and never more than one lane further: the settled lane is the first centre at or beyond the stop point at the release (stated above), never the one after it: ${wrongLane} of ${total} settled elsewhere  [M, this run]`);
 }
 
 /* LINE 3. The finger held at steer 0.5 and 1.0 for 2 s: the sideways speed is shaped steer x 4.0 x grip / 6.0 within 5% (over the last second), the nose asin(that / v) within 0.5 degree. */
