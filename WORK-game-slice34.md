@@ -140,3 +140,14 @@ Both are in `src/game/sideways.js`, and their lines are in `tools/verify-sideway
    - Let go at full slide. The truck never travels back more than 0.1 m [invented, for Jay, slice 33's bar], and settles within one lane of the stop point. Case-arose: at least one release has a lane centre inside the stopping distance.
    - If the trailer swings off the road where the tractor would not, report it with the numbers. Do not change the wall's law for the truck without asking.
 3. **verify-sideways must still pass unchanged.** It is in the gates below, through `--all`.
+
+---
+
+## AMENDMENT 2 (10 December): slice 33 is reverted, so amendment 1's steering items are void
+
+- Jay rejected slice 33 in play ("feels like the car is driving itself") and ruled "Leave it as it was". Slice 33 was reverted in f9310e5.
+- **The truck steers with the OLD steering:** the lane assist and the side-step, as before slice 33, with the truck's own grip. Where section 1 or 3 of this spec quotes slice 33's law (`VY_MAX`, the settle), read it as the old steering at the truck's grip, and state the truck's lane-change time [M].
+- **Amendment 1 item 2 (the wall and the carry-on lines) is void.** Replace it with:
+  - Hold the finger toward an edge. Print where the tractor and the trailer each leave the paved road, and how long after the hold began [M]. There is no bar [for Jay]; the old steering lets any car leave the road.
+  - In a lane change, the trailer stays within 0.3 m of the tractor's lane once the change ends. Unchanged from section 5.
+- **Amendment 1 items 1 and 3 still stand:** the checks go in `tools/verify-truck.mjs`, and verify-endless is at its cap. verify-sideways no longer exists.

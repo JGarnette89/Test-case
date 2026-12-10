@@ -244,3 +244,13 @@ Commit in the worktree. Do not push.
   - letting go mid-slide may land one lane further than meant;
   - the edge wall;
   - holding through an intersection now stays on the road.
+
+---
+
+## REVERTED (10 December)
+
+Jay played the shipped build and said: "The steering fix does not feel great at all, feels like the car is driving itself and you're just making it change lanes automatically. Big regression in gameplay."
+
+- Reverted in f9310e5. The code is byte-identical to a7cd4c5, and the deploy succeeded.
+- Asked how to fix the overshoot instead, Jay chose **"Leave it as it was"**. The old steering stays, overshoot and all.
+- **The lesson for the record:** every check passed on a law that took the placing of the car away from the player. A settle and a wall are control taken from the player, and no check can feel that. A change to how the player controls the car goes to Jay as a playable build before it is polished, not after.
