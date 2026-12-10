@@ -1,8 +1,11 @@
 /* SLICE 28: THE SIDE-STEP AT SPEED (Endless). Lines 1-5 of the spec's section 3, and the measurements of section 2. Run through verify-endless section 16.
+   REVISED AT SLICE 33 (Jay, 9 December: "Release stops the slide"): a car's run in Endless no longer sends the side-step, because its sideways motion is now the controller's command itself (src/game/sideways.js). The side-step's
+   functions (strafeTarget, strafeEase) and the sim's `strafe` input are kept, so lines 1 to 4 now measure them through a local copy of the OLD input line (the shaped steer, the lane assist and the eased side-step through stepDriver, the world
+   frozen) and say so; line 5 and a new line 6 state that Endless's own tick sends none. Nothing here was deleted silently.
    Expectations are restated here: the side-step is the shaped steer x 2.5 m/s x a ramp (0 at 100 km/h, 1 at 300 km/h) x (the car's grip / 6.0), eased with a 0.25 s time constant [invented, for Jay].
    Every negative assertion has its case-arose line directly above it. */
 import { readFileSync } from "node:fs";
-import { newEndless, enTick, strafeEase } from "../../src/game/endless.js";
+import { newEndless, enTick, strafeEase, strafeTarget } from "../../src/game/endless.js";
 import { CARS, inputsOf } from "../../src/game/cars.js";
 import { newPlayer, stepPlayerOn } from "../../src/sim/player.js";
 import { stepDriver, driverPose } from "../../src/sim/drive.js";
@@ -20,14 +23,16 @@ export function pair(id, v, steer, n) {
   const car = CARS[id];
   let es = newEndless(1, { car: id });
   es = { ...es, me: { ...es.me, v } };
-  let b = es.me;
-  const world = es.world, A = [es.me], B = [b], PA = [driverPose(es.me, world.course)], PB = [driverPose(b, world.course)], S = [0];
+  let a = es.me, st = 0, b = es.me;
+  const world = es.world, A = [a], B = [b], PA = [driverPose(a, world.course)], PB = [driverPose(b, world.course)], S = [0];
   for (let i = 0; i < n; i++) {
-    es = enTick({ ...es, end: null }, { steer, slider: 0 });
-    es = { ...es, me: { ...es.me, v } };
+    /* A: the OLD input line, copied from 7e8fcef (what Endless sent before slice 33): the shaped steer, the lane assist, and the eased side-step */
+    st = strafeEase(st, strafeTarget(car, v, shape(steer)), DT);
+    a = stepDriver({ ...a, signal: null }, { steer: shape(steer), slider: 0, assist: ASSIST_LOW, ...inputsOf(car, v), strafe: st }, world, DT);
+    a = { ...a, v };
     b = stepDriver({ ...b, signal: null }, { steer: shape(steer), slider: 0, assist: ASSIST_LOW, ...inputsOf(car, v) }, world, DT);
     b = { ...b, v };
-    A.push(es.me); B.push(b); S.push(es.strafe); PA.push(driverPose(es.me, es.world.course)); PB.push(driverPose(b, world.course));
+    A.push(a); B.push(b); S.push(st); PA.push(driverPose(a, world.course)); PB.push(driverPose(b, world.course));
   }
   return { A, B, PA, PB, S };
 }
@@ -111,7 +116,13 @@ export function untouched(check) {
   check(files.every((f) => readFileSync(new URL(f, dir), "utf8").length > 500), `the case arose: ${files.length} files were read, each over 500 characters`);
   check(hits.length === 0, `LINE 5: none of ${files.join(", ")} mentions strafe (found in: ${hits.join(", ") || "none"})`);
   const ends = readFileSync(new URL("endless.js", dir), "utf8");
-  check(/\.\.\.\(es\.car \? \{ strafe \} : \{\}\)/.test(ends), "Endless sends a side-step only where the run has a car (es.car), in the source");
+  const tick = ends.slice(ends.indexOf("export function enTick"), ends.indexOf("/* THE HORN: the target"));
+  check(tick.length > 300 && !/strafe\s*[,}]/.test(tick.replace(/\/\*[\s\S]*?\*\//g, "")), `LINE 6 (slice 33): Endless's tick sends the sim no side-step, for a car or for none: the input to stepDriver has no strafe key (${tick.length} characters of enTick read, comments removed)  [source text]`);
+  let cs = newEndless(1, { car: "aero" }); cs = { ...cs, me: { ...cs.me, v: 0.9 * CARS.aero.top } };
+  /* REVISED AT AMENDMENT 1 (the soft wall): the run starts in the outermost right lane, where a held push RIGHT is capped to nothing, so the full steer here is LEFT (the nose turns by the same amount the other way; 1 s covers 3.4 m of the 4.6 m before the wall) */
+  let sMax = 0; for (let i = 0; i < 20; i++) { cs = enTick({ ...cs, end: null }, { steer: -1, slider: 0 }); cs = { ...cs, me: { ...cs.me, v: 0.9 * CARS.aero.top } }; sMax = Math.max(sMax, Math.abs(cs.strafe)); }
+  check(Math.abs(cs.me.psi) > 0.01 && cs.me.v > 50, `the case arose: the Aero at ${(cs.me.v * 3.6).toFixed(0)} km/h held full steer for 1 s and turned its nose ${cs.me.psi.toFixed(3)} rad  [M, this run]`);
+  check(sMax === 0, "LINE 6 (slice 33): and a car's run reports a side-step of exactly 0 on every tick of it (it sent none)");
   let es = { ...newEndless(1), car: null }; for (let i = 0; i < 10; i++) es = enTick(es, { steer: 1, slider: 1 });   // 0.5 s: two seconds of full steer left the road and slowed the car to 8 m/s on the first try (an instrument fault of this line, revised before any other run)
   check(es.me.v > 20 && Math.abs(es.me.steer) === 1, `the case arose: a run with no car (today's car) held full steer for 0.5 s at ${es.me.v.toFixed(1)} m/s  [M, this run]`);
   check(es.strafe === 0, "and its side-step is exactly 0 (a run)");
