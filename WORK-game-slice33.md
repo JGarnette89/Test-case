@@ -254,3 +254,5 @@ Jay played the shipped build and said: "The steering fix does not feel great at 
 - Reverted in f9310e5. The code is byte-identical to a7cd4c5, and the deploy succeeded.
 - Asked how to fix the overshoot instead, Jay chose **"Leave it as it was"**. The old steering stays, overshoot and all.
 - **The lesson for the record:** every check passed on a law that took the placing of the car away from the player. A settle and a wall are control taken from the player, and no check can feel that. A change to how the player controls the car goes to Jay as a playable build before it is polished, not after.
+
+**Jay, 10 December, on the overshoot:** "I think the real solution to steering is to just encourage the players to slow down when they are going too fast to stay in control." The overshoot at speed is the player's to manage. Any future work on it is about encouraging the player to slow down, not about steering for them. Nothing is built for it yet.
