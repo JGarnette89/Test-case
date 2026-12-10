@@ -153,3 +153,64 @@ Commit in the worktree. Do not push.
 - `node tools/check.mjs verify-endless verify-three verify-screens verify-core` (one at a time if they time out together);
 - `node tools/verify-rounds.mjs` alone and directly, because Game.jsx changed on this base;
 - `npx vite build`.
+
+---
+
+## AMENDMENT 2 (10 December): letting go carries on to the next lane, Jay's ruling; section 20 into its own check; the wall through a box
+
+**What amendment 1's build found** (dd011f3, on worktree-agent-aee64b9d4f25b4c69, not merged):
+- The wall works. Policy (d) worst past the outermost centre is 0.002 m on both sides, and with the cap removed all 15 cars left the road [M, executor's section 20 run].
+- **Lead compensation is accepted as built.** `vyWantOf` reads distances from `off + vyNow x HEAD_TAU`. Its sabotage put the wall 0.446 m over [M].
+- **The settle line is red, 22 of 150 runs** [M]:
+  - 16 runs released with the nearest lane centre inside the stopping distance. Those cars passed the lane, stopped, and came back from rest.
+  - 6 straight runs were over by one tick or less.
+- **verify-endless no longer finishes under the runner's 1200 s cap.** It ran 1470 s directly; section 20 is 332 s of that [M].
+- **Holding through an intersection box can still leave the road.** 16 of 30 left-hold runs reached a box within 6 s, and 7 of those left the road in it or after it; the mirror was the same [M]. Policy (c)'s 0.35 m overshoot also came after a box exit.
+
+**Jay's ruling (10 December): "Carry on to next lane".** When the finger lets go, the car never turns back. If it cannot stop on the lane centre it is passing, it carries on in the same direction and settles in the next lane over. It may land up to one lane further than the player meant, but it never wobbles back.
+
+**PART 1, THE SETTLE LAW, finger off.**
+- Take the stop point as now: `off + vy|vy| / (2 aSet)`, with lead compensation.
+- While the car is moving sideways (|vy| above a small threshold, which you mark `[instrument]`), the target is the first lane centre at or beyond the stop point in the direction of travel, clamped to the outermost lane. The wall already guarantees that the outermost lane can always be reached. Near standstill, the nearest centre, as now.
+- **Lock the target on the first tick after release**, and keep it until the finger is held again. The car must never flip lanes mid-settle because of tick rounding.
+- Keep the approach shape that exists (`min(vmax, sqrt(2 aSet d), d / SETTLE_TAU)`).
+
+**PART 2, THE CHECK CHANGES (section 20, now in its own file; see part 3):**
+1. **Line 2, settle, restated again.** Per run, the bar is the minimum time to cover the run's own distance to its target lane:
+   - start at vy0;
+   - accelerate and brake at aSet;
+   - speed capped at vmax;
+   - end at rest;
+   - plus 0.7 s for the approach tail [D: as amendment 1].
+   Print the formula's inputs in the check's output for the worst run.
+2. **New line: the car never travels back.** After release, the furthest point reached minus the settled point is at most 0.1 m [invented, for Jay].
+   - Case-arose line above it: count the runs where the nearest lane centre lay inside the stopping distance at release. It must be at least 1. Shift the release places if needed, as `[instrument]`.
+   - Print that count and the count of runs that went one lane further than the nearest.
+3. **New line: never more than one lane further.** The settled lane is the first centre at or beyond the stop point at release, never the one after it.
+4. Lines 1a-1d, 3, 4 and 5 are unchanged, and their bars are not touched.
+
+**PART 3, SECTION 20 INTO ITS OWN CHECK.**
+- Move section 20 out of `tools/verify-endless.mjs` into `tools/verify-sideways.mjs` and leave a one-line pointer where it was.
+- Confirm `node tools/affected.mjs --why verify-sideways` selects it for a change to `src/game/sideways.js` and to `src/game/endless.js`, and paste the output.
+- Time both files [M] and say whether verify-endless now fits under its cap. If it still does not, report it; do not raise the cap.
+
+**PART 4, THE WALL THROUGH A BOX.** Jay's ruling stands: holding the finger cannot take the car off the road in Endless, and that includes a box.
+- First measure, and paste [M]:
+  - where the boxes are on the Endless road;
+  - how long a car is in one at 60% and 100% of top speed;
+  - why the shaped steer leaves the road there: which side, and how far.
+- Then make the held finger inside a box obey the same cap. Use the lanes of the leg the car's path exits onto, measured as an offset from the path, so that the outermost exit lane is the wall. Keep the shaped steer for a car with no path, or below 1 m/s, as now.
+- Remove the policy (d) cut at the first box tick, so that its three lines read the whole 6 s through boxes.
+- **Sabotage:** the box branch put back to the shaped steer must make (d) leave the road again.
+- If a box cannot be handled this way, for example because its exit lanes are not readable at the tick, stop. Leave the (d)-through-box line red and report why, with the numbers. Do not build a second road model for it.
+
+**HOW TO WORK.**
+- Your worktree branch starts from ccr-081f10dc-z03vzj. Run `git merge --no-edit worktree-agent-aee64b9d4f25b4c69` first: it carries the first build and amendment 1.
+- That branch was built on a base without slice 35 (lights), so this merge is the first time the two meet. Resolve any conflicts, most likely in `tools/verify-endless.mjs` and `src/game/endless.js`, keeping both slices.
+- Commit in the worktree. Do not push.
+- Number marks as before. Sabotage every new line, restore by SHA-1, and read which line fired.
+
+**GATES, all on the merged tree:**
+- `node tools/check.mjs verify-sideways verify-endless verify-three verify-screens verify-core`, one at a time if they time out together;
+- `node tools/verify-rounds.mjs` alone and directly;
+- `npx vite build`.
