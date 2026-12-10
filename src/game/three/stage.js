@@ -13,6 +13,7 @@ import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.j
 import { buildWorld, setLights } from "./world.js";
 import { newActors, updateActors } from "./actors.js";
 import { buildLamps } from "./lamps.js";
+import { newBeams, updateBeams, DRAW_M } from "./beams.js";
 
 export function hasWebGL() {
   try {
@@ -58,17 +59,19 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
   Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 400 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
-  let world = null, actors = null, lamps = null, scn = null, time = "day", w = 0, h = 0;
+  let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", w = 0, h = 0;
   const sunAt = L0.at.clone();
   const size = { w: 0, h: 0 };
   const api = {
     renderer, scene, camera,
     get world() { return world; },
     get actors() { return actors; },
+    get beams() { return beams; },
     get time() { return time; },
     /* THE TIME OF DAY, once a round: the sky and fog, the two lights, the exposure, the facades' lit windows and the lamps (built the first time it is night). */
     setTime(t) {
       time = t === "night" || t === "dusk" ? t : "day";
+      if (actors) actors.time = time;
       const L = LOOKS[time];
       scene.background.set(L.sky); scene.fog.color.set(L.sky);
       hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGround); hemi.intensity = L.hemi;
@@ -84,11 +87,13 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       lamps = null; scn = sc;
       if (world) scene.remove(world.group);
       if (actors) scene.remove(actors.group);
+      if (beams) scene.remove(beams.group);
       world = buildWorld(sc);
       scene.add(world.group);
-      actors = newActors(scene);
+      actors = newActors(scene); actors.time = time;
+      beams = newBeams(scene);
     },
-    /* p = { size: { w, h }, k, cam: { x, y, z }, rot, offset, actors, t, lights }; with `low` = { heading, fogNear, fogFar } (slice 30) the frame is the low perspective camera at the car `cam`, and the haze is the car's own */
+    /* p = { size: { w, h }, k, cam: { x, y, z }, rot, offset, actors, t, lights, beams }; with `low` = { heading, fogNear, fogFar } (slice 30) the frame is the low perspective camera at the car `cam`, and the haze is the car's own */
     frame(p) {
       if (!world) return;
       if (p.size.w !== w || p.size.h !== h) { w = p.size.w; h = p.size.h; renderer.setSize(w, h, false); }
@@ -106,7 +111,12 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       sun.target.position.set(c.x, c.z ?? 0, c.y);
       sun.position.copy(sun.target.position).addScaledVector(sunAt, 160);
       sun.target.updateMatrixWorld();
+      /* SLICE 35: the cues turn with the camera (its right, in three's frame) and the lamps read the time of day */
+      const e = (low ? lowCamera : camera).matrixWorld.elements;
+      actors.time = time; actors.right = [e[0], e[1], e[2]];
       updateActors(actors, p.actors, p.t);
+      /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
+      if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null); else updateBeams(beams, null, [], 0, p.cam);
       setLights(world, p.t, p.lights);
       renderer.render(scene, low ? lowCamera : camera);
     },

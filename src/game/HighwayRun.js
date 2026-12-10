@@ -29,6 +29,8 @@ import { CHAIN, pointsText, multText, quietLeft } from "./chain.js";
 import { CARS, hudSpeed } from "./cars.js";
 import { paintCarCue } from "./carlook.js";
 import { drawBeams, nightLayer } from "./beam.js";
+import { withCues, drawHornCues } from "./hornCue.js";
+import { DRAW_M } from "./three/beams.js";
 import { timeOf, BEAM_STRENGTH, HAZE } from "./daynight.js";
 
 const DPR_CAP = 2;
@@ -69,7 +71,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
   let counter = "";
   const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
   if (stage) { stage.setScene(sc); stage.setTime(time); }
-  let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, hzCanvas = null, mem = new Map();
+  let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls(), held = new Set(), btnIds = new Set();
 
@@ -135,14 +137,14 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const vs = viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
     mem = vs.mem;
-    const shown = vs.live;
+    const shown = vs.live, shownC = withCues(shown, world, byId, cueDone), allC = withCues(all, world, byId, cueDone);   // slice 35: the horn's answer on the poses that have one (hornCue.js)
     chase = chase ? chaseStep(chase, { ...p, v: me.v }, dt, { rotate: true }) : newChase({ x: p.x, y: p.y, z: p.z ?? 0 }, p.heading);
     const k0 = zoomFor(size.w, size.h, chase.lead, 0.55, 30), k = endless ? endlessZoom(size.w, size.h, chase.lead, k0, me.v) : speedZoom(k0, me.v, zoomFor(1e6, size.h, chase.lead, 0.55, 30)), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: all, t, lights: world.lights, low: { heading: UP_HEADING - chase.rot, fogNear: haze.near, fogFar: haze.far } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
-    else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shown, t, lights: world.lights }); drawOverlays(over, size, frameScene); }
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot, fogNear: haze.near, fogFar: haze.far } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) } }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
       /* THE CAR'S SHAPE CUE in the Classic look (carlook.js), over the shared renderer's car; the 3D look builds its own (three/actors.js). */
@@ -152,7 +154,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
     }
     const poly = (c, pts) => { c.beginPath(); pts.forEach((q, i) => { const [x, y] = view.P(q.x, q.y, p.z ?? 0); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
     /* THE HEADLIGHT BEAMS (slice 24, beam.js), BY NIGHT: every vehicle in the view, cut by every other vehicle's footprint (the hidden ones cast their shadows too), before the fog so the fog covers what the eye cannot see. */
-    if (strength) drawBeams(ctx, { ...view, size }, world, lowOn ? [] : all, new Set(shown.map((a) => a.id)), strength);   // slice 30: with the low camera no vehicle is given, so no beam is drawn (a beam is a top-down drawing)
+    /* SLICE 35: with the 3D stage the beams are a mesh on the road in the stage (three/beams.js, from beam.js's own beamsOf and litPolygon), in both of its cameras; only the plain 2D look paints them on the canvas, and its horn cues */
+    if (!stage) { if (strength) drawBeams(ctx, { ...view, size }, world, all, new Set(shown.map((a) => a.id)), strength); drawHornCues(ctx, view, shownC, k); }
 
     /* THE EXIT'S SIGNS, in the world (before the haze: a sign a long way ahead is in the cone). */
     for (const sg of lowOn ? [] : exitSigns(world, hs.ex)) {

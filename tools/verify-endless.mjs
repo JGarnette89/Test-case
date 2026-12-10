@@ -594,13 +594,13 @@ if (on(14)) {
     A.byId.clear(); A.group.clear(); updateActors(A, [a], 0);
     const root = A.byId.get(id).root; root.updateMatrixWorld(true);
     let n = 0; const box = new THREE.Box3();
-    root.traverse((o) => { if (o.isMesh && o.material?.visible !== false) { n++; box.expandByObject(o); } });
+    root.traverse((o) => { if (o.isMesh && o.material?.visible !== false && !o.userData.effect) { n++; box.expandByObject(o); } });
     boxes[id] = { n, min: box.min.clone(), max: box.max.clone() };
   }
   const outside = CAR_IDS.filter((id) => boxes[id].max.x > L / 2 + 0.05 || boxes[id].min.x < -L / 2 - 0.05 || boxes[id].max.z > W / 2 + 0.05 || boxes[id].min.z < -W / 2 - 0.05);
   console.log(`      3D extents (m, x forward, z right): ${CAR_IDS.map((id) => `${id} x ${boxes[id].min.x.toFixed(2)}..${boxes[id].max.x.toFixed(2)} z ${boxes[id].min.z.toFixed(2)}..${boxes[id].max.z.toFixed(2)} y to ${boxes[id].max.y.toFixed(2)}`).join("; ")}  [M, this run]`);
   check(CAR_IDS.every((id) => boxes[id].n >= 8), `the case arose: every car built its meshes (${Math.min(...CAR_IDS.map((id) => boxes[id].n))} to ${Math.max(...CAR_IDS.map((id) => boxes[id].n))} each)`);
-  check(outside.length === 0, `3D: every car's meshes lie within the 4.5 by 1.8 m footprint to 5 cm (the lamps stand 2 cm proud on today's car too): outside ${outside.join(", ") || "none"}  [M, this run]`);
+  check(outside.length === 0, `3D: every car's meshes lie within the 4.5 by 1.8 m footprint to 5 cm (the lamps stand 2 cm proud on today's car too; the red pool on the road behind a braking car is a light effect, tagged userData.effect, slice 35, and is measured in verify-three 35.2): outside ${outside.join(", ") || "none"}  [M, this run]`);
   /* the cues tell the leads apart, and are true: the three leads of a tier have three different shapes, the same lead in two tiers has the same */
   const sig = (id) => `${boxes[id].n}:${boxes[id].max.y.toFixed(2)}`;
   const diff = [0, 1, 2, 3, 4].filter((t) => new Set(CAR_IDS.filter((id) => CARS[id].tier === t).map(sig)).size !== 3);

@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
+import * as TX from "./textures.js";
 
 /* The reference cars the sizes fall back to when a pose carries none (a car is 4.5 by 1.8). */
 const CAR = VEHICLES.car;
@@ -27,7 +28,26 @@ const HEAD = new THREE.MeshStandardMaterial({ color: 0xfff1cf, emissive: 0xffd9a
 const TAIL_OFF = new THREE.MeshStandardMaterial({ color: 0x4a0c0c, emissive: 0xff2a1a, emissiveIntensity: 0.25 });
 const TAIL_ON = new THREE.MeshStandardMaterial({ color: 0xff2a1e, emissive: 0xff2a1a, emissiveIntensity: 2.6 });
 const AMBER_OFF = new THREE.MeshStandardMaterial({ color: 0x3a2a08, emissive: 0xffb020, emissiveIntensity: 0.0 });
-const AMBER_ON = new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xffb020, emissiveIntensity: 2.4 });
+const AMBER_ON = new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xffb020, emissiveIntensity: 3.2 });
+
+/* SLICE 35 (Jay, 9 December: "taillights appearing brighter instead of looking like DRLs. Turn signals should be more obvious"). All of these numbers are [invented, for Jay].
+   BY NIGHT AND DUSK a running tail is LIT: a clearly red lamp (TAIL_RUN, emissive 1.6 against the daytime's unlit 0.25 and the brake's 2.6) with a small glow sprite; braking is brighter and bigger (the emissive 2.6, a glow 2.1 times the
+   width). By day a running tail stays unlit and braking stays as it was, with no glow. The head lamps carry a glow at night and dusk. An indicator is a larger lamp, and an amber glow sprite that pulses while it is lit, day and night.
+   A faint red pool lies on the road behind a braking vehicle at night and dusk. All of it is drawing: nothing here is read by the sim. */
+const TAIL_RUN = new THREE.MeshStandardMaterial({ color: 0x8a1210, emissive: 0xff2a1a, emissiveIntensity: 1.6 });
+export const LAMP = { head: 1.0, tailRun: 0.7, tailBrake: 1.5, blink: 1.2, pulse: 0.15, poolLen: 4.2, poolWid: 3.0, opacity: { head: 0.85, tailRun: 0.7, tailBrake: 1.0, blink: 1.0, pool: 0.4 } };
+const BLINK_BOX = [0.14, 0.2, 0.34];   // m: the indicator lamp, from the old 0.07 by 0.12 by 0.2
+export const CUE_SIZE = 1.6, CUE_LIFT = 0.9;   // m: the horn cue's sprite, and its height over the roof
+const spriteMat = (color, opacity) => new THREE.SpriteMaterial({ color, map: TX.glow?.() ?? null, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+const cueMat = (name, map, flat, rotation = 0) => { const m = new THREE.SpriteMaterial({ map, color: map ? 0xffffff : flat, transparent: true, depthWrite: false, depthTest: false, fog: false, rotation }); m.userData.cue = name; return m; };
+let SPR = null;
+const sprites = () => (SPR ??= {
+  head: spriteMat(0xfff1cf, LAMP.opacity.head), tailRun: spriteMat(0xff2a1a, LAMP.opacity.tailRun), tailBrake: spriteMat(0xff3a2a, LAMP.opacity.tailBrake), blink: spriteMat(0xffb020, LAMP.opacity.blink),
+  pool: new THREE.MeshBasicMaterial({ color: 0xff2a1a, map: TX.glow?.() ?? null, transparent: true, opacity: LAMP.opacity.pool, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+  notice: cueMat("notice", TX.cueBadge?.() ?? null, 0xf4f4f4), arrow: cueMat("arrow", TX.cueArrow?.() ?? null, 0xffb020), arrowBack: cueMat("arrowBack", TX.cueArrow?.() ?? null, 0xffb020, Math.PI),
+});
+const POOL_GEO = new THREE.PlaneGeometry(LAMP.poolLen, LAMP.poolWid); POOL_GEO.rotateX(-Math.PI / 2);
+const glowAt = (mat, size, x, y, z) => { const sp = new THREE.Sprite(mat); sp.scale.set(size, size, 1); sp.position.set(x, y, z); sp.visible = false; sp.renderOrder = 3; return sp; };
 const SKIN = matOf(0xf1c8a0, { roughness: 0.8, metalness: 0 }), TROUSER = matOf(0x262a36, { roughness: 0.9, metalness: 0 });
 const WRECK = ["#ff8a1e", "#5a2a08"];
 
@@ -49,7 +69,7 @@ function buildVehicle(a) {
   const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group(), paintParts = [];
   tilt.add(body); root.add(tilt);
   const paint = matOf(new THREE.Color(paintOf(a)).getHex());
-  const lamps = { tail: [], blink: [] };
+  const lamps = { tail: [], blink: [], headGlow: [], tailGlow: [], blinkGlow: [], pool: null, cue: null };
   const wheelsAt = (xs) => { for (const x of xs) for (const s of [-1, 1]) root.add(part(GEO.wheel, TIRE, 1, 1, 1, x, 0.34, (s * (W - 0.22)) / 2)); };
   /* THE SHADOW IS CAST BY THE BODY AT REST, NOT BY THE BODY AS IT LEANS (slice 24, phase 0; Jay, 4 December: the cars' shadows "floating out of place, offset ... not attached to the
      vehicle"). The game leans and lifts the body for effect (look.js gain 2, `drop` in poseOfVehicle) while the wheels stay on the road, and the sun's shadow of a body hovering up to
@@ -98,8 +118,14 @@ function buildVehicle(a) {
   for (const s of [-1, 1]) {
     body.add(part(GEO.box, HEAD, 0.08, 0.16, 0.34, L / 2 - 0.02, ly, (s * (W - 0.7)) / 2, false));
     const tail = part(GEO.box, TAIL_OFF, 0.08, 0.16, 0.38, -L / 2 + 0.02, ly, (s * (W - 0.7)) / 2, false); body.add(tail); lamps.tail.push(tail);
-    for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) { const b = part(GEO.box, AMBER_OFF, 0.07, 0.12, 0.2, x, ly - 0.02, (s * (W - 0.22)) / 2, false); b.userData.side = s; body.add(b); lamps.blink.push(b); }
+    const hg = glowAt(sprites().head, LAMP.head, L / 2 + 0.08, ly, (s * (W - 0.7)) / 2), tg = glowAt(sprites().tailRun, LAMP.tailRun, -L / 2 - 0.08, ly, (s * (W - 0.7)) / 2);
+    body.add(hg, tg); lamps.headGlow.push(hg); lamps.tailGlow.push(tg);
+    for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) {
+      const b = part(GEO.box, AMBER_OFF, BLINK_BOX[0], BLINK_BOX[1], BLINK_BOX[2], x, ly - 0.02, (s * (W - BLINK_BOX[2])) / 2, false); b.userData.side = s; body.add(b); lamps.blink.push(b);
+      const g = glowAt(sprites().blink, LAMP.blink, x + (x > 0 ? 0.1 : -0.1), ly - 0.02, (s * (W - BLINK_BOX[2])) / 2); g.userData.side = s; body.add(g); lamps.blinkGlow.push(g);
+    }
   }
+  const pool = new THREE.Mesh(POOL_GEO, sprites().pool); pool.position.set(-L / 2 - LAMP.poolLen * 0.4, 0.03, 0); pool.visible = false; pool.userData.effect = true; pool.renderOrder = 1; root.add(pool); lamps.pool = pool;
   return { root, tilt, body, lamps, L, W, H, kind, paintParts, colour: paintOf(a), shape: a.shape ?? null, tier: a.tier ?? 0 };
 }
 
@@ -119,7 +145,7 @@ export function newActors(parent) {
   const group = new THREE.Group();
   group.userData.kind = "actors";
   parent.add(group);
-  return { group, byId: new Map(), shown: 0, ids: [] };
+  return { group, byId: new Map(), shown: 0, ids: [], time: "day", right: null };   // `time` (the stage's time of day) and `right` (the camera's right, in three's frame) are set by the stage each frame
 }
 
 /* Place every actor of one frame. `t` is the sim's clock carried (the stride, the indicators). Returns the number placed. `limit` is for the check's sabotage (the update skipping the last actor is a defect it must see; it is not a setting). */
@@ -142,14 +168,14 @@ export function updateActors(A, actors, t, limit = actors.length) {
     r.position.set(a.x, (a.z ?? 0), a.y);
     r.rotation.y = -(a.heading * Math.PI) / 180;
     if (a.ped) poseOfPerson(e, a, t);
-    else poseOfVehicle(e, a, t);
+    else poseOfVehicle(e, a, t, A);
   }
   for (const [id, e] of A.byId) if (!seen.has(id)) e.root.visible = false;
   A.shown = seen.size;
   return seen.size;
 }
 
-function poseOfVehicle(e, a, t) {
+function poseOfVehicle(e, a, t, A) {
   const colour = paintOf(a);
   if (e.colour !== colour && e.kind !== "bus") { e.colour = colour; const m = matOf(new THREE.Color(colour).getHex()); for (const p of e.paintParts) p.material = m; }
   /* the body leans about its roll centre: roll (right side down positive) about the forward axis, pitch (nose up positive) about the lateral axis, and lifted so its low point rests on the road (iso/draw.js dropFor) */
@@ -161,11 +187,33 @@ function poseOfVehicle(e, a, t) {
     e.tilt.rotation.set(bm.roll, 0, bm.pitch, "XYZ");
     e.body.position.y = -pv;
   } else { e.tilt.position.set(0, 0, 0); e.tilt.rotation.set(0, 0, 0); e.body.position.y = 0; }
-  /* lamps */
-  for (const l of e.lamps.tail) l.material = a.brakeLamp ? TAIL_ON : TAIL_OFF;
-  const on = a.blinker && Math.floor((t + ((a.n ?? 0) % 7) * 0.09) * 3) % 2 === 0, side = a.blinker === "right" ? 1 : -1;
-  for (const b of e.lamps.blink) b.material = on && b.userData.side === side ? AMBER_ON : AMBER_OFF;
+  /* lamps (slice 35): the tails lit as running lamps at night and dusk, braking brighter and bigger; the indicators a larger lamp and a pulsing glow, day and night */
+  const L = e.lamps, lit = A.time !== "day", braking = !!a.brakeLamp;
+  const tm = braking ? TAIL_ON : lit ? TAIL_RUN : TAIL_OFF, tg = braking ? sprites().tailBrake : sprites().tailRun, ts = braking ? LAMP.tailBrake : LAMP.tailRun;
+  for (const l of L.tail) l.material = tm;
+  for (const g of L.tailGlow) { g.visible = lit; g.material = tg; g.scale.set(ts, ts, 1); }
+  for (const g of L.headGlow) g.visible = lit;
+  L.pool.visible = lit && braking;
+  const x = (t + ((a.n ?? 0) % 7) * 0.09) * 3, on = !!a.blinker && Math.floor(x) % 2 === 0, side = a.blinker === "right" ? 1 : -1;
+  for (const b of L.blink) b.material = on && b.userData.side === side ? AMBER_ON : AMBER_OFF;
+  const pulse = LAMP.blink * (1 - LAMP.pulse + 2 * LAMP.pulse * Math.sin(Math.PI * (x - Math.floor(x))));
+  for (const g of L.blinkGlow) { const lit1 = on && g.userData.side === side; g.visible = lit1; if (lit1) g.scale.set(pulse, pulse, 1); }
+  cueOf(e, a, A);
   e.root.userData.struck = false;
+}
+
+/* THE HORN'S ANSWER over a car (hornCue.js; the pose's `hornCue` is the sim's own hornWanted and lc.horn, read there): a "!" badge while the driver has noticed, an arrow in the direction they move over while they do. The arrow points along the
+   car's own right of travel (`dir`), turned on the screen by which way that lies against the camera's right (A.right, three's frame); the sprite is made the first time one is wanted. */
+function cueOf(e, a, A) {
+  const c = a.hornCue ?? null;
+  if (!c) { if (e.lamps.cue) e.lamps.cue.visible = false; return; }
+  let sp = e.lamps.cue;
+  if (!sp) { sp = new THREE.Sprite(sprites().notice); sp.scale.set(CUE_SIZE, CUE_SIZE, 1); sp.renderOrder = 5; e.root.add(sp); e.lamps.cue = sp; }
+  sp.position.set(0, e.H + CUE_LIFT, 0);
+  sp.visible = true;
+  if (c.kind === "notice") { sp.material = sprites().notice; return; }
+  const h = (a.heading * Math.PI) / 180, R = A.right ?? [1, 0, 0], toRight = (-Math.sin(h) * R[0] + Math.cos(h) * R[2]) * c.dir;   // the car's right of travel is (-sin h, cos h) in the sim's x, y, which is three's (x, z)
+  sp.material = toRight >= 0 ? sprites().arrow : sprites().arrowBack;
 }
 
 function poseOfPerson(e, a, t) {

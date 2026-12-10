@@ -397,5 +397,12 @@ console.log("\n5. THE SURROUNDINGS: DETERMINISTIC, DRAWING ONLY, NEVER IN THE WA
   }
 }
 
+/* ---- 6. LIGHTS, SIGNALS AND THE HORN'S ANSWER (slice 35: tools/lib/slice35-check.mjs, which runs alone as tools/lib/slice35-run.mjs) ---- */
+{
+  console.log("\n6. LIGHTS, SIGNALS AND THE HORN'S ANSWER: beams on the road in 3D in both cameras, lamps that read as lamps, indicators that cannot be missed, the horn's answer shown, the sim untouched");
+  const { lightChecks } = await import("./lib/slice35-check.mjs");
+  await lightChecks(check);
+}
+
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);
