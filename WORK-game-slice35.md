@@ -100,3 +100,26 @@ Expectations are stated literally and every number marked. Each negative line ha
 - Anything unforeseen.
 
 Commit in the worktree. Do not push.
+
+---
+
+## REVIEW OUTCOME (10 December)
+
+Built at 8dbe27a and merged into ccr-081f10dc-z03vzj as 16012a1.
+
+**Reruns on the merged tree**, which also holds the specs written after the build's base:
+- `node tools/check.mjs verify-endless verify-three verify-screens verify-core`: 4 of 4 passed, wall 1027 s, EXIT 0 [M].
+- `node tools/verify-rounds.mjs`, run alone: ALL PASSED, EXIT 0 [M].
+
+**Sabotage spot-check:** the arrow allowed on any lane change (`a.lc && changing`, without `.horn`).
+- The same three lines fired as in the executor's table: a never-honked car had 11273 arrows; there were 862 arrows without `lc.horn`; the arrow pointed the wrong way on 622 of 1902 frames [M, slice35-run, 50 s].
+- The file was restored by SHA-1.
+
+**Renders read:**
+- At night in the low cam, the beams lie on the road, other cars' tails are lit, and the turn signal glows.
+- The honk arrow sits over the car moving left and points left.
+
+**For Jay** (numbers marked [invented, for Jay]):
+- The player's own beam is a nearly solid pale band at PEAK 0.5, and may want dimming.
+- The indicator glow is large, possibly larger than he wants.
+- Frame time on a phone is not measured. On the desk's software renderer it was the same with and without the beams (133 ms, within noise).
