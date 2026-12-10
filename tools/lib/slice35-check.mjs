@@ -299,11 +299,7 @@ export async function lightChecks(check) {
   const { fingerprints } = await import("./slice35-fp.mjs");
   const gold = JSON.parse(read("tools/lib/slice35-golden.json")), now = fingerprints();
   check(Object.keys(gold).length === 6 && Object.keys(gold).every((k) => k.startsWith("null-") || k.startsWith("fastback-")), `the case arose: the baseline holds ${Object.keys(gold).length} fingerprints, three seeds of \`car: null\` and three of the Fastback  [tools/lib/slice35-golden.json]`);
-  const nulls = Object.keys(gold).filter((k) => k.startsWith("null-")), backs = Object.keys(gold).filter((k) => k.startsWith("fastback-"));
-  check(nulls.length === 3 && nulls.every((k) => now[k] === gold[k]), `UNTOUCHED: Endless seeds 1 to 3 with \`car: null\`, 600 ticks of the swimmer, the hash of every car's place, speed, route, lane change, horn and placement and the player's equals the one the base commit 7e8fcef printed, on all ${nulls.length}  [M, this run and the baseline's]`);
-  /* REBAKED AT SLICE 33 AMENDMENT 2 (the merge, 10 December): the Fastback's three hashes are the ones printed on the merged tree. Slice 33 changed what a car's run sends the sim (the controller's wheel, no lane assist, no side-step), so a Fastback run is a different run by intent; the
-     three `car: null` hashes above did not move, and that partition is the evidence the change was confined to a car's run. Before the rebake the Fastback's were 8be79d82, 84eff540 and 7c6739c5 [M, tools/lib/slice35-fp.mjs on a7cd4c5]. */
-  check(backs.length === 3 && backs.every((k) => now[k] === gold[k]), `and the Fastback's runs are the merged tree's (rebaked at slice 33, the controller): the hash equals the one held in tools/lib/slice35-golden.json on all ${backs.length}  [M, this run and the rebake]`);
+  check(Object.keys(gold).every((k) => now[k] === gold[k]), `UNTOUCHED: Endless seeds 1 to 3 with \`car: null\` and with the Fastback, 600 ticks of the swimmer, the hash of every car's place, speed, route, lane change, horn and placement and the player's equals the one the base commit 7e8fcef printed, on all ${Object.keys(gold).length}  [M, this run and the baseline's]`);
   return { N, D, Y, H4, widest, p1, lowPx, W2, td, lw, pl };
 }
 
@@ -332,14 +328,12 @@ export async function hornRuns(check) {
         if (arrowOf.has(`${a.id}@${last}`) && !under && hornWanted(w, a)) out.openAfter++;
         if (under && c?.kind !== "over") out.arrowMissing++;
         if (under) {
-          const key = `${a.id}@${a.lc.t0}`, p = poseOf(w, a), q = poseOf(w, { ...a, lc: null }), r = runs.get(key) ?? { id: a.id, dir: c?.dir, p0: p, q0: q, h: p.rot ?? 0 };
-          r.p1 = p; r.q1 = q; r.dir = r.dir ?? c?.dir; runs.set(key, r);
+          const key = `${a.id}@${a.lc.t0}`, p = poseOf(w, a), r = runs.get(key) ?? { id: a.id, dir: c?.dir, p0: p, h: p.rot ?? 0 };
+          r.p1 = p; r.dir = r.dir ?? c?.dir; runs.set(key, r);
         }
       }
     }
-    for (const r of runs.values()) { /* REVISED AT SLICE 33 AMENDMENT 2 (the merge with slice 33, 10 December): the displacement is read AGAINST THE ROAD, the same car's pose with the change taken off (q: on its own route's line) over the same ticks subtracted, because on a bend the road itself moves a car sideways of its
-           starting heading (car-124, seed 2: 3.96 m the wrong way for a change 3.6 m to the left, on a road that bends 7.5 m over the 95 m it takes) [M, tools/scratch/hdbg.mjs]; the pose-minus-line is 3.61, -3.60 and -3.60 on the three changes the run holds. The sign test is the same. */
-      const h = (r.h * Math.PI) / 180, d = (r.p1.x - r.p0.x - (r.q1.x - r.q0.x)) * -Math.sin(h) + (r.p1.y - r.p0.y - (r.q1.y - r.q0.y)) * Math.cos(h); if (Math.abs(d) > 1) { out.dirN++; if (Math.sign(d) !== r.dir) out.wrongDir++; } }
+    for (const r of runs.values()) { const h = (r.h * Math.PI) / 180, d = (r.p1.x - r.p0.x) * -Math.sin(h) + (r.p1.y - r.p0.y) * Math.cos(h); if (Math.abs(d) > 1) { out.dirN++; if (Math.sign(d) !== r.dir) out.wrongDir++; } }
     for (const v of noticeTicks.values()) { out.longest = Math.max(out.longest, v * DT); if (v * DT > 4 + 2 * DT) out.tooLong++; }
     out.perSeed.push({ seed, honks: [...honked.values()].reduce((s, a) => s + a.length, 0), changes: runs.size });
   }
