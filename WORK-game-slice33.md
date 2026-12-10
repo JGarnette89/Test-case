@@ -214,3 +214,33 @@ Commit in the worktree. Do not push.
 - `node tools/check.mjs verify-sideways verify-endless verify-three verify-screens verify-core`, one at a time if they time out together;
 - `node tools/verify-rounds.mjs` alone and directly;
 - `npx vite build`.
+
+---
+
+## REVIEW OUTCOME (10 December)
+
+- **Merged:** amendment 2 (d627989), on top of amendment 1 (dd011f3) and the first build (8b8ecef).
+- **Reruns on the merged worktree:**
+  - verify-sideways 455 s, verify-three, verify-screens and verify-core all passed together through check.mjs.
+  - verify-endless timed out at the 1200 s cap when it ran three at once. It had reached section 19 with no failure in its log.
+  - Rerun alone and directly, verify-endless passed in 1187 s, EXIT 0 [M]. **That is 13 s under the cap.** The next section added to verify-endless must move something out, or the check will start timing out.
+  - verify-rounds, alone: ALL PASSED, EXIT 0.
+- **Sabotage spot-check:** the settle back to the nearest lane (`targetOf` as `Math.round(x)`), run with verify-sideways --quick. Exactly three lines fired:
+  - never travels back: worst 1.176 m, 8 over;
+  - never more than one lane further: 14 of 32;
+  - stays settled 2 s: 6.
+  Restored by SHA-1 821fb4f0.
+- **Accepted, with the executor's reasons:**
+  - Lead compensation, as amendment 2 already said.
+  - The controller now runs inside a box, on the exit leg's lanes.
+  - Slice 35's Fastback golden rebaked. The `car: null` hashes did not move, so the change stayed in a car's run.
+  - The horn-arrow direction line now reads the road, not the start heading.
+  - Section 3's road-edge line now puts the car 2.0 m past the edge, because holding the finger can no longer take it there.
+- **Weak spots, written down rather than hidden:**
+  - The settle-target lock cannot be seen by any check (S8, cannot tell).
+  - The 0.1 m travel-back bar is blind under about 0.4 m. The wrong-lane line covers it (S11).
+  - Endless boxes are all straight with equal legs, so exit-leg versus approach-leg lanes and the arc feed-forward cannot be told apart there (S12, S13).
+- **For Jay:**
+  - letting go mid-slide may land one lane further than meant;
+  - the edge wall;
+  - holding through an intersection now stays on the road.
