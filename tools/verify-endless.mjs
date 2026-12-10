@@ -565,7 +565,13 @@ if (on(13)) {
   const K = 0.5;   // [invented, for Jay]: restated here, not read from endless.js
   /* REVISED AT SLICE 33: what a car's run sends the SIM is now the controller's wheel, so the shaped drag is read where it ends up: the steady sideways speed (the last half second of a 2 s hold, the road emptied and the speed pinned, as tools/lib/slice33-check.mjs) over
      the full finger's 4.0 m/s x grip / 6.0 [restated; invented, for Jay]. The curve is the same; the instrument reads it to within 2% (slice 33's line 3 measures 0.6%). */
-  const sent = (car, steer) => { const r = sidewaysRun(car, 0.6, () => steer, { seconds: 2 }); const q = r.tr.filter((x) => x.t >= 1.5); return q.reduce((a, x) => a + x.vy, 0) / q.length / (4.0 * CARS[car].grip / 6.0); };
+  /* REVISED AT AMENDMENT 1 (10 December, the soft wall): a held finger toward the edge is capped there, and the car starts in the outermost RIGHT lane, so a push right read 0.000 and a push left was slowed by the wall in its last 2 s. A push right now starts from the far-left lane (the run's off set to -7.2 m of its lane), and the reading is taken
+     in the steady stretch: after the command's ramp (want / 0.8 grip) plus 0.15 s for the heading loop, and before the wall's profile begins (7.2 m less want^2 / 2 aSet and 0.1 m) [instrument; the same window as slice 33's line 3]. */
+  const sent = (car, steer) => {
+    const r = sidewaysRun(car, 0.6, () => steer, { seconds: 2, start: steer > 0 ? { off: -7.2 } : null }), g = CARS[car].grip, aSet = 0.8 * g, w = Math.abs(0.5 * steer + 0.5 * steer ** 3) * 4.0 * g / 6.0;
+    const q = r.tr.filter((x) => x.t >= w / aSet + 0.15 && Math.abs(x.y - r.y0) <= 7.2 - w * w / (2 * aSet) - 0.1);
+    return q.reduce((a, x) => a + x.vy, 0) / q.length / (4.0 * g / 6.0);
+  };
   const near = (a, b) => Math.abs(a - b) < 0.02;
   check(sent(DEFAULT_CAR, 0.25) !== 0.25 && sent("gt", 0.25) !== 0.25, `the case arose: a car's run sends a quarter drag changed (${sent(DEFAULT_CAR, 0.25)}), so the curve is in the path`);
   check(near(sent(DEFAULT_CAR, 1), 1) && near(sent("gt", 1), 1) && near(sent(DEFAULT_CAR, -1), -1), `a full drag gives the full finger's sideways speed, either way (${sent(DEFAULT_CAR, 1).toFixed(3)}, ${sent("gt", 1).toFixed(3)}, ${sent(DEFAULT_CAR, -1).toFixed(3)}) to 0.02  [M, this run]`);

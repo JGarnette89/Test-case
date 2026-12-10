@@ -119,7 +119,8 @@ export function untouched(check) {
   const tick = ends.slice(ends.indexOf("export function enTick"), ends.indexOf("/* THE HORN: the target"));
   check(tick.length > 300 && !/strafe\s*[,}]/.test(tick.replace(/\/\*[\s\S]*?\*\//g, "")), `LINE 6 (slice 33): Endless's tick sends the sim no side-step, for a car or for none: the input to stepDriver has no strafe key (${tick.length} characters of enTick read, comments removed)  [source text]`);
   let cs = newEndless(1, { car: "aero" }); cs = { ...cs, me: { ...cs.me, v: 0.9 * CARS.aero.top } };
-  let sMax = 0; for (let i = 0; i < 20; i++) { cs = enTick({ ...cs, end: null }, { steer: 1, slider: 0 }); cs = { ...cs, me: { ...cs.me, v: 0.9 * CARS.aero.top } }; sMax = Math.max(sMax, Math.abs(cs.strafe)); }
+  /* REVISED AT AMENDMENT 1 (the soft wall): the run starts in the outermost right lane, where a held push RIGHT is capped to nothing, so the full steer here is LEFT (the nose turns by the same amount the other way; 1 s covers 3.4 m of the 4.6 m before the wall) */
+  let sMax = 0; for (let i = 0; i < 20; i++) { cs = enTick({ ...cs, end: null }, { steer: -1, slider: 0 }); cs = { ...cs, me: { ...cs.me, v: 0.9 * CARS.aero.top } }; sMax = Math.max(sMax, Math.abs(cs.strafe)); }
   check(Math.abs(cs.me.psi) > 0.01 && cs.me.v > 50, `the case arose: the Aero at ${(cs.me.v * 3.6).toFixed(0)} km/h held full steer for 1 s and turned its nose ${cs.me.psi.toFixed(3)} rad  [M, this run]`);
   check(sMax === 0, "LINE 6 (slice 33): and a car's run reports a side-step of exactly 0 on every tick of it (it sent none)");
   let es = { ...newEndless(1), car: null }; for (let i = 0; i < 10; i++) es = enTick(es, { steer: 1, slider: 1 });   // 0.5 s: two seconds of full steer left the road and slowed the car to 8 m/s on the first try (an instrument fault of this line, revised before any other run)
