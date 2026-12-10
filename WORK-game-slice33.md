@@ -113,3 +113,43 @@ Also run `npx vite build`.
 - Anything the spec did not foresee.
 
 Commit in the worktree. Do not push.
+
+---
+
+## AMENDMENT 1 (10 December): the soft wall at the edge, Jay's ruling
+
+**What the first build found** (8b8ecef, on worktree-agent-adade9fc6867d1ac9, not merged). The held finger works: sideways speed is within 0.62% of what was asked, the nose within 0.057 degrees, and verify-rounds passed [M, executor's run]. Six lines of verify-endless section 20 are red, and the reason is the spec's own arithmetic, not the build:
+- Let go at the far lane at full slide and the car has to shed VY_MAX'^2 / (2 x 0.8 grip) = 0.278 x grip metres, 1.7 to 2.6 m across the 15 cars [D: from VY_MAX 4.0 x grip/6 and A_SET 0.8]. The 1.0 m bar cannot hold, and the Aero and GT reach the road edge: policy (b) left the road 12 of 30 [M].
+- Stopping 4 m/s of sideways speed at 0.8 grip takes 0.83 s on its own [D], so the 1.2 s settle bar, and the "about half a second" in the ruling's wording, cannot hold at this sideways speed. Measured: 0 of 150 within 1.2 s, slowest 3.65 s [M].
+
+**Jay's ruling (10 December): "Soft wall at the edge".** He kept the quick slide (a lane in about 1.3 s). Near the outermost lane, the held finger's sideways speed toward the edge is capped so that the car can always stop on the outermost lane centre. Holding the finger cannot take the car off the road in Endless. Letting go in the middle of the road is unchanged: the car stops in the nearest lane to where it would come to rest.
+
+**THE CHANGE, in `vyWantOf`, finger held only.**
+- Let `dEdge` be the distance from `off` to the outermost lane centre in the direction the finger asks (`lanes.hi - off` for a push to the higher side, `off - lanes.lo` for the lower).
+- Toward that edge, the wanted speed is `sign x min(|shaped x vmax|, sqrt(2 x aSet x max(0, dEdge)))`.
+- Past the outermost centre (dEdge < 0, which can only happen when the car comes in from outside the law, such as leaving a box), the held finger outward wants the settle's speed back toward that centre, never further out.
+- Away from the edge, or with the finger moving the car inward, nothing changes.
+- The command's acceleration limit is aSet, the same rate the cap's profile asks for. If the one-tick lag makes the car pass the outer centre, report by how much [M]. Do not raise the limit to hide it.
+
+**CHECK CHANGES (section 20; `slice33-check.mjs`):**
+1. **Policies (a), (b) and (c) stay as they are.** Their bars stay: never off the road, and the worst point at most 1.0 m past the far-left centre.
+2. **New policy (d), the hold-on.** Full left from the near lane, held for 6 s, never let go. Bars:
+   - never off the road;
+   - never more than 0.3 m past the outermost centre [invented, for Jay];
+   - case-arose: the car reaches within 0.3 m of that centre.
+   - Run the mirror push to the right too.
+3. **Line 2, settle, restated.** The 1.2 s bar is replaced. The new bar is the stopping time `vy0 / aSet` plus 0.7 s for the approach [D: SETTLE_TAU 0.3 x ln(2 m / 0.3 m) = 0.57 s, rounded up], per run, against that run's own vy0.
+   - Before writing the line, find out why the slowest run took 3.65 s, which is far over that bound.
+   - Print, per car, the time to stop sideways and then the time from there to within 0.3 m and under 0.2 m/s [M].
+   - Name the cause: the target lane switching, the nose loop, the curvature feed-forward, or something else.
+   - If the cause is a defect in the controller, fix the defect, not the bar. If it is the law working as written, leave the line red and report it with the numbers.
+4. **Policy (c) did not reach the far lane in 4 runs.** If the reason is that 1.5 s of full left covers less than two lanes for the low-grip cars, lengthen that policy's hold. This is an instrument parameter: mark it `[instrument]` and give the reason.
+5. **A control for the wall.** Rerun policy (d) with the cap removed (restore by SHA-1). It must leave the road for at least the Aero and the GT, or the wall line cannot be trusted. Print which cars left.
+6. **Sabotages:** add "cap removed" (policy d fires) and "cap applied only on the left" (the mirror fires). Restore by SHA-1 each time and read which line fired.
+
+**HOW TO WORK.** Your worktree starts on ccr-081f10dc-z03vzj, which now holds slice 35 (lights). First run `git merge --no-edit worktree-agent-adade9fc6867d1ac9` to bring in the slice 33 build. Resolve any conflicts, most likely in `tools/verify-endless.mjs`, keeping both slices' sections. Then make the change above.
+
+**GATES, all on the merged tree:**
+- `node tools/check.mjs verify-endless verify-three verify-screens verify-core` (one at a time if they time out together);
+- `node tools/verify-rounds.mjs` alone and directly, because Game.jsx changed on this base;
+- `npx vite build`.
