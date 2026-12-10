@@ -123,3 +123,20 @@ It takes a long time; wait with a background until-loop, and never use foregroun
 - Anything the spec did not foresee: especially anywhere the recommended route was wrong.
 
 Commit in the worktree. Do not push.
+
+---
+
+## AMENDMENT 1 (10 December, before the build): what slice 33 shipped changes
+
+Slice 33 shipped with two of Jay's rulings that the truck must keep:
+- **The soft wall** (amendment 1): holding the finger toward the edge stops the car on the outermost lane centre, through intersection boxes too.
+- **Carry on to the next lane** (amendment 2): letting go mid-slide never turns back. If the car cannot stop on the lane it is passing, it settles in the next lane over.
+
+Both are in `src/game/sideways.js`, and their lines are in `tools/verify-sideways.mjs`.
+
+1. **Checks go in their own file, `tools/verify-truck.mjs`, not in a verify-endless section.** verify-endless passed alone in 1187 s against its 1200 s cap [M, slice 33 review], so any section added to it will time out. Confirm `node tools/affected.mjs --why verify-truck` selects the file for a change to your truck files, and paste the output.
+2. **The truck goes through the same controller, with its own grip.** Add to the truck's checks:
+   - Hold the finger toward each edge for 6 s. Measured bar: neither the tractor nor the trailer is ever off the paved road. The trailer's worst point past the outermost lane centre is printed [M] and has no bar yet [for Jay]. Case-arose: the tractor reaches within 0.3 m of the outermost centre.
+   - Let go at full slide. The truck never travels back more than 0.1 m [invented, for Jay, slice 33's bar], and settles within one lane of the stop point. Case-arose: at least one release has a lane centre inside the stopping distance.
+   - If the trailer swings off the road where the tractor would not, report it with the numbers. Do not change the wall's law for the truck without asking.
+3. **verify-sideways must still pass unchanged.** It is in the gates below, through `--all`.
