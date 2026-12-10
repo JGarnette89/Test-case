@@ -9,6 +9,7 @@
      5. PLACEMENT: nothing is placed inside the view polygon or within the camera's sight, at every shaping step of the runs.
      6. THE BEST: written through storage, survives a reload of the adapter, replaced only by a longer one.
      7. THE TITLE: Endless is reachable and mounts.
+     20 (slice 33) MOVED to tools/verify-sideways.mjs (amendment 2).
      19 (slice 31): THE CHAIN: lane-change and near-miss links, the multiplier, the score and its per-car best, the chain on the HUD and the end screen.
      8-11 (slice 25, revised in slice 26 for fifteen cars): THE CARS, TODAY'S CAR UNTOUCHED, THE CHOICE AND EACH CAR'S BEST, SPEED AND THE SCREEN.
      18 (slice 30): THE LOW CHASE CAMERA, a test (tools/lib/slice30-check.mjs; alone: node tools/lib/slice30-run.mjs).
@@ -27,6 +28,7 @@ import { hornChecks } from "./lib/slice27-check.mjs";
 import { brakingChecks } from "./lib/slice29-check.mjs";
 import { lowCamChecks } from "./lib/slice30-check.mjs";
 import { chainChecks } from "./lib/slice31-check.mjs";
+import { run as sidewaysRun } from "./lib/slice33-check.mjs";
 import { strafeChecks, strafeContact, untouched as strafeUntouched, measure as strafeMeasure } from "./lib/slice28-check.mjs";
 import { poseOf, DT } from "../src/sim/crossing.js";
 import { zoomFor, LEAD_MAX } from "../src/iso/chase.js";
@@ -213,16 +215,23 @@ if (on(3)) {
   }
   check(ended >= 5, `the case arose: a player who never lifts touched something on ${ended} of ${SEEDS.length} seeds  [M, this run]`);
   check(onTick === ended && preClear === ended, `the run ended on the tick of the touch: the footprints are within 0.5 m on the end tick (${onTick} of ${ended}) and did not on the tick before (${preClear} of ${ended})  [M, this run]`);
-  /* leaving the paved road: a steady push on the wheel */
+  /* leaving the paved road: a steady push on the wheel. REVISED AT SLICE 33 (9 December): the push is 1.0, not 0.25. In a car's run the finger now sets the SIDEWAYS SPEED, so a push of 0.25 is half a metre a second that the swimmer's own lane keeping (a sideways-speed law there, tools/lib/endless-drive.mjs)
+     holds at a small offset, and the run went on 60 s on all ten seeds (0 of 10 left the road in the first run after the change [M, this section on 5a318f9]); a full push is more than that law can cancel [instrument]. */
   let road = 0, unpaved = 0, tried = 0;
   /* REVISED 4 December (the road begun filled, cars near from the first frame): a steady push now meets a car first on some seeds (on seeds 1-5, contact on 1, 2 and 3, the road on 4 and 5 [M, tools/scratch/offroad.mjs]),
      so all ten seeds are tried; the line still asks for three that leave the road, each on no road's drawn surface. */
+  /* REVISED AT SLICE 33 AMENDMENT 2 (10 December; Jay: "Soft wall at the edge", boxes included): HOLDING THE FINGER CAN NO LONGER TAKE A CAR OFF THE ROAD in Endless, so a steady full push now leaves it on 0 of 10 seeds [M, this section on the merged tree before the revision]: it was leaving
+     through the intersection boxes, where the wall did not reach, and now it does. The road's edge still ends the run when something else puts the car there (a shove from a contact does), so the car is put 2.0 m past the road's edge (the half lane of slack onPaved allows is 0.5 m; the half-lane to the
+     edge is 1.8 m: (across - mine - 0.5) x 3.6 from the lane's centre, restated) with the finger off, as a shove would, and the line asks that the run ends "road" on the first ticks. */
   for (const seed of SEEDS) {
     tried++;
-    const es = runEndless(newEndless(seed), swimmer({ bias: 0.25 }), { maxS: 60 });
+    let es = newEndless(seed);
+    const L = es.world.course.at[es.me.k ?? 0].layout, leg = L.legs[L.paths[es.me.route].from], mine = leg.pos ?? leg.lane ?? 0, across = leg.across ?? leg.lanes ?? 1;
+    es = { ...es, me: { ...es.me, off: (across - mine - 0.5) * 3.6 + 2.0 } };
+    for (let i = 0; i < 20 && !es.end; i++) es = enTick(es, { steer: 0, slider: 0 });
     if (es.end?.why === "road") { road++; if (pavedAt(es.world.course, driverPose(es.me, es.world.course)) !== true) unpaved++; }
   }
-  check(road >= 3, `the case arose: a steady push on the wheel left the paved road on ${road} of ${tried} seeds  [M, this run]`);
+  check(road >= 3, `the case arose: a car put 2.0 m past the road's edge ended the run on the road's edge on ${road} of ${tried} seeds  [M, this run]`);
   check(unpaved === road, `and at the end the car is on no road's drawn surface (${unpaved} of ${road}); ended "road"`);
   /* no contact: the run goes on */
   const runs = fullRuns();
@@ -561,12 +570,21 @@ if (on(12)) {
 if (on(13)) {
   console.log("\n13. THE STEERING CURVE: Endless shapes the drag before sending it, s' = (1 - K) s + K s^3, and nothing else does");
   const K = 0.5;   // [invented, for Jay]: restated here, not read from endless.js
-  const sent = (car, steer) => enTick({ ...newEndless(1), car }, { steer, slider: 0 }).me.steer;
+  /* REVISED AT SLICE 33: what a car's run sends the SIM is now the controller's wheel, so the shaped drag is read where it ends up: the steady sideways speed (the last half second of a 2 s hold, the road emptied and the speed pinned, as tools/lib/slice33-check.mjs) over
+     the full finger's 4.0 m/s x grip / 6.0 [restated; invented, for Jay]. The curve is the same; the instrument reads it to within 2% (slice 33's line 3 measures 0.6%). */
+  /* REVISED AT AMENDMENT 1 (10 December, the soft wall): a held finger toward the edge is capped there, and the car starts in the outermost RIGHT lane, so a push right read 0.000 and a push left was slowed by the wall in its last 2 s. A push right now starts from the far-left lane (the run's off set to -7.2 m of its lane), and the reading is taken
+     in the steady stretch: after the command's ramp (want / 0.8 grip) plus 0.15 s for the heading loop, and before the wall's profile begins (7.2 m less want^2 / 2 aSet and 0.1 m) [instrument; the same window as slice 33's line 3]. */
+  const sent = (car, steer) => {
+    const r = sidewaysRun(car, 0.6, () => steer, { seconds: 2, start: steer > 0 ? { off: -7.2 } : null }), g = CARS[car].grip, aSet = 0.8 * g, w = Math.abs(0.5 * steer + 0.5 * steer ** 3) * 4.0 * g / 6.0;
+    const q = r.tr.filter((x) => x.t >= w / aSet + 0.15 && Math.abs(x.y - r.y0) <= 7.2 - w * w / (2 * aSet) - 0.1);
+    return q.reduce((a, x) => a + x.vy, 0) / q.length / (4.0 * g / 6.0);
+  };
+  const near = (a, b) => Math.abs(a - b) < 0.02;
   check(sent(DEFAULT_CAR, 0.25) !== 0.25 && sent("gt", 0.25) !== 0.25, `the case arose: a car's run sends a quarter drag changed (${sent(DEFAULT_CAR, 0.25)}), so the curve is in the path`);
-  check(sent(DEFAULT_CAR, 1) === 1 && sent("gt", 1) === 1 && sent(DEFAULT_CAR, -1) === -1, "a full drag sends full steer, either way (1, 1, -1)");
+  check(near(sent(DEFAULT_CAR, 1), 1) && near(sent("gt", 1), 1) && near(sent(DEFAULT_CAR, -1), -1), `a full drag gives the full finger's sideways speed, either way (${sent(DEFAULT_CAR, 1).toFixed(3)}, ${sent("gt", 1).toFixed(3)}, ${sent(DEFAULT_CAR, -1).toFixed(3)}) to 0.02  [M, this run]`);
   const want = 0.25 * (1 - K) + K * 0.25 ** 3;
-  check(ROW_IDS.every((id) => Math.abs(sent(id, 0.25) - want) < 1e-12) && Math.abs(sent(DEFAULT_CAR, -0.25) + want) < 1e-12, `a quarter drag sends 0.25 x (1 - K) + K x 0.25^3 = ${want.toFixed(6)} with K = ${K}, for every car, and the mirror image the other way`);
-  check([0.1, 0.5, 0.75].every((x) => sent(DEFAULT_CAR, x) < x) && sent(DEFAULT_CAR, 0.1) < 0.6 * 0.1, "and it is gentler everywhere inside full: a tenth of a drag sends " + sent(DEFAULT_CAR, 0.1).toFixed(4) + ", under 60% of it, so near centre the response is about half as sharp");
+  check(ROW_IDS.every((id) => near(sent(id, 0.25), want)) && near(sent(DEFAULT_CAR, -0.25), -want), `a quarter drag gives 0.25 x (1 - K) + K x 0.25^3 = ${want.toFixed(6)} of the full finger's sideways speed with K = ${K}, for every car, to 0.02, and the mirror image the other way  [M, this run]`);
+  check([0.1, 0.5, 0.75].every((x) => sent(DEFAULT_CAR, x) < x) && sent(DEFAULT_CAR, 0.1) < 0.6 * 0.1, "and it is gentler everywhere inside full: a tenth of a drag gives " + sent(DEFAULT_CAR, 0.1).toFixed(4) + " of the full sideways speed, under 60% of it, so near centre the response is about half as sharp  [M, this run]");
   const ends = readFileSync(new URL("../src/game/endless.js", import.meta.url), "utf8"), dir = new URL("../src/game/", import.meta.url);
   const others = ["round.js", "rounds.js", "highway.js", "autopilot.js", "merge.js", "HighwayRun.js"];
   const hit = others.filter((f) => /shapeSteer|STEER_K/.test(readFileSync(new URL(f, dir), "utf8")));
@@ -625,7 +643,7 @@ if (on(15)) {
 
 /* ---------------------------------------------------------------- 16 (slice 28: the side-step at speed; its lines are in tools/lib/slice28-check.mjs) */
 if (on(16)) {
-  console.log("\n16. THE SIDE-STEP AT SPEED (Endless): a sideways speed on top of the turn, none below 100 km/h, more for a handling car, on the car's real position, and today's car untouched");
+  console.log("\n16. THE SIDE-STEP AT SPEED (Endless; RETIRED FROM A CAR'S RUN AT SLICE 33, so lines 1 to 4 measure its kept functions through a copy of the old input line and line 6 states that Endless sends none): a sideways speed on top of the turn, none below 100 km/h, more for a handling car, on the car's real position, and today's car untouched");
   strafeChecks(check);
   await strafeContact(check);
   strafeUntouched(check);
@@ -651,6 +669,8 @@ if (on(19)) {
   console.log("\n19. THE CHAIN: signalled lane changes and near misses link into a multiplier on the distance score, in traffic only, broken by a quiet stretch, kept per car as a score");
   await chainChecks(check);
 }
+
+/* ---------------------------------------------------------------- 20 (slice 33: release stops the slide) MOVED, amendment 2 (10 December): it is tools/verify-sideways.mjs now */
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);
