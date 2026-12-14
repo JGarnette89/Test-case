@@ -16,11 +16,16 @@ export const hazeStep = (dist, near, far, t, steps = RASTER.hazeSteps) => {
   const f = Math.min(1, Math.max(0, (dist - near) / (far - near)));
   return Math.min(1, Math.max(0, Math.floor(f * steps + t) / steps));
 };
+/* A light cuts through the haze (Jay, 14 December: far traffic was muddled, and seeing far ahead is the game): a pixel whose brightest channel `lum` (the screen's, 0 to 1) is a lamp keeps most of its own colour.
+   The haze's share `f` is cut by up to RASTER.lightCut between RASTER.lightFrom and RASTER.lightTo of brightness; a dull pixel is hazed as before. */
+const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+export const throughHaze = (f, lum) => f * (1 - RASTER.lightCut * smooth(RASTER.lightFrom, RASTER.lightTo, lum));
 
-/* The internal picture for a canvas of w by h CSS px: a whole scale `sc` (at least 2) that brings the short side nearest `shortSide`, and the internal width and height. */
-export function internalSize(w, h, shortSide = RASTER.shortSide) {
-  const sc = Math.max(2, Math.round(Math.min(w, h) / shortSide));
-  return { sc, nw: Math.max(1, Math.ceil(w / sc)), nh: Math.max(1, Math.ceil(h / sc)) };
+/* The internal picture for a canvas of w by h CSS px drawn at `dpr` device px a CSS px: a whole scale `sc` in DEVICE px (at least 2) that brings the short side nearest `shortSide`, and the internal width
+   and height. In device px, not CSS px, so a phone's sharper screen gets a sharper picture and every internal pixel is still the same whole block of device pixels. */
+export function internalSize(w, h, dpr = 1, shortSide = RASTER.shortSide) {
+  const dw = w * dpr, dh = h * dpr, sc = Math.max(2, Math.round(Math.min(dw, dh) / shortSide));
+  return { sc, nw: Math.max(1, Math.ceil(dw / sc)), nh: Math.max(1, Math.ceil(dh / sc)) };
 }
 
 /* The backdrop's width in internal px, so that `repeat` copies of it go exactly once round the horizon for a camera of vertical field `fovDeg` on a picture nw by nh. */

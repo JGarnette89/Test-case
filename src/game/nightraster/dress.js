@@ -26,7 +26,9 @@ function dots(points, colours, size, y) {
   points.forEach((q, i) => { pos.set([q.x, y(q), q.y], i * 3); c.set(colours(q, i)); col.set([c.r, c.g, c.b], i * 3); });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const o = new THREE.Points(geo, new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, fog: false }));
+  const mat = new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, fog: false });
+  mat.userData.rasterPx = size;   // post.js keeps it `size` px of the small picture whatever the screen's pixel ratio
+  const o = new THREE.Points(geo, mat);
   o.frustumCulled = false;
   return o;
 }
