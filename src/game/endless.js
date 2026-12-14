@@ -19,7 +19,7 @@ import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact, worldFor, pacerStep, ROLL } from "../sim/scene.js";
 import { limitAt } from "../sim/graph.js";
-import { placePlayer } from "../sim/drive.js";
+import { placePlayer, roadEdges } from "../sim/drive.js";
 import { placeOf, laneIndexOf } from "../sim/placement.js";
 import { lenOf } from "../sim/traffic.js";
 import { pavedAt } from "../sim/surface.js";
@@ -131,10 +131,15 @@ export function levelOf(wave) {
 
 /* ------------------------------------------------------------------ the map and the run */
 
-/* The loop with its trucks at `trucks`, shaped around the player. */
+/* THE SHOULDER (Jay, 14 December: "the road needs a wider shoulder, to allow the player an option to pass when the lanes are all occupied. This isn't a penalty for now"): paved road right of the
+   three lanes, the whole way round (map/load.js `shoulder`). It is no lane: the traffic never drives on it, and a car wholly on it is in nobody's lane (sim/drive.js onShoulder). Driving there is
+   no fault and costs no speed: it is road (player.js, roadEdges), and the run ends only past its outer edge. A lane's width, so the rig's 2.6 m cab has room either side of it while a truck rolls
+   in the curb lane beside it [invented, for Jay: Ontario's freeways pave 2.5 to 3 m]. */
+export const SHOULDER = 3.6;
+/* The loop with its trucks at `trucks`, shaped around the player, and the shoulder on its carriageway (the ramps have none). */
 export function endlessMap(trucks = START_TRUCKS) {
   const m = testLoop();
-  return { ...m, id: "game-endless", name: "Endless", sections: [], traffic: { ...m.traffic, trucks, shape: true } };
+  return { ...m, id: "game-endless", name: "Endless", sections: [], roads: m.roads.map((r) => (r.kind === "highway" ? { ...r, shoulder: SHOULDER } : r)), traffic: { ...m.traffic, trucks, shape: true } };
 }
 /* The run starts ON THE MAIN LINE (4 December: "every endless run should start with some traffic ahead of you"), as the highway round does since slice 23, not on a slip road at 36 km/h. */
 export const startRoad = () => "loop-1";
@@ -171,14 +176,13 @@ export const withLowCam = (es) => {
   return { ...es, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) } };
 };
 
-/* ON THE PAVED ROAD, as the sim's own grass judges it with the real position on (drive.js, DECISIONS 10.67): within the route's own road edges (half a lane of slack, as player.js), or on any road's drawn surface
-   (sim/surface.js); and inside an intersection's box, where the committed arc is the road. */
+/* ON THE PAVED ROAD, as the sim's own grass judges it with the real position on (drive.js, DECISIONS 10.67): within the route's own road edges (half a lane of slack, as player.js; the shoulder
+   included, drive.js roadEdges), or on any road's drawn surface (sim/surface.js); and inside an intersection's box, where the committed arc is the road. */
 export function onPaved(world, me) {
   const L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
   if (!p) return true;
   if (me.s >= p.stopAt && me.s <= p.clearAt) return true;
-  const leg = L.legs[me.s > p.clearAt ? p.to : p.from], mine = leg?.pos ?? leg?.lane ?? 0, count = leg?.lanes ?? 1, across = leg?.across ?? count;
-  const left = -(0.5 + mine + (leg?.oneWay ? 0 : count)) * LANE, right = (across - mine - 0.5) * LANE, off = me.off ?? 0;
+  const { left, right } = roadEdges(L.legs[me.s > p.clearAt ? p.to : p.from], LANE), off = me.off ?? 0;
   return (off >= left - 0.5 && off <= right + 0.5) || pavedAt(world.course, driverPose(me, world.course)) === true;
 }
 

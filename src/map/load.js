@@ -48,7 +48,16 @@ function surfaceOf(pts, width, lanes, oneWay = false) {
    bays goes the old way, byte for byte. */
 const plainSurface = (r) => (hasBays(r) ? baySurfaceOf(r) : surfaceOf(r.pts, r.outer ?? r.width, r.lanes, !!r.oneWay));
 /* ...and an acceleration lane (map/accel.js) widens the right edge where it is open. */
-const surfaceFor = (r) => (hasAccel(r) ? accelSurface(r, accelAt(r), plainSurface(r)) : plainSurface(r));
+const laneSurface = (r) => (hasAccel(r) ? accelSurface(r, accelAt(r), plainSurface(r)) : plainSurface(r));
+/* ...and a SHOULDER (Jay, 14 December: "the road needs a wider shoulder, to allow the player an option to pass when the lanes are all occupied"): paved road outside the lanes, to the right of travel on
+   a one-way road, `shoulder` m wide. The drawn surface (`right`) moves out by it, an acceleration lane's included; `edgeR` keeps where the lanes end, where the white edge line is painted. No lane is
+   made: the traffic drives by the lanes and never uses it. A road without one goes the old way, byte for byte. */
+const surfaceFor = (r) => {
+  const base = laneSurface(r);
+  if (!(r.shoulder > 0)) return base;
+  const right = base.right.map((q, i) => { const c = r.pts[i], dx = q.x - c.x, dy = q.y - c.y, l = Math.hypot(dx, dy) || 1; return { x: q.x + (dx / l) * r.shoulder, y: q.y + (dy / l) * r.shoulder, z: q.z }; });
+  return { ...base, right, edgeR: base.right };
+};
 import { radiusFor, LATERAL } from "../sim/course.js";
 
 export const THIN = 0.5;                 // m: points closer than this are one point
@@ -168,7 +177,7 @@ function clampGrade(pts, at) {
    keeping buildings off it. */
 export function standsOn(b, r) {
   const a = (b.heading * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-  const reach = (r.outer ?? r.width) / 2 + (hasBays(r) ? 2 * LANE : 0) + (hasAccel(r) ? LANE : 0);
+  const reach = (r.outer ?? r.width) / 2 + (hasBays(r) ? 2 * LANE : 0) + (hasAccel(r) ? LANE : 0) + (r.shoulder ?? 0);
   const R = Math.hypot(b.l, b.w) / 2 + reach;
   for (let i = 0; i + 1 < r.pts.length; i++) {
     const p = r.pts[i], q = r.pts[i + 1];
@@ -283,7 +292,10 @@ export function loadMap(map) {
        traffic drives by are unchanged; `outer` is what is drawn and what
        a building has to keep off. */
     const outer = parking === "parallel" && !oneWay && !bays ? width + 2 * PARK_W : width;
-    const built = { id, kind, lanes, oneWay, width, outer, speed, parking, control, signAt, ...(turns ? { turns } : {}), ...(bays ? { bays } : {}), ...(accel ? { accel } : {}), ...(leftArrow ? { leftArrow } : {}), ...(crosswalk ? { crosswalk } : {}), ...(noLeft.start || noLeft.end ? { noLeft } : {}), ...raw };
+    /* A shoulder (surfaceFor above) on a one-way road only: on a two-way road the right of travel is both sides, which nothing yet asks for. */
+    let shoulder = Number(r.shoulder) > 0 ? Number(r.shoulder) : 0;
+    if (shoulder && !oneWay) { warn("shoulder-two-way", `road ${id}: a shoulder on a two-way road is not supported; dropped`); shoulder = 0; }
+    const built = { id, kind, lanes, oneWay, width, outer, speed, ...(shoulder ? { shoulder } : {}), parking, control, signAt, ...(turns ? { turns } : {}), ...(bays ? { bays } : {}), ...(accel ? { accel } : {}), ...(leftArrow ? { leftArrow } : {}), ...(crosswalk ? { crosswalk } : {}), ...(noLeft.start || noLeft.end ? { noLeft } : {}), ...raw };
     { const a = accelAt(built); if (a && a.length + a.taper > raw.length / 2) warn("accel-too-long", `road ${id}: its acceleration lane needs ${(a.length + a.taper).toFixed(0)} m (length and taper) within the first half of a ${raw.length.toFixed(0)} m road, where the intersection it starts at reaches`); }
     /* A bay longer than its road cannot open: it and its taper must fit. */
     for (const end of ["start", "end"]) {

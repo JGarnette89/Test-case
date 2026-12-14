@@ -373,6 +373,8 @@ export function graphOf(loaded, { lane = 3.6, control = null, conflicts: withCon
              because the leg is what a car knows it is on. */
           speed: (r.speed ?? 50) / 3.6,
           inLane, outLane, oneWay: !!r.oneWay,
+          /* The road's shoulder, m of paved road right of its lanes (map/load.js); none on most roads. */
+          ...(r.shoulder ? { shoulder: r.shoulder } : {}),
           /* Arc positions on the two lanes: where the approach begins
              (the lane's midpoint, or the far edge) and where the exit
              ends (the lane's midpoint, or the road's end). */
@@ -392,7 +394,7 @@ export function graphOf(loaded, { lane = 3.6, control = null, conflicts: withCon
         legs[id] = {
           id, base, lane: null, lanes: count, pos: leftBays + count, across: across + 1, bay: null, accel: true, accelFrom: r.accel.start.from, accelDrop: !!r.accel.start.drop,
           inner: false, curb: false, road: r.id, end: l.end, bearing: l.bearing, control: ctl, arrow: false, sign: null, zone: zoneOf(r),
-          speed: (r.speed ?? 50) / 3.6, inLane: null, outLane: accLane, oneWay: !!r.oneWay, inFrom: 0, outTo,
+          speed: (r.speed ?? 50) / 3.6, inLane: null, outLane: accLane, oneWay: !!r.oneWay, ...(r.shoulder ? { shoulder: r.shoulder } : {}), inFrom: 0, outTo,
           accelClose: Math.max(0, outTo - accLane.closesAt), accelEnd: Math.max(0, outTo - accLane.endsAt),
         };
       }

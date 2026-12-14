@@ -662,7 +662,8 @@ export function drawFrame(ctx, canvas, scene, { audit = false, batchMarkings = t
       /* A ONE-WAY ROAD has no centre line: its LEFT edge is yellow and its
          right edge white, as on a real one-way carriageway -- which also
          says which way it runs. */
-      if (road.oneWay) { seg(ctx, P, d, c); ctx.strokeStyle = C.yellow; seg(ctx, P, a, b); }
+      /* ...on a road with a shoulder (map/load.js), the white edge is where the lanes end (`edgeR`), the shoulder's asphalt beyond it. */
+      if (road.oneWay) { seg(ctx, P, road.edgeR?.[i] ?? d, road.edgeR?.[i + 1] ?? c); ctx.strokeStyle = C.yellow; seg(ctx, P, a, b); }
       else { seg(ctx, P, a, b); seg(ctx, P, d, c); }
       /* THE CENTRE LINE SAYS WHAT KIND OF ROAD THIS IS, the way it does
          on a real one: an arterial carries a solid double yellow, a
@@ -688,7 +689,7 @@ export function drawFrame(ctx, canvas, scene, { audit = false, batchMarkings = t
       ctx.lineWidth = Math.max(1, 0.15 * k);
       ctx.strokeStyle = "rgba(250,250,242,0.8)";
       ctx.beginPath();
-      if (road.oneWay) { segAdd(ctx, P, d, c); ctx.stroke(); ctx.strokeStyle = C.yellow; ctx.beginPath(); segAdd(ctx, P, a, b); ctx.stroke(); }
+      if (road.oneWay) { segAdd(ctx, P, road.edgeR?.[i] ?? d, road.edgeR?.[i + 1] ?? c); ctx.stroke(); ctx.strokeStyle = C.yellow; ctx.beginPath(); segAdd(ctx, P, a, b); ctx.stroke(); }
       else { segAdd(ctx, P, a, b); segAdd(ctx, P, d, c); ctx.stroke(); }
       const mid = road.centre ?? pts;
       if (road.oneWay) { /* no centre line */ }
