@@ -5,11 +5,14 @@
      2. the scene's colour turned into the screen's (ACES, as the stage's renderer does, then sRGB), written here because a render target gets neither;
      3. the haze: the distance from the depth, in RASTER.hazeSteps hard steps with the Bayer dither between them, towards NR.haze (the low camera's own near and far, lowcam.js); a lamp cuts
         through it (dither.js throughHaze), so far cars' lights stay readable;
-     4. every channel cut to RASTER.levels levels with the same dither.
+     4. the edges: a pixel that stands in front of what is behind it (its depth well nearer than its neighbours' average; dither.js edgeOf) takes the time's outline colour, so a car is drawn round
+        against the road and the car behind it, and a bunch of traffic ahead reads as separate cars; the haze takes away at most RASTER.edgeHaze of it;
+     5. every channel cut to RASTER.levels levels with the same dither.
+   Day, dusk and night (palette.js TIMES) change the backdrop, the haze's colour and the outline's.
    dither.js holds the same sums in JS for the check. If the pass cannot be compiled on a device, `ok` turns false and the stage draws as before (the caller asks it).
    ===================================================================== */
 import * as THREE from "three";
-import { NR, RASTER } from "./palette.js";
+import { RASTER, timeLook } from "./palette.js";
 import { internalSize, skyWidth } from "./dither.js";
 import { paintBackdrop } from "./backdrop.js";
 
@@ -22,8 +25,8 @@ uniform sampler2D tColor;
 uniform sampler2D tDepth;
 uniform sampler2D tSky;
 uniform vec2 res;
-uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo;
-uniform vec3 hazeCol;
+uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, markCut;
+uniform vec3 hazeCol, edgeCol;
 varying vec2 vUv;
 
 float bayer2(vec2 a) { a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
@@ -49,11 +52,16 @@ void main() {
     if (v < 0.0) col = hazeCol;
     else col = texture2D(tSky, vec2(fract(skyU0 + (p.x - res.x * 0.5) / skyW), min(v, 0.995))).rgb;
   } else {
-    col = toSRGB(aces(texture2D(tColor, uv).rgb));
+    vec4 src = texture2D(tColor, uv);
+    bool lamp = src.a < markCut;   // a lamp or reflector dot (dress.js, trails.js write RASTER.markAlpha)
+    col = toSRGB(aces(src.rgb));
     float f = clamp((viewDist(d) - fogNear) / (fogFar - fogNear), 0.0, 1.0);
     f = clamp(floor(f * steps + t) / steps, 0.0, 1.0);
-    f *= 1.0 - lightCut * smoothstep(lightFrom, lightTo, max(col.r, max(col.g, col.b)));
+    f *= 1.0 - lightCut * (lamp ? 1.0 : smoothstep(lightFrom, lightTo, max(col.r, max(col.g, col.b))));
     col = mix(col, hazeCol, f);
+    vec2 px1 = 1.0 / res;
+    float dn = (texture2D(tDepth, uv - vec2(px1.x, 0.0)).x + texture2D(tDepth, uv + vec2(px1.x, 0.0)).x + texture2D(tDepth, uv - vec2(0.0, px1.y)).x + texture2D(tDepth, uv + vec2(0.0, px1.y)).x) * 0.25;
+    if (!lamp && dn - d > edgeK * (1.0 - d)) col = mix(col, edgeCol, edgeMix * (1.0 - edgeHaze * f));
   }
   col = clamp(floor(col * (levels - 1.0) + t) / (levels - 1.0), 0.0, 1.0);
   gl_FragColor = vec4(col, 1.0);
@@ -68,7 +76,8 @@ export function newRaster(renderer) {
     cNear: { value: 0.5 }, cFar: { value: 1000 }, fogNear: { value: 100 }, fogFar: { value: 300 }, horizon: { value: 0.57 },
     skyH: { value: 50 }, skyW: { value: 200 }, skyU0: { value: 0 }, levels: { value: RASTER.levels }, steps: { value: RASTER.hazeSteps }, exposure: { value: 1 },
     lightCut: { value: RASTER.lightCut }, lightFrom: { value: RASTER.lightFrom }, lightTo: { value: RASTER.lightTo },
-    hazeCol: { value: raw(NR.haze) },
+    hazeCol: { value: raw(timeLook("night").haze) }, edgeCol: { value: raw(timeLook("night").outline) }, edgeMix: { value: timeLook("night").outlineMix },
+    edgeK: { value: RASTER.edgeK }, edgeHaze: { value: RASTER.edgeHaze }, markCut: { value: (1 + RASTER.markAlpha) / 2 },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -81,8 +90,8 @@ export function newRaster(renderer) {
   const before = renderer.debug?.onShaderError ?? null;
   if (renderer.debug) renderer.debug.onShaderError = (gl, program, vs, fs) => { ok = false; if (before) before(gl, program, vs, fs); else console.error("Night Raster: the picture pass did not compile; drawing as before"); };
 
-  const fit = (w, h, fov) => {
-    const { nw, nh } = internalSize(w, h, renderer.getPixelRatio?.() ?? 1), sw = skyWidth(nw, nh, fov), sh = Math.max(8, Math.round(nh * RASTER.skyShare)), k = `${nw}x${nh}x${sw}x${sh}`;
+  const fit = (w, h, fov, time) => {
+    const { nw, nh } = internalSize(w, h, renderer.getPixelRatio?.() ?? 1), sw = skyWidth(nw, nh, fov), sh = Math.max(8, Math.round(nh * RASTER.skyShare)), k = `${nw}x${nh}x${sw}x${sh}x${time}`;
     if (k === key) return;
     key = k;
     rt?.dispose(); sky?.dispose();
@@ -91,20 +100,22 @@ export function newRaster(renderer) {
     sky = null;
     if (typeof document !== "undefined") {
       const c = Object.assign(document.createElement("canvas"), { width: sw, height: sh });
-      paintBackdrop(c.getContext("2d"), sw, sh);
+      paintBackdrop(c.getContext("2d"), sw, sh, 7, time);
       sky = new THREE.CanvasTexture(c);
       sky.magFilter = sky.minFilter = THREE.NearestFilter; sky.generateMipmaps = false;
       sky.wrapS = THREE.RepeatWrapping; sky.wrapT = THREE.ClampToEdgeWrapping;
     }
     U.tColor.value = rt.texture; U.tDepth.value = depthTexture; U.tSky.value = sky;
     U.res.value.set(nw, nh); U.skyW.value = sw; U.skyH.value = sh;
+    const L = timeLook(time);
+    U.hazeCol.value.copy(raw(L.haze)); U.edgeCol.value.copy(raw(L.outline)); U.edgeMix.value = L.outlineMix;
   };
 
   return {
     get ok() { return ok; },
-    /* One frame: `scene` through the perspective `camera` into the small target, then the pass to the screen. `heading` in degrees, the sim's (the backdrop slides with it); `fogNear`, `fogFar` the haze's depths. */
-    render(scene0, camera, { w, h, heading, fogNear, fogFar }) {
-      fit(w, h, camera.fov);
+    /* One frame: `scene` through the perspective `camera` into the small target, then the pass to the screen. `heading` in degrees, the sim's (the backdrop slides with it); `fogNear`, `fogFar` the haze's depths; `time` day, dusk or night. */
+    render(scene0, camera, { w, h, heading, fogNear, fogFar, time = "night" }) {
+      fit(w, h, camera.fov, time);
       /* three multiplies a point's size by the screen's pixel ratio even into a target, so a point meant as `rasterPx` px of the small picture is divided back here [instrument: WebGLMaterials refreshUniformsPoints, r160] */
       const pr = renderer.getPixelRatio?.() ?? 1;
       scene0.traverseVisible((o) => { const px = o.isPoints ? o.material?.userData?.rasterPx : null; if (px) o.material.size = px / pr; });

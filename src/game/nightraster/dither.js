@@ -21,6 +21,11 @@ export const hazeStep = (dist, near, far, t, steps = RASTER.hazeSteps) => {
 const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 export const throughHaze = (f, lum) => f * (1 - RASTER.lightCut * smooth(RASTER.lightFrom, RASTER.lightTo, lum));
 
+/* AN EDGE (Jay, 14 December: bunched traffic ahead was hard to tell apart): the depth buffer's value is linear across the screen on any flat surface, so on a road or a car's flank the average of a
+   pixel's four neighbours equals its own; where a car stands in front of the road or of the next car, the neighbours behind it pull the average further. The pixel is an edge when that pull exceeds
+   RASTER.edgeK of its own (1 - depth), which is near/distance: about a 5% jump in distance. Sky (depth 1) is never an edge. Pure, the shader's own sum. */
+export const edgeOf = (dl, dr, du, dd, d, k = RASTER.edgeK) => (dl + dr + du + dd) * 0.25 - d > k * (1 - d);
+
 /* The internal picture for a canvas of w by h CSS px drawn at `dpr` device px a CSS px: a whole scale `sc` in DEVICE px (at least 2) that brings the short side nearest `shortSide`, and the internal width
    and height. In device px, not CSS px, so a phone's sharper screen gets a sharper picture and every internal pixel is still the same whole block of device pixels. */
 export function internalSize(w, h, dpr = 1, shortSide = RASTER.shortSide) {

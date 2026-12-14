@@ -1,5 +1,5 @@
 /* =====================================================================
-   NIGHT RASTER (Jay, 12 December 2026, picked from three Mode 7 ideas; built 14 December): Endless with the low chase camera, drawn the way the SNES drew F-Zero, at night.
+   NIGHT RASTER (Jay, 12 December 2026, picked from three Mode 7 ideas; built 14 December): Endless with the low chase camera, drawn the way the SNES drew F-Zero, at night; since 14 December by day and at dusk as well (TIMES).
    The ground is the 3D stage's own road and land, rendered small (about 240 px on the short side, raised from 130 after Jay played it) and blown up with hard pixels; the haze comes in steps with a 4 by 4 Bayer
    dither; every colour is cut to 32 levels a channel, as 15-bit colour was; the sky is a flat backdrop fixed to the horizon that slides sideways as the car turns.
 
@@ -23,11 +23,45 @@ export const NR = Object.freeze({
   hud: Object.freeze({ panel: "rgba(10,14,28,0.75)", border: "#5d6b9a", ink: "#cfe3ff", dim: "#7f8bb0", amber: "#ffcc33", glow: "rgba(255,204,51,0.28)", green: "#2bd07a", red: "#e2453a", dark: "#0a0e1c" }),
 });
 
+/* THE THREE TIMES OF DAY in the raster look (Jay, 14 December: "I'd like to see the dusk and daytime return too"). Each Endless run is still day, dusk or night from its own seed, as every other
+   screen is (daynight.js timeOf); the light itself is the stage's (three/stage.js LOOKS), these are the look's own colours. Night is NR above. Each time names:
+     asphalt and its two specks, line, yellow, land: the road and the ground;
+     haze: the far road's colour and the backdrop's foot;
+     sky: raster bands top to horizon; star (null: none); disc and discShade (the moon by night, the sun by day and dusk); discAt [x, y, size] as shares of the strip; clouds (null: none);
+     skylineFar, skyline, window (null: unlit), towerLight (null: none): the town on the horizon;
+     landLights: the farm and town lights' share shown (0: off); trails: whether the red light trails show; lamp: the tail-lamp dots' colour;
+     outline and outlineMix: the edge drawn round anything standing in front of what is behind it, and how strongly (a dark edge by day and dusk, a cool light one by night, when the cars themselves are dark). */
+export const TIMES = Object.freeze({
+  night: Object.freeze({
+    asphalt: NR.asphalt, specks: ["#222739", "#141826"], line: NR.line, yellow: NR.yellow, land: NR.land, haze: NR.haze,
+    sky: NR.sky, star: NR.star, disc: NR.moon, discShade: NR.moonShade, discAt: [0.31, 0.22, 0.07], clouds: null,
+    skylineFar: NR.skylineFar, skyline: NR.skyline, window: NR.window, towerLight: NR.towerLight,
+    landLights: 1, trails: true, lamp: "#ff7a6a", outline: "#7d8cc0", outlineMix: 0.55,
+  }),
+  dusk: Object.freeze({
+    asphalt: "#2e2936", specks: ["#3a3443", "#231f2a"], line: "#a497ad", yellow: "#b8873c", land: "#2b2431", haze: "#6e4a68",
+    sky: ["#1b1736", "#2c2046", "#462955", "#6a3459", "#954658", "#c4624f", "#ee8c4b"], star: "#e8d8ff", disc: "#ffd07a", discShade: "#ffb25a", discAt: [0.64, 0.8, 0.11], clouds: "#7a3f5c",
+    skylineFar: "#4a3352", skyline: "#211a2c", window: "#ffcf6b", towerLight: "#ff3b30",
+    landLights: 0.6, trails: true, lamp: "#ff5a48", outline: "#120c18", outlineMix: 0.7,
+  }),
+  day: Object.freeze({
+    asphalt: "#525765", specks: ["#5f6472", "#454a57"], line: "#e4e8ef", yellow: "#d8a63c", land: "#4f7d3b", haze: "#a6bcd8",
+    sky: ["#3a68c0", "#4778cb", "#5687d5", "#6897dd", "#7ca8e4", "#93b9ea", "#aecbef"], star: null, disc: "#fff6d2", discShade: "#fff6d2", discAt: [0.22, 0.2, 0.08], clouds: "#eef3fb",
+    skylineFar: "#8aa0c0", skyline: "#62708c", window: null, towerLight: null,
+    landLights: 0, trails: false, lamp: "#b3221c", outline: "#121722", outlineMix: 0.75,
+  }),
+});
+/* `time` as the stage spells it, any other value read as day, as three/stage.js setTime does. */
+export const timeLook = (time) => TIMES[time === "night" || time === "dusk" ? time : "day"];
+
 export const RASTER = Object.freeze({
   shortSide: 240,     // px: the internal picture's short side, about a Super NES screen's 224 to 256; the screen is a whole multiple of it in device px, at least 2. Was 130 until Jay played it (14 December): far cars and road were muddled
   lightCut: 0.85,     // of the haze a lamp cuts through at most, so far cars' lights read through it
   lightFrom: 0.5,     // the brightness (brightest channel, 0 to 1, the screen's) where a pixel starts to cut through
   lightTo: 0.9,       // and where it cuts through fully
+  edgeK: 0.012,       // an edge is drawn where a pixel stands nearer than its neighbours' average by more than this share of its own depth: about a 5% jump in distance, so a car in front of the next car in a bunch
+  edgeHaze: 0.6,      // and the haze takes away at most this share of the edge, so a bunch far ahead stays separate
+  markAlpha: 0.25,    // the alpha a lamp or reflector dot writes into the small picture (everything else writes 1), so the pass knows a light: it never takes an edge and cuts the haze fully
   lampPx: 2,          // internal px: every vehicle's tail lamps are at least this big, however far, so a car far ahead is never under a pixel
   levels: 32,         // per colour channel, as the SNES's 15-bit colour
   hazeSteps: 6,       // the haze comes in this many hard steps, dithered between them
