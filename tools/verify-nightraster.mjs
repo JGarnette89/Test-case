@@ -1,0 +1,142 @@
+/* =====================================================================
+   NIGHT RASTER (src/game/nightraster/; Jay's pick of 12 December 2026). Headless, no WebGL: what can be held without a GPU is held here; how it LOOKS is for Jay's phone.
+     1. THE DITHER: the 4 by 4 Bayer matrix gives sixteen distinct thresholds a block and repeats every 4 px; the shader's sum is the same text as dither.js's.
+     2. THE COLOUR CUT: RASTER.levels levels a channel, black and white exact, and a flat colour's average over a block within a sixteenth of a level of the colour.
+     3. THE HAZE: none nearer than its start, total beyond its end, at most RASTER.hazeSteps + 1 values, and its block average rising with distance.
+     4. THE PICTURE'S SIZE: a phone held upright is drawn about 130 px across at a whole scale; the backdrop goes exactly RASTER.skyRepeat times round a turn.
+     5. THE TYPE: every glyph is 5 by 7, every character the HUD writes has its own, and a word is drawn as its glyphs' cells.
+     6. THE SKY: the backdrop covers its strip, its foot is the haze's colour, and it is the same on every run.
+     7. THE ROADSIDE on the real Endless loop: cat's eyes 12 m apart on every lane line, reflectors 6 m apart inside both edges, and no land light near a road.
+     8. THE HUD's words.
+     9. THE WIRING (source text): the look is drawn only with the low camera and the switch; it is always night; three's fog stands aside only while the pass draws.
+   Usage: node tools/verify-nightraster.mjs
+   ===================================================================== */
+import { readFileSync } from "node:fs";
+import { bayer4, threshold, quantize, hazeStep, internalSize, skyWidth } from "../src/game/nightraster/dither.js";
+import { NR, RASTER } from "../src/game/nightraster/palette.js";
+import { GLYPHS, GLYPH_W, GLYPH_H, drawPixelText, pixelWidth } from "../src/game/nightraster/pixelfont.js";
+import { paintBackdrop } from "../src/game/nightraster/backdrop.js";
+import { roadMarks, landLights, alongLine } from "../src/game/nightraster/sites.js";
+import { hudOf } from "../src/game/nightraster/hud.js";
+import { loadMap } from "../src/map/load.js";
+import { testLoop } from "../src/map/samples.js";
+
+let fails = 0, passes = 0;
+const check = (ok, what) => { if (ok) passes++; else { fails++; console.log("  FAIL", what); } };
+const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+console.log("1. the dither");
+{
+  const block = []; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) block.push(bayer4(x, y));
+  check(new Set(block.map((v) => Math.round(v * 16))).size === 16 && block.every((v) => v >= 0 && v < 1), "sixteen distinct thresholds in a 4 by 4 block, each in [0, 1)");
+  let rep = true; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (Math.abs(bayer4(x, y) - bayer4(x + 4, y + 4)) > 1e-12 || Math.abs(bayer4(x, y) - bayer4(x + 4, y)) > 1e-12) rep = false;
+  check(rep, "the matrix repeats every 4 px across and down");
+  const post = src("../src/game/nightraster/post.js"), dth = src("../src/game/nightraster/dither.js");
+  check(post.includes("fract(a.x * 0.5 + a.y * a.y * 0.75)") && dth.includes("fract(x * 0.5 + y * y * 0.75)"), "the shader and dither.js sum the same matrix (source text)");
+  check(post.includes("bayer2(0.5 * a) * 0.25 + bayer2(a)") && dth.includes("bayer2(x * 0.5, y * 0.5) * 0.25 + bayer2(x, y)"), "the shader and dither.js nest it the same way (source text)");
+}
+
+console.log("2. the colour cut");
+{
+  const L = RASTER.levels, vals = new Set();
+  for (let i = 0; i <= 1000; i++) for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) vals.add(quantize(i / 1000, threshold(x, y)));
+  check(vals.size === L, `${L} levels a channel (got ${vals.size})`);
+  check([...Array(16).keys()].every((i) => quantize(0, threshold(i % 4, i >> 2)) === 0 && quantize(1, threshold(i % 4, i >> 2)) === 1), "black and white come out exact on every pixel");
+  let worst = 0;
+  for (let i = 0; i <= 200; i++) { const v = i / 200; let sum = 0; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) sum += quantize(v, threshold(x, y)); worst = Math.max(worst, Math.abs(sum / 16 - v)); }
+  console.log(`  worst block-average error ${worst.toFixed(5)} (a level is ${(1 / (L - 1)).toFixed(5)})`);
+  check(worst <= 1 / (L - 1) / 16 + 1e-9, "a flat colour's block average is within a sixteenth of a level");
+}
+
+console.log("3. the haze");
+{
+  const near = 100, far = 280, at = (d) => { let s = 0; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) s += hazeStep(d, near, far, threshold(x, y)); return s / 16; };
+  const vals = new Set(); for (let d = 0; d < 400; d += 0.5) for (let i = 0; i < 16; i++) vals.add(hazeStep(d, near, far, threshold(i % 4, i >> 2)));
+  check([...Array(16).keys()].every((i) => hazeStep(near - 1, near, far, threshold(i % 4, i >> 2)) === 0), "no haze nearer than its start");
+  check([...Array(16).keys()].every((i) => hazeStep(far + 1, near, far, threshold(i % 4, i >> 2)) === 1), "total haze beyond its end");
+  check(vals.size <= RASTER.hazeSteps + 1, `at most ${RASTER.hazeSteps + 1} values (got ${vals.size})`);
+  let mono = true; for (let d = near; d < far; d += 1) if (at(d + 1) < at(d) - 1e-12) mono = false;
+  check(mono, "the block average rises with distance");
+}
+
+console.log("4. the picture's size");
+{
+  const phone = internalSize(412, 915);
+  console.log(`  412 x 915: scale ${phone.sc}, ${phone.nw} x ${phone.nh}`);
+  check(phone.sc === 3 && phone.nw === 138 && phone.nh === 305, "a 412 by 915 phone is drawn 138 by 305 at scale 3");
+  check(internalSize(360, 640).sc === 3 && internalSize(1920, 1080).sc === 8 && internalSize(200, 200).sc === 2, "the scale is a whole number nearest 130 px on the short side, never under 2");
+  for (const [w, h] of [[138, 305], [120, 214], [240, 135]]) {
+    const sw = skyWidth(w, h, 72), tanH = Math.tan((36 * Math.PI) / 180) * (w / h), turn = 2 * Math.PI * (w / 2 / tanH);
+    check(Math.abs(sw * RASTER.skyRepeat - turn) <= RASTER.skyRepeat * 0.5 + 1e-9, `${w} x ${h}: ${RASTER.skyRepeat} backdrops of ${sw} px are one turn (${turn.toFixed(1)} px)`);
+  }
+}
+
+console.log("5. the type");
+{
+  check(Object.values(GLYPHS).every((cells) => cells.every(([x, y]) => x >= 0 && x < GLYPH_W && y >= 0 && y < GLYPH_H)), "every glyph's cells are inside 5 by 7");
+  const needed = new Set("0123456789,.×KM/H WAVECLOSESIGNAL◀ LEFTRIGHT ▶HORN");
+  check([...needed].every((ch) => GLYPHS[ch]), "every character the HUD writes has a glyph");
+  const rects = []; const ctx = { set fillStyle(v) {}, fillRect: (...a) => rects.push(a) };
+  const w = drawPixelText(ctx, "WAVE 3", 10, 20, { px: 2 });
+  const cells = [..."WAVE 3"].reduce((n, ch) => n + GLYPHS[ch].length, 0);
+  check(rects.length === cells && w === pixelWidth("WAVE 3", 2) && w === (6 * 6 - 1) * 2, `"WAVE 3" is ${cells} cells, ${w} px wide`);
+  rects.length = 0; drawPixelText(ctx, "x1", 0, 0, { px: 2, glow: "#ffcc33" });
+  check(rects.length === 2 * (GLYPHS.X.length + GLYPHS["1"].length), "a glowing word draws each cell twice, glow first");
+}
+
+console.log("6. the sky");
+{
+  const paint = (W, H) => { const cov = new Uint8Array(W * H), log = []; let fill = ""; const ctx = { set fillStyle(v) { fill = v; }, fillRect(x, y, w, h) { log.push([fill, x, y, w, h]); for (let j = Math.max(0, y); j < Math.min(H, y + h); j++) for (let i = Math.max(0, x); i < Math.min(W, x + w); i++) cov[j * W + i] = 1; } }; paintBackdrop(ctx, W, H); return { cov, log }; };
+  const a = paint(260, 128), b = paint(260, 128);
+  check(a.cov.every((v) => v === 1), "the backdrop covers its whole strip");
+  check(a.log.some(([c, x, y, w, h]) => c === NR.haze && y === 127 && w === 260 && h === 1), "its foot row is the haze's colour, across the strip");
+  check(JSON.stringify(a.log) === JSON.stringify(b.log), "it is the same on every run");
+  check(a.log.some(([c]) => c === NR.window) && a.log.some(([c]) => c === NR.towerLight) && a.log.some(([c]) => c === NR.star) && a.log.some(([c]) => c === NR.moon), "it has lit windows, tower lights, stars and a moon");
+}
+
+console.log("7. the roadside on the Endless loop");
+{
+  const loaded = loadMap(testLoop()), roads = loaded.roads;
+  const marks = roadMarks(roads), lights = landLights(roads);
+  console.log(`  ${roads.length} roads: ${marks.eyes.length} cat's eyes, ${marks.amber.length} amber and ${marks.red.length} red reflectors, ${lights.streets.length} street and ${lights.farms.length} farm lights`);
+  check(marks.eyes.length > 1000 && marks.amber.length > 1000 && marks.red.length > 1000, "the loop has cat's eyes and both colours of reflector");
+  const line = alongLine([{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 40 }], 12);
+  check(line.length === 6 && line.every((q, i) => i === 0 || Math.abs(Math.hypot(q.x - line[i - 1].x, q.y - line[i - 1].y) - 12) < 1e-9 || (q.x === 30 && line[i - 1].y === 0)), "points 12 m apart along a line, round a corner");
+  /* a reflector stands 0.3 m inside its road's edge: its distance to the nearer edge line is 0.3 m, and it is nearer the centre line than that edge is */
+  const seg = (q, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)); return Math.hypot(a.x + dx * u - q.x, a.y + dy * u - q.y); };
+  const toLine = (q, line) => { let d = Infinity; for (let i = 0; i + 1 < line.length; i++) if (line[i] && line[i + 1]) d = Math.min(d, seg(q, line[i], line[i + 1])); return d; };
+  let worst = 0, n = 0;
+  for (const road of roads) {
+    const own = roadMarks([road]);
+    for (const q of [...own.amber, ...own.red]) { n++; worst = Math.max(worst, Math.abs(Math.min(toLine(q, road.left), toLine(q, road.right)) - 0.3)); }
+  }
+  console.log(`  ${n} reflectors; worst distance from 0.3 m inside the edge: ${worst.toFixed(3)} m`);
+  check(n > 0 && worst <= 0.05, "every reflector stands 0.3 m inside its road's edge, within 5 cm");
+  const pts = roads.flatMap((r) => [...r.left, ...r.right, ...r.pts].filter(Boolean));
+  const nearest = Math.min(...[...lights.streets, ...lights.farms].map((q) => Math.min(...pts.map((p) => Math.hypot(p.x - q.x, p.y - q.y)))));
+  console.log(`  nearest land light to a road point: ${nearest.toFixed(1)} m`);
+  check(lights.streets.length + lights.farms.length > 0, "the land has lights (the case arose)");
+  check(nearest >= 45, "no land light within 45 m of a road");
+  check(JSON.stringify(landLights(roads)) === JSON.stringify(lights), "the lights are the same on every run");
+}
+
+console.log("8. the HUD's words");
+{
+  const s = hudOf({ score: 12345.4, km: 3.25, wave: 4, kmh: 131.6, mult: 3.2, links: 5, quiet: 0.5, pop: { word: "CLOSE", age: 0.2 }, popS: 1 });
+  check(s.score === "12,345" && s.km === "3.3 KM" && s.wave === "WAVE 4" && s.speed === "132 KM/H" && s.mult === "×3.2", "score, km, wave, speed and multiplier read as the HUD writes them");
+  check(s.pop && s.pop.near && s.pop.alpha === 1, "a near miss's word shows, red, at full strength");
+  check(hudOf({ score: 0, links: 0, mult: 1 }).mult === null && hudOf({ pop: { word: "SIGNAL", age: 2 }, popS: 1 }).pop === null, "no multiplier without a chain, and a word goes after its second");
+}
+
+console.log("9. the wiring");
+{
+  const stage = src("../src/game/three/stage.js"), run = src("../src/game/HighwayRun.js"), game = src("../src/game/Game.jsx");
+  check(/const nr = !!\(low && low\.raster\)/.test(stage), "the stage draws the look only for a low frame that asks for it");
+  check(/if \(nr && raster\.ok\) \{[^}]*raster\.render\(/.test(stage) && /else renderer\.render\(scene, low \? lowCamera : camera\)/.test(stage), "where the pass is not ok the frame is drawn as before");
+  check(/scene\.fog\.near = nr && raster\.ok \? 1e6 : low\.fogNear/.test(stage), "three's fog stands aside only while the pass draws");
+  check(/const nrOn = lowOn && !!raster;/.test(run) && /const time = nrOn \? "night" : timeOf\(def\.seed\)/.test(run), "with the look the run is always night");
+  check(/raster: useLow && raster/.test(game), "the game asks for it only with the low camera");
+}
+
+console.log(`\n${passes} passed, ${fails} failed`);
+process.exit(fails ? 1 : 0);

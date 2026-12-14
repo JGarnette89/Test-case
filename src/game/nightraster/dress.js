@@ -1,0 +1,55 @@
+/* =====================================================================
+   NIGHT RASTER's WORLD: the 3D stage's own world (three/world.js), dressed for the look once a run. Its materials take the palette's colours (palette.js): a dark blue asphalt painted in code,
+   dim lane lines, a dark land; and two sets of points are added: the cat's eyes and edge reflectors on the road and the lights on the land (sites.js says where). Each is one unlit pixel of the
+   small picture at any distance (a flat square on the road vanished past about 15 m from the low camera). Nothing here is read by the sim; the world it dresses belongs to one stage, one run.
+   ===================================================================== */
+import * as THREE from "three";
+import { NR } from "./palette.js";
+import { roadMarks, landLights } from "./sites.js";
+import { stream } from "./backdrop.js";
+
+const MARK_PX = 1, LIGHT_PX = 1, LIFT = 0.05;   // px of the small picture a mark and a land light are; m above the paint [invented; instrument]
+
+function nightAsphalt() {
+  if (typeof document === "undefined") return null;
+  const c = Object.assign(document.createElement("canvas"), { width: 128, height: 128 }), g = c.getContext("2d"), r = stream(21);
+  g.fillStyle = NR.asphalt; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? "#222739" : "#141826"; g.fillRect(Math.floor(r() * 128), Math.floor(r() * 128), 1, 1); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/* Points that stay `size` px of the small picture at any distance (sizeAttenuation off), so a light 300 m away is still one pixel, as a lamp on the SNES was; the depth still hides them behind a car. */
+function dots(points, colours, size, y) {
+  const pos = new Float32Array(points.length * 3), col = new Float32Array(points.length * 3), c = new THREE.Color();
+  points.forEach((q, i) => { pos.set([q.x, y(q), q.y], i * 3); c.set(colours(q, i)); col.set([c.r, c.g, c.b], i * 3); });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const o = new THREE.Points(geo, new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, fog: false }));
+  o.frustumCulled = false;
+  return o;
+}
+
+/* Dress `world` (three/world.js buildWorld's answer, its group already in the scene) from the scene `sc` it was built from. Answers the group added. */
+export function dressWorld(world, sc) {
+  const M = world.materials ?? {};
+  const asph = nightAsphalt();
+  if (M.asphalt) { M.asphalt.map = asph; M.asphalt.color.set(asph ? 0xffffff : NR.asphalt); M.asphalt.needsUpdate = true; }
+  if (M.white) M.white.color.set(NR.line);
+  if (M.yellow) M.yellow.color.set(NR.yellow);
+  if (M.ground) { M.ground.map = null; M.ground.color.set(NR.land); M.ground.needsUpdate = true; }
+  if (M.walk) M.walk.color.set(NR.line);
+  const roads = (sc.roads ?? []).map((r) => r.road ?? r);
+  let zLow = 0;
+  for (const r of roads) for (const q of [...(r.left ?? []), ...(r.right ?? [])]) if (q) zLow = Math.min(zLow, q.z ?? 0);
+  const marks = roadMarks(roads), lights = landLights(roads), group = new THREE.Group();
+  group.userData.kind = "night-raster";
+  const all = [...marks.eyes.map((q) => [q, NR.catEye]), ...marks.amber.map((q) => [q, NR.reflAmber]), ...marks.red.map((q) => [q, NR.reflRed])];
+  group.add(dots(all.map((e) => e[0]), (q, i) => all[i][1], MARK_PX, (q) => (q.z ?? 0) + LIFT));
+  const land = [...lights.streets.map((q) => [q, NR.sodium]), ...lights.farms.map((q) => [q, NR.farm])];
+  group.add(dots(land.map((e) => e[0]), (q, i) => land[i][1], LIGHT_PX, () => zLow - 0.05 + LIFT));
+  group.userData.counts = { eyes: marks.eyes.length, amber: marks.amber.length, red: marks.red.length, streets: lights.streets.length, farms: lights.farms.length };
+  world.group.add(group);
+  return group;
+}
