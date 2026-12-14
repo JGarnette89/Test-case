@@ -227,6 +227,10 @@ async function choice() {
   const cam = lowCamFor(RIG_ID), front = -(RIG.tractor.length / 2 - RIG.trailer.hitch) + RIG.trailer.kingpin, rear = front - RIG.trailer.length;
   let clear = Infinity; for (let x = rear; x <= front; x += 0.1) clear = Math.min(clear, (cam.up * (cam.look - x)) / (cam.look + cam.back) - RIG.trailer.height);
   check(cam === RIG_CAM && lowCamFor("fastback") === LOW_CAM && clear > 0, `the rig's camera (${cam.up} m up, ${cam.back} m back) sees the road ${cam.look} m ahead of the cab over the trailer, with ${clear.toFixed(2)} m to spare; a car keeps LOW_CAM`);
+  /* THE WHOLE RIG IN THE FRAME (Jay, 14 December: "need to be able to see the whole vehicle"): the trailer's tail at the road is above the frame's lower edge, and the cab's roof shows over the trailer */
+  { const pitch = Math.atan2(cam.up, cam.back + cam.look) * 180 / Math.PI, low = pitch + cam.fov / 2, tail = Math.atan2(cam.up, cam.back + rear) * 180 / Math.PI;
+    const nose = RIG.tractor.length / 2, roof = RIG.tractor.height, atFront = cam.up - (cam.up - roof) * (cam.back + front) / (cam.back + nose);
+    check(cam.back + rear > 0 && tail < low - 5 && atFront > RIG.trailer.height, `the whole rig is in the low camera's frame: the trailer's tail at the road is ${tail.toFixed(1)} degrees down, inside the frame's ${low.toFixed(1)} with 5 to spare, and the sight line to the cab's nose passes ${atFront.toFixed(2)} m up at the trailer's front, over its ${RIG.trailer.height} m`); }
   const h = hazeFor(RIG_ID), need = stopDistance(RIGCAR) + RIG.tractor.length / 2, f = lowFog(RIG_ID);
   check(h.start >= need && h.start < need + 5 && f.near < f.far, `its haze starts at ${h.start} m, past its stop from the top plus its cab's nose (${need.toFixed(1)} m)`);
 }

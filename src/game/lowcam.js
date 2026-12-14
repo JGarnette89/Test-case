@@ -19,8 +19,11 @@ import { RIG } from "../sim/rig.js";
 export const LOW_CAM = Object.freeze({ fov: 72, up: 3, back: 9, look: 20 });   // [Jay: the planned numbers, 9 December]
 /* SLICE 34, THE RIG'S CAMERA [invented, for Jay]: with LOW_CAM the camera would sit inside the 4.1 m trailer (it reaches 17 m behind the cab's centre). So the rig's camera is high and far back, and sees over the trailer's
    top to the road LOOK m ahead of the cab: the sight line from (-back, up) to (look, 0) clears the trailer's top (4.1 m) at the trailer's front (0.75 m behind the cab's centre) because 10 x 20.75 / 44 = 4.7 > 4.1 [D:
-   rig.js's lengths]. Same fov and look as the car's. Edit RIG_CAM to change it. */
-export const RIG_CAM = Object.freeze({ fov: 72, up: 10, back: 24, look: 20 });
+   rig.js's lengths]. Same fov and look as the car's. Edit RIG_CAM to change it.
+   PULLED BACK (Jay, 14 December, after playing it: "Truck cam is too close, need to be able to see the whole vehicle"): 10 up and 24 back put the camera 7 m behind the trailer's tail, and the frame's lower edge cut the
+   tail and its wheels off. At 13 up and 36 back the tail's foot is 34 degrees below the horizontal, inside the frame's 49 (the pitch 13 plus half the fov 36), and the cab's roof still shows over the trailer (the sight line
+   to the cab's nose passes 4.6 m up at the trailer's front, over its 4.1) [D: rig.js's lengths; checked in verify-truck section 6]. */
+export const RIG_CAM = Object.freeze({ fov: 72, up: 13, back: 36, look: 20 });
 export const lowCamFor = (id) => (id != null && isRig(id) ? RIG_CAM : LOW_CAM);
 export const HAZE_LEN = 180;      // m from the haze's start to where it is total [invented, for Jay: the spec's]
 export const SIGHT_MARGIN = 20;   // m past the haze's end that new traffic is placed [invented: the spec's]
