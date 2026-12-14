@@ -9,7 +9,9 @@
      6. THE SKY: the backdrop covers its strip, its foot is the haze's colour, and it is the same on every run.
      7. THE ROADSIDE on the real Endless loop: cat's eyes 12 m apart on every lane line, reflectors 6 m apart inside both edges, and no land light near a road.
      8. THE HUD's words.
-     9. THE WIRING (source text): the look is drawn only with the low camera and the switch; it is always night; three's fog stands aside only while the pass draws.
+     9. THE WIRING (source text): the look is drawn only with the low camera and the switch; the run is day, dusk or night from its seed; three's fog stands aside only while the pass draws.
+    10. FAR TRAFFIC (Jay's horizon screenshot, 14 December): a car too narrow to read is drawn as a little car of pixels in its own paint, with its lamps; the road's marks stop short of the far
+        traffic (none by day); light trails fade out with distance.
    Usage: node tools/verify-nightraster.mjs
    ===================================================================== */
 import { readFileSync } from "node:fs";
@@ -19,6 +21,11 @@ import { GLYPHS, GLYPH_W, GLYPH_H, drawPixelText, pixelWidth } from "../src/game
 import { paintBackdrop } from "../src/game/nightraster/backdrop.js";
 import { roadMarks, landLights, alongLine } from "../src/game/nightraster/sites.js";
 import { hudOf } from "../src/game/nightraster/hud.js";
+import { widthPx, standInSize, standInCell, trailFade, newFarCars } from "../src/game/nightraster/far.js";
+import { dressWorld } from "../src/game/nightraster/dress.js";
+import { paintOf } from "../src/game/three/actors.js";
+import { LOW_CAM } from "../src/game/lowcam.js";
+import * as THREE from "three";
 import { loadMap } from "../src/map/load.js";
 import { testLoop } from "../src/map/samples.js";
 
@@ -68,8 +75,7 @@ console.log("3b. lamps cut through the haze");
   check(mono, "brighter never hazes more");
   const src = readFileSync(new URL("../src/game/nightraster/post.js", import.meta.url), "utf8");
   check(/f \*= 1\.0 - lightCut \* \(lamp \? 1\.0 : smoothstep\(lightFrom, lightTo, max\(col\.r, max\(col\.g, col\.b\)\)\)\);/.test(src), "the shader does the same sum (brightest channel, smoothstep, lightCut), and a marked lamp cuts it fully");
-  const tr = readFileSync(new URL("../src/game/nightraster/trails.js", import.meta.url), "utf8");
-  check(/sizeAttenuation: false/.test(tr) && /rasterPx = RASTER\.lampPx/.test(tr) && RASTER.lampPx >= 2, `every other car's tail lamps are dots of ${RASTER.lampPx} px however far`);
+  check(/if \(sprite\) f \*= 1\.0 - spriteHaze;/.test(src) && RASTER.spriteHaze > 0 && RASTER.spriteHaze < 1, `a far car's stand-in cuts ${Math.round(RASTER.spriteHaze * 100)}% of the haze, so its paint still reads`);
   check(/o\.material\.size = px \/ pr/.test(src), "dots are divided back by the pixel ratio, so a pixel of the small picture is one pixel");
 }
 
@@ -142,11 +148,12 @@ console.log("6c. the edges round cars");
   check(!edgeOf(D(100), D(100), D(100), D(100), D(110)), "the far side of a jump is not: the edge is drawn on the nearer thing");
   check(!edgeOf(1, 1, 1, 1, 1) && edgeOf(1, D(80), D(80), D(80), D(80)), "the sky never is; a car against the sky is");
   const post = src("../src/game/nightraster/post.js");
-  check(/if \(!lamp && dn - d > edgeK \* \(1\.0 - d\)\) col = mix\(col, edgeCol, edgeMix \* \(1\.0 - edgeHaze \* f\)\);/.test(post), "the shader does the same sum, skips lamps, and lets the haze take at most edgeHaze of it");
-  check(/bool lamp = src\.a < markCut;/.test(post) && /markCut: \{ value: \(1 \+ RASTER\.markAlpha\) \/ 2 \}/.test(post), "a lamp is known by the alpha its dot writes");
-  const dress = src("../src/game/nightraster/dress.js"), tr = src("../src/game/nightraster/trails.js");
-  check(/blending: THREE\.NoBlending, opacity: RASTER\.markAlpha/.test(dress) && /blending: THREE\.NoBlending, opacity: RASTER\.markAlpha/.test(tr), "every dot writes that alpha (no blending, so it lands as written)");
-  check(RASTER.markAlpha < 0.5, "under any alpha a normally blended surface over the clear can leave");
+  check(/if \(!lamp && !sprite && dn - d > edgeK \* \(1\.0 - d\)\) col = mix\(col, edgeCol, edgeMix \* \(1\.0 - edgeHaze \* f\)\);/.test(post), "the shader does the same sum, skips lamps and stand-ins, and lets the haze take at most edgeHaze of it");
+  check(/bool lamp = src\.a < lampCut;/.test(post) && /bool sprite = !lamp && src\.a < spriteCut;/.test(post) && /lampCut: \{ value: \(RASTER\.markAlpha \+ RASTER\.spriteAlpha\) \/ 2 \}/.test(post) && /spriteCut: \{ value: \(RASTER\.spriteAlpha \+ 1\) \/ 2 \}/.test(post), "a lamp and a stand-in are each known by the alpha they write, cut halfway between");
+  const dress = src("../src/game/nightraster/dress.js"), far = src("../src/game/nightraster/far.js");
+  check(/mark: \{ value: RASTER\.markAlpha \}/.test(dress) && /gl_FragColor = vec4\(vCol, mark\)/.test(dress) && /blending: THREE\.NoBlending/.test(dress), "every road and land dot writes the lamp's alpha (no blending, so it lands as written)");
+  check(/gl_FragColor = vec4\(vLamp, markAlpha\)/.test(far) && /gl_FragColor = vec4\(vCol, spriteAlpha\)/.test(far) && /blending: THREE\.NoBlending/.test(far), "a stand-in's lamps write the lamp's alpha, its body the stand-in's");
+  check(RASTER.markAlpha < RASTER.spriteAlpha && RASTER.spriteAlpha < 1 && RASTER.spriteAlpha <= 0.5, "lamp under stand-in under everything else, and under any alpha a normally blended surface over the clear can leave");
 }
 
 console.log("7. the roadside on the Endless loop");
@@ -191,8 +198,61 @@ console.log("9. the wiring");
   check(/scene\.fog\.near = nr && raster\.ok \? 1e6 : low\.fogNear/.test(stage), "three's fog stands aside only while the pass draws");
   check(/const nrOn = lowOn && !!raster;/.test(run) && /const time = timeOf\(def\.seed\), strength/.test(run), "with the look the run is still day, dusk or night from its seed, as every screen (Jay, 14 December)");
   check(/dressGroup\?\.userData\.time !== time/.test(stage) && /undress\(world, dressGroup\)/.test(stage), "the stage dresses the world again when the time of day changes, taking the old dressing away");
+  check(/far\.update\(p\.actors, lowCamera, time\)/.test(stage) && /far = newFarCars\(scene\)/.test(stage), "the far cars' stand-ins are drawn with the look, told the time of day");
   check(/trails\.update\(p\.actors, p\.t, lowCamera, time\)/.test(stage) && /raster\.render\([^)]*time \}\)/.test(stage), "the trails and the pass are told the time of day");
   check(/raster: useLow && raster/.test(game), "the game asks for it only with the low camera");
+}
+
+console.log("10. far traffic");
+{
+  /* the sum: the shader's width, from three's own camera, is widthPx */
+  const cam = new THREE.PerspectiveCamera(LOW_CAM.fov, 275 / 610, 0.5, 1000);
+  cam.updateProjectionMatrix();
+  const p11 = cam.projectionMatrix.elements[5], viaMatrix = (w, d, resY) => (w * p11 * resY * 0.5) / d;
+  check([[1.8, 40], [1.8, 250], [2.5, 120]].every(([w, d]) => Math.abs(viaMatrix(w, d, 610) - widthPx(w, d, LOW_CAM.fov, 610)) < 1e-9), "widthPx is the shader's sum through three's own camera");
+  const far = src("../src/game/nightraster/far.js");
+  check(/float wpx = aSize\.x \* projectionMatrix\[1\]\[1\] \* resY \* 0\.5 \/ max\(clip\.w, 1e-6\);/.test(far) && /vN = wpx >= below \? 0\.0 : clamp\(ceil\(wpx\) \+ 1\.0, nMin, nMax\);/.test(far), "the shader sizes a stand-in as standInSize does (source text)");
+  const sizes = []; for (let w = 0; w < 10; w += 0.05) sizes.push(standInSize(w));
+  check(sizes.every((n, i) => n === 0 || (n >= RASTER.farMin && n <= RASTER.farMax)) && standInSize(RASTER.farBelow) === 0 && standInSize(0.1) === RASTER.farMin, `a stand-in is ${RASTER.farMin} to ${RASTER.farMax} px, and none at ${RASTER.farBelow} px or wider`);
+  let grows = true; for (let w = 0; w < RASTER.farBelow - 0.05; w += 0.05) if (standInSize(w + 0.05) < standInSize(w)) grows = false;
+  check(grows && RASTER.farMax >= RASTER.farBelow, "a nearer car's stand-in is never smaller, and the last is at least as wide as the body it hands over to");
+  const resY = 610, d250 = widthPx(1.8, 250, LOW_CAM.fov, resY), d40 = widthPx(1.8, 40, LOW_CAM.fov, resY);
+  console.log(`  on a phone held upright (275 by 610): a car is ${d250.toFixed(1)} px wide at 250 m, ${d40.toFixed(1)} px at 40 m`);
+  check(d250 < 4 && standInSize(d250) >= RASTER.farMin, "a car 250 m ahead, too narrow to read (the screenshot's case), gets a stand-in at least farMin wide");
+  check(standInSize(d40) === 0, "a car 40 m ahead is drawn as itself");
+  for (const n of [RASTER.farMin, 6, RASTER.farMax]) {
+    const at = (x, y) => standInCell(x, y, n), row = (y) => [...Array(n).keys()].map((x) => at(x, y));
+    const cells = [...Array(n).keys()].flatMap((y) => row(y));
+    check(row(0).every((c) => c === "off") && row(1)[0] === "off" && row(1)[n - 1] === "off" && row(1).slice(1, -1).every((c) => c === "paint"), `${n} px: an empty top row and a roof with its corners rounded off`);
+    check(row(n - 1).every((c) => c === "bumper") && row(n - 2)[0] === "lamp" && row(n - 2)[n - 1] === "lamp" && cells.filter((c) => c === "lamp").length === 2, `${n} px: a bumper along the bottom and two lamps at the outer corners above it`);
+    check(cells.filter((c) => c === "paint").length >= (n - 2) * 2, `${n} px: most of it is the car's own paint`);
+  }
+  check(/if \(r < 0\.0 \|\| \(r < 0\.5 && edge\)\) discard;/.test(far) && /if \(r > rows - 1\.5\) gl_FragColor = vec4\(vCol \* 0\.35, spriteAlpha\);/.test(far) && /else if \(r > rows - 2\.5 && edge\) gl_FragColor = vec4\(vLamp, markAlpha\);/.test(far), "the shader draws the cells standInCell does (source text)");
+  /* the stand-ins, built in Node: one for every other vehicle, in its own paint, tail lamps from behind and head lamps from in front */
+  const scene = new THREE.Scene(), fc = newFarCars(scene), eye = new THREE.PerspectiveCamera(LOW_CAM.fov, 0.45, 0.5, 1000);
+  eye.position.set(-50, 2, 0);
+  const poses = [{ id: "a", x: 0, y: 0, heading: 0 }, { id: "b", x: 30, y: 4, heading: 180 }, { id: "me", player: true, x: -45, y: 0, heading: 0 }, { id: "p", ped: true, x: 3, y: 3 }, { id: "t", trailer: true, x: -55, y: 0 }];
+  fc.update(poses, eye, "night");
+  const g = fc.points.geometry, colAt = (i) => [...g.attributes.aCol.array.slice(i * 3, i * 3 + 3)], lampAt = (i) => [...g.attributes.aLamp.array.slice(i * 3, i * 3 + 3)];
+  check(g.drawRange.count === 2, "the player, its trailer and people on foot get none; every other vehicle one");
+  const pa = new THREE.Color(paintOf(poses[0])), pb = new THREE.Color(paintOf(poses[1]));
+  check(colAt(0).every((v, i) => Math.abs(v - [pa.r, pa.g, pa.b][i]) < 1e-6) && colAt(1).every((v, i) => Math.abs(v - [pb.r, pb.g, pb.b][i]) < 1e-6), "each in the same paint as its own body (actors.js paintOf)");
+  check(lampAt(0)[0] > lampAt(0)[2] * 2 && Math.abs(lampAt(1)[0] - lampAt(1)[1]) < 0.3, "red tail lamps on a car going away, pale head lamps on one coming towards the camera");
+  check(Math.abs(g.attributes.aSize.array[1] - (4.5 / 2 + 0.3)) < 1e-6, "pulled towards the camera by half its length, so its own body never covers it");
+  fc.dispose();
+  /* the road's marks: none by day, and they stop short of the far traffic at dusk and night */
+  check(TIMES.day.markReach === 0 && TIMES.dusk.markReach > 0 && TIMES.dusk.markReach <= TIMES.night.markReach && TIMES.night.markReach <= 160, "no cat's eyes or reflectors by day; at dusk and night they reach 100 to 160 m, not the horizon");
+  const roads = loadMap(testLoop()).roads, dressed = (t) => { const w = { materials: {}, group: new THREE.Group() }; return dressWorld(w, { roads }, t); };
+  const reachOf = (grp) => grp.children.map((o) => o.material.uniforms.reach.value);
+  const day = dressed("day"), night = dressed("night"), dusk = dressed("dusk");
+  check(day.children.length === 0 && reachOf(night).includes(TIMES.night.markReach) && reachOf(dusk).includes(TIMES.dusk.markReach), "dressed by day: no marks; at night and dusk the marks carry the time's reach");
+  check(/gl_Position = length\(mv\.xyz\) > reach \? vec4\(2\.0, 2\.0, 2\.0, 1\.0\) : projectionMatrix \* mv;/.test(src("../src/game/nightraster/dress.js")), "a dot past its reach is put outside the picture (source text)");
+  /* light trails */
+  check(trailFade(0) === 1 && trailFade(RASTER.trailFull) === 1 && trailFade(RASTER.trailGone) === 0 && trailFade(1000) === 0, `a light trail is full to ${RASTER.trailFull} m and gone by ${RASTER.trailGone} m`);
+  let down = true; for (let d = 0; d < 300; d++) if (trailFade(d + 1) > trailFade(d)) down = false;
+  check(down, "it only ever fades with distance");
+  const tr = src("../src/game/nightraster/trails.js");
+  check(/const fade = trailFade\(A\.distanceTo\(camera\.position\)\) \* k;/.test(tr) && !/PointsMaterial/.test(tr), "the trails fade by it, and draw no lamp dots of their own any more");
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);
