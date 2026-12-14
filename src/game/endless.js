@@ -152,12 +152,24 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR } = {}) {
   let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
-  world = { ...placePlayer(world, me), shapeSight: sightFor(car) };
+  world = { ...placePlayer(world, me), shapeSight: sightFor(car), shapeBehind: behindFor(sightFor(car)) };
   return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [], ...newChainState() };
 }
 
-/* SLICE 30, THE LOW CAMERA'S RUN: the same run with new traffic placed beyond the car's own haze plus 20 m (lowcam.js lowSightFor) in place of the usual camera's sight. Applied once, after newEndless, which sets the sight last. */
-export const withLowCam = (es) => (es.car ? { ...es, world: { ...es.world, shapeSight: lowSightFor(es.car) } } : es);
+/* THE WINDOW BEHIND FOLLOWS THE SIGHT (code review, 13 December). Shaping places a car behind the player only between the sight (world.shapeSight) and the window's back edge (world.shapeBehind; sim/shaping.js),
+   and that band was empty wherever the sight reached WINDOW_BEHIND's 300 m: the low camera's sight is 285 to 385 m by car, so with the low camera on, the default view, no car was ever placed behind the player
+   [M, the swimmer, 4 seeds x 60 s: 12 a minute top-down, 0 low], and the same held top-down for the Longtail (sight 335 m) and nearly for the GT (275 m). The back edge is now BEHIND_PAST_SIGHT past the sight,
+   never nearer than WINDOW_BEHIND, so the band is never shallower than the default car's top-down one has always been (300 - 200 m), and that car's run is unchanged. tools/verify-reviewfixes.mjs section 3 holds it. */
+export const BEHIND_PAST_SIGHT = 100;   // m [invented: the default car's own top-down band, WINDOW_BEHIND - SIGHT_TODAY; the review suggested about 150]
+export const behindFor = (sight) => Math.max(WINDOW_BEHIND, sight + BEHIND_PAST_SIGHT);
+
+/* SLICE 30, THE LOW CAMERA'S RUN: the same run with new traffic placed beyond the car's own haze plus 20 m (lowcam.js lowSightFor) in place of the usual camera's sight, and the window behind following it (behindFor).
+   Applied once, after newEndless, which sets the sight last. */
+export const withLowCam = (es) => {
+  if (!es.car) return es;
+  const sight = lowSightFor(es.car);
+  return { ...es, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) } };
+};
 
 /* ON THE PAVED ROAD, as the sim's own grass judges it with the real position on (drive.js, DECISIONS 10.67): within the route's own road edges (half a lane of slack, as player.js), or on any road's drawn surface
    (sim/surface.js); and inside an intersection's box, where the committed arc is the road. */
