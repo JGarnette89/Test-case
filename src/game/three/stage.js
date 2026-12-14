@@ -16,7 +16,7 @@ import { buildLamps } from "./lamps.js";
 import { newBeams, updateBeams, DRAW_M } from "./beams.js";
 import { newRaster } from "../nightraster/post.js";
 import { newTrails } from "../nightraster/trails.js";
-import { dressWorld } from "../nightraster/dress.js";
+import { dressWorld, undress } from "../nightraster/dress.js";
 
 export function hasWebGL() {
   try {
@@ -63,7 +63,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
   let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", w = 0, h = 0;
-  let raster = null, trails = null, dressed = null;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
+  let raster = null, trails = null, dressed = null, dressGroup = null;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
   const sunAt = L0.at.clone();
   const size = { w: 0, h: 0 };
   const api = {
@@ -107,7 +107,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       const low = p.low ?? null;
       const nr = !!(low && low.raster);
       if (nr && !raster) { raster = newRaster(renderer); trails = newTrails(scene); }
-      if (nr && dressed !== world) { dressWorld(world, scn ?? {}); dressed = world; }
+      if (nr && (dressed !== world || dressGroup?.userData.time !== time)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, time); dressed = world; }   // dressed again for another time of day
       if (trails) trails.mesh.visible = nr && raster.ok;
       if (low) {
         lowCamera ??= newLowCamera();
@@ -128,7 +128,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null); else updateBeams(beams, null, [], 0, p.cam);
       setLights(world, p.t, p.lights);
-      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar }); }
+      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, time); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, time }); }
       else renderer.render(scene, low ? lowCamera : camera);
     },
     dispose() { raster?.dispose(); trails?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },

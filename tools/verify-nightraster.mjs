@@ -13,8 +13,8 @@
    Usage: node tools/verify-nightraster.mjs
    ===================================================================== */
 import { readFileSync } from "node:fs";
-import { bayer4, threshold, quantize, hazeStep, throughHaze, internalSize, skyWidth } from "../src/game/nightraster/dither.js";
-import { NR, RASTER } from "../src/game/nightraster/palette.js";
+import { bayer4, threshold, quantize, hazeStep, throughHaze, edgeOf, internalSize, skyWidth } from "../src/game/nightraster/dither.js";
+import { NR, RASTER, TIMES, timeLook } from "../src/game/nightraster/palette.js";
 import { GLYPHS, GLYPH_W, GLYPH_H, drawPixelText, pixelWidth } from "../src/game/nightraster/pixelfont.js";
 import { paintBackdrop } from "../src/game/nightraster/backdrop.js";
 import { roadMarks, landLights, alongLine } from "../src/game/nightraster/sites.js";
@@ -67,7 +67,7 @@ console.log("3b. lamps cut through the haze");
   let mono = true; for (let l = 0; l < 1; l += 0.01) if (throughHaze(1, l + 0.01) > throughHaze(1, l) + 1e-12) mono = false;
   check(mono, "brighter never hazes more");
   const src = readFileSync(new URL("../src/game/nightraster/post.js", import.meta.url), "utf8");
-  check(/f \*= 1\.0 - lightCut \* smoothstep\(lightFrom, lightTo, max\(col\.r, max\(col\.g, col\.b\)\)\);/.test(src), "the shader does the same sum (brightest channel, smoothstep, lightCut)");
+  check(/f \*= 1\.0 - lightCut \* \(lamp \? 1\.0 : smoothstep\(lightFrom, lightTo, max\(col\.r, max\(col\.g, col\.b\)\)\)\);/.test(src), "the shader does the same sum (brightest channel, smoothstep, lightCut), and a marked lamp cuts it fully");
   const tr = readFileSync(new URL("../src/game/nightraster/trails.js", import.meta.url), "utf8");
   check(/sizeAttenuation: false/.test(tr) && /rasterPx = RASTER\.lampPx/.test(tr) && RASTER.lampPx >= 2, `every other car's tail lamps are dots of ${RASTER.lampPx} px however far`);
   check(/o\.material\.size = px \/ pr/.test(src), "dots are divided back by the pixel ratio, so a pixel of the small picture is one pixel");
@@ -111,6 +111,44 @@ console.log("6. the sky");
   check(a.log.some(([c]) => c === NR.window) && a.log.some(([c]) => c === NR.towerLight) && a.log.some(([c]) => c === NR.star) && a.log.some(([c]) => c === NR.moon), "it has lit windows, tower lights, stars and a moon");
 }
 
+console.log("6b. day, dusk and night");
+{
+  const keys = Object.keys(TIMES.night);
+  check(["day", "dusk", "night"].every((t) => TIMES[t] && keys.every((k) => k in TIMES[t])), `all three times name every colour (${keys.length})`);
+  check(timeLook("night") === TIMES.night && timeLook("dusk") === TIMES.dusk && timeLook("day") === TIMES.day && timeLook("noon") === TIMES.day, "a time the stage would read as day is day");
+  const paintT = (t) => { const log = []; let fill = ""; paintBackdrop({ set fillStyle(v) { fill = v; }, fillRect(x, y, w, h) { log.push([fill, x, y, w, h]); } }, 260, 128, 7, t); return log; };
+  const has = (log, c) => c != null && log.some(([f]) => f === c);
+  const day = paintT("day"), dusk = paintT("dusk"), night = paintT("night");
+  check(has(day, TIMES.day.disc) && has(day, TIMES.day.clouds) && !day.some(([f]) => f === TIMES.night.star || f === TIMES.dusk.star) && !has(day, TIMES.night.window), "by day: a sun and clouds, no stars, no lit windows");
+  check(has(dusk, TIMES.dusk.disc) && has(dusk, TIMES.dusk.star) && has(dusk, TIMES.dusk.window) && has(dusk, TIMES.dusk.sky[6]), "at dusk: a low sun, a few stars, some lit windows, the orange horizon band");
+  check(has(night, TIMES.night.disc) && has(night, TIMES.night.star) && has(night, TIMES.night.towerLight), "by night: the moon, stars and tower lights, as before");
+  check(["day", "dusk", "night"].every((t) => paintT(t).some(([c, x, y, w, h]) => c === TIMES[t].haze && y === 127 && w === 260)), "each time's foot row is its own haze");
+  const lum = (h) => { const n = parseInt(h.slice(1), 16); return 0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255); };
+  check(lum(TIMES.day.asphalt) > lum(TIMES.dusk.asphalt) && lum(TIMES.dusk.asphalt) > lum(TIMES.night.asphalt) && lum(TIMES.day.haze) > lum(TIMES.dusk.haze) && lum(TIMES.dusk.haze) > lum(TIMES.night.haze), "the road and the haze are lightest by day, darkest by night");
+  check(lum(TIMES.day.outline) < 40 && lum(TIMES.dusk.outline) < 40 && lum(TIMES.night.outline) > lum(TIMES.night.asphalt) + 60, "the outline is dark by day and dusk, light by night when the cars are dark");
+  check(TIMES.day.landLights === 0 && !TIMES.day.trails && TIMES.night.trails && TIMES.dusk.trails, "no land lights or light trails by day; trails at dusk and night");
+}
+
+console.log("6c. the edges round cars");
+{
+  /* the depth buffer of a perspective camera: d = (f/(f-n)) (1 - n/z), linear across the screen on any flat surface */
+  const n = 0.5, f = 400, D = (z) => (f / (f - n)) * (1 - n / z);
+  const zRow = (r) => 1 / (0.002 + 0.0005 * r);   // a flat road: 1/z linear in screen rows
+  const flat = [1, 2, 3, 40, 80].every((r) => !edgeOf(D(zRow(r)), D(zRow(r)), D(zRow(r - 1)), D(zRow(r + 1)), D(zRow(r))));
+  check(flat, "a flat road is never an edge, near or far");
+  check(edgeOf(D(110), D(100), D(100), D(100), D(100)), "a car at 100 m beside the next car of a bunch at 110 m is an edge (10%)");
+  check(edgeOf(D(200), D(100), D(100), D(100), D(100)), "a car's roof against the road far behind it is an edge");
+  check(!edgeOf(D(102), D(100), D(100), D(100), D(100)), "a 2% step (a kerb, a crease) is not");
+  check(!edgeOf(D(100), D(100), D(100), D(100), D(110)), "the far side of a jump is not: the edge is drawn on the nearer thing");
+  check(!edgeOf(1, 1, 1, 1, 1) && edgeOf(1, D(80), D(80), D(80), D(80)), "the sky never is; a car against the sky is");
+  const post = src("../src/game/nightraster/post.js");
+  check(/if \(!lamp && dn - d > edgeK \* \(1\.0 - d\)\) col = mix\(col, edgeCol, edgeMix \* \(1\.0 - edgeHaze \* f\)\);/.test(post), "the shader does the same sum, skips lamps, and lets the haze take at most edgeHaze of it");
+  check(/bool lamp = src\.a < markCut;/.test(post) && /markCut: \{ value: \(1 \+ RASTER\.markAlpha\) \/ 2 \}/.test(post), "a lamp is known by the alpha its dot writes");
+  const dress = src("../src/game/nightraster/dress.js"), tr = src("../src/game/nightraster/trails.js");
+  check(/blending: THREE\.NoBlending, opacity: RASTER\.markAlpha/.test(dress) && /blending: THREE\.NoBlending, opacity: RASTER\.markAlpha/.test(tr), "every dot writes that alpha (no blending, so it lands as written)");
+  check(RASTER.markAlpha < 0.5, "under any alpha a normally blended surface over the clear can leave");
+}
+
 console.log("7. the roadside on the Endless loop");
 {
   const loaded = loadMap(testLoop()), roads = loaded.roads;
@@ -151,7 +189,9 @@ console.log("9. the wiring");
   check(/const nr = !!\(low && low\.raster\)/.test(stage), "the stage draws the look only for a low frame that asks for it");
   check(/if \(nr && raster\.ok\) \{[^}]*raster\.render\(/.test(stage) && /else renderer\.render\(scene, low \? lowCamera : camera\)/.test(stage), "where the pass is not ok the frame is drawn as before");
   check(/scene\.fog\.near = nr && raster\.ok \? 1e6 : low\.fogNear/.test(stage), "three's fog stands aside only while the pass draws");
-  check(/const nrOn = lowOn && !!raster;/.test(run) && /const time = nrOn \? "night" : timeOf\(def\.seed\)/.test(run), "with the look the run is always night");
+  check(/const nrOn = lowOn && !!raster;/.test(run) && /const time = timeOf\(def\.seed\), strength/.test(run), "with the look the run is still day, dusk or night from its seed, as every screen (Jay, 14 December)");
+  check(/dressGroup\?\.userData\.time !== time/.test(stage) && /undress\(world, dressGroup\)/.test(stage), "the stage dresses the world again when the time of day changes, taking the old dressing away");
+  check(/trails\.update\(p\.actors, p\.t, lowCamera, time\)/.test(stage) && /raster\.render\([^)]*time \}\)/.test(stage), "the trails and the pass are told the time of day");
   check(/raster: useLow && raster/.test(game), "the game asks for it only with the low camera");
 }
 

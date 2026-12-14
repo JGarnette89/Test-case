@@ -5,7 +5,7 @@
    Each lamp is also a dot at least RASTER.lampPx internal px across, standing or moving, so a car far ahead is two red points however small its body gets (Jay, 14 December: far traffic was muddled).
    ===================================================================== */
 import * as THREE from "three";
-import { NR, RASTER } from "./palette.js";
+import { NR, RASTER, timeLook } from "./palette.js";
 
 const MAX = 240;                       // lamps drawn at most (two a vehicle) [instrument: the busiest wave is 60 cars]
 const LAMP_Y = 0.6, HALF_W = 0.11;     // m: the lamps' height and half a streak's width [invented]
@@ -37,19 +37,20 @@ export function newTrails(scene) {
   const dotPos = new Float32Array(MAX * 3), dotCol = new Float32Array(MAX * 3), dotGeo = new THREE.BufferGeometry();
   dotGeo.setAttribute("position", new THREE.BufferAttribute(dotPos, 3).setUsage(THREE.DynamicDrawUsage));
   dotGeo.setAttribute("color", new THREE.BufferAttribute(dotCol, 3).setUsage(THREE.DynamicDrawUsage));
-  const dotMat = new THREE.PointsMaterial({ size: RASTER.lampPx, sizeAttenuation: false, vertexColors: true, fog: false, toneMapped: false });
+  const dotMat = new THREE.PointsMaterial({ size: RASTER.lampPx, sizeAttenuation: false, vertexColors: true, fog: false, toneMapped: false, blending: THREE.NoBlending, opacity: RASTER.markAlpha });   // the alpha marks a light for post.js
   dotMat.userData.rasterPx = RASTER.lampPx;   // post.js keeps it this many px of the small picture
   const dots = new THREE.Points(dotGeo, dotMat);
   dots.frustumCulled = false; dots.renderOrder = 3;
   mesh.add(dots);
-  const lamp = new THREE.Color(NR.trail).lerp(new THREE.Color("#ffffff"), 0.25).multiplyScalar(2.2);
+  const lamps = { night: new THREE.Color(timeLook("night").lamp).multiplyScalar(2.2), dusk: new THREE.Color(timeLook("dusk").lamp).multiplyScalar(1.8), day: new THREE.Color(timeLook("day").lamp) };
   const red = new THREE.Color(NR.trail).multiplyScalar(1.6), hist = new Map(), seen = new Map();
   const A = new THREE.Vector3(), B = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Vector3(), V = new THREE.Vector3();
 
   return {
     mesh,
-    /* One frame: `poses` actorsOf's, `t` the world's time in s, `camera` the low camera. */
-    update(poses, t, camera) {
+    /* One frame: `poses` actorsOf's, `t` the world's time in s, `camera` the low camera, `time` day, dusk or night (the trails show by palette.js TIMES; the lamp dots always, in the time's colour). */
+    update(poses, t, camera, time = "night") {
+      const L = timeLook(time), lamp = lamps[time] ?? lamps.day;
       let n = 0, m = 0;
       for (const a of poses) {
         if (a.ped || a.crashed || a.x == null) continue;
@@ -66,6 +67,7 @@ export function newTrails(scene) {
           dotCol.set([lamp.r * k, lamp.g * k, lamp.b * k], m * 3);
           m++;
         }
+        if (!L.trails) continue;
         const back = wasAt(h, t, a.player ? RASTER.trailS / 2 : RASTER.trailS);
         if (!back) continue;
         const dx = back.x - a.x, dy = back.y - a.y, dz = back.z - (a.z ?? 0);

@@ -25,3 +25,10 @@ Jay picked this look on 12 December 2026 from three Mode 7 ideas on the design c
 
 - Not yet seen on a GPU: the check cannot say how it looks. Try it on the phone first.
 - The cars are not a pre-rendered sprite sheet: at this size the 3D cars already read as sprites and keep their correct angle on the bends.
+
+
+## Day, dusk and night, and outlines (14 December, after Jay's second play)
+
+- **Time of day:** each Endless run is day, dusk or night from its own seed again, as before Night Raster (daynight.js `timeOf`); the stage's own light for each is unchanged. The raster look has a colour set for each in `palette.js` `TIMES`: by day a pale grey road, white lines, green land, a blue banded sky with a sun and flat clouds and a grey-blue town; at dusk a violet road, an orange-to-violet sky with a low sun, a few stars and some lit windows; night as before. The red light trails show at dusk and night; land lights at night and partly at dusk.
+- **Outlines:** the pass draws an edge on any pixel that stands in front of what is behind it (its depth well nearer than its four neighbours' average, about a 5% jump in distance: `dither.js` `edgeOf`). On a flat road or a car's flank the depth is linear, so nothing is drawn there; round a car against the road, the sky or the next car in a bunch, a 1 px edge is. Dark by day and dusk, a cool light blue by night when the cars are dark. The haze takes away at most 60% of it, so a bunch far ahead stays separate.
+- **Lamps:** the tail-lamp and reflector dots write an alpha of 0.25 into the small picture, so the pass knows them: they never take an edge and cut the haze fully. The lamp dots show at all three times (a darker red by day).
