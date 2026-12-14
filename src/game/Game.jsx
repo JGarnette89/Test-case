@@ -32,7 +32,7 @@ import { LEVELS } from "./difficulty.js";
 import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
-import { CARS, CAR_IDS, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf } from "./cars.js";
+import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf } from "./cars.js";
 import { pointsText, multText } from "./chain.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
@@ -562,6 +562,23 @@ function gameScene(def) {
    cars.js), three short bars for speed, braking and handling (each scaled across all fifteen: cars.js barsOf), and that car's own best. Pure props, so a check renders it. */
 const BARS = [["speed", "SPD"], ["braking", "BRK"], ["handling", "HND"]];
 export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowCam = false, onLowCam = null, raster = false, onRaster = null }) {
+  /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). */
+  const cardOf = (id) => {
+    const c = CARS[id], b = bests[id] ?? 0, bars = barsOf(c);
+    return (
+      <button key={id} style={{ ...(id === last ? S.btn : S.btnGhost), minHeight: 96, minWidth: 0, padding: "6px 6px", flexDirection: "column", justifyContent: "flex-start", alignItems: "stretch", gap: 2, textAlign: "left", fontSize: 12 }} onClick={() => onPick(id)} aria-pressed={id === last}>
+        <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}><span style={{ width: 9, height: 9, borderRadius: 2, flex: "none", background: c.colour, border: "1px solid rgba(0,0,0,0.5)" }} />{c.name}</span>
+        <span style={{ fontSize: 11, fontWeight: 400, lineHeight: 1.2 }}>{Math.round(c.top * 3.6)} km/h<br />0-100 in {c.t100.toFixed(1)} s</span>
+        {BARS.map(([key, tag]) => (
+          <span key={key} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 9, fontWeight: 700, opacity: key === c.lead ? 1 : 0.7 }}>
+            <span style={{ width: 20, flex: "none" }}>{tag}</span>
+            <span style={{ flex: 1, height: 4, borderRadius: 2, background: "rgba(128,128,128,0.35)" }}><span style={{ display: "block", height: "100%", width: `${Math.round(bars[key] * 100)}%`, borderRadius: 2, background: "currentColor" }} /></span>
+          </span>
+        ))}
+        {b > 0 && <span style={{ fontSize: 10, fontWeight: 400 }}>best {pointsText(b)}</span>}
+      </button>
+    );
+  };
   return (
     <div style={{ ...S.card, maxWidth: 460, gap: 8 }}>
       <div style={{ ...S.big, fontSize: 28 }}>Choose your car</div>
@@ -572,25 +589,15 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowC
         <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>{t.name.toUpperCase()}</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
-            {CAR_IDS.filter((id) => CARS[id].tier === ti).map((id) => {
-              const c = CARS[id], b = bests[id] ?? 0, bars = barsOf(c);
-              return (
-                <button key={id} style={{ ...(id === last ? S.btn : S.btnGhost), minHeight: 96, minWidth: 0, padding: "6px 6px", flexDirection: "column", justifyContent: "flex-start", alignItems: "stretch", gap: 2, textAlign: "left", fontSize: 12 }} onClick={() => onPick(id)} aria-pressed={id === last}>
-                  <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}><span style={{ width: 9, height: 9, borderRadius: 2, flex: "none", background: c.colour, border: "1px solid rgba(0,0,0,0.5)" }} />{c.name}</span>
-                  <span style={{ fontSize: 11, fontWeight: 400, lineHeight: 1.2 }}>{Math.round(c.top * 3.6)} km/h<br />0-100 in {c.t100.toFixed(1)} s</span>
-                  {BARS.map(([key, tag]) => (
-                    <span key={key} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 9, fontWeight: 700, opacity: key === c.lead ? 1 : 0.7 }}>
-                      <span style={{ width: 20, flex: "none" }}>{tag}</span>
-                      <span style={{ flex: 1, height: 4, borderRadius: 2, background: "rgba(128,128,128,0.35)" }}><span style={{ display: "block", height: "100%", width: `${Math.round(bars[key] * 100)}%`, borderRadius: 2, background: "currentColor" }} /></span>
-                    </span>
-                  ))}
-                  {b > 0 && <span style={{ fontSize: 10, fontWeight: 400 }}>best {pointsText(b)}</span>}
-                </button>
-              );
-            })}
+            {CAR_IDS.filter((id) => CARS[id].tier === ti).map(cardOf)}
           </div>
         </div>
       ))}
+      {/* SLICE 34: the truck's own row under the tiers, "Truck: 53-ft rig", on the same bars' scales (cars.js barsOf, BAR_FLOOR) and with its own best (scoreKeyOf("rig")). */}
+      <div key="truck" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>TRUCK</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>{[RIG_ID].map(cardOf)}</div>
+      </div>
       <button style={S.btnGhost} onClick={onBack}>Title</button>
     </div>
   );
@@ -643,7 +650,7 @@ export default function Game() {
   useEffect(() => {
     let off = false;
     readJSON(LAST_CAR_KEY, DEFAULT_CAR).then((v) => { if (!off && CARS[v]) setCar(v); }).catch(() => {});
-    CAR_IDS.forEach((id) => readJSON(scoreKeyOf(id), 0).then((v) => { if (!off && Number.isFinite(v)) setBests((b) => ({ ...b, [id]: v })); }).catch(() => {}));
+    CHOICE_IDS.forEach((id) => readJSON(scoreKeyOf(id), 0).then((v) => { if (!off && Number.isFinite(v)) setBests((b) => ({ ...b, [id]: v })); }).catch(() => {}));
     return () => { off = true; };
   }, []);
 

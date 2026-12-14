@@ -1,0 +1,59 @@
+/* =====================================================================
+   LOOK LEFT, RIGHT AND BACK (slice 34 follow-up; Jay, 14 December, after playing the test build: "a button/way to actually look beside you or backwards (which has never been a feature at all)").
+
+   Endless with the low camera, every vehicle. Three buttons in a row above the signal buttons, ◀ LOOK, BACK and LOOK ▶, each 80 by 48 px (over the 44 px floor, GAME.md rule 7), and three keys, Z, X and C. Held, the
+   camera turns and stays turned; let go, it turns back. A tap (shorter than TAP_MS) is a glance: the camera stays turned for TAP_HOLD_S and then turns back, so a phone player can glance with one thumb and steer again.
+   The camera swings round the car on the low camera's own circle (lowcam.js: `back` m behind, `up` m above, looking `look` m beyond the car), turned YAW degrees from the car's heading, so looking back puts the camera ahead of
+   the car looking back over it. Headings are clockwise in plan (sim/player.js), so left is negative. Looking to the side the camera comes in to SIDE_BACK m at most, so the truck's far-back camera does not stand among the
+   houses. The turn eases with a time constant TAU. Nothing here touches the sim: a glance changes the picture only.
+
+   Pure, no three, no React: HighwayRun.js holds one glance, presses and lets go from its buttons and keys, steps it each frame, and hands `yaw` and `back` to the low camera. A check reads it where the screen cannot be imported.
+   Every number [invented, for Jay].
+   ===================================================================== */
+export const YAW = Object.freeze({ left: -75, right: 75, back: 180 });   // degrees from the car's heading
+export const TAU = 0.1;           // s: the turn's time constant (95% of the way in 0.3 s)
+export const TAP_MS = 300;        // ms: a press shorter than this is a tap
+export const TAP_HOLD_S = 1.5;    // s: how long a tap keeps the camera turned
+export const SIDE_BACK = 10;      // m: the camera's distance from the car at most, looking to the side
+
+/* THE BUTTONS: one row above the signal buttons (signalbuttons.js), clear of the speed readout between them, at the same left margin. At 360 px wide the row ends at 272 px; the throttle slider's track starts at 296. */
+export const LOOK_BUTTON = Object.freeze({ w: 80, h: 48, gap: 8, margin: 16, bottom: 186 });   // px; `bottom`: the row's top this far above the canvas's foot
+export const lookRects = (size) => [["left", "◀ LOOK"], ["back", "BACK"], ["right", "LOOK ▶"]].map(([kind, label], i) => ({
+  kind, label, x: LOOK_BUTTON.margin + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y: size.h - LOOK_BUTTON.bottom, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h,
+}));
+export const LOOK_KEYS = Object.freeze({ z: "left", x: "back", c: "right" });
+
+export const newGlance = () => ({ yaw: 0, back: null, holds: new Map(), tap: null });
+
+/* A press: `who` is a pointer id or a key, `kind` left, right or back, `at` in ms. The newest press wins while several are held. */
+export function press(g, who, kind, at) { g.holds.delete(who); g.holds.set(who, { kind, at }); g.tap = null; }
+/* Let go: a short press leaves a glance of TAP_HOLD_S. */
+export function release(g, who, at) {
+  const h = g.holds.get(who);
+  if (!h) return;
+  g.holds.delete(who);
+  if (at - h.at < TAP_MS && !g.holds.size) g.tap = { kind: h.kind, until: at + TAP_HOLD_S * 1000 };
+}
+/* Where the camera should look now: the newest held press, else a live tap's, else ahead (null). */
+export function wanted(g, at) {
+  let k = null;
+  for (const h of g.holds.values()) k = h.kind;
+  if (k) return k;
+  if (g.tap && at < g.tap.until) return g.tap.kind;
+  g.tap = null;
+  return null;
+}
+/* The signed shortest turn from a to b, degrees. */
+export const turn = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
+/* One frame: ease the yaw toward the wanted direction's and the camera's distance toward the lens's (SIDE_BACK at most to the side). `lens` is lowcam.js's for the car. Returns { yaw, back, kind }. */
+export function stepGlance(g, dt, at, lens) {
+  const kind = wanted(g, at), target = kind ? YAW[kind] : 0;
+  const wantBack = kind === "left" || kind === "right" ? Math.min(lens.back, SIDE_BACK) : lens.back;
+  const k = dt > 0 ? 1 - Math.exp(-dt / TAU) : 0;
+  const d = turn(g.yaw, target);
+  g.yaw = Math.abs(d) < 0.05 ? target : g.yaw + d * k;
+  g.back = g.back == null ? wantBack : Math.abs(wantBack - g.back) < 0.01 ? wantBack : g.back + (wantBack - g.back) * k;
+  return { yaw: g.yaw, back: g.back, kind };
+}
+/* The lens the low camera is given this frame: the car's own, at the glance's distance. */
+export const glanceLens = (lens, back) => (back == null || back === lens.back ? lens : { ...lens, back });

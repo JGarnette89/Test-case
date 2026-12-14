@@ -61,12 +61,13 @@ export function screenOf(camera, size, x, y, z, out = [0, 0]) {
 /* THE LOW CHASE CAMERA (slice 30, lowcam.js LOW_CAM): a perspective camera LOW_CAM.up m above the car and LOW_CAM.back m behind it along its heading, looking at the ground LOW_CAM.look m ahead of the car. `heading` is the car's, in degrees,
    in the sim's frame (forward is (cos, sin) in x, y); `car` is { x, y, z }. Only the Endless screen with the switch on builds one: nothing else constructs a perspective camera. */
 export const newLowCamera = () => new PerspectiveCamera(LOW_CAM.fov, 1, 0.5, 1000);
-export function applyLowView(camera, { car, heading, size, far = 1000 }) {
+/* `lens` (slice 34): lowcam.js's own numbers for a car, RIG_CAM for the truck; LOW_CAM when absent. */
+export function applyLowView(camera, { car, heading, size, far = 1000, lens = LOW_CAM }) {
   const a = (heading * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), z = car.z ?? 0;
-  camera.fov = LOW_CAM.fov; camera.aspect = size.w / size.h; camera.near = 0.5; camera.far = far;
-  camera.position.set(car.x - c * LOW_CAM.back, z + LOW_CAM.up, car.y - s * LOW_CAM.back);
+  camera.fov = lens.fov; camera.aspect = size.w / size.h; camera.near = 0.5; camera.far = far;
+  camera.position.set(car.x - c * lens.back, z + lens.up, car.y - s * lens.back);
   camera.up.set(0, 1, 0);
-  camera.lookAt(car.x + c * LOW_CAM.look, z, car.y + s * LOW_CAM.look);
+  camera.lookAt(car.x + c * lens.look, z, car.y + s * lens.look);
   camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
   return camera;
 }

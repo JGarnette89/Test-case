@@ -69,7 +69,18 @@ export const CARS = Object.fromEntries(SPEC.map((c) => {
   const top = c.topKmh / KMH, d = deriveCar(top, c.stated, c.drag);
   return [c.id, Object.freeze({ ...c, top, A0: d.A0, P: d.P, exact: d.exact, t100: Math.round(t100Of(d.A0, d.P, c.drag) * 10) / 10 })];
 }));
+/* THE 53-FOOT RIG (slice 34; Jay, 4 December: "For now I'd just like to see how the trucks are to drive, if it's fun we could expand to a delivery mode complete with backing"). One more choice in Endless and nothing more: the run, the waves,
+   the chain, the horn and the end are a car's. Every number [invented, for Jay] (WORK-game-slice34.md section 2): top 120 km/h, 0-100 in 28 s, drag 0.0005 (the spec's "the Economy tier's order or more": at the Economy's own 0.0004 the stated 28 s is under what the power allows, 28.7 s and `exact` false [M, deriveCar];
+   at 0.0005 `exact` is true, A0 1.88 m/s^2 [M]), brake 4.5 m/s^2, grip 3.5 m/s^2 (0.36 g: a loaded trailer's
+   rollover margin, not a tyre's). P and A0 derived by deriveCar as the cars' are. KEPT OUT OF THE FIFTEEN'S ARITHMETIC: not in CAR_IDS, not in the bars' span (its bars are on the cars' scales, held at BAR_FLOOR where it is below
+   the slowest car), not a tier. Its body is sim/rig.js RIG. */
+export const RIG_ID = "rig";
+const RIG_SPEC = { id: RIG_ID, tier: null, tierId: "rig", tierName: "Truck", lead: "rig", name: "53-ft rig", stated: 28, topKmh: 120, drag: 0.0005, brake: 4.5, grip: 3.5, colour: "#c8322b", trailer: "#f2f2ee", rig: true };
+CARS[RIG_ID] = (() => { const top = RIG_SPEC.topKmh / KMH, d = deriveCar(top, RIG_SPEC.stated, RIG_SPEC.drag); return Object.freeze({ ...RIG_SPEC, top, A0: d.A0, P: d.P, exact: d.exact, t100: Math.round(t100Of(d.A0, d.P, RIG_SPEC.drag) * 10) / 10 }); })();
+export const isRig = (id) => id === RIG_ID;
 export const CAR_IDS = SPEC.map((c) => c.id);
+/* Everything the choice offers and keeps a best for: the fifteen, then the rig (slice 34). */
+export const CHOICE_IDS = [...CAR_IDS, RIG_ID];
 export const DEFAULT_CAR = "fastback";
 export const LAST_CAR_KEY = "yourturn.endless.car";
 /* A car's best distance, slice 26 to 30's key, in metres: RETIRED in slice 31, which keeps the best SCORE instead (scoreKeyOf) and drops these (OLD_BEST_KEYS) [Jay, 7 December: "Don't worry about preserving the best score"]. */
@@ -93,10 +104,13 @@ export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX,
 /* A car's bars, each scaled across all fifteen: 0.12 for the lowest, 1 for the highest. */
 const span = (f) => { const v = SPEC.map(f); return [Math.min(...v), Math.max(...v)]; };
 const RANGE = { speed: span((c) => c.topKmh), braking: span((c) => c.brake), handling: span((c) => c.grip) };
+/* BAR_FLOOR (slice 34): the rig is below every car on all three scales, and a bar is never drawn shorter than this [invented, for Jay]; the fifteen never reach it, so theirs are unchanged. */
+export const BAR_FLOOR = 0.04;
+const bar = (x) => Math.max(BAR_FLOOR, x);
 export const barsOf = (c) => ({
-  speed: 0.12 + 0.88 * (c.topKmh - RANGE.speed[0]) / (RANGE.speed[1] - RANGE.speed[0]),
-  braking: 0.12 + 0.88 * (c.brake - RANGE.braking[0]) / (RANGE.braking[1] - RANGE.braking[0]),
-  handling: 0.12 + 0.88 * (c.grip - RANGE.handling[0]) / (RANGE.handling[1] - RANGE.handling[0]),
+  speed: bar(0.12 + 0.88 * (c.topKmh - RANGE.speed[0]) / (RANGE.speed[1] - RANGE.speed[0])),
+  braking: bar(0.12 + 0.88 * (c.brake - RANGE.braking[0]) / (RANGE.braking[1] - RANGE.braking[0])),
+  handling: bar(0.12 + 0.88 * (c.grip - RANGE.handling[0]) / (RANGE.handling[1] - RANGE.handling[0])),
 });
 /* The speed to hand the HUD's slider for v: its maintain band is drawn with the old car's drag (iso/hud.js), so a car's speed is shown as the speed whose OLD resistance equals the car's at v. */
 export function hudSpeed(car, v) {

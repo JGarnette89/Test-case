@@ -1016,6 +1016,13 @@ export function drawFrame(ctx, canvas, scene, { audit = false, batchMarkings = t
        world is sorted by. */
     /* A BUS (sim/buses.js): one long box in its livery, a dark band of
        windows along it, from the vehicle's own dimensions. */
+    /* SLICE 34, THE RIG (game/rigdraw.js): the trailer one long white box; the tractor a tall cab in its paint at the front of its own length, the rest under the trailer's nose. */
+    if (a.kind === "trailer" || a.kind === "rigcab") {
+      const L = a.length ?? 6.5, W = a.width ?? 2.6, H = a.height ?? 3.6, cabL = 3.0;
+      const box = boxCorners(at, deg, 0, a.kind === "trailer" ? { l: L, w: W, h: H } : { l: cabL, w: W - 0.1, h: H, back: -(L - cabL) / 2 }, 0, null);
+      items.push({ layer: 1, key: carKey(at), tag: audit && { kind: "car", id: a.id ?? a.n, at }, paint: () => { paintShadow(ctx, view, at, deg, L, W); paintBox(ctx, view, box, a.kind === "trailer" ? "#f2f2ee" : colour, EDGE_VEHICLE); } });
+      return;
+    }
     if (a.kind === "bus") {
       const L = a.length ?? 12.2, W = a.width ?? 2.6, H = a.height ?? 3.2;
       const bmx = a.body ? { ...a.body, drop: dropFor(at, deg, 0, a.body, [[{ l: L, w: W, h: H }, 0]]) } : null;

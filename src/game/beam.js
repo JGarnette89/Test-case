@@ -29,7 +29,7 @@ export const OFF_ROUTE_M = 0.6, OFF_ROUTE_DEG = 8;
 const RAYS_LIT = 36;         // uniform rays of the lit polygon; its corner rays are exact whatever this is [instrument]
 const AROUND = 6;            // m beyond the reach within which another vehicle's footprint can still cast on the beam [instrument]
 
-const isVehicle = (p) => !p.ped;
+const isVehicle = (p) => !p.ped && !p.trailer;   // the rig's trailer (slice 34) has no head lamps
 
 /* One beam per vehicle pose: { id, mode ("route" | "heading"), v, reach, nose, k, route, from, end, pts }. `poses` are the drawn poses ({ id, x, y, z, heading (degrees), length, width, ped }); `world` supplies each one's
    speed and place on its route (a parked car has none: it is at rest on its heading). `pts` are the beam's centre line from the nose, { x, y, z, h } with h in radians, STEP_M apart. */

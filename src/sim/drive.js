@@ -35,6 +35,7 @@ import { playerPoseOn } from "./pose.js";
 import { locate, lanesAt } from "./locate.js";
 import { pavedAt } from "./surface.js";
 import { judgeTurn, yawRateFor, V_MAX, BACK_V } from "./player.js";
+import { stepTrailer, trailerStandIn, overallOf } from "./rig.js";
 
 const LANE = 3.6;
 const LAUNCHED = 1.5;        // m/s: moving off, as crossing.js has it
@@ -209,6 +210,11 @@ function waitingLeftOf(world, me, path, waitAt) {
 }
 
 export function stepDriver(me, input, world, dt = DT) {
+  /* SLICE 34: a player with a body (sim/rig.js) has its trailer stepped in the same tick, from the tractor before and after; with none, the old expressions. */
+  if (me.body) return stepTrailer(me, stepDriverOnly(me, input, world, dt), world.course);
+  return stepDriverOnly(me, input, world, dt);
+}
+function stepDriverOnly(me, input, world, dt) {
   if (!world.realPos) return stepOnRoute(me, input, world, dt);
   const next = me.noLane ? stepNoLane(me, input, world, dt) : settle(stepOnRoute(me, input, world, dt), world);
   return { ...next, shadows: shadowsOf(world.course, next) ?? undefined };
@@ -523,16 +529,20 @@ export const START_NEAR = 12;   // m: a car's length and a half each way and the
 export function placePlayer(world, me) {
   const p = driverPose(me, world.course);
   const h = (p.heading * Math.PI) / 180, fx = Math.cos(h), fy = Math.sin(h);
+  /* SLICE 34: a rig (sim/rig.js) is cleared along its whole length: "near" is near any point of its axis, from the cab's centre back to the trailer's rear, and a car behind must be able to stop for the trailer's tail.
+     With no body `back` is 0 and both tests are the old ones. */
+  const back = me.body ? overallOf(me.body) - me.body.tractor.length / 2 : 0;
   const clearOf = (a) => {
-    const q = poseOf(world, a), dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+    const q = poseOf(world, a), dx = q.x - p.x, dy = q.y - p.y;
+    const along = dx * fx + dy * fy, across = Math.abs(-dx * fy + dy * fx);
+    const d = back ? Math.hypot(along > 0 ? along : along < -back ? along + back : 0, across) : Math.hypot(dx, dy);
     if (Math.abs((q.z ?? 0) - p.z) > 4) return true;   // a deck above or a road beneath
     if (d < START_NEAR) return false;
-    const along = dx * fx + dy * fy, across = Math.abs(-dx * fy + dy * fx);
     const sameWay = Math.cos((((q.rot ?? q.heading ?? 0) - p.heading) * Math.PI) / 180) > 0.7;
     if (!sameWay || along >= 0 || across > 2 * LANE) return true;
     const v = a.v ?? 0, brake = a.brake ?? 2.7;
     const reach = v * REACTION_FLOOR + stoppingRoom(v, brake) + wantedGap({ ...a, v }, { v: 0 }) + CAR.length;
-    return -along > reach;
+    return -along - back > reach;
   };
   return withDriver({ ...world, actors: world.actors.filter((a) => a.player || clearOf(a)) }, me);
 }
@@ -541,15 +551,17 @@ export function placePlayer(world, me) {
    see, replacing the last tick's copy. */
 export function withDriver(world, me) {
   const others = world.actors.filter((a) => !a.player);
+  /* SLICE 34: a rig's trailer is in the world as a stand-in where its centre is (sim/rig.js trailerStandIn), after the player's own actor. */
+  const tr = me.body ? trailerStandIn(me, world.course) : null;
   /* With the real position on: where the body is, for the traffic (shadowsOf).
      The player's own actor stays first of the player's, so whoever looks for
      "the player" finds the car and not a stand-in. */
-  if (!me.noLane && !me.shadows) return { ...world, actors: [...others, me] };
+  if (!me.noLane && !me.shadows) return { ...world, actors: tr ? [...others, me, tr] : [...others, me] };
   const real = playerPoseOn(world.course, me);
   const stand = (me.shadows ?? []).map((sh, i) => ({ id: `${me.id}~${i}`, player: true, shadow: true, shadowOf: me.id, noRight: true, n: -1,
     k: sh.k, route: sh.route, s: sh.s, v: sh.v, a: 0, off: 0, psi: 0, yaw: 0, noLane: true, at: real,
     stoppedAt: null, going: sh.v > 1.5, accepted: sh.v > 1.5, signal: null, honkAt: me.honkAt ?? null }));
-  return { ...world, actors: [...others, me.noLane ? { ...me, offLane: true } : me, ...stand] };
+  return { ...world, actors: [...others, me.noLane ? { ...me, offLane: true } : me, ...stand, ...(tr ? [tr] : [])] };
 }
 
 /* What the player is about to do, for the screen to say so: the kind

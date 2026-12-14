@@ -45,7 +45,7 @@ export function newTrails(scene) {
       const L = timeLook(time);
       let n = 0;
       for (const a of poses) {
-        if (a.ped || a.crashed || a.x == null) continue;
+        if (a.ped || a.crashed || a.x == null || a.kind === "rigcab") continue;   // the rig's cab (slice 34): its tail lamps are under the trailer, which draws the rig's trail
         let h = hist.get(a.id);
         if (!h) { h = []; hist.set(a.id, h); }
         if (!h.length || t > h[h.length - 1].t) h.push({ t, x: a.x, y: a.y, z: a.z ?? 0 });
@@ -54,7 +54,7 @@ export function newTrails(scene) {
         const hd = ((a.heading ?? 0) * Math.PI) / 180, c = Math.cos(hd), s = Math.sin(hd), L = a.length ?? 4.5, W = a.width ?? 1.8;
         const k = a.brakeLamp ? 1.5 : 1;
         if (!L.trails) continue;
-        const back = wasAt(h, t, a.player ? RASTER.trailS / 2 : RASTER.trailS);
+        const back = wasAt(h, t, a.player || a.trailer ? RASTER.trailS / 2 : RASTER.trailS);   // the rig's trailer is the player's own too
         if (!back) continue;
         const dx = back.x - a.x, dy = back.y - a.y, dz = back.z - (a.z ?? 0);
         if (dx * dx + dy * dy < 0.25) continue;   // under half a metre: standing, or nearly
