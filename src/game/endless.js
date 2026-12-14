@@ -29,7 +29,8 @@ import { LANE } from "../map/format.js";
 import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 import { zoomFor, LEAD_MAX } from "../iso/chase.js";
 import { groundAt, CENTRE_Y } from "../iso/freecam.js";
-import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf } from "./cars.js";
+import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf, isRig } from "./cars.js";
+import { withRig } from "../sim/rig.js";
 import { newChainState, chainObserve } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
 
@@ -149,6 +150,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR } = {}) {
   const L = levelOf(wave);
   let world = { ...r.world, hornYield: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT };
   let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
+  if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   world = { ...placePlayer(world, me), shapeSight: sightFor(car), shapeBehind: behindFor(sightFor(car)) };
   return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [], ...newChainState() };

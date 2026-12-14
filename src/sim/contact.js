@@ -27,6 +27,7 @@ import { contactWith } from "./parking.js";
 import { pedAt, strikePed } from "./peds.js";
 import { poseOnGraph } from "./graph.js";
 import { DT } from "./traffic.js";
+import { bodyParts, tractorPose } from "./rig.js";
 
 /* Flagged design constants. */
 export const REARM = 2;            // s apart before the same partner can be a new contact
@@ -38,14 +39,14 @@ const LANE = 3.6, MARGIN = 0.02;
 /* STRUCK FROM BEHIND: the other car behind the player's middle, pointing the
    same way within 45 degrees, closing on them, the player within their lane
    and not just arrived in it. */
-export function rearStruck(me, mine, q, v, t) {
+export function rearStruck(me, mine, q, v, t, halfW = HALF_W) {   // `halfW`: the player's own half-width (slice 34, a rig's cab); absent, the car's
   const h = (mine.heading * Math.PI) / 180, dx = q.x - mine.x, dy = q.y - mine.y;
   if (me.backing) return false;   // reversing into them is the player's doing
   if (dx * Math.cos(h) + dy * Math.sin(h) >= 0) return false;
   const c = Math.cos((((q.heading - mine.heading) * Math.PI) / 180));
   if (c < Math.SQRT1_2) return false;
   if (v * c - (me.v ?? 0) <= 0.5) return false;
-  if (Math.abs(me.off ?? 0) > LANE / 2 - HALF_W) return false;
+  if (Math.abs(me.off ?? 0) > LANE / 2 - halfW) return false;
   return t - (me.laneAt ?? -Infinity) >= CHANGED_WITHIN;
 }
 
@@ -85,7 +86,8 @@ const closingSpeed = (me, mine, q, v) => {
 /* After a tick: { world, hit, fresh, solids }. `hit` is true only on the tick
    of a new contact. A world nobody has touched is the same world. */
 export function playerContact(w, me) {
-  const mine = driverPose(me, w.course);
+  /* SLICE 34: the player's solid is every part of its body (sim/rig.js): a rig's cab at its own size and its trailer at its own pose, the cab first. With no body, the car's pose alone, as before. */
+  const parts = me.body ? bodyParts(me, w.course) : null, mine = parts ? parts[0] : driverPose(me, w.course), halfW = me.body ? me.body.tractor.width / 2 : HALF_W;
   const was = w.touches ?? null, now = {};
   const fresh = [], solids = [];
   const seen = (id) => was && was[id] != null && w.t - was[id] < REARM;
@@ -93,27 +95,28 @@ export function playerContact(w, me) {
     if (a.player) continue;
     const p = poseOf(w, a);
     const q = { x: p.x, y: p.y, z: p.z ?? 0, heading: p.rot, length: p.length, width: p.width };
-    if (!touching(mine, q)) continue;
+    const part = parts ? parts.find((m) => touching(m, q)) : touching(mine, q) ? mine : null;
+    if (!part) continue;
     solids.push(q);
     now[a.id] = w.t;
     if (seen(a.id)) continue;
     const v = a.v ?? 0, layout = w.course.at[me.k ?? 0].layout;
     const owed = owedBy(me, a, layout);
     /* A car changing lane into them, with the player holding theirs, owes them the lane. */
-    const cutIn = !!a.lc && !a.lc.abort && Math.abs(me.off ?? 0) <= LANE / 2 - HALF_W && w.t - (me.laneAt ?? -Infinity) >= CHANGED_WITHIN;
-    const cs = closingSpeed(me, mine, q, v);
-    const notTheirs = owed ? owed === "other" : cutIn || rearStruck(me, mine, q, v, w.t);
-    fresh.push({ kind: "car", id: a.id, closing: cs, atFault: !notTheirs, why: owed ? "right of way" : cutIn ? "cut in" : notTheirs ? "from behind" : null });
+    const cutIn = !!a.lc && !a.lc.abort && Math.abs(me.off ?? 0) <= LANE / 2 - halfW && w.t - (me.laneAt ?? -Infinity) >= CHANGED_WITHIN;
+    const cs = closingSpeed(me, part, q, v);
+    const notTheirs = owed ? owed === "other" : cutIn || rearStruck(me, part, q, v, w.t, halfW);
+    fresh.push({ kind: "car", id: a.id, closing: cs, atFault: !notTheirs, why: owed ? "right of way" : cutIn ? "cut in" : notTheirs ? "from behind" : null, ...(parts ? { part: part === parts[0] ? "tractor" : "trailer" } : {}) });
     w = crashWith(w, a.id, { x: p.x, y: p.y, z: p.z ?? 0 }, "player", notTheirs ? a.id : "player", cs);
   }
-  const parked = w.parked ? contactWith(w.course, w.parked, mine, touching) : null;
+  const parked = w.parked ? (parts ? parts.map((m) => contactWith(w.course, w.parked, m, touching)).find(Boolean) ?? null : contactWith(w.course, w.parked, mine, touching)) : null;
   if (parked) {
     solids.push(parked);
     now[parked.id] = w.t;
     if (!seen(parked.id)) fresh.push({ kind: "parked", id: parked.id, closing: me.v ?? 0, atFault: true });
   }
   /* A person is not solid, and pedAt never returns somebody already struck. */
-  const struck = pedAt(w, mine);
+  const struck = parts ? parts.map((m) => pedAt(w, m)).find(Boolean) ?? null : pedAt(w, mine);
   if (struck) { fresh.push({ kind: "person", id: struck, closing: me.v ?? 0, atFault: true }); w = strikePed(w, struck); }
   /* Who is held: this tick's, and anybody touched lately. */
   if (was) for (const id in was) if (now[id] == null && w.t - was[id] < REARM) now[id] = was[id];
@@ -141,7 +144,7 @@ export function afterContact(me, c, world) {
   if (c.fresh?.length) out = { ...out, a: 0, shakenUntil: world.t + CRASH_CLEAR };
   for (const q of c.solids ?? []) {
     for (let i = 0; i < 3; i++) {
-      const mine = driverPose(out, world.course), sep = separation(mine, q);
+      const mine = out.body ? tractorPose(out, world.course) : driverPose(out, world.course), sep = separation(mine, q);   // a rig is pushed out by its cab alone (slice 34): a solid only the trailer touches moves nothing
       if (!sep) break;
       /* On no lane (drive.js) the car's pose is its own, in the world: pushed out there. */
       if (out.noLane && out.at) {

@@ -151,3 +151,33 @@ Both are in `src/game/sideways.js`, and their lines are in `tools/verify-sideway
   - Hold the finger toward an edge. Print where the tractor and the trailer each leave the paved road, and how long after the hold began [M]. There is no bar [for Jay]; the old steering lets any car leave the road.
   - In a lane change, the trailer stays within 0.3 m of the tractor's lane once the change ends. Unchanged from section 5.
 - **Amendment 1 items 1 and 3 still stand:** the checks go in `tools/verify-truck.mjs`, and verify-endless is at its cap. verify-sideways no longer exists.
+
+---
+
+## Inventory (the build, 14 December): every reader of the player's size
+
+Searched src/sim and src/game for CAR.length / CAR.width, HALF_W, DISC_AT / DISC_R, vehicleOf / lenOf, START_NEAR, FOLLOWS_CLOSE, HALF_LEN, WHEELBASE. Readers that only ever see traffic actors (buses.js, corner.js, courtesy.js, intersection.js, most of crossing.js and lanechange.js) read `vehicleOf(a)` of the car in front of them; they now get the rig's size wherever the rig is that car, through the one change in row 1, and are not listed one by one. 21 readers; 12 changed, 9 left.
+
+| file:line | what it reads | does a 20 m rig need it changed? | how |
+|---|---|---|---|
+| sim/traffic.js vehicleOf | `VEHICLES[a.kind]`, car when absent | yes: the traffic must see a 6.5 m cab, not a 4.5 m car | `a.dims` first, then the kind's row (no new VEHICLES row, so verify-body needs no BODY row and the traffic never spawns one) |
+| sim/crossing.js:3231 poseOf | the player's pose and `vehicleOf(actor)` | no: reads the dims; the trailer stand-in's `noLane` + `at` gives its own pose | none |
+| sim/drive.js stepDriver | steps the player | yes: the trailer's heading is stepped in the same tick | `stepTrailer` after the tractor, rig.js (tractrix) |
+| sim/drive.js withDriver | appends the player | yes: the traffic must see the trailer | appends `trailerStandIn` (player, shadow, noRight, on the lane its centre is in) |
+| sim/drive.js:528-544 placePlayer, START_NEAR | clear start around the player's centre | yes: clear of the whole rig | nearest distance to the body's axis segment, and the reach test from the trailer's rear |
+| sim/contact.js:90 playerContact | `driverPose`, `touching` | yes: both bodies are solid | every part (cab, trailer) tested; the contact says which part; parked cars and people too |
+| sim/contact.js:42,106 rearStruck, cut-in | HALF_W | yes: a 2.6 m cab | the body's half-width passed in |
+| sim/contact.js afterContact | push-out of the player | not for this slice | the cab alone is pushed out; a trailer touch still ends the run (it is a contact) |
+| sim/player.js:417 discs | the pose's length | no: a pose longer than 4.5 m already chains discs | none (the cab and trailer poses carry their lengths) |
+| sim/player.js:353 | HALF_W, the lane line crossing | no for this slice: only marks when the body is across a line | left: the cab is across 0.4 m sooner than it says |
+| game/endless.js onPaved | the cab's route offset | no: the run ends when the TRACTOR leaves the road; the trailer is not judged in this slice | left; verify-truck section 8 prints both |
+| game/endless.js:105 aheadOf, drive.js:674 headwayOf | `lenOf(me)` | no: reads the dims (6.5 m) | none |
+| game/merge.js:68,75 | `lenOf(me)` about the cab's centre | yes in principle (a car behind should be judged from the trailer's rear) | left: Endless's slip road is the only merge, and the swimmer passes; said in the report |
+| game/highway.js gapOpen (lanechange.js gapFor) | the player as a car-sized twin | yes in principle (the trailer needs a longer gap behind) | left: the player judges their own gap; the stand-in moves lanes with the trailer's centre |
+| game/chain.js:135 near misses | `poseOf` | no: the cab's size; a trailer near miss does not score | left |
+| game/lowcam.js HALF_LEN, LOW_CAM | the car's half-length and the camera | yes: the camera sat inside the trailer | RIG_CAM (10 m up, 24 m back), the haze from the cab's 3.25 m nose |
+| game/HighwayRun.js the player's draw entry | `actorsOf`'s one entry | yes | game/rigdraw.js: the cab ("rigcab") at its size, the trailer its own entry |
+| game/three/actors.js buildVehicle | kind, length, width | yes | "rigcab" and "trailer" kinds; a trailer has no head lamps |
+| iso/draw.js (2D look) | kind, a car's fixed box | yes | "rigcab" and "trailer" drawn as boxes of their own sizes |
+| game/beam.js beamsOf | every vehicle pose | yes: a trailer has no head lamps | the trailer is skipped |
+| game/Game.jsx CarChoice, cars.js barsOf | the fifteen | yes: the rig is offered on its own row | CHOICE_IDS, its own score key, bars floored at 0.04 |

@@ -18,7 +18,7 @@
    Usage: node tools/verify-endless.mjs [sections, e.g. 2 5]   (sections need the runs they read; all of them are made lazily)
    ===================================================================== */
 import { newEndless, enTick, levelOf, waveAt, kmOf, betterBest, onPaved, BEST_KEY, WAVE_S, endlessZoom, SIGHT_GAME } from "../src/game/endless.js";
-import { CARS, CAR_IDS, DEFAULT_CAR, LAST_CAR_KEY, OLD_BEST_KEYS, bestKeyOf, scoreKeyOf, inputsOf, dropOldBests } from "../src/game/cars.js";
+import { CARS, CAR_IDS, RIG_ID, DEFAULT_CAR, LAST_CAR_KEY, OLD_BEST_KEYS, bestKeyOf, scoreKeyOf, inputsOf, dropOldBests } from "../src/game/cars.js";
 import { hwTick, newHighway } from "../src/game/highway.js";
 import { newPlayer, stepPlayerOn, V_MAX, GRIP, BRAKE_MAX } from "../src/sim/player.js";
 import { highwayType, HIGHWAY_LEVELS, laneState, gapOpen, viewCone, inPolygon, footprintOf, eyeAt } from "../src/game/highway.js";
@@ -304,7 +304,9 @@ if (on(7)) {
   const buttons = [...choice.matchAll(/<button[^>]*style="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].map((x) => ({ h: Number(/min-height:(\d+)px/.exec(x[1])?.[1] ?? 0), text: x[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(), html: x[2] }));
   const carBtns = buttons.filter((b) => CAR_IDS.some((id) => b.text.startsWith(CARS[id].name + " ")));
   const rows = (choice.match(/grid-template-columns:repeat\(3/g) ?? []).length;
-  check(carBtns.length === 15 && buttons.length === 16 && rows === 5, `the case arose: the car choice renders ${carBtns.length} car cards in ${rows} rows of three, and one more button (${buttons.length} in all)`);
+  /* REVISED slice 34: a sixth row holds the truck's one card, so 15 car cards, the truck and Back make 17 buttons */
+  const rigBtns = buttons.filter((b) => b.text.startsWith(CARS[RIG_ID].name + " "));
+  check(carBtns.length === 15 && rigBtns.length === 1 && buttons.length === 17 && rows === 6, `the case arose: the car choice renders ${carBtns.length} car cards and ${rigBtns.length} truck card in ${rows} rows of three, and one more button (${buttons.length} in all)`);
   check(carBtns.every((b) => b.h >= 44), `each car card is at least 44 px tall (${[...new Set(carBtns.map((b) => b.h))].join(", ")} px)`);
   check(CAR_IDS.every((id) => carBtns.some((b) => b.text.startsWith(CARS[id].name + " ") && b.text.includes(`${Math.round(CARS[id].top * 3.6)} km/h`) && b.text.includes(`0-100 in ${CARS[id].t100.toFixed(1)} s`))), "each card shows the car's name, its top speed in km/h and its 0-100 time");
   check(carBtns.every((b) => /SPD/.test(b.text) && /BRK/.test(b.text) && /HND/.test(b.text) && (b.html.match(/width:\d+%/g) ?? []).length === 3), "and three bars each, speed, braking and handling");

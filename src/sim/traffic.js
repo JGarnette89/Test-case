@@ -193,7 +193,8 @@ export const VEHICLES = {
      the people standing in it. */
   bus: { length: 12.2, width: 2.6, height: 3.2, accel: 1.0, brake: 1.8, most: 6.0, cap: 1.0, lateral: 0.6 },
 };
-export const vehicleOf = (a) => VEHICLES[a?.kind] ?? VEHICLES.car;
+/* `dims` (slice 34, sim/rig.js): the player's own body as data -- the rig's tractor, or the trailer's stand-in -- read before the kind, so the traffic sees their size. Never set on the traffic's own arrivals; absent, the old expression. */
+export const vehicleOf = (a) => a?.dims ?? VEHICLES[a?.kind] ?? VEHICLES.car;
 export const lenOf = (a) => vehicleOf(a).length;
 export const widthOf = (a) => vehicleOf(a).width;
 /* Bumper to bumper, for `back` following `front` in one lane, centres `d`

@@ -111,7 +111,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       if (trails) trails.mesh.visible = nr && raster.ok;
       if (low) {
         lowCamera ??= newLowCamera();
-        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size, far: low.fogFar + 100 });
+        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size, far: low.fogFar + 100, ...(low.lens ? { lens: low.lens } : {}) });
         scene.fog.near = nr && raster.ok ? 1e6 : low.fogNear; scene.fog.far = nr && raster.ok ? 1e6 + 1 : low.fogFar;
       } else {
         applyView(camera, { k: p.k, cam: p.cam, rot: p.rot, size, offset: p.offset });
