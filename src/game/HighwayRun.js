@@ -106,6 +106,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
   canvas.addEventListener("pointerdown", onDown); canvas.addEventListener("pointermove", onMove); canvas.addEventListener("pointerup", onUp); canvas.addEventListener("pointercancel", onUp);
   win?.addEventListener("keydown", onKey); win?.addEventListener("keyup", onKey);
   const stop = () => {
+    if (stopped) return;   // the run's end stops the loop and the screen's cleanup calls stop again: the stage is torn down once (code review, 13 December)
     stopped = true; cancel(handle); stage?.dispose();
     canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
     win?.removeEventListener("keydown", onKey); win?.removeEventListener("keyup", onKey);

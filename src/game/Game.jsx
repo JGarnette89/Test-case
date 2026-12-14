@@ -253,6 +253,7 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
   canvas.addEventListener("pointercancel", onUp);
   win?.addEventListener("keydown", onKey);
   const stop = () => {
+    if (stopped) return;   // the end of a round stops the loop, then the screen's cleanup calls stop again: the stage is torn down once (code review, 13 December)
     stopped = true;
     cancel(handle);
     stage?.dispose();
@@ -499,7 +500,7 @@ export function runReplay({ canvas, gl = null, run, onDone, raf: schedule = requ
   const t0 = tape[0].t, t1 = tape[tape.length - 1].t;
   let start = 0, lastAt = 0, handle = 0, stopped = false, shown = null, i = 0;
   const closeRect = (size) => ({ x: size.w - CLOSE_RECT.w - CLOSE_RECT.margin, y: CLOSE_RECT.margin, w: CLOSE_RECT.w, h: CLOSE_RECT.h });
-  const stop = () => { stopped = true; cancel(handle); stage?.dispose(); canvas.removeEventListener("pointerdown", onDown); };
+  const stop = () => { if (stopped) return; stopped = true; cancel(handle); stage?.dispose(); canvas.removeEventListener("pointerdown", onDown); };
   const finish = () => { if (stopped) return; stop(); onDone(); };
   function onDown(e) {
     const b = canvas.getBoundingClientRect(), q = { x: e.clientX - b.left, y: e.clientY - b.top };
@@ -663,7 +664,8 @@ export default function Game() {
     if (frozen.current.def?.endless) {
       return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, onEnd: (v) => {
         const nb = betterBest(best, v.score);   // the best is the SCORE (slice 31, chain.js)
-        if (nb !== best) { setBests((b) => ({ ...b, [car]: nb })); writeJSON(scoreKeyOf(car), nb).catch(() => {}); }
+        /* THE STORED BEST IS READ AGAIN BEFORE IT IS WRITTEN (code review, 13 December): `best` is 0 when the read on mount failed, and a lower score then overwrote the real best. A read that fails now writes nothing. */
+        if (nb !== best) { setBests((b) => ({ ...b, [car]: nb })); readJSON(scoreKeyOf(car), null).then((was) => (Number.isFinite(was) && was >= nb ? null : writeJSON(scoreKeyOf(car), nb))).catch(() => {}); }
         setEndRes({ ...v, newBest: nb !== best && best > 0 }); setPhase("endresult");
       } });
     }

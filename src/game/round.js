@@ -507,7 +507,8 @@ export function reactionsOf(prev, world, me, def, react, { reasonOf = namesPlaye
       the car in the box may finish and nothing but its own waiting holds it;
    3. the car has a GREEN of its own (movementLight for ITS path), is not yet going, must wait for the player (crossing.js blockedBy, the question the sim asks of
       every driver) and is waiting or braking because of it (at rest, or slowing faster than IMPEDED_BRAKING over the tick).
-   Only for a round frozen in the box (def.waitIn "box"), only while the car is still in the box. Returns the car's id or null. `prev` and `now` are { me, world }. */
+   Only for a round frozen in the box (def.waitIn "box"), only while the car is still in the box; roundTick asks it only while the player is still waiting there
+   (not once GO is given). Returns the car's id or null. `prev` and `now` are { me, world }. */
 export function impededBy(prev, now) {
   const { me, world } = now, L = layoutOf(world, me), path = pathOf(world, me);
   if (!L?.signal || !path || me.k == null || !(me.s > path.stopAt && me.s < path.clearAt)) return null;
@@ -578,8 +579,11 @@ export function roundTick(rs, { held } = {}) {
     }
   }
 
-  /* IMPEDED FROM THE BOX (above): once, the first tick it is so, from the freeze to the end. */
-  if (def.waitIn === "box" && !rs.events.some((e) => e.id === "impededFromBox")) {
+  /* IMPEDED FROM THE BOX (above): once, the first tick it is so, WHILE THE PLAYER IS STILL WAITING (holding) in the box. Jay's ruling is SITTING in the
+     intersection after the light ends; once GO is given the car is driving out, and a cross driver whose green comes while it clears is waiting for a car
+     that is leaving, which is the light working, not a fault. Before this (code review, 13 December) the check ran from the freeze to the end, and a GO on
+     the amber faulted a car that was moving at 6 m/s and 2 m from clear (arterial-left seed 68): 0 stars. tools/verify-reviewfixes.mjs section 1 holds it. */
+  if (def.waitIn === "box" && rs.phase === "waiting" && !rs.events.some((e) => e.id === "impededFromBox")) {
     const by = impededBy(prev, { me, world });
     if (by) events.push({ id: "impededFromBox", t: world.t, severity: IMPEDED_SEVERITY, praise: false, by });
   }
@@ -685,7 +689,11 @@ export function verdictOf(rs) {
   const tStars = timingStars(t);
   if (delay != null && delay >= UNDUE - EPS) faults.push({ id: "undueDelay", count: 1, severity: UNDUE_SEVERITY, words: faultWords("undueDelay") });
   /* THREADED: went before the first opening and nobody had to answer it: no forced braking, no failure to yield, no contact. */
-  if (t?.kind === "early" && !t.missedGap && rs.end?.why === "through" && !faults.some((f) => ["forcedBrake", "failedToYield", "collision", "struckPerson"].includes(f.id)) && praiseWords("threaded")) praise.push({ id: "threaded", count: 1, words: praiseWords("threaded") });
+  /* PRAISE ONLY ON A CLEAN ROUND (code review, 13 December): "Threaded the needle" stood beside "You entered the intersection on a red light", and "Right on time" beside a
+     fault, on a card that scored 0 [M: 26 times on arterial-arrow]. Either praise now needs a round with no fault at all; the notes (missedGap) are not faults.
+     tools/verify-reviewfixes.mjs section 4 holds it. */
+  const clean = faults.length === 0;
+  if (clean && t?.kind === "early" && !t.missedGap && rs.end?.why === "through" && praiseWords("threaded")) praise.push({ id: "threaded", count: 1, words: praiseWords("threaded") });
   if (t?.missedGap) notes.push({ id: "missedGap", count: 1, words: faultWords("missedGap") });
   /* THE HAZARD'S VERDICT (slice 8): a strike is the sim's own struckPerson (stars 0 below: the round ends in contact); a stop short of the person is
      the praise, whatever the reaction time, which is information and not a fault [invented, for Jay]. The reaction runs from the tick the person
@@ -698,6 +706,6 @@ export function verdictOf(rs) {
   const through = rs.end?.why === "through";
   const byFaults = !through || worst >= 5 ? 0 : worst >= 3 ? 1 : worst >= 1 ? 2 : 3;
   const stars = Math.min(byFaults, tStars);
-  if (through && tStars === 3 && t?.kind === "inside" && praiseWords("quick")) praise.push({ id: "quick", count: 1, words: praiseWords("quick") });
+  if (clean && through && tStars === 3 && t?.kind === "inside" && praiseWords("quick")) praise.push({ id: "quick", count: 1, words: praiseWords("quick") });
   return { stars, why: rs.end?.why ?? null, faults, praise, notes, made: D.made, task: def.task, delay, timingStars: t ? tStars : null, openAtFreeze: !!D.openings?.[0] && D.openings[0].from === D.decideAt, hazard: H ? { stepAt: H.stepAt, reaction, stoppedShort: H.restShort, struck: H.struck } : null };
 }

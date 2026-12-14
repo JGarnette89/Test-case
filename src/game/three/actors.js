@@ -2,7 +2,10 @@
    THE ROAD USERS IN 3D (WORK-game-slice16 section 1): one group of code-built meshes for every vehicle and person the 2D path already draws, placed from the
    poses `actorsOf` (apps/MapRoad.jsx) hands drawFrame -- the same array, so a car is where the 2D look puts it, at the same heading, with the same body motion
    (a.body = { roll, pitch, pivot }), the same colours, brake lamps and indicators. Sized from `VEHICLES` (sim/traffic.js) through the pose's own length,
-   width and height. One group per actor, kept and reused by id; one that is not in the list is hidden, never rebuilt.
+   width and height. One group per actor, kept and reused by id; one that is not in the list is hidden, and DROPPED once it has been missing for DROP_AFTER
+   updates in a row (code review, 13 December: Endless spawns cars ahead and retires them behind for as long as a run lasts, and a hidden group is still walked
+   by three every frame and kept in `byId`, so memory and frame time grew through a run). The parts are shared geometries and materials, so dropping a group
+   frees nothing that another car uses; a car that comes back after it was dropped is simply built again.
    ===================================================================== */
 import * as THREE from "three";
 import { VEHICLES } from "../../sim/traffic.js";
@@ -141,6 +144,10 @@ function buildPerson(a) {
   return { root, body, legs, torso, s, kind: "ped" };
 }
 
+/* Updates in a row an actor may be missing from the list before its group is dropped (about two seconds at 60 frames a second). Long enough that a car that
+   blinks out of the list for a frame or two (a hand-over between nodes, a culling edge) is not rebuilt; short against an Endless run. [invented] */
+export const DROP_AFTER = 120;
+
 export function newActors(parent) {
   const group = new THREE.Group();
   group.userData.kind = "actors";
@@ -163,6 +170,7 @@ export function updateActors(A, actors, t, limit = actors.length) {
       A.group.add(e.root); A.byId.set(id, e);
     }
     seen.add(id); A.ids.push(id);
+    e.unseen = 0;
     const r = e.root;
     r.visible = true;
     r.position.set(a.x, (a.z ?? 0), a.y);
@@ -170,7 +178,12 @@ export function updateActors(A, actors, t, limit = actors.length) {
     if (a.ped) poseOfPerson(e, a, t);
     else poseOfVehicle(e, a, t, A);
   }
-  for (const [id, e] of A.byId) if (!seen.has(id)) e.root.visible = false;
+  for (const [id, e] of A.byId) {
+    if (seen.has(id)) continue;
+    e.root.visible = false;
+    e.unseen = (e.unseen ?? 0) + 1;
+    if (e.unseen >= DROP_AFTER) { A.group.remove(e.root); A.byId.delete(id); }
+  }
   A.shown = seen.size;
   return seen.size;
 }

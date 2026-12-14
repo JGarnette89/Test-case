@@ -1800,8 +1800,9 @@ console.log("\n25. SCORING BY REACTION, AND THE REASONING DRAWN (WORK-game-slice
   {
     const clean = runs.filter((e) => shut(e) && e.R.reacted.size === 0 && e.R.r.rs.end?.why === "through" && !faultIds(e).some((f) => f === "collision" || f === "struckPerson"));
     check(clean.length >= 10, `EXPOSURE: ${clean.length} GOs while the way was shut (the check's own openOf) that no entitled driver reacted to, the round through and no contact (at least 10) [M, this run]`);
-    const wrong = clean.filter((e) => faultIds(e).includes("failedToYield") || faultIds(e).includes("forcedBrake") || !praised(e, "threaded") || e.R.r.rs.decision.timing?.kind !== "early");
-    check(wrong.length === 0, `none of them has failedToYield or forcedBrake, and every one is praised "threaded" on an early GO${wrong.length ? ` -- not ${wrong.slice(0, 5).map((e) => `${tag(e.x)}[${faultIds(e)}]`).join(" ")}` : ""}`);
+    /* Praise only on a round with no fault (code review, 13 December; tools/verify-reviewfixes.mjs section 4): a clean thread that carries another mark (honkedAt, say) is not praised. */
+    const wrong = clean.filter((e) => faultIds(e).includes("failedToYield") || faultIds(e).includes("forcedBrake") || praised(e, "threaded") !== (faultIds(e).length === 0) || e.R.r.rs.decision.timing?.kind !== "early");
+    check(wrong.length === 0, `none of them has failedToYield or forcedBrake, every one is on an early GO, and every one with no fault at all is praised "threaded" (${clean.filter((e) => faultIds(e).length === 0).length}), the others not${wrong.length ? ` -- not ${wrong.slice(0, 5).map((e) => `${tag(e.x)}[${faultIds(e)}]`).join(" ")}` : ""}`);
     const types = new Set(clean.map((e) => e.x.type.id));
     check(types.size >= 3, `EXPOSURE: the clean threads come from ${types.size} round types (at least 3): ${[...types].join(", ")}`);
   }
@@ -2065,8 +2066,9 @@ console.log(`\n26. A YIELD ENTRY, AN ACCELERATION-LANE MERGE, AND A SET OF SIX (
     console.log(`        ${runs.length} runs read: eager over the ${eagerR.length} pooled seeds, a GO 1.0 s after the freeze over the ${offR.length} wait seeds and a GO 3.0 s after it over the ${lateR.length} pooled seeds [M, this run]`);
     const clean = runs.filter((e) => shut(e) && e.R.reacted.size === 0 && e.R.r.rs.end?.why === "through" && !fids(e).some((f) => f === "collision" || f === "struckPerson"));
     check(clean.length >= SIGNAL_MIN, `EXPOSURE: ${clean.length} GOs into a shut road that no entitled driver reacted to (at least ${SIGNAL_MIN}) [M, this run]`);
-    const wrongClean = clean.filter((e) => fids(e).includes("failedToYield") || fids(e).includes("forcedBrake") || !e.R.r.verdict.praise.some((q) => q.id === "threaded"));
-    check(wrongClean.length === 0, `none of them has failedToYield or forcedBrake, and each is praised "threaded"${wrongClean.length ? ` -- not ${wrongClean.slice(0, 5).map((e) => `${tag(e.x)}[${fids(e)}]`).join(" ")}` : ""}`);
+    /* Praise only on a round with no fault (code review, 13 December): see 25.1. */
+    const wrongClean = clean.filter((e) => fids(e).includes("failedToYield") || fids(e).includes("forcedBrake") || e.R.r.verdict.praise.some((q) => q.id === "threaded") !== (fids(e).length === 0));
+    check(wrongClean.length === 0, `none of them has failedToYield or forcedBrake, and each with no fault at all is praised "threaded" (${clean.filter((e) => fids(e).length === 0).length}), the others not${wrongClean.length ? ` -- not ${wrongClean.slice(0, 5).map((e) => `${tag(e.x)}[${fids(e)}]`).join(" ")}` : ""}`);
     const reacting = runs.filter((e) => e.R.reacted.size > 0);
     check(reacting.length >= SIGNAL_MIN, `EXPOSURE: ${reacting.length} GOs where an entitled driver reacted, read by the check itself (at least ${SIGNAL_MIN}) [M, this run]`);
     const noAttr = reacting.filter((e) => !same(bys(e.R.r, "failedToYield"), e.R.reacted));
