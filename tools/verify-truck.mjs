@@ -13,6 +13,7 @@
    Usage: node tools/verify-truck.mjs
    ===================================================================== */
 // check-input: ../src/game/Game.jsx
+// check-input: ../src/game/nightraster/trails.js
 import fs from "node:fs";
 import { newEndless, enTick, onPaved, shapeSteer, STEER_K } from "../src/game/endless.js";
 import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, scoreKeyOf, dropOldBests, LAST_CAR_KEY, inputsOf, barsOf } from "../src/game/cars.js";
@@ -243,6 +244,8 @@ function picture(sab = null, quiet = false) {
     check(okCab, `the cab is drawn at its own size (${cab?.kind}, ${cab?.length} m)`);
     check(okTr, `the trailer is drawn as its own entry, where rig.js puts it (${tr ? `${tr.length} m` : "none"})`);
     check(okBeam, "the cab throws a beam and the trailer none");
+    const trails = fs.readFileSync(new URL("../src/game/nightraster/trails.js", import.meta.url), "utf8");
+    check(/a\.kind === "rigcab"\) continue;/.test(trails) && /a\.player \|\| a\.trailer \? RASTER\.trailS \/ 2/.test(trails), "Night Raster: the rig's light trail comes from the trailer's tail, as short as the player's own, and none from the cab under it (source text)");
   }
   return okCab && okTr && okBeam;
 }

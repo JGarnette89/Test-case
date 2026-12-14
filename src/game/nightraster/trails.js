@@ -41,13 +41,13 @@ export function newTrails(scene) {
     update(poses, t, camera) {
       let n = 0;
       for (const a of poses) {
-        if (a.ped || a.crashed || a.x == null) continue;
+        if (a.ped || a.crashed || a.x == null || a.kind === "rigcab") continue;   // the rig's cab (slice 34): its tail lamps are under the trailer, which draws the rig's trail
         let h = hist.get(a.id);
         if (!h) { h = []; hist.set(a.id, h); }
         if (!h.length || t > h[h.length - 1].t) h.push({ t, x: a.x, y: a.y, z: a.z ?? 0 });
         while (h.length > 2 && h[1].t < t - RASTER.trailS - 0.1) h.shift();
         seen.set(a.id, t);
-        const back = wasAt(h, t, a.player ? RASTER.trailS / 2 : RASTER.trailS);
+        const back = wasAt(h, t, a.player || a.trailer ? RASTER.trailS / 2 : RASTER.trailS);   // the rig's trailer is the player's own too
         if (!back) continue;
         const dx = back.x - a.x, dy = back.y - a.y, dz = back.z - (a.z ?? 0);
         if (dx * dx + dy * dy < 0.25) continue;   // under half a metre: standing, or nearly
