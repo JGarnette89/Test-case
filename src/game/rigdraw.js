@@ -12,6 +12,6 @@ export function withRigDrawn(all, me, carry, course) {
   const t = me.body.tractor, cab = { ...all[i], kind: "rigcab", length: t.length, width: t.width, height: t.height, shape: null };
   const tp = trailerPose(carriedPlayer(me, carry), course);
   const trailer = { id: `${me.id}~trailer`, n: -1, x: tp.x, y: tp.y, z: tp.z ?? 0, heading: tp.heading, kind: "trailer", trailer: true, length: tp.length, width: tp.width, height: tp.height,
-    colour: "#f2f2ee", brakeLamp: cab.brakeLamp, blinker: cab.blinker, reversing: cab.reversing };
+    colour: "#f2f2ee", stripe: all[i].colour ?? null, brakeLamp: cab.brakeLamp, blinker: cab.blinker, reversing: cab.reversing };
   return [...all.slice(0, i), cab, trailer, ...all.slice(i + 1)];
 }
