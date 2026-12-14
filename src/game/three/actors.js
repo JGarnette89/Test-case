@@ -76,7 +76,18 @@ function buildVehicle(a) {
      about a metre is displaced along the sun by lift / tan(elevation), so it hung away from the car. A car's mass is on the road whatever the animation does: each visible body part casts
      nothing itself, and `bp` adds the same box, un-lifted and un-tilted, to the root as a caster that draws nothing (colorWrite off; a material with `visible` false casts nothing). */
   const bp = (geo, mat, sx, sy, sz, x, y, z) => { const m = part(geo, mat, sx, sy, sz, x, y, z, false); body.add(m); root.add(part(geo, SHADOW_ONLY, sx, sy, sz, x, y, z, true)); return m; };
-  if (kind === "truck") {
+  if (kind === "rigcab") {
+    /* SLICE 34, THE RIG'S TRACTOR [invented, for Jay]: a tall cab at the front in the chosen paint, a dark chassis behind it under the trailer's nose, a front axle and two rear ones. */
+    const cabL = 3.0;
+    paintParts.push(bp(GEO.box, paint, cabL, H - 0.5, W - 0.1, L / 2 - cabL / 2, 0.5 + (H - 0.5) / 2, 0));
+    bp(GEO.box, GLASS, 0.1, H * 0.25, W - 0.35, L / 2 - 0.05, H * 0.7, 0);
+    bp(GEO.box, DARK, L - cabL, 0.5, W - 0.5, -cabL / 2, 0.85, 0);
+    wheelsAt([L / 2 - 1.0, -L / 2 + 0.7, -L / 2 + 2.0]);
+  } else if (kind === "trailer") {
+    /* SLICE 34, THE RIG'S TRAILER [invented, for Jay]: a long white box on a 1.2 m deck, its tandem axle at the back. */
+    bp(GEO.box, matOf(0xf2f2ee, { metalness: 0.05 }), L, H - 1.2, W, 0, 1.2 + (H - 1.2) / 2, 0);
+    wheelsAt([-L / 2 + 1.2, -L / 2 + 2.5]);
+  } else if (kind === "truck") {
     const cabL = 2.2, boxL = L - cabL - 0.2;
     bp(GEO.box, matOf(0xe9e6df, { metalness: 0.05 }), boxL, H - 0.5, W, -L / 2 + boxL / 2, 0.5 + (H - 0.5) / 2, 0);
     paintParts.push(bp(GEO.box, paint, cabL, H * 0.8 - 0.4, W - 0.1, L / 2 - cabL / 2, 0.4 + (H * 0.8 - 0.4) / 2, 0));
@@ -116,10 +127,11 @@ function buildVehicle(a) {
   /* The lamps: white at the front, red at the back (bright when braking), amber at the four corners (lit while an indicator blinks). Low, as the 2D look sets them. */
   const ly = kind === "car" ? 0.62 : 1.0;
   for (const s of [-1, 1]) {
-    body.add(part(GEO.box, HEAD, 0.08, 0.16, 0.34, L / 2 - 0.02, ly, (s * (W - 0.7)) / 2, false));
+    if (kind !== "trailer") body.add(part(GEO.box, HEAD, 0.08, 0.16, 0.34, L / 2 - 0.02, ly, (s * (W - 0.7)) / 2, false));   // a trailer has no head lamps (slice 34)
     const tail = part(GEO.box, TAIL_OFF, 0.08, 0.16, 0.38, -L / 2 + 0.02, ly, (s * (W - 0.7)) / 2, false); body.add(tail); lamps.tail.push(tail);
     const hg = glowAt(sprites().head, LAMP.head, L / 2 + 0.08, ly, (s * (W - 0.7)) / 2), tg = glowAt(sprites().tailRun, LAMP.tailRun, -L / 2 - 0.08, ly, (s * (W - 0.7)) / 2);
-    body.add(hg, tg); lamps.headGlow.push(hg); lamps.tailGlow.push(tg);
+    if (kind !== "trailer") { body.add(hg); lamps.headGlow.push(hg); }
+    body.add(tg); lamps.tailGlow.push(tg);
     for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) {
       const b = part(GEO.box, AMBER_OFF, BLINK_BOX[0], BLINK_BOX[1], BLINK_BOX[2], x, ly - 0.02, (s * (W - BLINK_BOX[2])) / 2, false); b.userData.side = s; body.add(b); lamps.blink.push(b);
       const g = glowAt(sprites().blink, LAMP.blink, x + (x > 0 ? 0.1 : -0.1), ly - 0.02, (s * (W - BLINK_BOX[2])) / 2); g.userData.side = s; body.add(g); lamps.blinkGlow.push(g);

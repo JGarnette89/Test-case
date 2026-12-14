@@ -19,7 +19,8 @@ import { createStage } from "./three/stage.js";
 import { overlayContext, drawOverlays } from "./three/overlay.js";
 import { viewOf } from "../iso/project.js";
 import { newChase, chaseStep, zoomFor, UP_HEADING } from "../iso/chase.js";
-import { lowFog } from "./lowcam.js";
+import { lowFog, lowCamFor } from "./lowcam.js";
+import { withRigDrawn } from "./rigdraw.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects, hornRect } from "./signalbuttons.js";
@@ -135,7 +136,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1 } : highwayVerdict(hs), { tape: null, def }); return; }
 
     const me = hs.me, world = hs.world, t = world.t + owed;
-    const all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour, shape: car.lead, tier: car.tier } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks
+    let all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour, shape: car.lead, tier: car.tier } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks
+    if (hs.me.body) all = withRigDrawn(all, hs.me, owed, hs.world.course);   // slice 34: the rig's tractor and trailer (rigdraw.js)
     const p = driverPose(carriedPlayer(me, owed), world.course);
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const vs = viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
@@ -146,7 +148,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot, fogNear: haze.near, fogFar: haze.far, raster: nrOn } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot, fogNear: haze.near, fogFar: haze.far, raster: nrOn, lens: lowCamFor(hs0.car) } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) } }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });

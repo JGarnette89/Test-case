@@ -11,11 +11,17 @@
    ===================================================================== */
 import { newPlayer, stepPlayerOn } from "../sim/player.js";
 import { DT } from "../sim/crossing.js";
-import { CARS, inputsOf } from "./cars.js";
+import { CARS, inputsOf, isRig } from "./cars.js";
+import { RIG } from "../sim/rig.js";
 
 /* SLICE 32 (Jay, 9 December: "Low cam as default, need a FoV change to let the user see slightly more to the left, right and behind"; "go with the planned numbers"): 60, 2.5, 7 became 72, 3, 9. On a 412 x 915 phone held upright that is
    36 degrees across instead of 29; 3.0 m either side level with the car instead of 1.9; 9.5 m either side 20 m ahead instead of 7.0; the ground seen to 5.7 m behind the car's centre instead of 3.5 [D: pinhole geometry, the screen's aspect]. */
 export const LOW_CAM = Object.freeze({ fov: 72, up: 3, back: 9, look: 20 });   // [Jay: the planned numbers, 9 December]
+/* SLICE 34, THE RIG'S CAMERA [invented, for Jay]: with LOW_CAM the camera would sit inside the 4.1 m trailer (it reaches 17 m behind the cab's centre). So the rig's camera is high and far back, and sees over the trailer's
+   top to the road LOOK m ahead of the cab: the sight line from (-back, up) to (look, 0) clears the trailer's top (4.1 m) at the trailer's front (0.75 m behind the cab's centre) because 10 x 20.75 / 44 = 4.7 > 4.1 [D:
+   rig.js's lengths]. Same fov and look as the car's. Edit RIG_CAM to change it. */
+export const RIG_CAM = Object.freeze({ fov: 72, up: 10, back: 24, look: 20 });
+export const lowCamFor = (id) => (id != null && isRig(id) ? RIG_CAM : LOW_CAM);
 export const HAZE_LEN = 180;      // m from the haze's start to where it is total [invented, for Jay: the spec's]
 export const SIGHT_MARGIN = 20;   // m past the haze's end that new traffic is placed [invented: the spec's]
 export const T_REACT = 0.75;      // s: slice 29's reaction, holding speed [invented, for Jay: the spec's, restated]
@@ -23,9 +29,9 @@ const HALF_LEN = 2.25;            // m: half the player's 4.5 m car; the stopped
 const FLAT = { length: 1e7, headingAt: () => 0, edges: { left: -500, right: 500 }, lane: 3.6 };
 
 /* The camera's downward pitch, radians: from its height to the ground point LOOK ahead of the car. */
-export const lowPitch = () => Math.atan2(LOW_CAM.up, LOW_CAM.back + LOW_CAM.look);
+export const lowPitch = (cam = LOW_CAM) => Math.atan2(cam.up, cam.back + cam.look);
 /* The view depth (three's fog is measured along the camera's axis) of the ground point `d` m ahead of the car. */
-export const fogDepth = (d, p = lowPitch()) => (d + LOW_CAM.back) * Math.cos(p) + LOW_CAM.up * Math.sin(p);
+export const fogDepth = (d, p = lowPitch(), cam = LOW_CAM) => (d + cam.back) * Math.cos(p) + cam.up * Math.sin(p);
 
 /* The distance (m) the car travels from the moment the stopped car appears: speed held T_REACT s, then full brake with the car's own inputs, to rest [D: the stepped sim]. */
 export function stopDistance(car, v0 = car.top) {
@@ -39,10 +45,11 @@ const cache = new Map();
 /* Where the haze starts and ends, metres ahead of the car, for a car id. */
 export function hazeFor(id) {
   let h = cache.get(id);
-  if (!h) { const start = Math.ceil((stopDistance(CARS[id]) + HALF_LEN) / 5) * 5; h = Object.freeze({ start, end: start + HAZE_LEN }); cache.set(id, h); }
+  /* the rig (slice 34): its cab's nose is 3.25 m ahead of its centre, not the car's 2.25, so the haze starts that much further out */
+  if (!h) { const start = Math.ceil((stopDistance(CARS[id]) + HALF_LEN + (isRig(id) ? RIG.tractor.length / 2 - HALF_LEN : 0)) / 5) * 5; h = Object.freeze({ start, end: start + HAZE_LEN }); cache.set(id, h); }
   return h;
 }
 /* The fog's near and far in three's units (depth from the camera) for a car id. */
-export const lowFog = (id) => { const h = hazeFor(id); return { near: fogDepth(h.start), far: fogDepth(h.end) }; };
+export const lowFog = (id) => { const h = hazeFor(id), cam = lowCamFor(id), p = lowPitch(cam); return { near: fogDepth(h.start, p, cam), far: fogDepth(h.end, p, cam) }; };
 /* The distance beyond which new traffic is placed (world.shapeSight) with the low camera. */
 export const lowSightFor = (id) => hazeFor(id).end + SIGHT_MARGIN;
