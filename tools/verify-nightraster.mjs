@@ -3,7 +3,8 @@
      1. THE DITHER: the 4 by 4 Bayer matrix gives sixteen distinct thresholds a block and repeats every 4 px; the shader's sum is the same text as dither.js's.
      2. THE COLOUR CUT: RASTER.levels levels a channel, black and white exact, and a flat colour's average over a block within a sixteenth of a level of the colour.
      3. THE HAZE: none nearer than its start, total beyond its end, at most RASTER.hazeSteps + 1 values, and its block average rising with distance.
-     4. THE PICTURE'S SIZE: a phone held upright is drawn about 130 px across at a whole scale; the backdrop goes exactly RASTER.skyRepeat times round a turn.
+     4. THE PICTURE'S SIZE: a phone held upright is drawn about 240 px across (Super NES width; was 130 until Jay found far traffic muddled) at a whole scale in device px; the backdrop goes exactly
+        RASTER.skyRepeat times round a turn.
      5. THE TYPE: every glyph is 5 by 7, every character the HUD writes has its own, and a word is drawn as its glyphs' cells.
      6. THE SKY: the backdrop covers its strip, its foot is the haze's colour, and it is the same on every run.
      7. THE ROADSIDE on the real Endless loop: cat's eyes 12 m apart on every lane line, reflectors 6 m apart inside both edges, and no land light near a road.
@@ -12,7 +13,7 @@
    Usage: node tools/verify-nightraster.mjs
    ===================================================================== */
 import { readFileSync } from "node:fs";
-import { bayer4, threshold, quantize, hazeStep, internalSize, skyWidth } from "../src/game/nightraster/dither.js";
+import { bayer4, threshold, quantize, hazeStep, throughHaze, internalSize, skyWidth } from "../src/game/nightraster/dither.js";
 import { NR, RASTER } from "../src/game/nightraster/palette.js";
 import { GLYPHS, GLYPH_W, GLYPH_H, drawPixelText, pixelWidth } from "../src/game/nightraster/pixelfont.js";
 import { paintBackdrop } from "../src/game/nightraster/backdrop.js";
@@ -59,13 +60,29 @@ console.log("3. the haze");
   check(mono, "the block average rises with distance");
 }
 
+console.log("3b. lamps cut through the haze");
+{
+  check(throughHaze(1, 0.2) === 1 && throughHaze(0.5, 0.4) === 0.5, "a dull pixel is hazed exactly as before");
+  check(Math.abs(throughHaze(1, 1) - (1 - RASTER.lightCut)) < 1e-12, `a lamp at full brightness keeps ${Math.round(RASTER.lightCut * 100)}% of its own colour at the haze's end`);
+  let mono = true; for (let l = 0; l < 1; l += 0.01) if (throughHaze(1, l + 0.01) > throughHaze(1, l) + 1e-12) mono = false;
+  check(mono, "brighter never hazes more");
+  const src = readFileSync(new URL("../src/game/nightraster/post.js", import.meta.url), "utf8");
+  check(/f \*= 1\.0 - lightCut \* smoothstep\(lightFrom, lightTo, max\(col\.r, max\(col\.g, col\.b\)\)\);/.test(src), "the shader does the same sum (brightest channel, smoothstep, lightCut)");
+  const tr = readFileSync(new URL("../src/game/nightraster/trails.js", import.meta.url), "utf8");
+  check(/sizeAttenuation: false/.test(tr) && /rasterPx = RASTER\.lampPx/.test(tr) && RASTER.lampPx >= 2, `every other car's tail lamps are dots of ${RASTER.lampPx} px however far`);
+  check(/o\.material\.size = px \/ pr/.test(src), "dots are divided back by the pixel ratio, so a pixel of the small picture is one pixel");
+}
+
 console.log("4. the picture's size");
 {
-  const phone = internalSize(412, 915);
-  console.log(`  412 x 915: scale ${phone.sc}, ${phone.nw} x ${phone.nh}`);
-  check(phone.sc === 3 && phone.nw === 138 && phone.nh === 305, "a 412 by 915 phone is drawn 138 by 305 at scale 3");
-  check(internalSize(360, 640).sc === 3 && internalSize(1920, 1080).sc === 8 && internalSize(200, 200).sc === 2, "the scale is a whole number nearest 130 px on the short side, never under 2");
-  for (const [w, h] of [[138, 305], [120, 214], [240, 135]]) {
+  const phone = internalSize(412, 915, 2), phone3 = internalSize(412, 915, 3), old = internalSize(412, 915, 2, 130);
+  console.log(`  412 x 915 at 2 device px a CSS px: scale ${phone.sc}, ${phone.nw} x ${phone.nh} (at 3: ${phone3.nw} x ${phone3.nh}; the first build: ${old.nw} x ${old.nh})`);
+  check(phone.sc === 3 && phone.nw === 275 && phone.nh === 610, "a 412 by 915 phone at 2 device px is drawn 275 by 610 at scale 3 device px");
+  check(phone3.sc === 5 && phone3.nw >= 240 && phone3.nw <= 256, "at 3 device px it is drawn 240 to 256 across, a Super NES's width");
+  check(phone.nw * phone.nh >= 3.5 * old.nw * old.nh, `at least 3.5 times the first build's pixels (${phone.nw * phone.nh} to ${old.nw * old.nh})`);
+  check(internalSize(360, 640, 2).sc === 3 && internalSize(1920, 1080, 1).sc === 5 && internalSize(200, 200, 1).sc === 2, "the scale is a whole number of device px nearest 240 on the short side, never under 2");
+  check(internalSize(412, 915, 1).nw === internalSize(412, 915, 1, RASTER.shortSide).nw, "the pixel ratio defaults to 1");
+  for (const [w, h] of [[138, 305], [275, 610], [248, 549], [384, 216]]) {
     const sw = skyWidth(w, h, 72), tanH = Math.tan((36 * Math.PI) / 180) * (w / h), turn = 2 * Math.PI * (w / 2 / tanH);
     check(Math.abs(sw * RASTER.skyRepeat - turn) <= RASTER.skyRepeat * 0.5 + 1e-9, `${w} x ${h}: ${RASTER.skyRepeat} backdrops of ${sw} px are one turn (${turn.toFixed(1)} px)`);
   }

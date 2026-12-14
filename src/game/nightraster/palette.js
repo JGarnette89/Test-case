@@ -1,6 +1,6 @@
 /* =====================================================================
    NIGHT RASTER (Jay, 12 December 2026, picked from three Mode 7 ideas; built 14 December): Endless with the low chase camera, drawn the way the SNES drew F-Zero, at night.
-   The ground is the 3D stage's own road and land, rendered small (about 130 px on the short side) and blown up with hard pixels; the haze comes in steps with a 4 by 4 Bayer
+   The ground is the 3D stage's own road and land, rendered small (about 240 px on the short side, raised from 130 after Jay played it) and blown up with hard pixels; the haze comes in steps with a 4 by 4 Bayer
    dither; every colour is cut to 32 levels a channel, as 15-bit colour was; the sky is a flat backdrop fixed to the horizon that slides sideways as the car turns.
 
    THIS FILE IS EVERY COLOUR AND EVERY NUMBER OF THE LOOK, in one place, so Jay can change the picture without reading the rest [all invented, for Jay, from the mock-ups on
@@ -24,7 +24,11 @@ export const NR = Object.freeze({
 });
 
 export const RASTER = Object.freeze({
-  shortSide: 130,     // px: the internal picture's short side; the screen is a whole multiple of it, at least 2
+  shortSide: 240,     // px: the internal picture's short side, about a Super NES screen's 224 to 256; the screen is a whole multiple of it in device px, at least 2. Was 130 until Jay played it (14 December): far cars and road were muddled
+  lightCut: 0.85,     // of the haze a lamp cuts through at most, so far cars' lights read through it
+  lightFrom: 0.5,     // the brightness (brightest channel, 0 to 1, the screen's) where a pixel starts to cut through
+  lightTo: 0.9,       // and where it cuts through fully
+  lampPx: 2,          // internal px: every vehicle's tail lamps are at least this big, however far, so a car far ahead is never under a pixel
   levels: 32,         // per colour channel, as the SNES's 15-bit colour
   hazeSteps: 6,       // the haze comes in this many hard steps, dithered between them
   skyRepeat: 3,       // the backdrop goes round the horizon this many times in a full turn

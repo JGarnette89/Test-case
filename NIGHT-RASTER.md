@@ -4,9 +4,9 @@ Jay picked this look on 12 December 2026 from three Mode 7 ideas on the design c
 
 ## What it does
 
-- **The picture:** the 3D stage's own scene is drawn into a small target, about 130 px on the short side at a whole scale (a 412 x 915 phone draws 138 x 305 at scale 3), then blown up with hard pixels.
+- **The picture:** the 3D stage's own scene is drawn into a small target, about 240 px on the short side (a Super NES screen's width) at a whole scale in device pixels (a 412 x 915 phone at 2 device px draws 275 x 610 at scale 3), then blown up with hard pixels. It was 130 px until Jay played it on 14 December: far traffic and road details were muddled, and seeing far ahead to anticipate is the game.
 - **The colour:** every channel is cut to 32 levels, as 15-bit colour was, with a 4 x 4 Bayer dither.
-- **The haze:** from the depth, in 6 hard steps with the dither between them, using the low camera's own haze distances (lowcam.js), so it still never hides a car you must brake for.
+- **The haze:** from the depth, in 6 hard steps with the dither between them, using the low camera's own haze distances (lowcam.js), so it still never hides a car you must brake for. A lamp cuts through it: a pixel's brightness takes away up to 85% of its haze, and every other car's tail lamps are drawn as dots of at least 2 px however far, so a car far ahead is two red points even when its body is a speck.
 - **The sky:** a backdrop strip painted once in code (raster-bar bands, stars, a moon, a skyline with lit windows and red tower lights), fixed to the horizon and slid sideways as the car turns, three times round a full turn.
 - **The road and land:** dark blue asphalt, dim lines, cat's eyes every 12 m on the lane lines, amber reflectors on the left edge and red on the right every 6 m, dark fields with farm lights and small towns as grids of sodium street lights.
 - **The cars:** the code-built 3D cars, drawn at the picture's size so they read as sprites, with red light trails behind their tail lamps.

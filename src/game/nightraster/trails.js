@@ -2,6 +2,7 @@
    NIGHT RASTER's LIGHT TRAILS: a red streak behind each tail lamp of every vehicle, as far back as the car was RASTER.trailS s ago, bright at the lamp and fading to nothing, added onto the picture
    (so two trails over each other are brighter, as light is). Each streak is a strip turned to face the camera, so it reads from the low camera behind the player as it does from the side.
    The player's own is half as long, so it never reaches back past the camera [invented, from the mock-ups]. Drawing only; the poses are actorsOf's, the history is kept here.
+   Each lamp is also a dot at least RASTER.lampPx internal px across, standing or moving, so a car far ahead is two red points however small its body gets (Jay, 14 December: far traffic was muddled).
    ===================================================================== */
 import * as THREE from "three";
 import { NR, RASTER } from "./palette.js";
@@ -32,6 +33,16 @@ export function newTrails(scene) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false; mesh.renderOrder = 2;
   scene.add(mesh);
+  /* the lamps' dots: a pixel size, not a world size, so they never shrink below RASTER.lampPx with distance; drawn without blending, over the trails */
+  const dotPos = new Float32Array(MAX * 3), dotCol = new Float32Array(MAX * 3), dotGeo = new THREE.BufferGeometry();
+  dotGeo.setAttribute("position", new THREE.BufferAttribute(dotPos, 3).setUsage(THREE.DynamicDrawUsage));
+  dotGeo.setAttribute("color", new THREE.BufferAttribute(dotCol, 3).setUsage(THREE.DynamicDrawUsage));
+  const dotMat = new THREE.PointsMaterial({ size: RASTER.lampPx, sizeAttenuation: false, vertexColors: true, fog: false, toneMapped: false });
+  dotMat.userData.rasterPx = RASTER.lampPx;   // post.js keeps it this many px of the small picture
+  const dots = new THREE.Points(dotGeo, dotMat);
+  dots.frustumCulled = false; dots.renderOrder = 3;
+  mesh.add(dots);
+  const lamp = new THREE.Color(NR.trail).lerp(new THREE.Color("#ffffff"), 0.25).multiplyScalar(2.2);
   const red = new THREE.Color(NR.trail).multiplyScalar(1.6), hist = new Map(), seen = new Map();
   const A = new THREE.Vector3(), B = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Vector3(), V = new THREE.Vector3();
 
@@ -39,7 +50,7 @@ export function newTrails(scene) {
     mesh,
     /* One frame: `poses` actorsOf's, `t` the world's time in s, `camera` the low camera. */
     update(poses, t, camera) {
-      let n = 0;
+      let n = 0, m = 0;
       for (const a of poses) {
         if (a.ped || a.crashed || a.x == null) continue;
         let h = hist.get(a.id);
@@ -47,11 +58,18 @@ export function newTrails(scene) {
         if (!h.length || t > h[h.length - 1].t) h.push({ t, x: a.x, y: a.y, z: a.z ?? 0 });
         while (h.length > 2 && h[1].t < t - RASTER.trailS - 0.1) h.shift();
         seen.set(a.id, t);
+        const hd = ((a.heading ?? 0) * Math.PI) / 180, c = Math.cos(hd), s = Math.sin(hd), L = a.length ?? 4.5, W = a.width ?? 1.8;
+        const k = a.brakeLamp ? 1.5 : 1;
+        if (!a.player) for (const side of [-1, 1]) {   // the dots; the player's own lamps sit just ahead of the camera and need none
+          if (m >= MAX) break;
+          dotPos.set([a.x - c * (L / 2) - s * side * ((W - 0.7) / 2), (a.z ?? 0) + LAMP_Y, a.y - s * (L / 2) + c * side * ((W - 0.7) / 2)], m * 3);
+          dotCol.set([lamp.r * k, lamp.g * k, lamp.b * k], m * 3);
+          m++;
+        }
         const back = wasAt(h, t, a.player ? RASTER.trailS / 2 : RASTER.trailS);
         if (!back) continue;
         const dx = back.x - a.x, dy = back.y - a.y, dz = back.z - (a.z ?? 0);
         if (dx * dx + dy * dy < 0.25) continue;   // under half a metre: standing, or nearly
-        const hd = ((a.heading ?? 0) * Math.PI) / 180, c = Math.cos(hd), s = Math.sin(hd), L = a.length ?? 4.5, W = a.width ?? 1.8;
         for (const side of [-1, 1]) {
           if (n >= MAX) break;
           const lx = a.x - c * (L / 2) - s * side * ((W - 0.7) / 2), ly = a.y - s * (L / 2) + c * side * ((W - 0.7) / 2), lz = (a.z ?? 0) + LAMP_Y;
@@ -61,7 +79,6 @@ export function newTrails(scene) {
           S.normalize().multiplyScalar(HALF_W);
           const o = n * 12;
           pos.set([A.x - S.x, A.y - S.y, A.z - S.z, A.x + S.x, A.y + S.y, A.z + S.z, B.x - S.x, B.y - S.y, B.z - S.z, B.x + S.x, B.y + S.y, B.z + S.z], o);
-          const k = a.brakeLamp ? 1.5 : 1;
           col.set([red.r * k, red.g * k, red.b * k, red.r * k, red.g * k, red.b * k, 0, 0, 0, 0, 0, 0], o);
           n++;
         }
@@ -69,7 +86,9 @@ export function newTrails(scene) {
       for (const [id, at] of seen) if (t - at > KEEP_S || at > t) { seen.delete(id); hist.delete(id); }
       geo.setDrawRange(0, n * 6);
       geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+      dotGeo.setDrawRange(0, m);
+      dotGeo.attributes.position.needsUpdate = true; dotGeo.attributes.color.needsUpdate = true;
     },
-    dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
+    dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); dotGeo.dispose(); dotMat.dispose(); },
   };
 }
