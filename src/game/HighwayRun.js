@@ -32,6 +32,7 @@ import { drawBeams, nightLayer } from "./beam.js";
 import { withCues, drawHornCues } from "./hornCue.js";
 import { DRAW_M } from "./three/beams.js";
 import { timeOf, BEAM_STRENGTH, HAZE } from "./daynight.js";
+import { drawRasterHud, drawRasterButton, drawRasterPips } from "./nightraster/hud.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -64,11 +65,13 @@ export function exitSigns(world, ex) {
 
 /* SLICE 30, THE LOW CHASE CAMERA (lowcam.js; Endless and the 3D look only): with `low` and a stage, the frame is the perspective camera at the car, in the car's own haze, and the 2D overlays that are a top-down drawing -- the headlight beams,
    the view-cone fog and the ghosts, the exit signs and the horn badge -- are not drawn (they do not fit a perspective view); the cars' own lamps in 3D, the HUD and a frame counter (median and 90th percentile of the last 90 frames, for Jay's phone) are. `makeStage` is createStage, replaceable by a check. */
-export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+/* NIGHT RASTER (nightraster/, Jay's pick of 12 December): with `raster` as well as the low camera, the run is always night, the stage draws the look (three/stage.js `low.raster`) and the HUD is redrawn in it at the same places. */
+export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   const stage = gl ? makeStage(gl) : null, over = overlayContext(ctx);
   const lowOn = !!(low && stage && endless && car), haze = lowOn ? lowFog(hs0.car) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
   let counter = "";
+  const nrOn = lowOn && !!raster;
   const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
   if (stage) { stage.setScene(sc); stage.setTime(time); }
   let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
@@ -144,7 +147,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot, fogNear: haze.near, fogFar: haze.far } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot, fogNear: haze.near, fogFar: haze.far, raster: nrOn } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) } }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
@@ -194,7 +197,11 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     /* ENDLESS draws its SCORE here, on the canvas (slice 31): points with a thousands separator, the km beneath it, smaller; the wave on the right; and on the left, with a chain live, the multiplier with a thin bar that drains over the
        quiet stretch, and the word of the last link for a second. Nothing is React state. Without a chain nothing is drawn at the left. */
-    if (endless) {
+    if (endless && nrOn) {
+      const ch = hs.chain ?? { links: 0, mult: 1 };
+      drawRasterHud(ctx, size, { score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, popS: CHAIN.POP_S });
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+    } else if (endless) {
       const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km`, ch = hs.chain ?? { links: 0, mult: 1 };
       ctx.font = `700 18px ${FONT}`;
       const bw = Math.min(size.w - 32, ctx.measureText(pts).width + 32), left = (size.w - bw) / 2;   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
@@ -221,13 +228,14 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
       ctx.fillStyle = AMBER; ctx.textBaseline = "middle"; ctx.fillText(say, size.w / 2, 95); ctx.textBaseline = "top";
     }
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
-    drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
+    if (!nrOn) drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
     drawSlider(ctx, size, ctl.state.slider, car ? hudSpeed(car, me.v) : me.v, me.grade ?? 0, ahead.stop, follow);   // the maintain band is drawn against the old car's T_MAX: a car's own speed is shown as the one that costs the same share
     drawWheelBar(ctx, size, ctl.state.steer);
     const blink = Math.floor(now / 400) % 2 === 0;
     for (const r of signalRects(size)) {
       const on = ctl.state.signal === r.kind, lit = on && blink;
+      if (nrOn) { drawRasterButton(ctx, r, r.label, lit ? "lit" : on ? "armed" : "off"); continue; }
       ctx.fillStyle = lit ? AMBER : on ? "rgba(242,184,75,0.4)" : "rgba(20,22,26,0.72)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
       ctx.fillStyle = lit ? "#1a1c20" : "#ffffff"; ctx.font = `700 15px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
@@ -235,10 +243,13 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ma
     /* THE HORN (slice 27, Endless): its button with the charges as pips, lit for the length of a honk (the sim's HONK_FOR is the badge's; the button follows the same stamp). */
     if (endless) {
       const r = hornRect(size), n = hs.horn?.n ?? 0, honking = me.honkAt != null && world.t - me.honkAt < 0.35;
+      if (nrOn) { drawRasterButton(ctx, r, r.label, honking ? "lit" : "off", { labelY: r.y + 11 }); drawRasterPips(ctx, r, n, HORN_MAX); }
+      else {
       ctx.fillStyle = honking ? AMBER : "rgba(20,22,26,0.72)"; ctx.strokeStyle = honking ? AMBER : n ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.22)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
       ctx.fillStyle = honking ? "#1a1c20" : n ? "#ffffff" : "rgba(255,255,255,0.45)"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + 18);
       for (let i = 0; i < HORN_MAX; i++) { ctx.fillStyle = i < n ? AMBER : "rgba(255,255,255,0.22)"; ctx.beginPath(); ctx.arc(r.x + r.w / 2 + (i - (HORN_MAX - 1) / 2) * 14, r.y + r.h - 14, 4.5, 0, Math.PI * 2); ctx.fill(); }
+      }
     }
     if (lane.accel && hs.n === 0) { ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.font = `13px ${FONT}`; ctx.textBaseline = "top"; ctx.fillText("Signal, and move over when there is room.", size.w / 2, 120); }
     handle = schedule(tick);

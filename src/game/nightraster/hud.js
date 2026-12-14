@@ -1,0 +1,65 @@
+/* =====================================================================
+   NIGHT RASTER's HUD: Endless's own HUD (HighwayRun.js, slices 27 and 31) at the same places and with the same taps, redrawn in the look: the pixel font (pixelfont.js), square panels on a dark
+   blue ground with a grey-blue edge, amber for the score and the multiplier, a green-edged wave sign, the near-miss word on red and the signal word on green.
+   `hudOf` is pure (the words and numbers drawn, from the run), so a check reads it; `drawRasterHud` paints it on the 2D canvas over the picture.
+   The throttle slider and the steering bar stay iso/hud.js's own: they are instruments, drawn by HighwayRun.js after this.
+   ===================================================================== */
+import { NR } from "./palette.js";
+import { drawPixelText, pixelWidth } from "./pixelfont.js";
+
+const H = NR.hud;
+
+/* What the HUD says. `run` = { score, km, wave, kmh, mult, links, quiet (0..1 of the chain's quiet stretch left), pop: { word, age } or null, popS, signal ("left", "right" or null), blink, horn: { n, max, honking } }. */
+export function hudOf(run) {
+  const pts = String(Math.round(run.score ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: run.pop.word === "CLOSE", alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
+  return {
+    score: pts, km: `${(run.km ?? 0).toFixed(1)} KM`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
+    mult: (run.links ?? 0) > 0 ? `×${(run.mult ?? 1).toFixed(1)}` : null, quiet: Math.max(0, Math.min(1, run.quiet ?? 0)), pop,
+  };
+}
+
+const box = (ctx, x, y, w, h, fill, edge) => { ctx.fillStyle = edge; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); ctx.fillStyle = fill; ctx.fillRect(Math.round(x) + 2, Math.round(y) + 2, Math.round(w) - 4, Math.round(h) - 4); };
+
+/* The top of the HUD: the score panel, the wave sign at its right, the multiplier and the word at its left. */
+export function drawRasterHud(ctx, size, run) {
+  const s = hudOf(run);
+  ctx.save();
+  ctx.globalAlpha = 1;
+  const sw = Math.max(pixelWidth(s.score, 3), pixelWidth(s.km, 1.5)) + 24, sx = (size.w - sw) / 2, top = 74;
+  box(ctx, sx, top, sw, 44, H.panel, H.border);
+  drawPixelText(ctx, s.score, size.w / 2, top + 5, { px: 3, colour: H.amber, align: "center", glow: H.glow });
+  drawPixelText(ctx, s.km, size.w / 2, top + 30, { px: 1.5, colour: H.ink, align: "center" });
+  /* the wave sign */
+  const ww = pixelWidth(s.wave, 2) + 12, wx = sx + sw + 8;
+  if (wx + ww <= size.w - 4) { box(ctx, wx, top + 11, ww, 22, H.dark, H.green); drawPixelText(ctx, s.wave, wx + 6, top + 15, { px: 2, colour: H.green }); }
+  /* the multiplier, its quiet bar draining, and the last link's word */
+  if (s.mult) {
+    const xr = sx - 8, mw = pixelWidth(s.mult, 3) + 12;
+    box(ctx, xr - mw, top + 4, mw, 30, H.panel, H.border);
+    drawPixelText(ctx, s.mult, xr - 6, top + 9, { px: 3, colour: H.amber, align: "right", glow: H.glow });
+    ctx.fillStyle = H.dark; ctx.fillRect(Math.round(xr - mw), top + 36, Math.round(mw), 4);
+    ctx.fillStyle = H.amber; ctx.fillRect(Math.round(xr - mw * s.quiet), top + 36, Math.round(mw * s.quiet), 4);
+    if (s.pop) {
+      ctx.globalAlpha = s.pop.alpha;
+      const pw = pixelWidth(s.pop.word, 2) + 10;
+      box(ctx, xr - pw, top + 44, pw, 22, s.pop.near ? H.red : H.green, H.dark);
+      drawPixelText(ctx, s.pop.word, xr - pw + 5, top + 48, { px: 2, colour: s.pop.near ? "#ffffff" : H.dark });
+      ctx.globalAlpha = 1;
+    }
+  }
+  /* the speed, where the readout was */
+  drawPixelText(ctx, s.speed, 10, size.h - 132, { px: 2, colour: H.ink });
+  ctx.restore();
+}
+
+/* A button in the look: square, its edge grey-blue, amber while lit; its label in the pixel font. `state` "off", "armed" (on, between blinks) or "lit". */
+export function drawRasterButton(ctx, r, label, state, { labelY = null } = {}) {
+  const fill = state === "lit" ? H.amber : state === "armed" ? "rgba(255,204,51,0.35)" : H.panel, edge = state === "off" ? H.border : H.amber;
+  box(ctx, r.x, r.y, r.w, r.h, fill, edge);
+  drawPixelText(ctx, label, r.x + r.w / 2, labelY ?? r.y + r.h / 2 - 7, { px: 2, colour: state === "lit" ? H.dark : H.ink, align: "center" });
+}
+/* The horn's charges, square pips under its label. */
+export function drawRasterPips(ctx, r, n, max) {
+  for (let i = 0; i < max; i++) { const x = Math.round(r.x + r.w / 2 + (i - (max - 1) / 2) * 14 - 3), y = Math.round(r.y + r.h - 17); ctx.fillStyle = i < n ? H.amber : H.border; ctx.fillRect(x, y, 6, 6); }
+}
