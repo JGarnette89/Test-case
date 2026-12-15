@@ -373,7 +373,7 @@ export function graphOf(loaded, { lane = 3.6, control = null, conflicts: withCon
              because the leg is what a car knows it is on. */
           speed: (r.speed ?? 50) / 3.6,
           inLane, outLane, oneWay: !!r.oneWay,
-          /* The road's shoulder, m of paved road right of its lanes (map/load.js); none on most roads. */
+          /* The road's shoulder patches, paved road outside its lanes either side (map/shoulder.js); none on most roads. */
           ...(r.shoulder ? { shoulder: r.shoulder } : {}),
           /* Arc positions on the two lanes: where the approach begins
              (the lane's midpoint, or the far edge) and where the exit
@@ -864,7 +864,7 @@ export function exitRouteInto(layout, toLeg, intent = "straight", fromBase = nul
 /* WHERE A CAR PAST THE BOX IS, along its exit road's centreline
    (`alongFor`): comparable between the road's lanes, where distance
    remaining is not. Null on the approach or the box. */
-const interp = (xs, ys, x) => {
+export const interp = (xs, ys, x) => {
   let lo = 0, hi = xs.length - 1;
   if (x <= xs[0]) return ys[0];
   if (x >= xs[hi]) return ys[hi];

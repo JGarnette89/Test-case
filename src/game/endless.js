@@ -19,7 +19,7 @@ import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact, worldFor, pacerStep, ROLL } from "../sim/scene.js";
 import { limitAt } from "../sim/graph.js";
-import { placePlayer, roadEdges } from "../sim/drive.js";
+import { placePlayer, roadEdges, shoulderOn } from "../sim/drive.js";
 import { placeOf, laneIndexOf } from "../sim/placement.js";
 import { lenOf } from "../sim/traffic.js";
 import { pavedAt } from "../sim/surface.js";
@@ -131,15 +131,38 @@ export function levelOf(wave) {
 
 /* ------------------------------------------------------------------ the map and the run */
 
-/* THE SHOULDER (Jay, 14 December: "the road needs a wider shoulder, to allow the player an option to pass when the lanes are all occupied. This isn't a penalty for now"): paved road right of the
-   three lanes, the whole way round (map/load.js `shoulder`). It is no lane: the traffic never drives on it, and a car wholly on it is in nobody's lane (sim/drive.js onShoulder). Driving there is
-   no fault and costs no speed: it is road (player.js, roadEdges), and the run ends only past its outer edge. A lane's width, so the rig's 2.6 m cab has room either side of it while a truck rolls
-   in the curb lane beside it [invented, for Jay: Ontario's freeways pave 2.5 to 3 m]. */
-export const SHOULDER = 3.6;
-/* The loop with its trucks at `trucks`, shaped around the player, and the shoulder on its carriageway (the ramps have none). */
+/* THE SHOULDER, IN PATCHES (map/shoulder.js has Jay's two messages: 14 December, a shoulder to pass on when the lanes are all occupied, "This isn't a penalty for now"; then, having driven the
+   first one, a 3.6 m shoulder the whole way round: "This ends up just feeling like a completely free lane to drive in, needs to be narrower and maybe less constant, or alternate which shoulder has
+   space. The idea is that it will sometimes be there to bail out the player but they shouldn't rely on it").
+
+   So: ten patches round the 10.4 km loop, about a third of it, with two pieces left bare [invented, for Jay], taking turns right and left of the lanes, each SHOULDER m wide and opening and closing over SHOULDER_TAPER m.
+   Between them there is none, and a car still out there when one closes runs off the road, which ends the run as it always has. It is no lane: the traffic never drives on it, and a car wholly on it is
+   in nobody's lane (sim/drive.js onShoulder). On it there is no fault and no loss of speed.
+   SHOULDER: the rig's 2.6 m cab fits with 10 cm either side, a car with room [invented, for Jay: Ontario's freeways pave 2.5 to 3 m right and less on the left]. SHOULDER_TAPER: long enough to
+   see it coming at 100 km/h, about two seconds [invented]. Placed by the loop's own layout (map/samples.js testLoop, eight pieces between its interchanges): the right side stays clear of the first
+   500 m after an entrance, where the acceleration lane is and the joining traffic shares the road's edge, and of the last 400 m before an exit, where the leaving traffic slows across it; the left side
+   has no ramps and goes anywhere. Metres along each piece's centreline. */
+export const SHOULDER = 2.8;
+export const SHOULDER_TAPER = 60;
+export const SHOULDER_PATCHES = {
+  /* 700 m from an exit to the next entrance */
+  "loop-0": [["right", 180, 520]],
+  /* 1050 m from an entrance to an exit */
+  "loop-1": [["left", 250, 600]],
+  "loop-2": [],
+  /* 2735 m, the far bend in it */
+  "loop-3": [["right", 650, 1000], ["left", 1500, 1850], ["right", 1950, 2300]],
+  "loop-4": [["left", 150, 500]],
+  "loop-5": [],
+  "loop-6": [["right", 180, 520]],
+  /* the near bend */
+  "loop-7": [["left", 600, 950], ["right", 1450, 1800], ["left", 1950, 2300]],
+};
+/* The loop with its trucks at `trucks`, shaped around the player, and its shoulder patches (the ramps have none). */
 export function endlessMap(trucks = START_TRUCKS) {
   const m = testLoop();
-  return { ...m, id: "game-endless", name: "Endless", sections: [], roads: m.roads.map((r) => (r.kind === "highway" ? { ...r, shoulder: SHOULDER } : r)), traffic: { ...m.traffic, trucks, shape: true } };
+  const shoulder = (id) => (SHOULDER_PATCHES[id] ?? []).map(([side, from, to]) => ({ side, from, to, width: SHOULDER, taper: SHOULDER_TAPER }));
+  return { ...m, id: "game-endless", name: "Endless", sections: [], roads: m.roads.map((r) => (shoulder(r.id).length ? { ...r, shoulder: shoulder(r.id) } : r)), traffic: { ...m.traffic, trucks, shape: true } };
 }
 /* The run starts ON THE MAIN LINE (4 December: "every endless run should start with some traffic ahead of you"), as the highway round does since slice 23, not on a slip road at 36 km/h. */
 export const startRoad = () => "loop-1";
@@ -182,7 +205,7 @@ export function onPaved(world, me) {
   const L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
   if (!p) return true;
   if (me.s >= p.stopAt && me.s <= p.clearAt) return true;
-  const { left, right } = roadEdges(L.legs[me.s > p.clearAt ? p.to : p.from], LANE), off = me.off ?? 0;
+  const { left, right } = roadEdges(L.legs[me.s > p.clearAt ? p.to : p.from], LANE, shoulderOn(L, p, me.s)), off = me.off ?? 0;
   return (off >= left - 0.5 && off <= right + 0.5) || pavedAt(world.course, driverPose(me, world.course)) === true;
 }
 
