@@ -1,0 +1,43 @@
+/* =====================================================================
+   THE BLENDER CARS, LOADED (Jay, 14 December: "I'd love to see some traffic/cars with updated models too ... model each car after a real life counterpart, without copying directly.
+   We could have a few brands ... that carry a distinctive look and personality through the tiers"; 15 December: "Truck's good, start cars"). Browser only, as rigmodel.js: Game.jsx
+   imports this file on demand, so the checks that run actors.js in node never load it, and there every car is drawn from boxes as before. The models (models/cars.glb, made by
+   tools/blender/build_cars.py, which also writes its bytes as models/cars.glb.js) are parsed from memory. One load per page; `pickCarModels(on)` is the car choice's "Car look" switch.
+   ===================================================================== */
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import CARS_B64 from "./models/cars.glb.js";
+import { setCarModels, setCarModelsOn, CAR_MODEL_IDS } from "./actors.js";
+
+let loading = null;
+
+function bytesOf(b64) {
+  const bin = atob(b64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+
+/* One template per model, by its name (a car's id in cars.js, or a traffic body). The Blender script writes each one's size and lamp places as extras, which the loader puts in userData. */
+export function loadCarModels() {
+  loading ??= new Promise((resolve, reject) => {
+    new GLTFLoader().parse(bytesOf(CARS_B64), "", (gltf) => {
+      const out = {};
+      for (const name of CAR_MODEL_IDS) {
+        const node = gltf.scene.getObjectByName(name);
+        if (!node) continue;
+        node.removeFromParent();
+        node.position.set(0, 0, 0);
+        if (!Array.isArray(node.userData.size)) { const s = new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()); node.userData.size = [s.x, s.y, s.z]; }
+        out[name] = node;
+      }
+      resolve(Object.keys(out).length === CAR_MODEL_IDS.length ? out : null);
+    }, reject);
+  });
+  return loading;
+}
+
+/* The switch: on draws the Blender cars once they have loaded (the boxes until then), off draws the boxes. */
+export function pickCarModels(on) {
+  setCarModelsOn(on);
+  if (on) loadCarModels().then(setCarModels).catch(() => setCarModels(null));
+}
