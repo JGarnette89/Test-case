@@ -19,7 +19,8 @@ import { createStage } from "./three/stage.js";
 import { overlayContext, drawOverlays } from "./three/overlay.js";
 import { viewOf } from "../iso/project.js";
 import { newChase, chaseStep, zoomFor, UP_HEADING } from "../iso/chase.js";
-import { lowFog, lowCamFor } from "./lowcam.js";
+import { lowFog, lowCamFor, fogFor } from "./lowcam.js";
+import { watched, HANDS_OFF, WATCH, watchRects, watchLens } from "./watch.js";
 import { withRigDrawn } from "./rigdraw.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
@@ -76,7 +77,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const nrOn = lowOn && !!raster;
   const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
   if (stage) { stage.setScene(sc); stage.setTime(time); }
-  let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
+  let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
+  /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls(), held = new Set(), btnIds = new Set(), glance = newGlance();   // `glance`: look left, right and back (glance.js), the low camera only
 
@@ -89,8 +91,17 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const local = (e) => { const b = canvas.getBoundingClientRect(); return { id: e.pointerId, x: e.clientX - b.left, y: e.clientY - b.top }; };
   const onDown = (e) => {
     canvas.setPointerCapture?.(e.pointerId);
-    if (stopped || hs.end) return;
+    if (stopped) return;
     const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight };
+    /* THE WATCH (watch.js): the look buttons still turn the camera; AGAIN and SCORE take a tap once armed; nothing else does anything. */
+    if (watchAt != null) {
+      const lk = lowOn ? lookRects(size).find((r) => inRect(r, q.x, q.y)) : null;
+      if (lk) { btnIds.add(q.id); lookPress(glance, q.id, lk.kind, performance.now()); return; }
+      const w = performance.now() - watchAt >= WATCH.armMs ? watchRects(size).find((r) => inRect(r, q.x, q.y)) : null;
+      if (w) leave = w.kind;
+      return;
+    }
+    if (hs.end) return;
     if (endless && inRect(hornRect(size), q.x, q.y)) { btnIds.add(q.id); hornQ = true; return; }
     const lk = lowOn ? lookRects(size).find((r) => inRect(r, q.x, q.y)) : null;
     if (lk) { btnIds.add(q.id); lookPress(glance, q.id, lk.kind, performance.now()); return; }
@@ -105,6 +116,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stopped) return;
     if (e.type === "keyup") { held.delete(e.key); if (LOOK_KEYS[e.key]) lookRelease(glance, `key:${e.key}`, performance.now()); return; }
     if (e.repeat) return;
+    if (watchAt != null && (e.key === "Enter" || e.key === "Escape")) { if (performance.now() - watchAt >= WATCH.armMs) leave = e.key === "Enter" ? "again" : "score"; e.preventDefault(); return; }   // the watch's buttons on a keyboard
     if (lowOn && LOOK_KEYS[e.key]) { lookPress(glance, `key:${e.key}`, LOOK_KEYS[e.key], performance.now()); e.preventDefault(); return; }
     if (e.key === "q") ctl.signal("left"); else if (e.key === "e") ctl.signal("right"); else if (e.key === "h" && endless) hornQ = true;
     else if (e.key.startsWith("Arrow") || "wasd ".includes(e.key)) held.add(e.key);
@@ -129,16 +141,18 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (held.size) ctl.keys(held, dt);
     owed += dt;
     const sp0 = performance.now();
-    for (let steps = 0; !hs.end && pageMore(owed, steps, performance.now() - sp0); steps++) {
+    const watching = watchAt != null;
+    for (let steps = 0; (!hs.end || watching) && pageMore(owed, steps, performance.now() - sp0); steps++) {
       owed -= DT;
+      if (watching) { hs = enTick(hs, HANDS_OFF); continue; }   // after the crash the world goes on with the player's hands off (watch.js); the score is already settled
       const sent = ctl.state.signal;
       hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent, ...(hornQ ? { horn: true } : {}) }); hornQ = false;   // a horn press is one tick's input
       if (sent && !hs.me.signal) ctl.state.signal = null;   // a lane change cancels the stalk, as a car's does
-      if (hs.end && endAt == null) endAt = now;
+      if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }
     }
-    owed = hs.end ? 0 : pageLeft(owed);
+    owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
     sc.world = hs.world; sc.me = hs.me;
-    if (endAt != null && now - endAt >= AFTER_END) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1 } : highwayVerdict(hs), { tape: null, def }); return; }
+    if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def }); return; }
 
     const me = hs.me, world = hs.world, t = world.t + owed;
     let all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks, and its id for its Blender model (three/actors.js carModelIdOf)
@@ -153,8 +167,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
-    const lens0 = lowCamFor(hs0.car), gl8 = lowOn ? stepGlance(glance, dt, now, lens0) : null;   // a glance turns the low camera round the car (glance.js): the picture only
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw, fogNear: haze.near, fogFar: haze.far, raster: nrOn, lens: glanceLens(lens0, gl8.back) } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    const lens0 = lowOn && watchAt != null ? watchLens(lowCamFor(hs0.car), (now - watchAt) / 1000) : lowCamFor(hs0.car), gl8 = lowOn ? stepGlance(glance, dt, now, lens0) : null;   // a glance turns the low camera round the car (glance.js): the picture only; in the watch it also rises and pulls back (watch.js)
+    const fogNow = lowOn && watchAt != null ? fogFor(hs0.car, glanceLens(lens0, gl8.back)) : haze;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, lens: glanceLens(lens0, gl8.back) } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) } }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
@@ -237,10 +252,26 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
     if (!nrOn) drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
+    if (watchAt == null) {
     drawSlider(ctx, size, ctl.state.slider, car ? hudSpeed(car, me.v) : me.v, me.grade ?? 0, ahead.stop, follow);   // the maintain band is drawn against the old car's T_MAX: a car's own speed is shown as the one that costs the same share
     drawWheelBar(ctx, size, ctl.state.steer);
+    }
     const blink = Math.floor(now / 400) % 2 === 0;
-    for (const r of signalRects(size)) {
+    /* THE WATCH (watch.js): AGAIN and SCORE in the signals' row, faint until they take a tap; the signals, the horn, the pedal and the wheel are not drawn. */
+    if (watchAt != null) {
+      const armed = now - watchAt >= WATCH.armMs;
+      ctx.globalAlpha = armed ? 1 : 0.45;
+      for (const r of watchRects(size)) {
+        const main = r.kind === "again";
+        if (nrOn) { drawRasterButton(ctx, r, r.label, main && armed ? "lit" : "off"); continue; }
+        ctx.fillStyle = main ? AMBER : "rgba(20,22,26,0.72)"; ctx.strokeStyle = main ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = main ? "#1a1c20" : "#ffffff"; ctx.font = `700 15px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.font = `600 13px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText("Crashed. Watch the traffic, or go again.", size.w / 2, 124);
+    }
+    if (watchAt == null) for (const r of signalRects(size)) {
       const on = ctl.state.signal === r.kind, lit = on && blink;
       if (nrOn) { drawRasterButton(ctx, r, r.label, lit ? "lit" : on ? "armed" : "off"); continue; }
       ctx.fillStyle = lit ? AMBER : on ? "rgba(242,184,75,0.4)" : "rgba(20,22,26,0.72)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
@@ -258,7 +289,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       }
     }
     /* THE HORN (slice 27, Endless): its button with the charges as pips, lit for the length of a honk (the sim's HONK_FOR is the badge's; the button follows the same stamp). */
-    if (endless) {
+    if (endless && watchAt == null) {
       const r = hornRect(size), n = hs.horn?.n ?? 0, honking = me.honkAt != null && world.t - me.honkAt < 0.35;
       if (nrOn) { drawRasterButton(ctx, r, r.label, honking ? "lit" : "off", { labelY: r.y + 11 }); drawRasterPips(ctx, r, n, HORN_MAX); }
       else {

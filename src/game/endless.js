@@ -33,6 +33,7 @@ import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf, isRig } from "./cars.js";
 import { withRig } from "../sim/rig.js";
 import { newChainState, chainObserve } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
+import { slideWrecks } from "../sim/wreck.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
 
@@ -206,7 +207,9 @@ export function enTick(es, inp) {
   const w = step(withDriver(es.world, me));
   const c = playerContact(w, me);
   let world = c.world;
-  if (es.end) { me = afterContact(me, c, world).me; return { ...es, me, world: withDriver(world, me) }; }
+  /* AFTER THE END, WRECKS SLIDE AND SPIN (sim/wreck.js): the run is over, so the show can be bigger than the rules. While the run is
+     on, a wreck stops where it hit, as everywhere else. */
+  if (es.end) { world = slideWrecks(es.world, world); me = afterContact(me, c, world).me; return { ...es, me, world: withDriver(world, me) }; }
   let end = null, dist = es.dist + me.v * DT;
   const wave = es.fixedWave ?? waveAt(world.t - es.t0);
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
@@ -218,6 +221,7 @@ export function enTick(es, inp) {
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
+  if (end) world = slideWrecks(es.world, world);   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   me = afterContact(me, c, world).me;
   return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch };
 }

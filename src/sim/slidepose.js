@@ -1,0 +1,2 @@
+/* A SLIDING WRECK'S POSE (sim/wreck.js): where it is `carry` seconds after its last step, moving at its own velocity and turning at its own rate. No imports, so crossing.js's poseOf can read it without a cycle. */
+export const slidePose = (sl, carry = 0) => ({ x: sl.x + sl.vx * carry, y: sl.y + sl.vy * carry, z: sl.z, rot: sl.rot + sl.w * carry, length: sl.length, width: sl.width, height: sl.height });
