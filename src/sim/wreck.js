@@ -67,9 +67,11 @@ export function slideWrecks(prev, world) {
     if (a.slide) { changed = true; return { ...a, slide: slideStep(a.slide) }; }
     const was = before.get(a.id);
     if (!was) return a;
-    const pose = poseOf(prev, was), self = { ...pose, ...velOf(prev, was) };
+    /* It starts where the tick left it, at the touch, and moves from the next tick: the tick of the crash is the sim's own, so
+       the end tick still shows the two footprints touching (verify-endless 3). */
+    const pose = poseOf(world, a), self = { ...pose, ...velOf(prev, was) };
     const other = posOf(a.crash.with) ?? { x: pose.x - Math.cos(pose.rot * RAD), y: pose.y - Math.sin(pose.rot * RAD), vx: 0, vy: 0 };
-    const sl = slideStep(startSlide(pose, self, other));
+    const sl = startSlide(pose, self, other);
     const o = before.get(a.crash.with);
     if (o?.slide) shared.set(o.id, { vx: (self.vx + o.slide.vx) / 2, vy: (self.vy + o.slide.vy) / 2 });
     changed = true;
