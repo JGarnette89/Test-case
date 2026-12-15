@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
 import * as TX from "./textures.js";
+import { CAR_IDS, DEFAULT_CAR } from "../cars.js";
 
 /* The reference cars the sizes fall back to when a pose carries none (a car is 4.5 by 1.8). */
 const CAR = VEHICLES.car;
@@ -93,6 +94,44 @@ function dressModel(tpl, a, paint, L, W, H, root, body, paintParts) {
   body.add(look); root.add(shade);
 }
 
+/* THE BLENDER CARS (Jay, 14 December: the fifteen cars and the traffic "with updated models", in a few made-up brands; 15 December: "Truck's good, start cars"). Every car can be drawn
+   from a model made in Blender (tools/blender/build_cars.py -> models/cars.glb, loaded in the browser by carmodels.js): the player's from its own id in cars.js (`a.carId`, which
+   HighwayRun.js sets; the rounds' car, which has none, is DEFAULT_CAR's), and a traffic car from TRAFFIC_MODEL_IDS by its id, so it keeps its body for as long as it is on the road.
+   Every model is built to the sim's 4.5 by 1.8 m car and is drawn at the pose's own length and width; its HEIGHT is the model's own, since the brands' cars differ in height
+   and the sim reads none of it. The models carry their own lamps (materials Head and Tail), which light as the boxes' do; the glows and indicators sit at the lamp places the
+   model names (userData.head / tail: [x, height, half-spread], three's axes). Without models (not loaded, a check in node, or the switch off) the boxes below are drawn. */
+export const TRAFFIC_MODEL_IDS = ["hatch", "wagon", "citycar", "fastback", "estate", "sportsedan", "pickup", "van", "crossover"];   // the Economy and Sedan cars and three everyday bodies [invented, for Jay: the brand plan, 14 December]
+export const CAR_MODEL_IDS = [...CAR_IDS, "pickup", "van", "crossover"];
+let CAR_MODELS = null, CAR_MODELS_ON = true;
+export function setCarModels(m) { CAR_MODELS = m ?? null; }
+export function setCarModelsOn(on) { CAR_MODELS_ON = !!on; }
+export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player ? (CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR) : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
+export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return null; const id = carModelIdOf(a); return id ? CAR_MODELS[id] ?? null : null; };
+const modelFor = (a) => (a.ped ? null : rigModelFor(a.kind ?? "car") ?? carModelFor(a));
+/* A car model, dressed: Paint takes the car's paint, Glass, Dark and Tire the game's, Head the game's head lamp and Tail the switching tail lamp (pushed into lamps.tail, so braking and
+   night light it); Trim, Stripe and Caliper keep the model's colours. Its shadow is cast by two boxes at rest (the body to the waist and the cabin, from the model's `sill` and `cabin`),
+   as the box cars' are (slice 24), at a fraction of the model's triangles. */
+function dressCar(tpl, a, paint, L, W, root, body, paintParts, lamps) {
+  const [l0, , w0] = tpl.userData.size ?? [L, 1.5, W];
+  const look = tpl.clone(true);
+  look.scale.set(L / l0, 1, W / w0);
+  look.traverse((o) => {
+    if (!o.isMesh) return;
+    const n = o.material?.name ?? "";
+    if (n === "Paint") { o.material = paint; paintParts.push(o); }
+    else if (n === "Glass") o.material = GLASS;
+    else if (n === "Dark") o.material = DARK;
+    else if (n === "Tire") o.material = TIRE;
+    else if (n === "Head") o.material = HEAD;
+    else if (n === "Tail") { o.material = TAIL_OFF; lamps.tail.push(o); }
+    o.castShadow = false; o.receiveShadow = true;
+  });
+  body.add(look);
+  const sill = tpl.userData.sill ?? 0.3, [c0, c1, zb, top] = tpl.userData.cabin ?? [-L * 0.3, L * 0.2, 0.9, 1.4];
+  root.add(part(GEO.box, SHADOW_ONLY, L, zb - sill, W, 0, sill + (zb - sill) / 2, 0, true));
+  if (top > zb) root.add(part(GEO.box, SHADOW_ONLY, (c1 - c0) * (L / l0), top - zb, W * 0.8, ((c0 + c1) / 2) * (L / l0), zb + (top - zb) / 2, 0, true));
+}
+
 const part = (geo, mat, sx, sy, sz, x, y, z, cast = true) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; return m; };
 
 /* A vehicle's meshes, built to its own length, width and height. Local axes: +x forward, +y up, +z the right of travel. Returns { root, body, lamps }. */
@@ -108,9 +147,11 @@ function buildVehicle(a) {
      about a metre is displaced along the sun by lift / tan(elevation), so it hung away from the car. A car's mass is on the road whatever the animation does: each visible body part casts
      nothing itself, and `bp` adds the same box, un-lifted and un-tilted, to the root as a caster that draws nothing (colorWrite off; a material with `visible` false casts nothing). */
   const bp = (geo, mat, sx, sy, sz, x, y, z) => { const m = part(geo, mat, sx, sy, sz, x, y, z, false); body.add(m); root.add(part(geo, SHADOW_ONLY, sx, sy, sz, x, y, z, true)); return m; };
-  const model = rigModelFor(kind);
+  const model = rigModelFor(kind), carTpl = model ? null : carModelFor(a);
   if (model) {
     dressModel(model, a, paint, L, W, H, root, body, paintParts);
+  } else if (carTpl) {
+    dressCar(carTpl, a, paint, L, W, root, body, paintParts, lamps);
   } else if (kind === "rigcab") {
     /* SLICE 34, THE RIG'S TRACTOR [invented, for Jay]: a tall cab at the front in the chosen paint, a dark chassis behind it under the trailer's nose, a front axle and two rear ones. */
     const cabL = 3.0;
@@ -161,19 +202,23 @@ function buildVehicle(a) {
   }
   /* The lamps: white at the front, red at the back (bright when braking), amber at the four corners (lit while an indicator blinks). Low, as the 2D look sets them. */
   const ly = kind === "car" ? 0.62 : 1.0;
+  /* a Blender car's lamps are its own; the glows and indicators go where it says they are */
+  const lyH = carTpl?.userData.head?.[1] ?? ly, lyT = carTpl?.userData.tail?.[1] ?? ly;
+  const zH = carTpl?.userData.head?.[2] ?? (W - 0.7) / 2, zT = carTpl?.userData.tail?.[2] ?? (W - 0.7) / 2;
   for (const s of [-1, 1]) {
-    if (kind !== "trailer") body.add(part(GEO.box, HEAD, 0.08, 0.16, 0.34, L / 2 - 0.02, ly, (s * (W - 0.7)) / 2, false));   // a trailer has no head lamps (slice 34)
-    const tail = part(GEO.box, TAIL_OFF, 0.08, 0.16, 0.38, -L / 2 + 0.02, ly, (s * (W - 0.7)) / 2, false); body.add(tail); lamps.tail.push(tail);
-    const hg = glowAt(sprites().head, LAMP.head, L / 2 + 0.08, ly, (s * (W - 0.7)) / 2), tg = glowAt(sprites().tailRun, LAMP.tailRun, -L / 2 - 0.08, ly, (s * (W - 0.7)) / 2);
+    if (kind !== "trailer" && !carTpl) body.add(part(GEO.box, HEAD, 0.08, 0.16, 0.34, L / 2 - 0.02, ly, (s * (W - 0.7)) / 2, false));   // a trailer has no head lamps (slice 34)
+    if (!carTpl) { const tail = part(GEO.box, TAIL_OFF, 0.08, 0.16, 0.38, -L / 2 + 0.02, ly, (s * (W - 0.7)) / 2, false); body.add(tail); lamps.tail.push(tail); }
+    const hg = glowAt(sprites().head, LAMP.head, L / 2 + 0.08, lyH, s * zH), tg = glowAt(sprites().tailRun, LAMP.tailRun, -L / 2 - 0.08, lyT, s * zT);
     if (kind !== "trailer") { body.add(hg); lamps.headGlow.push(hg); }
     body.add(tg); lamps.tailGlow.push(tg);
     for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) {
-      const b = part(GEO.box, AMBER_OFF, BLINK_BOX[0], BLINK_BOX[1], BLINK_BOX[2], x, ly - 0.02, (s * (W - BLINK_BOX[2])) / 2, false); b.userData.side = s; body.add(b); lamps.blink.push(b);
-      const g = glowAt(sprites().blink, LAMP.blink, x + (x > 0 ? 0.1 : -0.1), ly - 0.02, (s * (W - BLINK_BOX[2])) / 2); g.userData.side = s; body.add(g); lamps.blinkGlow.push(g);
+      const by = (x > 0 ? lyH : lyT) - 0.02;
+      const b = part(GEO.box, AMBER_OFF, BLINK_BOX[0], BLINK_BOX[1], BLINK_BOX[2], x, by, (s * (W - BLINK_BOX[2])) / 2, false); b.userData.side = s; body.add(b); lamps.blink.push(b);
+      const g = glowAt(sprites().blink, LAMP.blink, x + (x > 0 ? 0.1 : -0.1), by, (s * (W - BLINK_BOX[2])) / 2); g.userData.side = s; body.add(g); lamps.blinkGlow.push(g);
     }
   }
   const pool = new THREE.Mesh(POOL_GEO, sprites().pool); pool.position.set(-L / 2 - LAMP.poolLen * 0.4, 0.03, 0); pool.visible = false; pool.userData.effect = true; pool.renderOrder = 1; root.add(pool); lamps.pool = pool;
-  return { root, tilt, body, lamps, L, W, H, kind, paintParts, colour: paintOf(a), shape: a.shape ?? null, tier: a.tier ?? 0, model: !!model };
+  return { root, tilt, body, lamps, L, W, H: carTpl?.userData.size?.[1] ?? H, kind, paintParts, colour: paintOf(a), shape: a.shape ?? null, tier: a.tier ?? 0, model: !!(model ?? carTpl), tpl: model ?? carTpl ?? null };
 }
 
 /* A person: legs that swing, a hi-vis torso, a head; life size times a lift for the phone [invented, as the 2D look's minimum]. */
@@ -207,7 +252,7 @@ export function updateActors(A, actors, t, limit = actors.length) {
     const a = actors[i], id = a.id ?? `n${i}`;
     let e = A.byId.get(id);
     const kind = a.ped ? "ped" : a.kind ?? "car";
-    if (!e || e.kind !== kind || (kind !== "ped" && (e.shape !== (a.shape ?? null) || e.tier !== (a.tier ?? 0)) ) || (kind !== "ped" && (e.L !== (a.length ?? CAR.length) || e.W !== (a.width ?? CAR.width))) || (kind !== "ped" && e.model !== !!rigModelFor(kind))) {
+    if (!e || e.kind !== kind || (kind !== "ped" && (e.shape !== (a.shape ?? null) || e.tier !== (a.tier ?? 0)) ) || (kind !== "ped" && (e.L !== (a.length ?? CAR.length) || e.W !== (a.width ?? CAR.width))) || (kind !== "ped" && e.tpl !== (modelFor(a) ?? null))) {
       if (e) A.group.remove(e.root);
       e = a.ped ? buildPerson(a) : buildVehicle(a);
       e.root.userData = { kind: "actor", id };
