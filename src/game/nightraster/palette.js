@@ -29,26 +29,27 @@ export const NR = Object.freeze({
      haze: the far road's colour and the backdrop's foot;
      sky: raster bands top to horizon; star (null: none); disc and discShade (the moon by night, the sun by day and dusk); discAt [x, y, size] as shares of the strip; clouds (null: none);
      skylineFar, skyline, window (null: unlit), towerLight (null: none): the town on the horizon;
-     landLights: the farm and town lights' share shown (0: off); trails: whether the red light trails show; lamp: the tail-lamp dots' colour;
+     landLights: the farm and town lights' share shown (0: off); trails: whether the red light trails show; lamp: a far car's tail-lamp colour (far.js);
+     markReach: m out to which the cat's eyes and reflectors show (0: none, as by day they catch no light; beyond it they would run into the far traffic, Jay, 14 December);
      outline and outlineMix: the edge drawn round anything standing in front of what is behind it, and how strongly (a dark edge by day and dusk, a cool light one by night, when the cars themselves are dark). */
 export const TIMES = Object.freeze({
   night: Object.freeze({
     asphalt: NR.asphalt, specks: ["#222739", "#141826"], line: NR.line, yellow: NR.yellow, land: NR.land, haze: NR.haze,
     sky: NR.sky, star: NR.star, disc: NR.moon, discShade: NR.moonShade, discAt: [0.31, 0.22, 0.07], clouds: null,
     skylineFar: NR.skylineFar, skyline: NR.skyline, window: NR.window, towerLight: NR.towerLight,
-    landLights: 1, trails: true, lamp: "#ff7a6a", outline: "#7d8cc0", outlineMix: 0.55,
+    landLights: 1, trails: true, lamp: "#ff7a6a", markReach: 150, outline: "#7d8cc0", outlineMix: 0.55,
   }),
   dusk: Object.freeze({
     asphalt: "#2e2936", specks: ["#3a3443", "#231f2a"], line: "#a497ad", yellow: "#b8873c", land: "#2b2431", haze: "#6e4a68",
     sky: ["#1b1736", "#2c2046", "#462955", "#6a3459", "#954658", "#c4624f", "#ee8c4b"], star: "#e8d8ff", disc: "#ffd07a", discShade: "#ffb25a", discAt: [0.64, 0.8, 0.11], clouds: "#7a3f5c",
     skylineFar: "#4a3352", skyline: "#211a2c", window: "#ffcf6b", towerLight: "#ff3b30",
-    landLights: 0.6, trails: true, lamp: "#ff5a48", outline: "#120c18", outlineMix: 0.7,
+    landLights: 0.6, trails: true, lamp: "#ff5a48", markReach: 100, outline: "#120c18", outlineMix: 0.7,
   }),
   day: Object.freeze({
     asphalt: "#525765", specks: ["#5f6472", "#454a57"], line: "#e4e8ef", yellow: "#d8a63c", land: "#4f7d3b", haze: "#a6bcd8",
     sky: ["#3a68c0", "#4778cb", "#5687d5", "#6897dd", "#7ca8e4", "#93b9ea", "#aecbef"], star: null, disc: "#fff6d2", discShade: "#fff6d2", discAt: [0.22, 0.2, 0.08], clouds: "#eef3fb",
     skylineFar: "#8aa0c0", skyline: "#62708c", window: null, towerLight: null,
-    landLights: 0, trails: false, lamp: "#b3221c", outline: "#121722", outlineMix: 0.75,
+    landLights: 0, trails: false, lamp: "#d0231a", markReach: 0, outline: "#121722", outlineMix: 0.75,
   }),
 });
 /* `time` as the stage spells it, any other value read as day, as three/stage.js setTime does. */
@@ -60,9 +61,15 @@ export const RASTER = Object.freeze({
   lightFrom: 0.5,     // the brightness (brightest channel, 0 to 1, the screen's) where a pixel starts to cut through
   lightTo: 0.9,       // and where it cuts through fully
   edgeK: 0.012,       // an edge is drawn where a pixel stands nearer than its neighbours' average by more than this share of its own depth: about a 5% jump in distance, so a car in front of the next car in a bunch
-  edgeHaze: 0.6,      // and the haze takes away at most this share of the edge, so a bunch far ahead stays separate
-  markAlpha: 0.25,    // the alpha a lamp or reflector dot writes into the small picture (everything else writes 1), so the pass knows a light: it never takes an edge and cuts the haze fully
-  lampPx: 2,          // internal px: every vehicle's tail lamps are at least this big, however far, so a car far ahead is never under a pixel
+  edgeHaze: 0.4,      // and the haze takes away at most this share of the edge, so a bunch far ahead stays separate (0.6 until Jay's horizon screenshot, 14 December)
+  markAlpha: 0.25,    // the alpha a lamp or reflector dot writes into the small picture, so the pass knows a light: it never takes an edge and cuts the haze fully
+  spriteAlpha: 0.5,   // the alpha a far car's stand-in writes (far.js), so the pass knows one: it takes no edge of its own (the pass draws one round it) and cuts spriteHaze of the haze
+  spriteHaze: 0.55,   // of the haze a far car's stand-in cuts through, so its paint still reads at the haze's far end
+  farBelow: 6,        // internal px: a car narrower than this on the picture is drawn as its stand-in, a little car of pixels (far.js); nearer, its own body
+  farMin: 5,          // internal px: the stand-in is at least this wide (a roof, a body, two lamps and a bumper need four rows), however far
+  farMax: 7,          // and at most this wide, just over farBelow, so the change to the real body is a pixel
+  trailFull: 80,      // m: a light trail is at full strength out to here
+  trailGone: 160,     // and gone by here, so far trails don't run together into one red smear
   levels: 32,         // per colour channel, as the SNES's 15-bit colour
   hazeSteps: 6,       // the haze comes in this many hard steps, dithered between them
   skyRepeat: 3,       // the backdrop goes round the horizon this many times in a full turn
