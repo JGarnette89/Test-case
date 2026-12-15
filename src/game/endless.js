@@ -224,6 +224,13 @@ export const strafeRamp = (v, v0 = STRAFE_V0) => Math.max(0, Math.min(1, (v - v0
 export const strafeTarget = (car, v, steer, v0 = STRAFE_V0) => steer * STRAFE_MAX * strafeRamp(v, v0) * (car.grip / GRIP);
 export const strafeEase = (prev, target, dt = DT) => prev + (target - prev) * (1 - Math.exp(-dt / STRAFE_TAU));
 
+/* THE PLAYER'S CAR AS A WRECK (sim/wreck.js): once slideWrecks has given the player's actor a slide, the driver carries it, so their
+   pose (pose.js playerPoseOn) is the slide's, for the picture, the camera and the traffic alike; standing still on their lane. */
+const asWreck = (me, world) => {
+  const sl = world.actors.find((a) => a.player)?.slide;
+  return sl ? { ...me, slide: sl, v: 0, a: 0 } : me;
+};
+
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
   const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(CARS[es.car], es.me.v ?? 0, shaped), DT) : 0;
@@ -236,7 +243,7 @@ export function enTick(es, inp) {
   let world = c.world;
   /* AFTER THE END, WRECKS SLIDE AND SPIN (sim/wreck.js): the run is over, so the show can be bigger than the rules. While the run is
      on, a wreck stops where it hit, as everywhere else. */
-  if (es.end) { world = slideWrecks(es.world, world); me = afterContact(me, c, world).me; return { ...es, me, world: withDriver(world, me) }; }
+  if (es.end) { world = slideWrecks(es.world, world); me = asWreck(afterContact(me, c, world).me, world); return { ...es, me, world: withDriver(world, me) }; }
   let end = null, dist = es.dist + me.v * DT;
   const wave = es.fixedWave ?? waveAt(world.t - es.t0);
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
@@ -249,7 +256,7 @@ export function enTick(es, inp) {
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
-  me = afterContact(me, c, world).me;
+  me = asWreck(afterContact(me, c, world).me, world);
   return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch };
 }
 

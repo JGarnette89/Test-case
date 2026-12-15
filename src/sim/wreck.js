@@ -8,7 +8,9 @@
    THE MODEL (Jay, 15 December, on the first one: "any impact sends the other vehicle absolutely flying away as if it has lost all
    friction ... the car should still appear subject to friction, and the driver is most likely braking (if not immediately, when they
    gather their wits)"). All numbers [invented] unless marked.
-   - THE HIT: the car keeps its own velocity and takes PUSH of the other car's velocity relative to it (0.5 would be two equal masses
+   - THE HIT: the car keeps KEEP of its own velocity (Jay, after playing the first try: "the NPC car flies off into the distance,
+     never really causing an interaction with other traffic. The car needs to cause a blockage on the road, the player car too"; the
+     rest goes into crumpled metal, a locked or broken wheel, a driver standing on the brake), takes PUSH of the other car's velocity relative to it (0.5 would be two equal masses
      locked together; less, because the rest goes into crumpling metal), plus a sideways shove of KICK times the closing speed away
      from the other car, and a spin of SPIN degrees a second for each metre a second of closing speed, signed by which side was hit,
      at most SPIN_MAX.
@@ -26,12 +28,12 @@
      asNoticed reads the slide's `t0`, `v0`, `s0`, the world's `playerLate` for the player's car, and `lateAfterCrash`, set on the tick
      that ends the run and only then). With SEE 3 a driver starts to brake about 2 s short of the wreck: some stop, some do not. Jay: "we could even slightly delay the reaction of traffic behind us after a crash to increase
      the chances of secondary+ impacts".
-   Measured 15 December over seeds 1-8, waves 1 and 5, 20 s hands off (verify-slide): the hit car now stops 49 to 78 m from where it
-   was hit (82 to 168 m before); the traffic crashes within 60 m of the player's car on 7 and 6 of 8 runs, 22 and 17 crashes (5 and
-   3 of 8, 5 and 3 crashes before) [M]. */
+   Measured 15 December over seeds 1-8, waves 1 and 5, 20 s hands off (verify-slide): the hit car stops 10 to 18 m from where it was
+   hit (82 to 168 m before any of this) and the player's car 4 to 14 m, both turned 70 to 123 degrees, across the lanes; the traffic
+   crashes within 60 m of the player's car on 7 and 8 of 8 runs, 38 and 50 crashes (5 and 3 of 8, 5 and 3 crashes before) [M]. */
 import { DT, poseOf } from "./crossing.js";
 
-export const WRECK = Object.freeze({ PUSH: 0.25, KICK: 0.05, SPIN: 9, SPIN_MAX: 150, SPIN_TAU: 0.8, GRIP: 7.5, ROLL: 0.8, WITS: 0.9, BRAKE: 7, SETTLE: 0.4, LATE: 0.6, SEE: 3 });
+export const WRECK = Object.freeze({ PUSH: 0.25, KICK: 0.05, SPIN: 9, SPIN_MAX: 150, SPIN_TAU: 0.8, GRIP: 7.5, ROLL: 0.8, WITS: 0.5, BRAKE: 7, SETTLE: 0.4, LATE: 0.6, SEE: 3, KEEP: 0.3 });
 
 const RAD = Math.PI / 180;
 /* A moving car's velocity: its speed along the way its pose points. A sliding wreck's is its own. */
@@ -53,7 +55,7 @@ export function startSlide(pose, self, other, at = { t: 0, s: 0 }) {
   const h = pose.rot * RAD, side = Math.cos(h) * dy - Math.sin(h) * dx;
   const w = (side >= 0 ? -1 : 1) * Math.min(WRECK.SPIN_MAX, WRECK.SPIN * closing);
   return { x: pose.x, y: pose.y, z: pose.z ?? 0, rot: pose.rot, length: pose.length, width: pose.width, height: pose.height,
-    vx: self.vx + WRECK.PUSH * rx + dx * WRECK.KICK * closing, vy: self.vy + WRECK.PUSH * ry + dy * WRECK.KICK * closing, w,
+    vx: WRECK.KEEP * self.vx + WRECK.PUSH * rx + dx * WRECK.KICK * closing, vy: WRECK.KEEP * self.vy + WRECK.PUSH * ry + dy * WRECK.KICK * closing, w,
     age: 0, h0: pose.rot, closing, t0: at.t, s0: at.s, k0: at.k, route0: at.route, v0: Math.hypot(self.vx, self.vy) };
 }
 
@@ -72,7 +74,8 @@ export function slideStep(sl, dt = DT) {
 }
 
 /* AFTER A TICK: `prev` is the world before it, `world` after it (crashes found, the player's included). A wreck already sliding is
-   moved on; a car that crashed this tick starts to slide; the player's own car is the player's, and is left alone. */
+   moved on; a car that crashed this tick starts to slide. The player's car starts to slide on the tick that ends the run by a crash
+   (`ended`), by the same rule, against the car it hit, so it too is left across the road; endless.js keeps the slide on the driver. */
 export function slideWrecks(prev, world, { ended = false } = {}) {
   const before = new Map(prev.actors.map((a) => [a.id, a]));
   const player = prev.actors.find((a) => a.player);
@@ -85,7 +88,16 @@ export function slideWrecks(prev, world, { ended = false } = {}) {
   let changed = false;
   const shared = new Map();   // a wreck hit again this tick: its velocity becomes the shared one
   let actors = world.actors.map((a) => {
-    if (a.player || !a.crash || a.parked) return a;
+    if (a.player) {
+      if (a.slide) { changed = true; return { ...a, slide: slideStep(a.slide) }; }
+      if (!ended) return a;
+      const hit = (world.crashes ?? []).filter((c) => c.t === world.t && (c.a === "player" || c.b === "player")).at(-1);
+      const pose = poseOf(world, a), self = { ...pose, ...velOf(prev, player) }, other = hit ? posOf(hit.a === "player" ? hit.b : hit.a) : null;
+      if (!other || !player) return a;
+      changed = true;
+      return { ...a, slide: startSlide(pose, self, other, { t: world.t, s: a.s, k: a.k, route: a.route }) };
+    }
+    if (!a.crash || a.parked) return a;
     if (a.slide) { changed = true; return { ...a, slide: slideStep(a.slide) }; }
     const was = before.get(a.id);
     if (!was) return a;

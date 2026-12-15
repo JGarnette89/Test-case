@@ -2,22 +2,25 @@
    WRECKS THAT SLIDE AND SPIN (sim/wreck.js; Jay, 15 December: "see how crazy the crash ends up being (we can exaggerate this)"; and
    later that day: the hit car flies off "as if it has lost all friction", the driver should brake, the pileups are "almost 0", traffic
    behind could react a little late). What is held:
-     1. THE MODEL: a hit car keeps its own velocity plus PUSH of the other car's closing speed and a shove away from it, and turns; its
+     1. THE MODEL: a hit car keeps KEEP of its own velocity, plus PUSH of the other car's closing speed and a shove away from it, and turns; its
         tyres take the sideways speed at GRIP; along the way it points it slows at ROLL, then at BRAKE once the driver has gathered their
         wits (WITS s); it never speeds up after the hit, stops within what those allow, its spin dies away and a still wreck stays still.
      2. THE POSE: crossing.js poseOf and carriedPose read a sliding wreck from its slide, carried along its own velocity and spin.
      3. ONLY AFTER THE END: no car slides and nobody sees late while an Endless run is on, the sim's own step never starts a slide, and
         nothing but endless.js calls slideWrecks, so the rounds and verify-crashes (a wreck stops where it hit, DECISIONS 5.12) are as
         they were.
-     4. AT THE END: the car the player hit slides off from where it was hit and turns, on every seed, and stops within 80 m of there
-        (49 to 78 m measured over waves 1 and 5 [M]; 82 to 168 m before this change [M]).
+     4. AT THE END, A BLOCKAGE (Jay, having played it: "The car needs to cause a blockage on the road, the player car too"): the car the
+        player hit slides off from where it was hit and turns, on every seed, and stops within 25 m of there; the player's car slides
+        too, turns more than 45 degrees and stops within 20 m. Measured 15 December over waves 1 and 5: the hit car 10 to 18 m, the
+        player's 5 to 12 m [M]; the hit car 82 to 168 m before any of this, 49 to 78 m with grip alone [M].
      5. PILEUPS IN VIEW: over seeds 1-8 at waves 1 and 5, watching hands off for 20 s, the traffic adds a crash of its own within 60 m of
-        the player's car (what the watch camera shows) on most runs. Measured 15 December: 7 of 8 at wave 1 and 6 of 8 at wave 5, 22
-        and 17 crashes in view [M]; before this change 5 of 8 and 3 of 8, 5 and 3 crashes [M]. Held at 6 of 8 each.
+        the player's car (what the watch camera shows) on most runs. Measured 15 December with the blockage: 7 of 8 at wave 1 and 8 of 8
+        at wave 5, 38 and 50 crashes in view [M]; before any of this 5 of 8 and 3 of 8, 5 and 3 crashes [M]. Held at 6 of 8 each.
      6. THE LOG: every crash logged during the watch has a car that crashed at that moment; two old wrecks touching are not logged.
      7. SEEN LATE: the same 20 s with the late sighting taken away (world.lateAfterCrash cleared each tick) gives fewer crashes in view.
-        Measured at wave 1: 22 with it, 7 without [M].
-   Sabotaged once (15 December): slideStep braking at ROLL throughout failed 1 and 4; asNoticed ignoring lateAfterCrash failed 5 and 7.
+        Measured at wave 1: 38 with it, 6 without [M].
+   Sabotaged once each (15 December): slideStep braking at ROLL throughout failed 1 and 4; asNoticed ignoring lateAfterCrash failed 5
+   and 7; endless.js not handing the player's slide to the driver failed 4 (the player's car) at both waves.
    Usage: node tools/verify-slide.mjs
    ===================================================================== */
 import fs from "node:fs";
@@ -36,7 +39,7 @@ console.log("1. THE MODEL");
   const car = { x: 0, y: 0, z: 0, rot: 0, length: 4.6, width: 1.8, height: 1.5 };
   const sl = startSlide(car, { ...car, vx: 25, vy: 0 }, { x: -4, y: 0.6, vx: 40, vy: 0 });
   const d = Math.hypot(4, 0.6), kick = WRECK.KICK * 15;
-  check(Math.abs(sl.vx - (25 + WRECK.PUSH * 15 + kick * 4 / d)) < 1e-9 && Math.abs(sl.vy - kick * -0.6 / d) < 1e-9, `hit at 15 m/s closing, a car going 25 m/s leaves at (${f1(sl.vx)}, ${f1(sl.vy)}) m/s: its own speed, PUSH of the closing speed and the shove`);
+  check(Math.abs(sl.vx - (WRECK.KEEP * 25 + WRECK.PUSH * 15 + kick * 4 / d)) < 1e-9 && Math.abs(sl.vy - kick * -0.6 / d) < 1e-9, `hit at 15 m/s closing, a car going 25 m/s leaves at (${f1(sl.vx)}, ${f1(sl.vy)}) m/s: KEEP of its own speed, PUSH of the closing speed and the shove`);
   check(Math.abs(Math.abs(sl.w) - Math.min(WRECK.SPIN_MAX, WRECK.SPIN * 15)) < 1e-9, `it turns at ${f1(Math.abs(sl.w))} deg/s`);
   const bare = { ...car, vx: 20, vy: 0, w: 0, age: 0 };
   check(Math.abs(slideStep(bare).vx - (20 - WRECK.ROLL * DT)) < 1e-9, "going straight, the first tick slows it by ROLL (the driver has not acted yet)");
@@ -82,9 +85,9 @@ console.log("3. ONLY AFTER THE END");
   }
   check(slidOn === 0, `no car slides and nobody sees late while the run is on (${ticks} ticks over 4 runs)`);
   let w = crashed(2).world;
-  const wrecks = w.actors.filter((a) => a.crash).length;
+  const wrecks = w.actors.filter((a) => a.crash).length, had = new Set(w.actors.filter((a) => a.slide).map((a) => a.id));
   for (let i = 0; i < 100; i++) w = step(w);
-  check(wrecks > 0 && !w.actors.some((a) => a.slide && !a.crash), "the sim's own step starts no slide");
+  check(wrecks > 0 && !w.actors.some((a) => a.slide && !had.has(a.id)), "the sim's own step starts no slide");
   const callers = [];
   const walk = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.(js|jsx)$/.test(e.name) && /\bslideWrecks\s*\(/.test(fs.readFileSync(p, "utf8"))) callers.push(p); } };
   walk(new URL("../src", import.meta.url).pathname);
@@ -100,7 +103,7 @@ function watch(es, { late = true } = {}) {
   const id = hit && (hit.a === "player" ? hit.b : hit.a);
   const at = id != null ? es.world.actors.find((a) => a.id === id) : null;
   const p0 = at?.slide ? { x: at.slide.x, y: at.slide.y, rot: at.slide.rot } : null;
-  const t0 = es.world.t;
+  const t0 = es.world.t, pm0 = es.me.slide ? { ...es.me.slide } : null;
   let wrecks = new Set(es.world.actors.filter((a) => a.crash).map((a) => a.id)), badLog = 0, inView = 0;
   for (let i = 0; i < 20 / DT; i++) {
     if (!late) es = { ...es, world: { ...es.world, lateAfterCrash: undefined } };
@@ -114,10 +117,11 @@ function watch(es, { late = true } = {}) {
     wrecks = new Set(es.world.actors.filter((a) => a.crash).map((a) => a.id));
   }
   const now = id != null ? es.world.actors.find((a) => a.id === id)?.slide : null;
-  return { moved: p0 && now ? Math.hypot(now.x - p0.x, now.y - p0.y) : 0, turned: p0 && now ? Math.abs(now.rot - p0.rot) : 0, added: (es.world.crashes ?? []).filter((c) => c.t > t0).length, inView, badLog };
+  const m0 = pm0, m1 = es.me.slide;
+  return { meMoved: m0 && m1 ? Math.hypot(m1.x - m0.x, m1.y - m0.y) : Infinity, meTurned: m0 && m1 ? Math.abs(m1.rot - m0.rot) : 0, moved: p0 && now ? Math.hypot(now.x - p0.x, now.y - p0.y) : 0, turned: p0 && now ? Math.abs(now.rot - p0.rot) : 0, added: (es.world.crashes ?? []).filter((c) => c.t > t0).length, inView, badLog };
 }
 for (const wave of [1, 5]) {
-  let slid = 0, near = 0, seen = 0, badLog = 0, runs = 0, withLate = 0, without = 0;
+  let slid = 0, near = 0, mine = 0, seen = 0, badLog = 0, runs = 0, withLate = 0, without = 0;
   const notes = [];
   for (let seed = 1; seed <= 8; seed++) {
     const es = crashed(seed, wave);
@@ -125,15 +129,17 @@ for (const wave of [1, 5]) {
     runs++;
     const r = watch(es);
     if (r.moved > 3 && r.turned > 20) slid++;
-    if (r.moved <= 80) near++;
+    if (r.moved <= 25) near++;
+    if (r.meMoved <= 20 && r.meTurned > 45) mine++;
     if (r.inView) seen++;
     badLog += r.badLog;
     if (wave === 1) { withLate += r.inView; without += watch(es, { late: false }).inView; }
-    notes.push(`${seed}: hit car ${f1(r.moved)} m, ${f1(r.turned)} deg; ${r.added} more, ${r.inView} in view`);
+    notes.push(`${seed}: hit car ${f1(r.moved)} m, ${f1(r.turned)} deg; mine ${f1(r.meMoved)} m, ${f1(r.meTurned)} deg; ${r.added} more, ${r.inView} in view`);
   }
   console.log(`   wave ${wave}: ${notes.join(" | ")}`);
   check(runs === 8 && slid === runs, `wave ${wave}: the car the player hit slid more than 3 m and turned more than 20 degrees on ${slid} of ${runs} runs`);
-  check(near === runs, `wave ${wave}: it stopped within 80 m of where it was hit on ${near} of ${runs} runs`);
+  check(near === runs, `wave ${wave}: it stopped within 25 m of where it was hit on ${near} of ${runs} runs`);
+  check(mine === runs, `wave ${wave}: the player's car slid, turned more than 45 degrees and stopped within 20 m on ${mine} of ${runs} runs`);
   check(seen >= 6, `wave ${wave}: the traffic added a crash of its own within ${VIEW} m of the player's car on ${seen} of ${runs} runs (at least 6)`);
   check(badLog === 0, `wave ${wave}: no crash logged between two old wrecks (${badLog})`);
   if (wave === 1) check(withLate > without, `wave 1: crashes in view with the late sighting ${withLate}, without it ${without}`);
