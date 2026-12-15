@@ -221,7 +221,7 @@ export function enTick(es, inp) {
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
-  if (end) world = slideWrecks(es.world, world);   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
+  if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   me = afterContact(me, c, world).me;
   return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch };
 }
