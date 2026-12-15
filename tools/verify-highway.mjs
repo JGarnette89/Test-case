@@ -12,6 +12,8 @@
      7. Sets: 7 rounds, the last the highway, over 80 sets at each level.
    Usage: node tools/verify-highway.mjs
    ===================================================================== */
+// check-input: ../src/game/HighwayRun.js
+// (read as text in sections that check the screen: missing, a change to HighwayRun.js did not run this check, 15 December)
 import { highwayType, newHighway, hwTick, laneState, toExit, viewCone, viewPolygon, inPolygon, viewStep, ghostPose, eyeAt, HIGHWAY_POOLS, HIGHWAY_LEVELS, HIGHWAY_MERGE_POOLS, HIGHWAY_MERGE_POOLS_RUN, highwayVerdict, adjacent, speedZoom } from "../src/game/highway.js";
 import { limitAt } from "../src/sim/graph.js";
 import { lensOf } from "../src/iso/project.js";
