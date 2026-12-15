@@ -216,10 +216,12 @@ if (on(3)) {
   /* leaving the paved road: a steady push on the wheel */
   let road = 0, unpaved = 0, tried = 0;
   /* REVISED 4 December (the road begun filled, cars near from the first frame): a steady push now meets a car first on some seeds (on seeds 1-5, contact on 1, 2 and 3, the road on 4 and 5 [M, tools/scratch/offroad.mjs]),
-     so all ten seeds are tried; the line still asks for three that leave the road, each on no road's drawn surface. */
+     so all ten seeds are tried; the line still asks for three that leave the road, each on no road's drawn surface.
+     REVISED 14 December (the shoulder, endless.js SHOULDER): the paved road is 3.6 m wider on the right, and a push of 0.25 left the road on 0 of 10 seeds in 60 s (the car stayed in or near
+     its lane); 0.5 leaves it past the shoulder's outer edge on 6 of 10, contact on the rest [M, tools/scratch/push-off.mjs, 14 December]. */
   for (const seed of SEEDS) {
     tried++;
-    const es = runEndless(newEndless(seed), swimmer({ bias: 0.25 }), { maxS: 60 });
+    const es = runEndless(newEndless(seed), swimmer({ bias: 0.5 }), { maxS: 60 });
     if (es.end?.why === "road") { road++; if (pavedAt(es.world.course, driverPose(es.me, es.world.course)) !== true) unpaved++; }
   }
   check(road >= 3, `the case arose: a steady push on the wheel left the paved road on ${road} of ${tried} seeds  [M, this run]`);
