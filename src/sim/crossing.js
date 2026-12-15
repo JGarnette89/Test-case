@@ -40,6 +40,7 @@ import {
 } from "./course.js";
 import { onRightOf, oncoming, graphOf, edgesOfGraph, poseOnGraph, postedAt, postedOutAt, kindAt , exitAlong, lanePlacesOf } from "./graph.js";
 import { playerPoseOn } from "./pose.js";
+import { slidePose } from "./slidepose.js";
 import { stepLights, LOOP } from "./actuated.js";
 import { HONK_AGAIN } from "./horn.js";
 import { askOf, askedOf, offerOf, courtesyAccel, mergeAskOf, hornWanted } from "./courtesy.js";
@@ -3223,6 +3224,8 @@ export function rearOf(world, actor) {
 }
 
 export function poseOf(world, actor) {
+  /* A WRECK THAT SLIDES (sim/wreck.js, Endless only): its pose is its own, off its lane, until it is cleared. No other world has one. */
+  if (actor.slide) return slidePose(actor.slide);
   /* THE PLAYER'S POSE IS THE PLAYER'S (pose.js; DECISIONS 10.66): their line
      and heading are their own, kept on them, not the weave and lane change
      below. Without this case every reader here had them on their route's
@@ -3293,6 +3296,7 @@ export function poseOf(world, actor) {
    world per car per frame would be garbage); `carriedPose` is the one implementation the screen and `verify-carry` share. */
 export const carriedWorld = (world, carry) => (carry ? { ...world, t: world.t + carry } : world);
 export function carriedPose(carried, a, carry) {
+  if (a.slide) return slidePose(a.slide, carry);   // a sliding wreck is carried along its own motion (sim/wreck.js)
   return poseOf(carried, { ...a, s: Math.min(a.s + a.v * carry, carried.course.at[a.k].layout.paths[a.route].length) });
 }
 
