@@ -255,12 +255,13 @@ const ASSIST_STILL = 0.001;         // wheel travel in a tick below which the th
 const ASSIST_FADE = 0.5;            // s over which it comes in once it does
 export const ASSIST_AUTH = 0.35;    // the most of the wheel the assist may use, at full strength
 const ASSIST_TAU = 0.8;             // s: how soon it aims to have the heading where it wants it
-export function assistSteer(me, input, kappa, strength, handsOff = Infinity) {
+export function assistSteer(me, input, kappa, strength, handsOff = Infinity, aim = 0) {
   if (!strength || Math.abs(input.steer ?? 0) > ASSIST_DEAD || me.v < 1 || handsOff < ASSIST_WAIT) return 0;
   const fade = Math.min(1, (handsOff - ASSIST_WAIT) / ASSIST_FADE);
   const v = me.v, look = Math.max(8, 1.5 * v);
   /* Positive `off` is right of the line, and a positive heading drifts the car right. */
-  const psiWant = -Math.atan2(me.off, look);
+  /* `aim`: the offset it holds, the lane's centre (0) -- or, for a car on a road's shoulder, the shoulder's middle (stepPlayerOn). */
+  const psiWant = -Math.atan2(me.off - aim, look);
   const rate = kappa * v + (psiWant - me.psi) / ASSIST_TAU;
   const full = yawRateFor(1, v);
   const cap = ASSIST_AUTH * strength;
@@ -324,7 +325,13 @@ export function stepPlayerOn(me, input, geom, dt) {
      steering, and a slow weave through centre had the assist wake mid-way. */
   const moving = Math.abs(input.steer - (me.steer ?? input.steer)) > ASSIST_STILL;
   const handsOff = Math.abs(input.steer) > ASSIST_DEAD || moving ? 0 : (me.handsOff ?? Infinity) + dt;
-  const assist = inBox || lost ? 0 : assistSteer(me, input, kappa, input.assist ?? 0, handsOff);
+  /* ON A SHOULDER (drive.js roadEdges: paved road past where the lanes end, either side), with the car's centre past the lanes' edge, the assist holds the shoulder's middle, not the lane's: a hand
+     off the wheel there does not walk the car back into the traffic it is passing. Where the shoulder narrows the middle comes in with it, and where it ends it is the lane's edge. With no shoulder
+     `aim` is 0 and the assist is as it was. */
+  const e = geom.edges;
+  const aim = e?.laneRight != null && e.right > e.laneRight && me.off > e.laneRight ? (e.laneRight + e.right) / 2
+    : e?.laneLeft != null && e.left < e.laneLeft && me.off < e.laneLeft ? (e.laneLeft + e.left) / 2 : 0;
+  const assist = inBox || lost ? 0 : assistSteer(me, input, kappa, input.assist ?? 0, handsOff, aim);
   const wheel = input.steer + assist + (input.pull ?? 0);   // a damaged car pulls to one side (DAMAGE)
   let psiDot;
   if (inBox) {

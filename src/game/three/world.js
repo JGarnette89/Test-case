@@ -102,7 +102,8 @@ export function buildWorld(sc, opts = {}) {
       const inset = (p, q) => { const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1; return { x: p.x + (dx / l) * 0.12, y: p.y + (dy / l) * 0.12, z: p.z }; };
       const edge = (p, q, ctr, buf) => buf.line(inset(p, ctr[0]), inset(q, ctr[1]), 0.15, Y_PAINT);
       const mid = road.centre ?? pts;
-      if (road.oneWay) { edge(e, d, [pts[i], pts[i + 1]], white); edge(a, c, [pts[i], pts[i + 1]], yellow); }
+      /* a road with a shoulder (map/load.js) has its white and yellow edges where the lanes end (`edgeR`, `edgeL`), and the shoulder's asphalt beyond them */
+      if (road.oneWay) { edge(road.edgeR?.[i] ?? e, road.edgeR?.[i + 1] ?? d, [pts[i], pts[i + 1]], white); edge(road.edgeL?.[i] ?? a, road.edgeL?.[i + 1] ?? c, [pts[i], pts[i + 1]], yellow); }
       else {
         edge(a, c, [pts[i], pts[i + 1]], white); edge(e, d, [pts[i], pts[i + 1]], white);
         if (road.kind === "arterial" || road.kind === "highway") {
