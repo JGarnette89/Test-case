@@ -58,6 +58,7 @@ const LEVEL_KEY = "yourturn.level";   // the chosen level, through src/storage.j
 const LEVEL_NAMES = { easy: "EASY", medium: "MEDIUM", hard: "HARD" };
 const LOWCAM_KEY = "yourturn.lowcam";   // slice 30: the low chase camera in Endless, true or false, through src/storage.js; ON by default since slice 32 (Jay, 9 December: "Low cam as default"), a stored false (the player turned it off) kept
 const RASTER_KEY = "yourturn.raster";   // Night Raster (nightraster/; Jay's pick, 12 December): the low camera's look in Endless, true or false, through src/storage.js; ON by default, a stored false (the player turned it off) kept
+const TRUCK_MODEL_KEY = "yourturn.truckModel";   // the truck's look in 3D (Jay, 14 December: "Model the truck"): true draws the Blender model (three/rigmodel.js), false the code-built boxes; ON by default, a stored false kept
 const LOOK_KEY = "yourturn.look";   // "3d" or "classic", through src/storage.js (slice 16); 3D by default
 const LEARN_KEY = "yourturn.learn";   // the "Learn" switch, through src/storage.js
 const AFTER_END = 600;    // ms the round keeps drawing after it ends, so the player sees what happened [invented; slice 4: from 1000]
@@ -561,7 +562,7 @@ function gameScene(def) {
 /* THE CAR CHOICE (slice 25, redrawn in slice 26 for fifteen cars), opened by Endless on the title: five tier rows of three cards, each 44 px or more and the three across a 360 px phone. A card is the car's name, its top speed and 0-100 (the honest ones,
    cars.js), three short bars for speed, braking and handling (each scaled across all fifteen: cars.js barsOf), and that car's own best. Pure props, so a check renders it. */
 const BARS = [["speed", "SPD"], ["braking", "BRK"], ["handling", "HND"]];
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowCam = false, onLowCam = null, raster = false, onRaster = null }) {
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null }) {
   /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). */
   const cardOf = (id) => {
     const c = CARS[id], b = bests[id] ?? 0, bars = barsOf(c);
@@ -597,6 +598,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowC
       <div key="truck" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>TRUCK</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>{[RIG_ID].map(cardOf)}</div>
+        {onTruckModel && <button style={truckModel ? S.btn : S.btnGhost} onClick={() => onTruckModel(!truckModel)} aria-pressed={truckModel}>Truck look: {truckModel ? "Blender model" : "simple boxes"}</button>}
       </div>
       <button style={S.btnGhost} onClick={onBack}>Title</button>
     </div>
@@ -622,6 +624,11 @@ export default function Game() {
   const [raster, setRaster] = useState(true);
   useEffect(() => { let off = false; readJSON(RASTER_KEY, true).then((v) => { if (!off && v === false) setRaster(false); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickRaster = (v) => { setRaster(v); writeJSON(RASTER_KEY, v).catch(() => {}); };
+  /* THE TRUCK'S LOOK (14 December): the Blender model or the boxes, remembered; the model's loader is imported only here, in the browser, and only once the 3D look is possible. */
+  const [truckModel, setTruckModel] = useState(true);
+  useEffect(() => { let off = false; readJSON(TRUCK_MODEL_KEY, true).then((v) => { if (!off && v === false) setTruckModel(false); }).catch(() => {}); return () => { off = true; }; }, []);
+  useEffect(() => { if (glOk === true) import("./three/rigmodel.js").then((m) => m.pickRigModel(truckModel)).catch(() => {}); }, [truckModel, glOk]);
+  const pickTruckModel = (v) => { setTruckModel(v); writeJSON(TRUCK_MODEL_KEY, v).catch(() => {}); };
   const [endless, setEndless] = useState(false);
   const useLow = endless && lowCam && glOk === true;
   const use3d = (look === "3d" || useLow) && glOk === true;
@@ -735,7 +742,7 @@ export default function Game() {
         </div>
       )}
 
-      {phase === "carchoice" && <CarChoice bests={bests} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} />}
+      {phase === "carchoice" && <CarChoice bests={bests} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
