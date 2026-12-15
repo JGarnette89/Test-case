@@ -20,22 +20,40 @@ function rasterAsphalt(L) {
   return t;
 }
 
-/* Points that stay `size` px of the small picture at any distance (sizeAttenuation off), so a light 300 m away is still one pixel, as a lamp on the SNES was; the depth still hides them behind a car. */
-function dots(points, colours, size, y) {
+/* Points that stay `size` px of the small picture at any distance, so a light 300 m away is still one pixel, as a lamp on the SNES was; the depth still hides them behind a car. Past `reach` m from the
+   camera they are not drawn at all (the time's markReach for the road's marks: far off they ran into the far traffic, Jay, 14 December). Each writes RASTER.markAlpha, so post.js knows a light. */
+const DOT_VERT = /* glsl */ `
+attribute vec3 aCol;
+uniform float px, reach;
+varying vec3 vCol;
+void main() {
+  vCol = aCol;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = px;
+  gl_Position = length(mv.xyz) > reach ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+}`;
+const DOT_FRAG = /* glsl */ `
+uniform float mark;
+varying vec3 vCol;
+void main() { gl_FragColor = vec4(vCol, mark); }`;
+
+function dots(points, colours, size, y, reach = 1e9) {
   const pos = new Float32Array(points.length * 3), col = new Float32Array(points.length * 3), c = new THREE.Color();
   points.forEach((q, i) => { pos.set([q.x, y(q), q.y], i * 3); c.set(colours(q, i)); col.set([c.r, c.g, c.b], i * 3); });
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, fog: false, blending: THREE.NoBlending, opacity: RASTER.markAlpha });   // the alpha marks a light for post.js
-  mat.userData.rasterPx = size;   // post.js keeps it `size` px of the small picture whatever the screen's pixel ratio
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { px: { value: size }, reach: { value: reach }, mark: { value: RASTER.markAlpha } },
+    vertexShader: DOT_VERT, fragmentShader: DOT_FRAG, blending: THREE.NoBlending, toneMapped: false, fog: false,
+  });   // a shader of its own sets the size in px of the small picture itself, whatever the screen's pixel ratio
   const o = new THREE.Points(geo, mat);
   o.frustumCulled = false;
   return o;
 }
 
 /* Dress `world` (three/world.js buildWorld's answer, its group already in the scene) from the scene `sc` it was built from, for `time` (day, dusk or night: palette.js TIMES). Answers the group
-   added; `undress(world, group)` takes it away again, so the stage can dress the same world for another time. The cat's eyes and reflectors show at every time, as real ones catch any light; the land's
-   lights show by their share (none by day). */
+   added; `undress(world, group)` takes it away again, so the stage can dress the same world for another time. The cat's eyes and reflectors show out to the time's markReach (none by day, when they catch no
+   light; Jay, 14 December: far off they ran into the cars); the land's lights show by their share (none by day). */
 export function dressWorld(world, sc, time = "night") {
   const M = world.materials ?? {}, L = timeLook(time);
   const asph = rasterAsphalt(L);
@@ -50,11 +68,11 @@ export function dressWorld(world, sc, time = "night") {
   const marks = roadMarks(roads), lights = landLights(roads), group = new THREE.Group();
   group.userData.kind = "night-raster";
   const all = [...marks.eyes.map((q) => [q, NR.catEye]), ...marks.amber.map((q) => [q, NR.reflAmber]), ...marks.red.map((q) => [q, NR.reflRed])];
-  group.add(dots(all.map((e) => e[0]), (q, i) => all[i][1], MARK_PX, (q) => (q.z ?? 0) + LIFT));
+  if (L.markReach > 0) group.add(dots(all.map((e) => e[0]), (q, i) => all[i][1], MARK_PX, (q) => (q.z ?? 0) + LIFT, L.markReach));
   const keep = stream(5), land = [...lights.streets.map((q) => [q, NR.sodium]), ...lights.farms.map((q) => [q, NR.farm])].filter(() => keep() < L.landLights);
   if (land.length) group.add(dots(land.map((e) => e[0]), (q, i) => land[i][1], LIGHT_PX, () => zLow - 0.05 + LIFT));
   group.userData.counts = { eyes: marks.eyes.length, amber: marks.amber.length, red: marks.red.length, streets: lights.streets.length, farms: lights.farms.length };
-  group.userData.time = time;
+  group.userData.time = time; group.userData.markReach = L.markReach;
   world.group.add(group);
   return group;
 }

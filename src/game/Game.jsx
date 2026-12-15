@@ -19,7 +19,7 @@
    by round.js toDecision, replaces it.
    ===================================================================== */
 import React, { useEffect, useRef, useState } from "react";
-import { Play, RotateCcw, ChevronRight, Eye, Infinity as InfinityIcon } from "lucide-react";
+import { Play, RotateCcw, ChevronRight, ChevronLeft, Eye, GraduationCap, Infinity as InfinityIcon } from "lucide-react";
 import { readJSON, writeJSON, Storage } from "../storage.js";
 import { drawReasoning } from "./reason.js";
 import { drawBeams, nightLayer } from "./beam.js";
@@ -58,8 +58,12 @@ const LEVEL_KEY = "yourturn.level";   // the chosen level, through src/storage.j
 const LEVEL_NAMES = { easy: "EASY", medium: "MEDIUM", hard: "HARD" };
 const LOWCAM_KEY = "yourturn.lowcam";   // slice 30: the low chase camera in Endless, true or false, through src/storage.js; ON by default since slice 32 (Jay, 9 December: "Low cam as default"), a stored false (the player turned it off) kept
 const RASTER_KEY = "yourturn.raster";   // Night Raster (nightraster/; Jay's pick, 12 December): the low camera's look in Endless, true or false, through src/storage.js; ON by default, a stored false (the player turned it off) kept
+const TRUCK_MODEL_KEY = "yourturn.truckModel";   // the truck's look in 3D (Jay, 14 December: "Model the truck"): true draws the Blender model (three/rigmodel.js), false the code-built boxes; ON by default, a stored false kept
 const LOOK_KEY = "yourturn.look";   // "3d" or "classic", through src/storage.js (slice 16); 3D by default
-const LEARN_KEY = "yourturn.learn";   // the "Learn" switch, through src/storage.js
+const LEARN_KEY = "yourturn.learn";   // the reasoning switch (slice 13's "Learn"; labelled "Reasoning" since it moved into the Learn to drive menu), through src/storage.js
+/* THE TITLE (Jay, 14 December: "Your Turn should be retired, or put behind a tutorial/learning menu"): the game opens on driving (Endless), and Your Turn's
+   rounds sit behind LEARN TO DRIVE. The game has no name yet, so the title is a plain placeholder until Jay picks one; play.html's <title> matches it. */
+const GAME_NAME = "Drive";
 const AFTER_END = 600;    // ms the round keeps drawing after it ends, so the player sees what happened [invented; slice 4: from 1000]
 const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", BG = "#1A1C20";
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -561,7 +565,7 @@ function gameScene(def) {
 /* THE CAR CHOICE (slice 25, redrawn in slice 26 for fifteen cars), opened by Endless on the title: five tier rows of three cards, each 44 px or more and the three across a 360 px phone. A card is the car's name, its top speed and 0-100 (the honest ones,
    cars.js), three short bars for speed, braking and handling (each scaled across all fifteen: cars.js barsOf), and that car's own best. Pure props, so a check renders it. */
 const BARS = [["speed", "SPD"], ["braking", "BRK"], ["handling", "HND"]];
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowCam = false, onLowCam = null, raster = false, onRaster = null }) {
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null }) {
   /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). */
   const cardOf = (id) => {
     const c = CARS[id], b = bests[id] ?? 0, bars = barsOf(c);
@@ -597,6 +601,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowC
       <div key="truck" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>TRUCK</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>{[RIG_ID].map(cardOf)}</div>
+        {onTruckModel && <button style={truckModel ? S.btn : S.btnGhost} onClick={() => onTruckModel(!truckModel)} aria-pressed={truckModel}>Truck look: {truckModel ? "Blender model" : "simple boxes"}</button>}
       </div>
       <button style={S.btnGhost} onClick={onBack}>Title</button>
     </div>
@@ -606,8 +611,8 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowC
 export default function Game() {
   const canvasRef = useRef(null);
   const frozen = useRef(null);                      // the frozen round the loop starts from
-  const [phase, setPhase] = useState("title");      // title | building | round | result | replay | summary
-  /* THE "LEARN" SWITCH (slice 13): draws the game's reasoning live. Stored through src/storage.js, read once on mount, changed on the title screen only. */
+  const [phase, setPhase] = useState("title");      // title | learnmenu | carchoice | building | round | result | replay | summary | endresult
+  /* THE "LEARN" SWITCH (slice 13), labelled "Reasoning" since 14 December: draws the game's reasoning live. Stored through src/storage.js, read once on mount, changed on the Learn to drive menu only. */
   const [learn, setLearn] = useState(false);
   /* THE LOOK (slice 16): 3D or Classic, chosen on the title screen and remembered through src/storage.js, 3D by default. `glOk` is whether the device can make a WebGL context (null until asked, once, on mount); where it cannot, the game is Classic and the title says so. */
   const [look, setLook] = useState("3d");
@@ -622,6 +627,11 @@ export default function Game() {
   const [raster, setRaster] = useState(true);
   useEffect(() => { let off = false; readJSON(RASTER_KEY, true).then((v) => { if (!off && v === false) setRaster(false); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickRaster = (v) => { setRaster(v); writeJSON(RASTER_KEY, v).catch(() => {}); };
+  /* THE TRUCK'S LOOK (14 December): the Blender model or the boxes, remembered; the model's loader is imported only here, in the browser, and only once the 3D look is possible. */
+  const [truckModel, setTruckModel] = useState(true);
+  useEffect(() => { let off = false; readJSON(TRUCK_MODEL_KEY, true).then((v) => { if (!off && v === false) setTruckModel(false); }).catch(() => {}); return () => { off = true; }; }, []);
+  useEffect(() => { if (glOk === true) import("./three/rigmodel.js").then((m) => m.pickRigModel(truckModel)).catch(() => {}); }, [truckModel, glOk]);
+  const pickTruckModel = (v) => { setTruckModel(v); writeJSON(TRUCK_MODEL_KEY, v).catch(() => {}); };
   const [endless, setEndless] = useState(false);
   const useLow = endless && lowCam && glOk === true;
   const use3d = (look === "3d" || useLow) && glOk === true;
@@ -702,7 +712,7 @@ export default function Game() {
   const isLast = ix >= plan.length - 1;
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
   const playEndless = (id = car) => { setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
-  const play = () => { setEndless(false); const p = drawLevelSet((Math.random() * 2 ** 31) >>> 0, level); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "title"); };
+  const play = () => { setEndless(false); const p = drawLevelSet((Math.random() * 2 ** 31) >>> 0, level); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "learnmenu"); };
 
   if (phase === "round" || phase === "replay") {
     return (
@@ -717,25 +727,36 @@ export default function Game() {
     <div style={S.page}>
       {phase === "title" && (
         <div style={S.card}>
+          <div style={S.big}>{GAME_NAME}</div>
+          <button style={S.btn} onClick={() => setPhase("carchoice")}><InfinityIcon size={18} /> Endless</button>
+          <div style={S.dim}>Swim through the traffic until you crash. Endless is not graded as driving.</div>
+          <div style={S.row} role="group" aria-label="Look">
+            {[["3d", "3D"], ["classic", "Classic"]].map(([v, name]) => <button key={v} style={{ ...(look === v ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLook(v)} aria-pressed={look === v}>Look: {name}</button>)}
+          </div>
+          {glOk === false && <div style={S.hint}>3D is not available on this device, so the game uses the Classic look.</div>}
+          <button style={S.btnGhost} onClick={() => setPhase("learnmenu")}><GraduationCap size={18} /> Learn to drive</button>
+          <div style={S.dim}>Your Turn, the intersection rounds: learn when it is your turn to go, then merge onto the highway.</div>
+          <div style={S.stamp}>{BUILD}</div>
+        </div>
+      )}
+
+      {/* LEARN TO DRIVE (14 December): Your Turn's rounds, their level and the reasoning switch, moved here from the title unchanged. */}
+      {phase === "learnmenu" && (
+        <div style={S.card}>
+          <div style={S.dim}>Learn to drive</div>
           <div style={S.big}>Your Turn</div>
           <div style={S.sub}>{SET_SIZE} rounds. Decide at the intersections: go now, or wait for your turn. Then you drive onto the highway by hand, and drive on it.</div>
           <div style={S.row} role="group" aria-label="Level">
             {LEVELS.map((L) => <button key={L} style={{ ...(level === L ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLevel(L)} aria-pressed={level === L}>{LEVEL_NAMES[L]}</button>)}
           </div>
-          <div style={S.row} role="group" aria-label="Look">
-            {[["3d", "3D"], ["classic", "Classic"]].map(([v, name]) => <button key={v} style={{ ...(look === v ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLook(v)} aria-pressed={look === v}>Look: {name}</button>)}
-          </div>
-          {glOk === false && <div style={S.hint}>3D is not available on this device, so the game uses the Classic look.</div>}
           <button style={S.btn} onClick={play}><Play size={18} /> Play {LEVEL_NAMES[level]}</button>
-          <button style={S.btn} onClick={() => setPhase("carchoice")}><InfinityIcon size={18} /> Endless</button>
-          <div style={S.dim}>Endless is not graded as driving: swim through the traffic until you crash.</div>
-          <button style={learn ? S.btn : S.btnGhost} onClick={flipLearn} aria-pressed={learn}><Eye size={18} /> Learn: {learn ? "on" : "off"}</button>
-          <div style={S.dim}>Learn draws the game's reasoning over the road while you play: who has the way, and when it opens.</div>
-          <div style={S.stamp}>{BUILD}</div>
+          <button style={learn ? S.btn : S.btnGhost} onClick={flipLearn} aria-pressed={learn}><Eye size={18} /> Reasoning: {learn ? "on" : "off"}</button>
+          <div style={S.dim}>Reasoning draws the game's thinking over the road while you play: who has the way, and when it opens.</div>
+          <button style={S.btnGhost} onClick={() => setPhase("title")}><ChevronLeft size={18} /> Title</button>
         </div>
       )}
 
-      {phase === "carchoice" && <CarChoice bests={bests} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} />}
+      {phase === "carchoice" && <CarChoice bests={bests} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
@@ -794,7 +815,10 @@ export default function Game() {
             <div key={i} style={S.sumRow}><span>{r.type.title}</span><span style={S.starsSmall}>{[0, 1, 2].map((j) => (j < (stars[i] ?? 0) ? "★" : "☆")).join("")}</span></div>
           ))}
           <div style={S.sub}>{total} of {plan.length * 3} stars</div>
-          <button style={S.btn} onClick={play}><RotateCcw size={18} /> Play again</button>
+          <div style={S.row}>
+            <button style={S.btnGhost} onClick={() => setPhase("learnmenu")}><ChevronLeft size={18} /> Learn to drive</button>
+            <button style={S.btn} onClick={play}><RotateCcw size={18} /> Play again</button>
+          </div>
         </div>
       )}
     </div>

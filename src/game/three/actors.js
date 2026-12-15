@@ -64,6 +64,35 @@ const idHash = (a) => { const s = String(a.id ?? a.n ?? 0); let h = 2166136261; 
 /* The player keeps theirs and a wreck keeps its hazard flash (both carry meaning); every other car is painted from the palette. A rival's own colour (sim/rivals.js; Brenda's is a pale pink) is not used: the game strips rivals' names, so the colour would be an anonymous pale car beside the player. */
 export const paintOf = (a) => (a.player || a.crashed ? a.colour ?? PLAYER_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
 
+/* THE BLENDER RIG (Jay, 14 December: "Model the truck"). The rig's tractor ("rigcab") and trailer can be drawn from a model made in Blender (tools/blender/build_rig.py ->
+   src/game/three/models/rig.glb, loaded in the browser by rigmodel.js) in place of the boxes below. The model is built to rig.js RIG's own sizes, its origin at the centre on the
+   road and its axles where the boxes put theirs, so nothing the sim reads changes: only the drawing. `setRigModel` hands the loaded templates in ({ rigcab, trailer }, each with
+   userData.size = [length, height, width]); `setRigModelOn` is the car choice's switch. Without a model (not loaded yet, a check in node, or the switch off) the boxes are drawn,
+   and a group built one way is rebuilt the other way when either changes (updateActors). */
+let RIG_MODEL = null, RIG_MODEL_ON = true;
+export function setRigModel(m) { RIG_MODEL = m ?? null; }
+export function setRigModelOn(on) { RIG_MODEL_ON = !!on; }
+export const rigModelFor = (kind) => (RIG_MODEL_ON && RIG_MODEL && (kind === "rigcab" || kind === "trailer") ? RIG_MODEL[kind] ?? null : null);
+/* The model's materials by name: the four the boxes share take the game's own (Paint is the chosen paint, and on the trailer the stripe takes the cab's paint, `a.stripe`); the rest keep the model's. */
+function dressModel(tpl, a, paint, L, W, H, root, body, paintParts) {
+  const [l0, h0, w0] = tpl.userData.size ?? [L, H, W];
+  const look = tpl.clone(true), shade = tpl.clone(true);
+  for (const g of [look, shade]) g.scale.set(L / l0, H / h0, W / w0);
+  const stripe = a.kind === "trailer" ? matOf(new THREE.Color(a.stripe ?? PLAYER_PAINT).getHex()) : paint;
+  look.traverse((o) => {
+    if (!o.isMesh) return;
+    const n = o.material?.name ?? "";
+    if (n === "Paint") { o.material = stripe; if (a.kind !== "trailer") paintParts.push(o); }
+    else if (n === "Glass") o.material = GLASS;
+    else if (n === "Dark") o.material = DARK;
+    else if (n === "Tire") o.material = TIRE;
+    o.castShadow = false; o.receiveShadow = true;
+  });
+  /* the shadow is cast by the body at rest, as the boxes' `bp` casters are (slice 24) */
+  shade.traverse((o) => { if (o.isMesh) { o.material = SHADOW_ONLY; o.castShadow = true; o.receiveShadow = false; } });
+  body.add(look); root.add(shade);
+}
+
 const part = (geo, mat, sx, sy, sz, x, y, z, cast = true) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; return m; };
 
 /* A vehicle's meshes, built to its own length, width and height. Local axes: +x forward, +y up, +z the right of travel. Returns { root, body, lamps }. */
@@ -79,7 +108,10 @@ function buildVehicle(a) {
      about a metre is displaced along the sun by lift / tan(elevation), so it hung away from the car. A car's mass is on the road whatever the animation does: each visible body part casts
      nothing itself, and `bp` adds the same box, un-lifted and un-tilted, to the root as a caster that draws nothing (colorWrite off; a material with `visible` false casts nothing). */
   const bp = (geo, mat, sx, sy, sz, x, y, z) => { const m = part(geo, mat, sx, sy, sz, x, y, z, false); body.add(m); root.add(part(geo, SHADOW_ONLY, sx, sy, sz, x, y, z, true)); return m; };
-  if (kind === "rigcab") {
+  const model = rigModelFor(kind);
+  if (model) {
+    dressModel(model, a, paint, L, W, H, root, body, paintParts);
+  } else if (kind === "rigcab") {
     /* SLICE 34, THE RIG'S TRACTOR [invented, for Jay]: a tall cab at the front in the chosen paint, a dark chassis behind it under the trailer's nose, a front axle and two rear ones. */
     const cabL = 3.0;
     paintParts.push(bp(GEO.box, paint, cabL, H - 0.5, W - 0.1, L / 2 - cabL / 2, 0.5 + (H - 0.5) / 2, 0));
@@ -141,7 +173,7 @@ function buildVehicle(a) {
     }
   }
   const pool = new THREE.Mesh(POOL_GEO, sprites().pool); pool.position.set(-L / 2 - LAMP.poolLen * 0.4, 0.03, 0); pool.visible = false; pool.userData.effect = true; pool.renderOrder = 1; root.add(pool); lamps.pool = pool;
-  return { root, tilt, body, lamps, L, W, H, kind, paintParts, colour: paintOf(a), shape: a.shape ?? null, tier: a.tier ?? 0 };
+  return { root, tilt, body, lamps, L, W, H, kind, paintParts, colour: paintOf(a), shape: a.shape ?? null, tier: a.tier ?? 0, model: !!model };
 }
 
 /* A person: legs that swing, a hi-vis torso, a head; life size times a lift for the phone [invented, as the 2D look's minimum]. */
@@ -175,7 +207,7 @@ export function updateActors(A, actors, t, limit = actors.length) {
     const a = actors[i], id = a.id ?? `n${i}`;
     let e = A.byId.get(id);
     const kind = a.ped ? "ped" : a.kind ?? "car";
-    if (!e || e.kind !== kind || (kind !== "ped" && (e.shape !== (a.shape ?? null) || e.tier !== (a.tier ?? 0)) ) || (kind !== "ped" && (e.L !== (a.length ?? CAR.length) || e.W !== (a.width ?? CAR.width)))) {
+    if (!e || e.kind !== kind || (kind !== "ped" && (e.shape !== (a.shape ?? null) || e.tier !== (a.tier ?? 0)) ) || (kind !== "ped" && (e.L !== (a.length ?? CAR.length) || e.W !== (a.width ?? CAR.width))) || (kind !== "ped" && e.model !== !!rigModelFor(kind))) {
       if (e) A.group.remove(e.root);
       e = a.ped ? buildPerson(a) : buildVehicle(a);
       e.root.userData = { kind: "actor", id };

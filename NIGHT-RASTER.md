@@ -32,3 +32,13 @@ Jay picked this look on 12 December 2026 from three Mode 7 ideas on the design c
 - **Time of day:** each Endless run is day, dusk or night from its own seed again, as before Night Raster (daynight.js `timeOf`); the stage's own light for each is unchanged. The raster look has a colour set for each in `palette.js` `TIMES`: by day a pale grey road, white lines, green land, a blue banded sky with a sun and flat clouds and a grey-blue town; at dusk a violet road, an orange-to-violet sky with a low sun, a few stars and some lit windows; night as before. The red light trails show at dusk and night; land lights at night and partly at dusk.
 - **Outlines:** the pass draws an edge on any pixel that stands in front of what is behind it (its depth well nearer than its four neighbours' average, about a 5% jump in distance: `dither.js` `edgeOf`). On a flat road or a car's flank the depth is linear, so nothing is drawn there; round a car against the road, the sky or the next car in a bunch, a 1 px edge is. Dark by day and dusk, a cool light blue by night when the cars are dark. The haze takes away at most 60% of it, so a bunch far ahead stays separate.
 - **Lamps:** the tail-lamp and reflector dots write an alpha of 0.25 into the small picture, so the pass knows them: they never take an edge and cut the haze fully. The lamp dots show at all three times (a darker red by day).
+
+## Far traffic (14 December, after Jay's horizon screenshot)
+
+Jay: "My biggest issue is how things appear on the horizon. We quickly lose the ability to see separate cars clearly." Two causes: at 240 px across a car 250 m ahead is about 3 px wide, too few to read; and the red and amber reflector dots every 6 m along both edges, plus the red tail-lamp dots, packed into dotted red lines right where the far cars are.
+
+- **Far cars as stand-ins** (`far.js`): a car narrower than 6 px on the small picture (past about 125 m on a phone held upright) is drawn as a little car of pixels, 5 to 7 px wide: a rounded roof, its own paint, two lamps at the outer corners and a dark bumper. Red tail lamps going away, pale head lamps coming towards you. The pass draws its outline round it like any car, and it cuts 55% of the haze, so a bunch far ahead is a row of separate little cars in their own colours. Nearer, the car's own body shows.
+- **Road marks stop short:** the cat's eyes and reflectors show to 150 m at night and 100 m at dusk, and not at all by day (real ones catch no light by day).
+- **Trails fade:** full to 80 m, gone by 160 m. The separate tail-lamp dots are gone; the stand-ins carry the lamps far off.
+- **Edges hold up in haze:** the haze takes away at most 40% of an outline (was 60%).
+- Still not seen on a GPU here: try it on the phone.
