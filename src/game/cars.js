@@ -44,7 +44,10 @@ const ROWS = [
   ["aero", 4, "handling", "Aero", 3.0, 325, 10.25, 9.5],
 ];
 const LEADS = ["speed", "braking", "handling"];
-const SPEC = ROWS.map(([id, tier, lead, name, stated, topKmh, brake, grip]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, name, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: TIERS[tier].paint[LEADS.indexOf(lead)] }));
+/* THE THREE MAKES (Jay, 14 December: "a few brands ... that carry a distinctive look and personality through the tiers"; the brand plan he approved): one make per lead, so a make's five
+   cars run Economy to Hyper. The names are invented; each make's look is built in tools/blender/build_cars.py [invented, for Jay]. */
+export const BRANDS = { speed: "Hartwell", braking: "Aurenheim", handling: "Rhenwerk" };
+const SPEC = ROWS.map(([id, tier, lead, name, stated, topKmh, brake, grip]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, brand: BRANDS[lead], name, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: TIERS[tier].paint[LEADS.indexOf(lead)] }));
 
 /* The drive per unit mass at speed v, m/s^2. */
 export const driveAt = (A0, P, v) => Math.min(A0, P / Math.max(v, 1e-6));

@@ -1,0 +1,417 @@
+"""Builds the fifteen Endless cars and three traffic bodies as one GLB, in three made-up brands (Jay, 14 December 2026: "model each car after a real life counterpart,
+without copying directly ... a few brands ... that carry a distinctive look and personality through the tiers"; the brand plan he approved the same day).
+
+  Hartwell  (the speed cars, American muscle):  a long hood with a raised spine, ONE wide stripe off-centre over hood, roof and deck, raked lamps, chevron tails, wings that grow with the tier.
+  Aurenheim (the braking cars, German luxury):  upright cabins under a dark roof, the "horizon" chrome band all round the waist, stacked twin-bar lamps, big rims, red calipers from Tuner up.
+  Rhenwerk  (the handling cars, driver's cars): wheels at the corners, the "split", a black band down the centre line, lamp bars that stop short of it, flared arches from Tuner up.
+  (Jay, 15 December: "Develop the brand identities further as you go, they need to be just a little more unique".)
+  Traffic:  a Hartwell compact pickup, an Aurenheim compact van and a Rhenwerk crossover, beside the Economy and Sedan cars.
+
+Every body fits the sim's car, 4.5 by 1.8 m (sim/traffic.js VEHICLES.car), so nothing the sim reads changes. Heights are the model's own (the game keeps them; actors.js).
+Blender axes: +X forward, +Z up, +Y the left of travel (glTF export maps them to three's +x forward, +y up, +z right). Origin: the centre of the car on the road.
+Each object carries extras the game reads: size [length, height, width] and the lamps' places (head and tail: x, height, half-spread) in three's axes.
+Usage (Blender as a Python module, pip install bpy): python build_cars.py src/game/three/models/cars.glb [RENDER.png]
+Writes OUT.glb and OUT.glb.js (the same bytes as base64, which the game imports).
+Profiles are in centimetres from the tail (x 0 at the back, 450 at the front) and from the road, as on the brand plan page; every number in them is [invented, for Jay].
+"""
+import sys, math
+import bpy, bmesh
+from mathutils import Matrix, Vector
+
+OUT = sys.argv[1]
+RENDER = sys.argv[2] if len(sys.argv) > 2 else None
+LEN, WID = 4.5, 1.8          # the sim's car [sim/traffic.js VEHICLES.car]
+HW = WID / 2
+
+
+def lin(hexstr):
+    h = hexstr.lstrip("#")
+    out = []
+    for i in (0, 2, 4):
+        c = int(h[i:i + 2], 16) / 255
+        out.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    return (*out, 1.0)
+
+
+MATS = {}
+# Paint, Glass, Dark, Tire, Head and Tail are mapped to the game's own materials by name (actors.js); Trim, Stripe and Caliper keep these colours.
+SPEC = {
+    "Paint": ("#f4f4f2", 0.25, 0.55), "Glass": ("#1b2632", 0.5, 0.15), "Dark": ("#23262d", 0.2, 0.6), "Tire": ("#141416", 0.0, 0.9),
+    "Trim": ("#c9cdd3", 0.3, 0.35), "Stripe": ("#f6f4ee", 0.1, 0.5), "Caliper": ("#d8262c", 0.1, 0.5),
+    "Head": ("#fff1cf", 0.0, 0.4, "#ffd9a0", 1.0), "Tail": ("#4a0c0c", 0.0, 0.5, "#ff2a1a", 0.3),
+}
+
+
+def mat(name, hexstr, metal=0.2, rough=0.6, emit=None, strength=0.0):
+    if name in MATS:
+        return MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    p = m.node_tree.nodes.get("Principled BSDF")
+    p.inputs["Base Color"].default_value = lin(hexstr)
+    p.inputs["Metallic"].default_value = metal
+    p.inputs["Roughness"].default_value = rough
+    if emit:
+        p.inputs["Emission Color"].default_value = lin(emit)
+        p.inputs["Emission Strength"].default_value = strength
+    MATS[name] = m
+    return m
+
+
+class Part:
+    """One bmesh per vehicle; every piece carries its material index, so a vehicle exports as one mesh (one draw call per material)."""
+
+    def __init__(self, name):
+        self.name, self.bm, self.mats = name, bmesh.new(), []
+
+    def mi(self, m):
+        m = MATS[m]
+        if m not in self.mats:
+            self.mats.append(m)
+        return self.mats.index(m)
+
+    def hexa(self, m, c):
+        """Eight corners: bottom 4 then top 4, each ring in the same winding."""
+        bm, i = self.bm, self.mi(m)
+        v = [bm.verts.new(p) for p in c]
+        for f in [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]:
+            bm.faces.new([v[k] for k in f]).material_index = i
+
+    def box(self, m, x0, x1, y0, y1, z0, z1):
+        self.hexa(m, [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])
+
+    def both(self, m, x0, x1, y0, y1, z0, z1):
+        self.box(m, x0, x1, y0, y1, z0, z1)
+        self.box(m, x0, x1, -y1, -y0, z0, z1)
+
+    def cyl(self, m, r, depth, at, seg=12):
+        mx = Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.pi / 2, 4, "X")
+        before = set(self.bm.faces)
+        bmesh.ops.create_cone(self.bm, cap_ends=True, cap_tris=False, segments=seg, radius1=r, radius2=r, depth=depth, matrix=mx)
+        i = self.mi(m)
+        for f in set(self.bm.faces) - before:
+            f.material_index = i
+
+    def loft(self, m, slices, z0, hw, ch):
+        """The lower body: a run of cross-sections along x (x, top z, width factor), each a hexagon with its upper corners chamfered by ch, from the sill z0 up."""
+        bm, i = self.bm, self.mi(m)
+        rings = []
+        for x, z, wf in slices:
+            w = hw * wf
+            c = min(ch, (z - z0) * 0.4)
+            pts = [(x, w, z0), (x, w, z - c), (x, w - c, z), (x, -(w - c), z), (x, -w, z - c), (x, -w, z0)]
+            rings.append([bm.verts.new(p) for p in pts])
+        for a, b in zip(rings, rings[1:]):
+            for k in range(6):
+                k1 = (k + 1) % 6
+                bm.faces.new([a[k], b[k], b[k1], a[k1]]).material_index = i
+        bm.faces.new(rings[0]).material_index = i
+        bm.faces.new(list(reversed(rings[-1]))).material_index = i
+
+    def strip(self, m, path, y0, y1, lift=0.012, side=None):
+        """A thin band lying on a top profile (x, z points), from y0 to y1, mirrored unless one side is named."""
+        for s in ((side,) if side else (1, -1)):
+            for (xa, za), (xb, zb) in zip(path, path[1:]):
+                self.hexa(m, [(xa, s * y0, za + lift), (xb, s * y0, zb + lift), (xb, s * y1, zb + lift), (xa, s * y1, za + lift),
+                              (xa, s * y0, za + lift + 0.006), (xb, s * y0, zb + lift + 0.006), (xb, s * y1, zb + lift + 0.006), (xa, s * y1, za + lift + 0.006)])
+
+    def finish(self, extras):
+        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        # fitted to the sim's car exactly: mirrors, arches and lamps stand a centimetre or two proud of the 4.5 by 1.8 m plan, so the whole is scaled back by under 1%
+        xs = [v.co.x for v in self.bm.verts]
+        ys = [v.co.y for v in self.bm.verts]
+        sx, sy = LEN / (max(xs) - min(xs)), WID / (max(ys) - min(ys))
+        cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+        for v in self.bm.verts:
+            v.co.x = (v.co.x - cx) * sx
+            v.co.y = (v.co.y - cy) * sy
+        me = bpy.data.meshes.new(self.name)
+        self.bm.to_mesh(me)
+        self.bm.free()
+        for m in self.mats:
+            me.materials.append(m)
+        ob = bpy.data.objects.new(self.name, me)
+        for k, v in extras.items():
+            ob[k] = v
+        bpy.context.scene.collection.objects.link(ob)
+        return ob
+
+
+X = lambda cm: cm / 100 - LEN / 2   # plan centimetres from the tail -> metres from the centre
+Z = lambda cm: cm / 100
+
+
+def at_z(a, b, z):
+    if (a[1] - z) * (b[1] - z) > 0 or a[1] == b[1]:
+        return None
+    t = (z - a[1]) / (b[1] - a[1])
+    return a[0] + (b[0] - a[0]) * t
+
+
+# brand, tier, then the side profile (cm): rh the sill, tail, deck, rr / rf the roof's back and front, cowl the windscreen's foot, nose, bump the front's top edge,
+# wb the axles, wr the wheel radius; extras: wing [x, z, length, thickness, tilt deg], scoop, intakes, louvre, fin, open (a roadster), and the traffic bodies' own kinds.
+CARS = {
+    # Hartwell: speed
+    "hatch":      dict(b="hw", t=0, rh=24, tail=95, deck=(10, 115), rr=(70, 145), rf=(235, 148), cowl=(300, 100), nose=(425, 88), bump=60, wb=(75, 375), wr=30, wing=(25, 146, 50, 4, 0)),
+    "fastback":   dict(b="hw", t=1, rh=20, tail=85, deck=(30, 100), rr=(150, 135), rf=(215, 137), cowl=(270, 96), nose=(432, 85), bump=58, wb=(85, 360), wr=33),
+    "wingedhatch": dict(b="hw", t=2, rh=18, tail=92, deck=(10, 112), rr=(75, 140), rf=(240, 142), cowl=(300, 98), nose=(432, 84), bump=55, wb=(75, 378), wr=32, wing=(0, 146, 70, 5, 0)),
+    "gt":         dict(b="hw", t=3, rh=15, tail=82, deck=(25, 95), rr=(150, 124), rf=(220, 126), cowl=(262, 92), nose=(440, 80), bump=50, wb=(90, 350), wr=34, wing=(0, 99, 40, 4, 0), scoop=1),
+    "longtail":   dict(b="hw", t=4, rh=10, tail=80, deck=(20, 92), rr=(220, 112), rf=(285, 113), cowl=(335, 80), nose=(445, 58), bump=40, wb=(90, 360), wr=34, wing=(5, 104, 60, 6, 0), intakes=1),
+    # Aurenheim: braking
+    "wagon":      dict(b="au", t=0, rh=24, tail=100, deck=(6, 125), rr=(40, 158), rf=(262, 160), cowl=(322, 108), nose=(430, 92), bump=62, wb=(80, 375), wr=30),
+    "estate":     dict(b="au", t=1, rh=20, tail=98, deck=(4, 122), rr=(30, 145), rf=(235, 147), cowl=(300, 104), nose=(436, 90), bump=58, wb=(85, 365), wr=32),
+    "bigbrake":   dict(b="au", t=2, rh=17, tail=92, deck=(55, 100), rr=(125, 130), rf=(230, 133), cowl=(290, 98), nose=(438, 84), bump=54, wb=(85, 365), wr=34),
+    "midengine":  dict(b="au", t=3, rh=14, tail=85, deck=(20, 96), rr=(120, 122), rf=(190, 124), cowl=(240, 90), nose=(440, 78), bump=50, wb=(95, 355), wr=35, intakes=1),
+    "airbrake":   dict(b="au", t=4, rh=9, tail=88, deck=(15, 92), rr=(200, 114), rf=(270, 115), cowl=(320, 82), nose=(445, 55), bump=38, wb=(90, 360), wr=35, wing=(8, 112, 50, 5, 18), fin=1, intakes=1),
+    # Rhenwerk: handling
+    "citycar":    dict(b="rw", t=0, rh=22, tail=92, deck=(5, 112), rr=(25, 146), rf=(270, 146), cowl=(322, 106), nose=(440, 90), bump=62, wb=(60, 395), wr=30),
+    "sportsedan": dict(b="rw", t=1, rh=18, tail=92, deck=(50, 102), rr=(120, 138), rf=(245, 140), cowl=(305, 100), nose=(440, 86), bump=56, wb=(70, 385), wr=32),
+    "widebody":   dict(b="rw", t=2, rh=15, tail=90, deck=(45, 100), rr=(105, 132), rf=(230, 134), cowl=(290, 98), nose=(442, 82), bump=52, wb=(68, 388), wr=34, wing=(0, 96, 30, 3, 0)),
+    "roadster":   dict(b="rw", t=3, rh=13, tail=88, deck=(25, 95), rr=(150, 98), rf=(212, 121), cowl=(258, 92), nose=(445, 76), bump=50, wb=(68, 388), wr=34, open=1),
+    "aero":       dict(b="rw", t=4, rh=10, tail=85, deck=(20, 95), rr=(170, 118), rf=(250, 119), cowl=(310, 84), nose=(446, 56), bump=38, wb=(70, 385), wr=34, louvre=1, intakes=1),
+    # traffic bodies
+    "pickup":     dict(b="hw", t=0, rh=26, tail=100, deck=(150, 104), rr=(162, 166), rf=(262, 166), cowl=(330, 112), nose=(440, 100), bump=72, wb=(80, 370), wr=32, bed=1),
+    "van":        dict(b="au", t=0, rh=22, tail=72, deck=(2, 128), rr=(22, 182), rf=(330, 180), cowl=(398, 122), nose=(446, 98), bump=70, wb=(80, 375), wr=29),
+    "crossover":  dict(b="rw", t=0, rh=30, tail=105, deck=(6, 128), rr=(45, 160), rf=(265, 162), cowl=(320, 118), nose=(440, 100), bump=70, wb=(70, 385), wr=34),
+}
+TRAFFIC_ONLY = ("pickup", "van", "crossover")
+
+
+def build(name, c):
+    P = Part(name)
+    brand, tier = c["b"], c["t"]
+    flare = brand == "rw" and tier >= 2
+    hw = HW - (0.05 if flare else 0.0)
+    rh = Z(c["rh"])
+    tail, deck, rr, rf, cowl, nose, bump = c["tail"], c["deck"], c["rr"], c["rf"], c["cowl"], c["nose"], c["bump"]
+    belt = max(deck[1], cowl[1]) - 3
+    if c.get("open"):
+        belt = max(deck[1], cowl[1])
+    a = at_z(deck, rr, belt) if deck[1] < belt else deck[0] + 4
+    if a is None:
+        a = deck[0] + 4
+    d = at_z(rf, cowl, belt)
+    if d is None:
+        d = cowl[0] - 4
+    # the lower body's top profile, tail to nose (cm), then as slices in metres with the ends pulled in for a rounded plan
+    prof = [(0, tail)]
+    if deck[1] < belt:
+        prof.append(deck)
+    prof += [(a, belt), (d, belt), cowl, nose, (450, bump)]
+    prof = [p for k, p in enumerate(prof) if k == 0 or p[0] > prof[k - 1][0] + 0.5]
+    n = len(prof)
+    slices = [(X(x), Z(z), 0.9 if k == 0 else 0.88 if k == n - 1 else 0.97 if k in (1, n - 2) else 1.0) for k, (x, z) in enumerate(prof)]
+    P.loft("Paint", slices, rh, hw, 0.09)
+    zb = Z(belt)
+    if c.get("bed"):
+        # the pickup: an open bed behind the cab, its floor dark
+        P.box("Dark", X(4), X(146), -(hw - 0.08), hw - 0.08, Z(deck[1]) - 0.32, Z(deck[1]) + 0.005)
+    # the cabin: a glass frustum from the belt to the roof, a painted roof on it, thin pillars
+    if c.get("open"):
+        # a roadster: a raked windscreen, a dark cockpit, two hoops behind the seats
+        x0, x1 = X(d), X(rf[0])
+        g = hw - 0.12
+        P.hexa("Glass", [(x1 - 0.03, g, Z(rf[1])), (x0, g, zb), (x0, -g, zb), (x1 - 0.03, -g, Z(rf[1])),
+                         (x1, g, Z(rf[1])), (x0 + 0.03, g, zb), (x0 + 0.03, -g, zb), (x1, -g, Z(rf[1]))])
+        P.box("Dark", X(a + 20), x0 - 0.05, -(hw - 0.18), hw - 0.18, zb - 0.12, zb + 0.01)
+        for s in (1, -1):
+            P.box("Paint", X(a + 4), X(a + 26), s * 0.18, s * 0.52, zb, zb + 0.2)
+            P.box("Dark", X(a + 26), X(a + 30), s * 0.2, s * 0.5, zb, zb + 0.28)
+        cab_top = Z(rf[1])
+    else:
+        wb_, wt = hw - 0.05, hw - (0.18 if c["t"] < 3 else 0.2)
+        if name == "van":
+            wt = hw - 0.08
+        P.hexa("Glass", [(X(a), wb_, zb), (X(d), wb_, zb), (X(d), -wb_, zb), (X(a), -wb_, zb),
+                         (X(rr[0]), wt, Z(rr[1])), (X(rf[0]), wt, Z(rf[1])), (X(rf[0]), -wt, Z(rf[1])), (X(rr[0]), -wt, Z(rr[1]))])
+        rz0, rz1 = Z(rr[1]), Z(rf[1])
+        P.hexa("Dark" if brand == "au" else "Paint", [(X(rr[0]) - 0.03, wt + 0.02, rz0 - 0.01), (X(rf[0]) + 0.02, wt + 0.02, rz1 - 0.01), (X(rf[0]) + 0.02, -wt - 0.02, rz1 - 0.01), (X(rr[0]) - 0.03, -wt - 0.02, rz0 - 0.01),
+                         (X(rr[0]) - 0.01, wt - 0.02, rz0 + 0.04), (X(rf[0]), wt - 0.02, rz1 + 0.04), (X(rf[0]), -wt + 0.02, rz1 + 0.04), (X(rr[0]) - 0.01, -wt + 0.02, rz0 + 0.04)])
+        # the B pillar, painted, at the cabin's middle
+        xm = (X(a) + X(d)) / 2
+        for s in (1, -1):
+            yb, yt = s * (wb_ + 0.012), s * (wt + 0.012)
+            zm = Z(rr[1] + (rf[1] - rr[1]) * 0.5) - 0.02
+            P.hexa("Paint", [(xm - 0.05, yb, zb), (xm + 0.05, yb, zb), (xm + 0.05, yb - s * 0.02, zb), (xm - 0.05, yb - s * 0.02, zb),
+                             (xm - 0.05, yt, zm), (xm + 0.05, yt, zm), (xm + 0.05, yt - s * 0.02, zm), (xm - 0.05, yt - s * 0.02, zm)])
+        cab_top = max(Z(rr[1]), Z(rf[1])) + 0.04
+    # the wheels: tyre and rim; Aurenheim's rims are larger and from Tuner up carry a red caliper; Rhenwerk's arches flare from Tuner up
+    r = Z(c["wr"])
+    for wx in c["wb"]:
+        x = X(wx)
+        for s in (1, -1):
+            P.cyl("Tire", r, 0.22, (x, s * (HW - 0.115), r), 12)
+            rim = r * (0.68 if brand == "au" else 0.58)
+            P.cyl("Trim", rim, 0.02, (x, s * (HW - 0.004), r), 10)
+            if brand == "au" and tier >= 2 and name not in TRAFFIC_ONLY:
+                P.box("Caliper", x - 0.07, x + 0.07, s * (HW - 0.03), s * (HW - 0.012), r + rim * 0.15, r + rim * 0.75)
+            if flare:
+                P.both("Paint", x - r - 0.08, x + r + 0.08, hw - 0.01, HW, rh + 0.02, r * 2 + 0.06)
+    F, B = LEN / 2, -LEN / 2
+    zt = Z(tail) - 0.14   # the tail lamps' height
+    zh = Z(bump + (nose[1] - bump) * 0.45)   # the head lamps' height
+    zh = min(zh, Z(bump) + 0.1)
+    top = [(X(x), Z(z)) for x, z in prof]
+    hood = [p for p in top if p[0] >= X(d) - 0.01]
+    if brand == "hw":
+        # HARTWELL'S SIGNATURES: a raised spine down the middle of the hood, ONE wide stripe set off to the driver's side over hood, roof and deck,
+        # raked "fang" head lamps, and tail lamps whose inner ends drop in a chevron [invented, for Jay]
+        for s in (1, -1):
+            P.hexa("Head", [(F - 0.06, s * 0.42, zh - 0.02), (F + 0.01, s * 0.42, zh - 0.02), (F + 0.01, s * 0.8, zh + 0.0), (F - 0.06, s * 0.8, zh + 0.0),
+                            (F - 0.06, s * 0.42, zh + 0.03), (F + 0.01, s * 0.42, zh + 0.03), (F + 0.01, s * 0.8, zh + 0.07), (F - 0.06, s * 0.8, zh + 0.07)])
+            P.hexa("Tail", [(B - 0.01, s * 0.3, zt - 0.08), (B + 0.05, s * 0.3, zt - 0.08), (B + 0.05, s * 0.8, zt - 0.01), (B - 0.01, s * 0.8, zt - 0.01),
+                            (B - 0.01, s * 0.3, zt - 0.03), (B + 0.05, s * 0.3, zt - 0.03), (B + 0.05, s * 0.8, zt + 0.05), (B - 0.01, s * 0.8, zt + 0.05)])
+        P.box("Dark", F - 0.04, F + 0.012, -0.34, 0.34, zh - 0.2, zh - 0.02)
+        if len(hood) >= 2:
+            (h0x, h0z), (h1x, h1z) = hood[0], hood[-2]
+            P.hexa("Paint", [(h0x + 0.1, 0.09, h0z - 0.02), (h1x - 0.05, 0.09, h1z - 0.02), (h1x - 0.05, -0.09, h1z - 0.02), (h0x + 0.1, -0.09, h0z - 0.02),
+                             (h0x + 0.1, 0.05, h0z + 0.05), (h1x - 0.05, 0.04, h1z + 0.01), (h1x - 0.05, -0.04, h1z + 0.01), (h0x + 0.1, -0.05, h0z + 0.05)])
+        if name != "pickup":
+            P.strip("Stripe", top, 0.14, 0.32, side=1)
+            if not c.get("open"):
+                P.strip("Stripe", [(X(rr[0]), Z(rr[1]) + 0.04), (X(rf[0]), Z(rf[1]) + 0.04)], 0.14, 0.32, 0.006, side=1)
+    elif brand == "au":
+        # AURENHEIM'S SIGNATURES: the "horizon", one chrome band that wraps the whole car at the waist, front, sides and back; a dark roof on every model;
+        # stacked twin-bar lamps front and back; big rims, red calipers from Tuner up [invented, for Jay]
+        for k in (0, 1):
+            dz = k * 0.06
+            P.both("Head", F - 0.06, F + 0.01, 0.5, 0.8, zh - 0.02 + dz, zh + 0.02 + dz)
+            P.both("Tail", B - 0.01, B + 0.05, 0.44, 0.82, zt - 0.05 + dz, zt - 0.01 + dz)
+        P.box("Dark", F - 0.04, F + 0.012, -0.38, 0.38, zh - 0.17, zh + 0.07)
+        zw = Z(min(tail, bump + 10)) - 0.04 if c.get("open") else zb - 0.04
+        zw = min(zw, Z(tail) - 0.03, Z(bump) - 0.02)
+        P.box("Trim", F - 0.004, F + 0.014, -(HW - 0.08), HW - 0.08, zw - 0.015, zw + 0.015)
+        P.box("Trim", B - 0.014, B + 0.004, -(HW - 0.08), HW - 0.08, zw - 0.015, zw + 0.015)
+        P.both("Trim", B + 0.08, F - 0.08, HW - 0.006, HW + 0.004, zw - 0.015, zw + 0.015)
+    else:
+        # RHENWERK'S SIGNATURES: the "split", a black band down the car's centre line over hood, roof and deck; thin lamp bars that stop short of the middle,
+        # front and back, so the split shows there too; flared arches from Tuner up [invented, for Jay]
+        P.both("Head", F - 0.05, F + 0.01, 0.12, 0.8, zh + 0.01, zh + 0.045)
+        P.box("Dark", F - 0.04, F + 0.012, -0.08, 0.08, zh - 0.18, zh + 0.1)
+        P.both("Tail", B - 0.01, B + 0.05, 0.1, 0.84, zt, zt + 0.045)
+        P.box("Dark", B - 0.012, B + 0.02, -0.08, 0.08, zt - 0.12, zt + 0.12)
+        P.strip("Dark", top, -0.07, 0.07, side=1)
+        if not c.get("open"):
+            P.strip("Dark", [(X(rr[0]), Z(rr[1]) + 0.04), (X(rf[0]), Z(rf[1]) + 0.04)], -0.07, 0.07, 0.006, side=1)
+    # tier details
+    if c.get("wing"):
+        wx, wz, wl, wt_, tilt = c["wing"]
+        x0, x1, z0 = X(wx), X(wx + wl), Z(wz)
+        k = math.tan(math.radians(tilt)) * (x1 - x0)
+        P.hexa("Dark", [(x0, hw - 0.04, z0 + k), (x1, hw - 0.04, z0), (x1, -(hw - 0.04), z0), (x0, -(hw - 0.04), z0 + k),
+                        (x0, hw - 0.04, z0 + k + Z(wt_)), (x1, hw - 0.04, z0 + Z(wt_)), (x1, -(hw - 0.04), z0 + Z(wt_)), (x0, -(hw - 0.04), z0 + k + Z(wt_))])
+        base = Z(tail) if wx < 20 else Z(deck[1])
+        if z0 > base + 0.03:
+            sx = (x0 + x1) / 2
+            P.both("Dark", sx - 0.03, sx + 0.03, 0.42, 0.47, base - 0.02, z0 + 0.01)
+    if c.get("scoop"):
+        hx0, hx1 = X(cowl[0]) + 0.25, X(cowl[0]) + 0.85
+        hz = Z(cowl[1]) - 0.02
+        P.hexa("Dark", [(hx0, 0.2, hz), (hx1, 0.2, hz - 0.04), (hx1, -0.2, hz - 0.04), (hx0, -0.2, hz),
+                        (hx0, 0.2, hz + 0.08), (hx1, 0.2, hz - 0.02), (hx1, -0.2, hz - 0.02), (hx0, -0.2, hz + 0.08)])
+    if c.get("intakes"):
+        # a side intake just ahead of the rear wheel, where a mid-mounted engine breathes
+        ix = X(c["wb"][0]) + r + 0.12
+        P.both("Dark", ix, ix + 0.45, hw - 0.004, hw + 0.002, rh + 0.12, min(zb, Z(deck[1])) - 0.1)
+    if c.get("louvre"):
+        for k in range(4):
+            xx = X(30 + k * 26)
+            P.box("Dark", xx, xx + 0.12, -0.55, 0.55, Z(deck[1]) + 0.01, Z(deck[1]) + 0.03)
+    if c.get("fin"):
+        P.hexa("Paint", [(B + 0.15, 0.02, Z(deck[1]) - 0.02), (X(rr[0]), 0.02, Z(rr[1])), (X(rr[0]), -0.02, Z(rr[1])), (B + 0.15, -0.02, Z(deck[1]) - 0.02),
+                         (B + 0.15, 0.02, Z(deck[1]) + 0.12), (X(rr[0]), 0.02, Z(rr[1]) + 0.04), (X(rr[0]), -0.02, Z(rr[1]) + 0.04), (B + 0.15, -0.02, Z(deck[1]) + 0.12)])
+    if tier >= 3 and name not in TRAFFIC_ONLY:
+        P.box("Dark", B - 0.005, B + 0.25, -0.6, 0.6, rh - 0.02, rh + 0.08)   # a diffuser under the tail
+    height = round(max(cab_top, Z(tail)), 3)
+    if c.get("wing"):
+        height = round(max(height, Z(c["wing"][1] + c["wing"][3]) + math.tan(math.radians(c["wing"][4])) * Z(c["wing"][2])), 3)
+    lamp_head = [F, round(zh + 0.02, 3), 0.6]
+    lamp_tail = [B, round(zt, 3), 0.6]
+    return P.finish(dict(size=[LEN, height, WID], head=lamp_head, tail=lamp_tail, brand={"hw": "Hartwell", "au": "Aurenheim", "rw": "Rhenwerk"}[brand], sill=round(rh, 3), cabin=[round(X(a), 3), round(X(d), 3), round(zb, 3), round(cab_top, 3)]))
+
+
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    MATS.clear()
+    for name, args in SPEC.items():
+        mat(name, *args)
+    obs = []
+    for name, c in CARS.items():
+        ob = build(name, c)
+        me = ob.data
+        me.calc_loop_triangles()
+        bb = [ob.matrix_world @ Vector(v) for v in ob.bound_box]
+        print(f"{name:12s} tris {len(me.loop_triangles):5d}  x {min(v.x for v in bb):+.3f} {max(v.x for v in bb):+.3f}  y {min(v.y for v in bb):+.3f} {max(v.y for v in bb):+.3f}  z {min(v.z for v in bb):.3f} {max(v.z for v in bb):.3f}")
+        obs.append(ob)
+    for ob in obs:
+        ob.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
+                              export_normals=True, export_materials="EXPORT", export_cameras=False, export_lights=False,
+                              export_extras=True)
+    print("wrote", OUT)
+    import base64
+    with open(OUT, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode("ascii")
+    with open(OUT + ".js", "w") as f:
+        f.write("/* GENERATED by tools/blender/build_cars.py from cars.glb beside it: the models' bytes, base64. Do not edit; run the script again. */\n")
+        f.write('export default "' + b64 + '";\n')
+    print("wrote", OUT + ".js")
+    if RENDER:
+        render(obs)
+
+
+# the preview's paints: the cars' own (src/game/cars.js TIERS paint, by lead: speed, braking, handling) and three traffic colours
+PAINT = {"hw": ["#f2d45c", "#8fc2ee", "#7fd29a", "#f08a8a", "#c9a0ee"], "au": ["#d9b52e", "#4f95d8", "#3fae67", "#d63a3a", "#8a3ad6"], "rw": ["#b38f12", "#2a64a8", "#1f7d46", "#9c1f1f", "#5a1f9c"]}
+TRAFFIC_PAINT = {"pickup": "#c9b98a", "van": "#8d939a", "crossover": "#8e1b22"}
+
+
+def render(obs):
+    """RENDER.png: the fifteen in a showroom grid (rows Hartwell, Aurenheim, Rhenwerk; columns Economy to Hyper) and the three traffic bodies, from a high rear three-quarter, as the chase camera sees them; RENDER-front.png from the front."""
+    sc = bpy.context.scene
+    for ob in obs:
+        c = CARS[ob.name]
+        paint = TRAFFIC_PAINT.get(ob.name) or PAINT[c["b"]][c["t"]]
+        m = MATS["Paint"].copy()
+        m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = lin(paint)
+        for k, s in enumerate(ob.data.materials):
+            if s == MATS["Paint"]:
+                ob.data.materials[k] = m
+        row = {"hw": 0, "au": 1, "rw": 2}[c["b"]]
+        if ob.name in TRAFFIC_ONLY:
+            row, col = 3, 1 + TRAFFIC_ONLY.index(ob.name)
+        else:
+            col = c["t"]
+        ob.location = (-row * 6.0, (col - 2) * 3.0, 0)
+    bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, 0))
+    bpy.context.active_object.data.materials.append(mat("Ground", "#5c6168", 0.0, 0.9))
+    sun = bpy.data.lights.new("sun", "SUN")
+    sun.energy = 4.0
+    sun.angle = math.radians(3)
+    so = bpy.data.objects.new("sun", sun)
+    so.rotation_euler = (math.radians(40), 0, math.radians(-35))
+    sc.collection.objects.link(so)
+    w = bpy.data.worlds.new("w")
+    w.use_nodes = True
+    w.node_tree.nodes["Background"].inputs["Color"].default_value = lin("#a9c4dd")
+    w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.9
+    sc.world = w
+    cam = bpy.data.cameras.new("cam")
+    co = bpy.data.objects.new("cam", cam)
+    sc.collection.objects.link(co)
+    sc.camera = co
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = 32
+    sc.view_settings.view_transform = "Standard"
+    sc.render.resolution_x, sc.render.resolution_y = 1600, 1000
+    for f, at, to, lens in ((RENDER, (-34.0, 12.0, 15.0), (-9.0, 0.0, 0.5), 34), (RENDER.replace(".png", "-front.png"), (16.0, -12.0, 11.0), (-9.0, 0.0, 0.5), 34)):
+        cam.lens = lens
+        co.location = at
+        co.rotation_euler = (Vector(to) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+        sc.render.filepath = f
+        bpy.ops.render.render(write_still=True)
+        print("rendered", f)
+
+
+if __name__ == "__main__":
+    main()
