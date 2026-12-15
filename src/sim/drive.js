@@ -528,6 +528,7 @@ function stepNoLane(me, input, world, dt) {
    were held still for 50 ms and then stepped, twenty times a second, on the car in the middle of the screen (up to 208 mm sideways and 0.8 degrees of heading a tick in a steered weave at 80 km/h; tools/measure/player-carry.mjs, 13 November,
    DECISIONS 10.70). ONE IMPLEMENTATION: the same arithmetic as the tick, for a part of a tick, used by the picture and the camera that follows it. On no lane the pose is kept in the world (`at`) and is not carried, as before. */
 export function carriedPlayer(me, carry) {
+  if (me.slide) return carry ? { ...me, slide: { ...me.slide, x: me.slide.x + me.slide.vx * carry, y: me.slide.y + me.slide.vy * carry, rot: me.slide.rot + me.slide.w * carry } } : me;   // a wreck (sim/wreck.js)
   if (!carry || me.noLane) return me;
   const psi = me.psi + (me.psiDot ?? 0) * carry;
   return { ...me, psi, s: me.s + me.v * Math.cos(psi) * carry, off: me.off + me.v * Math.sin(psi) * carry };

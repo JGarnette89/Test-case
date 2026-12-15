@@ -1235,6 +1235,24 @@ function canStopFor(world, me, them) {
    number is a check's control, one delay for everybody; 0 or false, none. */
 function asNoticed(world, me, them) {
   /* The screen writes the player in afresh before each tick (drive.js withDriver), so theirs is kept on the world. */
+  /* SEEN LATE (sim/wreck.js; Endless after its crash only, the one world with `lateAfterCrash`). A car that has just crashed, the
+     player's among them, is read as still going at its speed before the hit for this driver's own reaction and LATE s more. After that a
+     wreck still well ahead is taken for traffic at this driver's own speed until it is SEE s off at that speed, less the same reaction:
+     drivers coming up on a crash see it late. */
+  const late = world.lateAfterCrash && !me.player ? (them.player ? world.playerLate : them.slide) : null;
+  if (late) {
+    const T = (me.notices ?? REACTION_FLOOR) + world.lateAfterCrash.late, since = (world.t ?? 0) - late.t0;
+    if (since >= 0 && since < T) {
+      if (them.k === late.k0 && them.route === late.route0) {
+        const behind = Math.max(0, late.v0 * since - (them.s - late.s0));
+        return { ...them, s: them.s + behind, v: late.v0, unnoticed: behind };
+      }
+    } else if (since >= T && me.v > 1) {
+      const a = poseOf(world, me), b = poseOf(world, them), h = a.rot * Math.PI / 180;
+      const ahead = (b.x - a.x) * Math.cos(h) + (b.y - a.y) * Math.sin(h) - (a.length + b.length) / 2;
+      if (ahead > 0 && ahead / me.v > world.lateAfterCrash.see - T) return { ...them, v: me.v, unnoticed: 0 };
+    }
+  }
   const on = world.brakeReaction, o = them.player ? world.playerLamp : them.lampOnset;
   if (!on || !o || me.player || them.crash) return them;
   const T = typeof on === "number" ? on : me.notices ?? REACTION_FLOOR, since = (world.t ?? 0) - o.t;
