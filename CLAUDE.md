@@ -9,6 +9,7 @@ Jay (the maintainer) is building a phone-first driving game on top of a stepped 
 - **The game, "Your Turn"** (working title): `play.html` -> `src/game/main.jsx`. This is what matters.
   - **Endless** is the product (Jay, 7 December 2026): a quick highway run in traffic that ends on a crash, offers a revive, and restarts at once. Cars to choose from, waves, the near-miss chain, the horn, day and night, the low chase camera.
   - **The rounds** (intersections, the merge, the highway drive) are kept working for a later, educational game. They are not the focus.
+  - **The title** (Jay, 14 December 2026: "Your Turn should be retired, or put behind a tutorial/learning menu") opens on Endless. The rounds sit behind **Learn to drive** (`learnmenu` in Game.jsx) with their level and the Reasoning switch. The title reads "Drive", a placeholder until Jay names the game.
 - **The developer app**: `index.html` -> `src/main.jsx` -> `src/App.jsx`, a menu of hash-routed screens (`#/map`, the editor, benches, sim views). It is a tool for Jay and for checks, not the game.
 
 Pushing to `main` deploys both to GitHub Pages (https://jgarnette89.github.io/Test-case/, the game at `play.html`). Only push to `main` when Jay says so; work on a branch and open a pull request.
