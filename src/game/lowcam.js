@@ -53,6 +53,8 @@ export function hazeFor(id) {
   return h;
 }
 /* The fog's near and far in three's units (depth from the camera) for a car id. */
-export const lowFog = (id) => { const h = hazeFor(id), cam = lowCamFor(id), p = lowPitch(cam); return { near: fogDepth(h.start, p, cam), far: fogDepth(h.end, p, cam) }; };
+export const lowFog = (id) => fogFor(id, lowCamFor(id));
+/* The same haze seen through another lens (watch.js: the camera risen and pulled back after a crash): the haze stays where it is on the road, so its depths from the camera are measured again. */
+export const fogFor = (id, cam) => { const h = hazeFor(id), p = lowPitch(cam); return { near: fogDepth(h.start, p, cam), far: fogDepth(h.end, p, cam) }; };
 /* The distance beyond which new traffic is placed (world.shapeSight) with the low camera. */
 export const lowSightFor = (id) => hazeFor(id).end + SIGHT_MARGIN;
