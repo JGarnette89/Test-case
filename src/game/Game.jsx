@@ -684,7 +684,7 @@ export default function Game() {
     if (phase !== "building" || (!cur && !endless)) return undefined;
     let cancelled = false;
     const h = setTimeout(() => {
-      const rs = endless ? (useLow ? withLowCam(newEndless(endSeed, { car })) : newEndless(endSeed, { car })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      const rs = endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true })) : newEndless(endSeed, { car, sections: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");
