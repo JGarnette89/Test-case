@@ -19,6 +19,7 @@ import { swimmer, runEndless } from "./lib/endless-drive.mjs";
 import { CARS as CAR_SPECS, DEFAULT_CAR } from "../src/game/cars.js";
 import { loadMap } from "../src/map/load.js";
 import { seedGraph, DT } from "../src/sim/crossing.js";
+// BARE WORLD: only the road graph's lane paths across the joins are read (section 2); no car moves in that world, so who is in it cannot change the answer. The runs use newEndless, the game's own world.
 import { readFileSync } from "node:fs";
 
 let failed = 0;
