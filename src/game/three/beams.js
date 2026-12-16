@@ -2,21 +2,27 @@
    THE HEADLIGHT BEAMS ON THE ROAD, IN 3D (slice 35; Jay, 9 December: "projected beams lighting up the road ahead"). Drawing only. A mesh lying on the road surface, additive, as the lamp pools are (lamps.js): NO three.js light, the
    phone cannot afford one. The shape is beam.js's own: `beamsOf` (the reach from the speed, the route's bend, the heading off the route) and `litPolygon` (the other vehicles' full footprints cast the beam's shadows), so there is ONE
    implementation of the beam and the 2D overlay and this mesh cannot disagree (CLAUDE.md item 2); the 2D look keeps the overlay and the 3D looks use this.
-   BRIGHTNESS [invented, for Jay]: brightest just ahead of the lamps and falling to nothing at the reach, brighter on the centre line than at the edges so it reads as two lamps' throw and not a flat wedge, and scaled by
-   daynight.js BEAM_STRENGTH (night 1, dusk 0.5, day none). Every beam is scaled by the same number, so none singles anybody out (GAME.md rule 1).
-   THE MESH is a grid, a row every beam.js STEP_M along the centre line and COLS across, and only the cells whose four corners are lit are drawn (a corner in another vehicle's shadow is not), so the shadow is cut at the grid's
-   resolution. One mesh per vehicle within DRAW_M of the camera, kept and reused; the buffers are allocated once, at their largest.
+   BRIGHTNESS [invented, for Jay]: SOFT, since Jay's play of 16 December ("they need to be softer, they are very segmented looking"). It used to start at full strength in a hard line at the nose, keep a third of it at the edges
+   and then stop dead, and the shadows were cut out of it cell by cell, so a beam read as a flat slab with stepped edges. Now it rises over the first IN_M metres from the lamps, falls smoothly to nothing at the reach (no slope
+   left at the tip, so the end draws no line), and fades to nothing at both sides across a wider wedge; brighter on the centre line than at the edges, scaled by daynight.js BEAM_STRENGTH (night 1, dusk 0.5, day none).
+   Every beam is scaled by the same number, so none singles anybody out (GAME.md rule 1).
+   THE MESH is a grid, a row every beam.js STEP_M along the centre line and COLS across. A vertex in another vehicle's shadow (outside beam.js litPolygon) carries no light, and the light between a lit and an unlit vertex is
+   blended across the cell, so a shadow's edge is a soft ramp one cell wide rather than a step; a cell with no lit corner is left out. One mesh per vehicle within DRAW_M of the camera, kept and reused; the buffers are
+   allocated once, at their largest.
    ===================================================================== */
 import * as THREE from "three";
 import { beamsOf, footprints, litPolygon } from "../beam.js";
 import { inPolygon } from "../highway.js";
 
-export const COLS = 7;             // vertices across the beam [instrument]
+export const COLS = 13;            // vertices across the beam: enough that the fade to the sides draws no creases (7 drew six flat facets) [instrument]
 export const MAX_ROWS = 101;       // rows: 2 m apart, so 200 m of reach, past the fastest car's 2 s [instrument: beam.js BEAM_S x the Hyper's 94 m/s is 189 m]
-export const HALF_NEAR = 1.0, HALF_FAR = 2.4;   // m: the wedge's half widths at the nose and at the tip, beam.js drawBeams' own [invented, for Jay]
-export const PEAK = 0.5;           // additive intensity of the centre line just ahead of the lamps, at night's strength [invented, for Jay]
-export const EDGE = 0.3;           // the share of the centre's brightness at the beam's edge [invented, for Jay]
-export const FALL = 1.1;           // the power of the fall to nothing at the reach, beam.js drawBeams' own [invented]
+export const HALF_NEAR = 1.3, HALF_FAR = 3.2;   // m: the wedge's half widths at the nose and at the tip, out to where the light has faded to nothing; wider than beam.js drawBeams' (1.0, 2.4) because the edge is now dark [invented, for Jay]
+export const PEAK = 0.32;          // additive intensity of the centre line at its brightest, at night's strength; was 0.5, which washed the road out to near white in the Night Raster look [invented, for Jay]
+export const IN_M = 10;            // m: the light rises from nothing at the lamps to its brightest over this, or over a third of a shorter beam; mostly under the car's own nose in the chase camera [invented, for Jay]
+/* The brightness at `d` metres along a beam of `run` metres and `s` across it (-1 one edge, 0 the centre line, 1 the other), as a share of PEAK. Rises smoothly over IN_M, falls smoothly to 0 at the tip (1 - smoothstep), and
+   across, (1 - s^2)^2: 1 on the centre line, 0 at the edge with no slope there. */
+const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+export const glowAt = (d, run, s) => ease(d / Math.min(IN_M, run / 3)) * (1 - ease(run > 0 ? d / run : 1)) * (1 - s * s) ** 2;
 export const DRAW_M = 160;         // m: beams are built for vehicles this near the camera only [invented, for Jay: the haze hides what is beyond]
 export const LIFT = 0.05;          // m above the road surface, against z-fighting (world.js lays its own layers 0.012 and 0.024 above the road) [instrument]
 const WARM = [1, 0.925, 0.69];     // the 2D beam's own rgb (255, 236, 176)
@@ -63,19 +69,21 @@ export function updateBeams(B, world, poses, strength, cam, reach = DRAW_M, only
 
 function fill(m, beam, poly, strength) {
   const g = m.geometry, P = g.attributes.position.array, C = g.attributes.color.array, ix = g.index.array, lit = m.userData.lit, pts = beam.pts, rows = Math.min(pts.length, MAX_ROWS), n = Math.max(1, rows - 1);
+  const run = beam.run ?? Math.hypot(pts[rows - 1].x - pts[0].x, pts[rows - 1].y - pts[0].y);
   for (let i = 0; i < rows; i++) {
-    const q = pts[i], u = i / n, half = HALF_NEAR + (HALF_FAR - HALF_NEAR) * u, fall = strength * PEAK * (1 - u) ** FALL, sn = Math.sin(q.h), cs = Math.cos(q.h);
+    const q = pts[i], u = i / n, half = HALF_NEAR + (HALF_FAR - HALF_NEAR) * u, sn = Math.sin(q.h), cs = Math.cos(q.h);
     for (let c = 0; c < COLS; c++) {
-      const s = (c / (COLS - 1)) * 2 - 1, v = i * COLS + c, x = q.x - sn * half * s, y = q.y + cs * half * s, a = fall * (EDGE + (1 - EDGE) * (1 - s * s));
+      const s = (c / (COLS - 1)) * 2 - 1, v = i * COLS + c, x = q.x - sn * half * s, y = q.y + cs * half * s;
       P[v * 3] = x; P[v * 3 + 1] = q.z + LIFT; P[v * 3 + 2] = y;   // the sim's (x, y, z) is Three's (x, z, y)
-      C[v * 3] = WARM[0] * a; C[v * 3 + 1] = WARM[1] * a; C[v * 3 + 2] = WARM[2] * a;
       lit[v] = !poly || inPolygon(poly, { x, y }) ? 1 : 0;
+      const a = lit[v] ? strength * PEAK * glowAt(u * run, run, s) : 0;
+      C[v * 3] = WARM[0] * a; C[v * 3 + 1] = WARM[1] * a; C[v * 3 + 2] = WARM[2] * a;
     }
   }
   let k = 0;
   for (let i = 0; i + 1 < rows; i++) for (let c = 0; c + 1 < COLS; c++) {
     const a = i * COLS + c, b = a + 1, d = a + COLS, e = d + 1;
-    if (!(lit[a] && lit[b] && lit[d] && lit[e])) continue;
+    if (!(lit[a] || lit[b] || lit[d] || lit[e])) continue;
     ix[k++] = a; ix[k++] = d; ix[k++] = b; ix[k++] = b; ix[k++] = d; ix[k++] = e;
   }
   g.setDrawRange(0, k);
