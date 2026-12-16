@@ -108,6 +108,9 @@ async function play(hs0, looks) {
   const told = [];
   const makeStage = () => { const st = createStage({}, { renderer: standIn() }); const f = st.frame; st.frame = (q) => { p = q; return f(q); }; return st; };
   const stop = runHighwayDrive({ canvas, gl: {}, hs0, low: true, looks, onLooks: (v) => told.push(v), makeStage, win, raf: (fn) => { pending = fn; return 1; }, cancel: () => { pending = null; }, onEnd: () => {} });
+  /* ONE CLOCK: the loop stamps presses with performance.now() and steps with the frame's time, the same clock in a browser. Here the frames are 50 ms apart whatever the machine does, so performance.now() is that
+     frame clock too; with the real one a held BACK let go after 6 frames read as a tap under a busy machine and kept turning the camera into the later lines (a run of the full checks, 16 December). */
+  globalThis.performance.now = () => now;
   const frame = () => { drawn.length = 0; const fn = pending; pending = null; fn?.(now); now += 50; return { text: drawn.slice(), low: p?.low }; };
   const ptr = (t, id, at) => L[t]?.({ pointerId: id, clientX: at.x, clientY: at.y });
   return { frame, ptr, told, stop, alive: () => pending != null };
@@ -128,14 +131,14 @@ for (const [name, car] of [["car", DEFAULT_CAR], ["truck", RIG_ID]]) {
   let f = run.frame(); f = run.frame();
   check(showsToggle(f.text) && !showsLooks(f.text), `${name}: at the start the toggle is drawn and the look buttons are not`);
   const h0 = f.low.heading;
-  run.ptr("pointerdown", 5, centre(back)); for (let i = 0; i < 6; i++) f = run.frame();
+  run.ptr("pointerdown", 5, centre(back)); for (let i = 0; i < 8; i++) f = run.frame();
   check(Math.abs(turn(h0, f.low.heading)) < 20, `${name}: a press where BACK would be turns nothing while they are hidden (${turn(h0, f.low.heading).toFixed(0)} degrees)`);
   run.ptr("pointerup", 5, centre(back)); f = run.frame();
   /* b. the toggle */
   run.ptr("pointerdown", 6, centre(tg)); run.ptr("pointerup", 6, centre(tg)); f = run.frame();
   check(showsLooks(f.text) && run.told.join() === "true", `${name}: a press on the toggle shows them and tells the screen (${run.told.join()})`);
   const h1 = f.low.heading;
-  run.ptr("pointerdown", 7, centre(back)); for (let i = 0; i < 6; i++) f = run.frame();
+  run.ptr("pointerdown", 7, centre(back)); for (let i = 0; i < 8; i++) f = run.frame();
   check(Math.abs(turn(h1, f.low.heading)) > 150, `${name}: shown, BACK turns the camera (${turn(h1, f.low.heading).toFixed(0)} degrees)`);
   run.ptr("pointerup", 7, centre(back));
   run.ptr("pointerdown", 8, centre(tg)); run.ptr("pointerup", 8, centre(tg)); f = run.frame();
@@ -157,7 +160,7 @@ for (const [name, car] of [["car", DEFAULT_CAR], ["truck", RIG_ID]]) {
   check(near(dYaw, -100 * FREE.degPerPx, 0.5), `${name}: 100 px dragged right turns the view ${dYaw.toFixed(1)} degrees (want ${(-100 * FREE.degPerPx).toFixed(1)})`);
   check(near(dUp, 50 * FREE.mPerPx, 0.05), `${name}: 50 px dragged down lifts it ${dUp.toFixed(2)} m (want ${(50 * FREE.mPerPx).toFixed(2)})`);
   for (let i = 0; i < 10; i++) f = run.frame();
-  check(near(turn(b.heading, f.low.heading), dYaw, 0.5), `${name}: let go, the view stays turned`);
+  check(near(turn(b.heading, f.low.heading), dYaw, 0.5), `${name}: let go, the view stays turned (${turn(b.heading, f.low.heading).toFixed(2)} degrees from before the drag)`);
   check(run.alive(), `${name}: the watch is still on (a drag is not AGAIN or SCORE)`);
   run.stop();
 }
