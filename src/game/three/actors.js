@@ -116,13 +116,13 @@ export function setCarParts(tpl, parts) { if (tpl) CAR_PARTS.set(tpl, parts); }
 export const DAMAGE = Object.freeze({
   full: 14,        // m/s of closing speed that sheds the most [invented, for Jay]
   least: 0.35,     // the share of "the most" every crash gets at least, so something always comes off [invented, for Jay: exaggerated]
-  carry: 0.85,     // of the car's own velocity a part keeps as it comes off [invented]
+  carry: 0.5,      // of the car's own velocity a part keeps as it comes off [invented: more than the wreck keeps (sim/wreck.js KEEP 0.3), so the parts land just ahead of it]
   launch: 7,       // m/s a part is thrown away from the hit, at the most [invented, for Jay: exaggerated]
   up: 5,           // m/s upward, at the most [invented, for Jay: exaggerated]
   spin: 14,        // rad/s of tumble, at the most [invented]
   gravity: 9.8,    // m/s^2 [physics]
   bounce: 0.35,    // of the speed into the road a part keeps as it bounces [invented]
-  scrub: 6,        // m/s^2 a part slows as it slides on the road [invented]
+  scrub: 8,        // m/s^2 a part slows as it slides and tumbles on the road [invented: about 0.8 g]
   max: 60,         // pieces on the road at once; the oldest go first [invented, for the phone]
   keep: 120,       // s a piece stays on the road [invented]
 });

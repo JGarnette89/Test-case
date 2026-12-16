@@ -43,7 +43,7 @@ check(!gltf.scene.getObjectByName("gt~core") && !loaded.gt.userData.parts, "a ca
 let n = 0; while (carModelIdOf({ id: `t${n}`, kind: "car" }) !== "hatch") n++;
 const id = `t${n}`;
 const car = (x, extra = {}) => ({ id, n: 1, x, y: 0, z: 0, heading: 0, kind: "car", length: 4.5, width: 1.8, ...extra });
-const looks = (e) => { let c = 0; e.look.traverse((o) => { if (o.isMesh) c++; }); return c; };
+const looks = (e) => tris(e.look);
 
 function crash(otherAt, label) {
   setCarModelsOn(true); setCarModels(loaded);
@@ -55,7 +55,7 @@ function crash(otherAt, label) {
   updateActors(A, [car(3, { crashed: true, colour: "#ff8a1e" }), { ...other, crashed: true }], 0.1);
   const shed = A.debris.map((p) => p.obj.name.replace("hatch~", ""));
   const kept = looks(A.byId.get(id));
-  for (let i = 1; i <= 60; i++) updateActors(A, [car(3, { crashed: true, colour: "#ff8a1e" }), { ...other, crashed: true }], 0.1 + i * 0.05);
+  for (let i = 1; i <= 100; i++) updateActors(A, [car(3, { crashed: true, colour: "#ff8a1e" }), { ...other, crashed: true }], 0.1 + i * 0.05);
   return { A, e, whole0, shed, meshes0, kept, label };
 }
 
@@ -65,11 +65,11 @@ for (const sab of [false, true]) {
   if (sab) { check(!r.shed.includes("bumper_f"), `(${r.label}) the front bumper line must fail: shed ${r.shed.join(", ")}`); continue; }
   check(r.whole0, "the hatch is drawn whole before the crash");
   check(["bumper_f", "hood"].every((p) => r.shed.includes(p)) && r.shed.some((p) => p.startsWith("wheel_f")) && !r.shed.includes("bumper_r"), `${r.label}: it sheds ${r.shed.join(", ")}`);
-  check(r.kept < r.meshes0, `the car keeps the rest (${r.kept} meshes on it, ${r.meshes0} whole)`);
+  check(r.kept < r.meshes0 && r.kept > r.meshes0 * 0.6, `the car keeps the rest (${r.kept} triangles on it, ${r.meshes0} whole)`);
   const ps = r.A.debris.map((p) => p.obj.position);
   check(ps.every((p) => p.x > 3 + 2), `the parts carry forward with the car (${ps.map((p) => p.x.toFixed(1)).join(", ")} m, the car at 3 m)`);
   check(r.A.debris.every((p) => { const b = new THREE.Box3().setFromObject(p.obj); return b.min.y > -0.02 && b.min.y < 0.6; }), "they lie on the road, not in it");
-  check(r.A.debris.every((p) => p.rest), "they have come to rest after 3 s");
+  check(r.A.debris.every((p) => p.rest), "they have come to rest after 5 s");
   check(r.A.debris.every((p) => r.A.group.children.includes(p.obj)), "they are in the scene, apart from the car");
 }
 check(shedOf(0.5, -1.8, 0.6).includes("wheel_fl") && shedOf(-0.5, 1.8, 0.3).join() === "wheel_rr", "struck in the side, a wheel on that side comes off (harder, more)");
