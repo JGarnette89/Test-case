@@ -25,7 +25,7 @@ import { withRigDrawn } from "./rigdraw.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects, hornRect } from "./signalbuttons.js";
-import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect } from "./glance.js";
+import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, kmOf, endlessZoom, HORN_MAX } from "./endless.js";
@@ -268,11 +268,11 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, 78, bw, 34, 17); ctx.fill();
       ctx.fillStyle = AMBER; ctx.textBaseline = "middle"; ctx.fillText(say, size.w / 2, 95); ctx.textBaseline = "top";
     }
-    /* A RECKLESS DRIVER COMING UP BEHIND (hothead.js hotBehind): a red chevron low on the screen, pushed to the side it is in, blinking faster the nearer it is; read from the world each frame,
+    /* A RECKLESS DRIVER COMING UP BEHIND (hothead.js hotBehind): a red chevron low on the screen, just above the look row (glance.js warnRect), pushed to the side it is in, blinking faster the nearer it is; read from the world each frame,
        the last answer kept (`hotWarn`) only so a warning is held a moment rather than blinking off. */
     const hb = (hotWarn = endless && hs.reckless && watchAt == null ? hotBehind(world, hotWarn) : null);
     if (hb) {
-      const near = 1 - Math.min(1, hb.d / HOT.WARN), on = Math.floor(now / (380 - 260 * near)) % 2 === 0, cx = size.w / 2 + Math.max(-1, Math.min(1, hb.across / 7)) * size.w * 0.22, cy = size.h - 200;
+      const near = 1 - Math.min(1, hb.d / HOT.WARN), on = Math.floor(now / (380 - 260 * near)) % 2 === 0, wr = warnRect(size, hb.across), cx = wr.cx, cy = wr.y;
       ctx.globalAlpha = on ? 1 : 0.45; ctx.fillStyle = "#ff3b3b"; ctx.strokeStyle = "#1a1c20"; ctx.lineWidth = 3;
       for (const dy of [0, 14]) { ctx.beginPath(); ctx.moveTo(cx - 22, cy + dy + 12); ctx.lineTo(cx, cy + dy); ctx.lineTo(cx + 22, cy + dy + 12); ctx.lineTo(cx + 22, cy + dy + 20); ctx.lineTo(cx, cy + dy + 8); ctx.lineTo(cx - 22, cy + dy + 20); ctx.closePath(); ctx.stroke(); ctx.fill(); }
       ctx.font = `700 11px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 3; ctx.strokeText("FAST CAR BEHIND", cx, cy + 38); ctx.fillText("FAST CAR BEHIND", cx, cy + 38);

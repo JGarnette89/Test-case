@@ -23,7 +23,12 @@
    hotTick making hotheads in a narrow section failed 1; chainObserve never marking a pass smoked failed 5. lanechange.js lungeAt letting
    the player be the car ignored failed nothing: the fair zone keeps a lunging hothead from ever being level with the player, so the
    player's car is never in reach; 3 holds the count all the same, for the day the zone changes. hotTick without the chase failed 6
-   (4 ticks behind the player wanting less).
+   (4 ticks behind the player wanting less). warnRect put back 200 px up, where it was drawn before, failed 7 (on BACK, and on the
+   sides' buttons with the toggle on).
+     7. THE WARNING CAN BE SEEN, AND COMES IN WAVE 2 (Jay, 16 December: "Drove at 120kmh into wave 3 and never got the warning": the BACK
+        button, on the default screen since that day, was drawn over it): the warning's box (glance.js warnRect) is on screen and clear of
+        every button and the slider's track at phone sizes, the car anywhere across; HighwayRun draws it there; and from wave 1, the Hatch
+        held at 120 km/h, a warning comes on before wave 3 on most runs (measured 4 of 4 [M]; held at 3).
    Usage: node tools/verify-hothead.mjs
    ===================================================================== */
 import { HOT, HOT_PAINT, hotMax, hotTick, hotBehind, relOf } from "../src/game/hothead.js";
@@ -34,6 +39,11 @@ import { DT } from "../src/sim/crossing.js";
 import { CARS } from "../src/game/cars.js";
 import { HIGHWAY_TOP } from "../src/sim/traffic.js";
 import { limitAt } from "../src/sim/graph.js";
+import { readFileSync } from "node:fs";
+import { warnRect, lookRects, lookToggleRect } from "../src/game/glance.js";
+import { signalRects, hornRect } from "../src/game/signalbuttons.js";
+import { pauseRect } from "../src/game/pause.js";
+import { SLIDER_W } from "../src/iso/controls.js";
 
 let failed = 0;
 const check = (ok, what) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
@@ -173,6 +183,41 @@ const FAST = 0.95;   // of the car's top: a player near flat out, as Jay drives 
     const { w, prev } = held, later = { ...w, t: prev.at + HOT.HOLD + 0.1 };
     check(hotBehind(w, prev)?.id === prev.id && !hotBehind(later, prev), `held for the same car within HOLD (${HOT.HOLD} s), gone after`);
   }
+}
+
+console.log("7. THE WARNING CAN BE SEEN, AND COMES IN WAVE 2");
+{
+  /* The box: on screen, clear of every button and the slider's track, at phone sizes from 360 to 430 px wide, the car anywhere across. */
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  let bad = [], n = 0, badN = 0;
+  for (const size of [{ w: 360, h: 640 }, { w: 360, h: 780 }, { w: 390, h: 844 }, { w: 412, h: 915 }, { w: 430, h: 932 }]) for (let across = -12; across <= 12; across += 0.5) {
+    const r = warnRect(size, across), slider = { x: size.w - SLIDER_W, y: 0, w: SLIDER_W, h: size.h };
+    n++;
+    const was = bad.length;
+    for (const o of [...lookRects(size), lookToggleRect(), ...signalRects(size), hornRect(size), pauseRect(size), slider]) if (overlap(r, o)) bad.push(`${size.w}x${size.h} across ${across}: on ${o.kind ?? "slider"}`);
+    if (r.x < 0 || r.x + r.w > size.w || r.y < 0) bad.push(`${size.w}x${size.h} across ${across}: off screen`);
+    if (bad.length > was) badN++;
+  }
+  check(bad.length === 0, `the warning's box is clear of the look row, the toggle, the signals, the horn, pause and the slider (${badN} of ${n} placements not${bad.length ? ": " + bad.slice(0, 3).join("; ") : ""})`);
+  /* ...and the screen draws it there. */
+  const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
+  check(/wr = warnRect\(size, hb\.across\), cx = wr\.cx, cy = wr\.y;/.test(src), "HighwayRun draws the warning at warnRect");
+  /* Jay's drive (16 December: "Drove at 120kmh into wave 3 and never got the warning"): from wave 1, the Hatch held at 120 km/h, a warning comes on before wave 3. Measured 4 of 4 [M]; held at 3. */
+  let warnedBy3 = 0;
+  const notes = [];
+  for (const seed of [1, 2, 3, 4]) {
+    const es0 = newEndless(seed, { car: "hatch", sections: true, reckless: true });
+    let prev = null, at = null, w3 = false;
+    runEndless(es0, swimmer({ car: CARS.hatch, aimOfTop: 120 / 3.6 / CARS.hatch.top }), { maxS: 150, hook: (es) => {
+      if (es.wave >= 3) w3 = true;
+      prev = hotBehind(es.world, prev);
+      if (prev && at == null && !w3) at = es.world.t - es0.t0;
+    } });
+    if (at != null) warnedBy3++;
+    notes.push(`${seed}: ${at != null ? `warned at ${at.toFixed(0)} s` : "none before wave 3"}`);
+  }
+  console.log("   " + notes.join(" | "));
+  check(warnedBy3 >= 3, `at 120 km/h from wave 1, a warning before wave 3 on ${warnedBy3} of 4 runs`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall held");
