@@ -60,6 +60,7 @@ const LOWCAM_KEY = "yourturn.lowcam";   // slice 30: the low chase camera in End
 const RASTER_KEY = "yourturn.raster";   // Night Raster (nightraster/; Jay's pick, 12 December): the low camera's look in Endless, true or false, through src/storage.js; ON by default, a stored false (the player turned it off) kept
 const CAR_MODEL_KEY = "yourturn.carModels";   // the cars' look in 3D (Jay, 15 December: "Truck's good, start cars"): true draws the Blender cars, player and traffic (three/carmodels.js), false the code-built boxes; ON by default, a stored false kept
 const TRUCK_MODEL_KEY = "yourturn.truckModel";   // the truck's look in 3D (Jay, 14 December: "Model the truck"): true draws the Blender model (three/rigmodel.js), false the code-built boxes; ON by default, a stored false kept
+const LOOKS_KEY = "yourturn.lookButtons";   // the look buttons in Endless (glance.js THE TOGGLE; Jay, 15 December: hidden "for all vehicles by default"): true shows them, through src/storage.js; OFF by default, a stored true (the player turned them on) kept
 const LOOK_KEY = "yourturn.look";   // "3d" or "classic", through src/storage.js (slice 16); 3D by default
 const LEARN_KEY = "yourturn.learn";   // the reasoning switch (slice 13's "Learn"; labelled "Reasoning" since it moved into the Learn to drive menu), through src/storage.js
 /* THE TITLE (Jay, 14 December: "Your Turn should be retired, or put behind a tutorial/learning menu"): the game opens on driving (Endless), and Your Turn's
@@ -628,6 +629,10 @@ export default function Game() {
   useEffect(() => { let off = false; readJSON(LOWCAM_KEY, true).then((v) => { if (!off && v === false) setLowCam(false); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickLowCam = (v) => { setLowCam(v); writeJSON(LOWCAM_KEY, v).catch(() => {}); };
   const [raster, setRaster] = useState(true);
+  /* THE LOOK BUTTONS' TOGGLE is pressed inside the drive's own loop (HighwayRun.js), so it lives in a ref, not React state (a state change would restart the run); it is read once here and written when pressed. */
+  const looksRef = useRef(false);
+  useEffect(() => { let off = false; readJSON(LOOKS_KEY, false).then((v) => { if (!off && v === true) looksRef.current = true; }).catch(() => {}); return () => { off = true; }; }, []);
+  const pickLooks = (v) => { looksRef.current = v; writeJSON(LOOKS_KEY, v).catch(() => {}); };
   useEffect(() => { let off = false; readJSON(RASTER_KEY, true).then((v) => { if (!off && v === false) setRaster(false); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickRaster = (v) => { setRaster(v); writeJSON(RASTER_KEY, v).catch(() => {}); };
   /* THE TRUCK'S LOOK (14 December): the Blender model or the boxes, remembered; the model's loader is imported only here, in the browser, and only once the 3D look is possible. */
@@ -691,7 +696,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
-      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, onEnd: (v) => {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, looks: looksRef.current, onLooks: pickLooks, onEnd: (v) => {
         const nb = betterBest(best, v.score);   // the best is the SCORE (slice 31, chain.js)
         /* THE STORED BEST IS READ AGAIN BEFORE IT IS WRITTEN (code review, 13 December): `best` is 0 when the read on mount failed, and a lower score then overwrote the real best. A read that fails now writes nothing. */
         if (nb !== best) { setBests((b) => ({ ...b, [car]: nb })); readJSON(scoreKeyOf(car), null).then((was) => (Number.isFinite(was) && was >= nb ? null : writeJSON(scoreKeyOf(car), nb))).catch(() => {}); }
