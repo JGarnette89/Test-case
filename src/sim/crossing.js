@@ -1233,7 +1233,7 @@ function canStopFor(world, me, them) {
    REACTION-TIME RULE DOES NOT CAP THIS: it is about a driver looking away, and
    capped, nobody rear-ended anybody (0 of 960), the driver's own delay erased. A
    number is a check's control, one delay for everybody; 0 or false, none. */
-function asNoticed(world, me, them) {
+export function asNoticed(world, me, them) {
   /* The screen writes the player in afresh before each tick (drive.js withDriver), so theirs is kept on the world. */
   /* SEEN LATE (sim/wreck.js; Endless after its crash only, the one world with `lateAfterCrash`). A car that has just crashed, the
      player's among them, is read as still going at its speed before the hit for this driver's own reaction and LATE s more. After that a
