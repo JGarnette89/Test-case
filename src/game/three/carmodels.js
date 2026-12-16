@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import CARS_B64 from "./models/cars.glb.js";
-import { setCarModels, setCarModelsOn, CAR_MODEL_IDS } from "./actors.js";
+import { setCarModels, setCarModelsOn, setCarParts, CAR_MODEL_IDS } from "./actors.js";
 
 let loading = null;
 
@@ -29,6 +29,13 @@ export function loadCarModels() {
         node.position.set(0, 0, 0);
         if (!Array.isArray(node.userData.size)) { const s = new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()); node.userData.size = [s.x, s.y, s.z]; }
         out[name] = node;
+        /* A damage car (tools/blender/build_cars.py DAMAGE) also carries its core and its parts, each part placed where it sits on the car (three/actors.js breakCar). */
+        const core = gltf.scene.getObjectByName(`${name}~core`), names = Array.isArray(node.userData.parts) ? node.userData.parts : [];
+        if (core && names.length) {
+          const parts = {};
+          for (const p of names) { const n = gltf.scene.getObjectByName(`${name}~${p}`); if (n) parts[p] = n; }
+          setCarParts(node, { core, parts });
+        }
       }
       resolve(Object.keys(out).length === CAR_MODEL_IDS.length ? out : null);
     }, reject);
