@@ -34,6 +34,7 @@ import { withRig } from "../sim/rig.js";
 import { newChainState, chainObserve } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
+import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION } from "./sections.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
 
@@ -119,11 +120,13 @@ export function hornTick(h, dt, pressed, target) {
 const round3 = (v) => Math.round(v * 1000) / 1000;
 /* Wave number (1-based) after `t` s of driving. */
 export const waveAt = (t) => 1 + Math.floor(Math.max(0, t) / WAVE_S);
-/* The three levers at a wave. */
-export function levelOf(wave) {
+/* The three levers at a wave. `lanes`: the lane sections' road (sections.js) has 2 to 7 lanes where these numbers were set on the loop's 3, so the cars scale with the lanes, the same cars to a lane as
+   the 3-lane road at that wave, never above CAP_CARS [invented, for Jay: a narrow section as busy a lane as a wide one, so the width is what changes; the cap is the phone's, unread]. */
+export const BASE_LANES = 3;
+export function levelOf(wave, lanes = BASE_LANES) {
   const n = Math.max(0, wave - 1);
   return {
-    target: Math.min(CAP_CARS, START_CARS + STEP_CARS * n),
+    target: Math.min(CAP_CARS, Math.round(((START_CARS + STEP_CARS * n) * lanes) / BASE_LANES)),
     skill: round3(Math.max(SKILL_FLOOR, -SKILL_STEP * n)) || 0,
     trucks: round3(Math.min(TRUCK_CAP, START_TRUCKS + TRUCK_STEP * n)),
     ahead: WINDOW_AHEAD,
@@ -159,31 +162,39 @@ export const SHOULDER_PATCHES = {
   /* the near bend */
   "loop-7": [["left", 600, 950], ["right", 1450, 1800], ["left", 1950, 2300]],
 };
-/* The loop with its trucks at `trucks`, shaped around the player, and its shoulder patches (the ramps have none). */
-export function endlessMap(trucks = START_TRUCKS) {
-  const m = testLoop();
-  const shoulder = (id) => (SHOULDER_PATCHES[id] ?? []).map(([side, from, to]) => ({ side, from, to, width: SHOULDER, taper: SHOULDER_TAPER }));
-  return { ...m, id: "game-endless", name: "Endless", sections: [], roads: m.roads.map((r) => (shoulder(r.id).length ? { ...r, shoulder: shoulder(r.id) } : r)), traffic: { ...m.traffic, trucks, shape: true } };
+/* The loop with its trucks at `trucks`, shaped around the player, and its shoulder patches (the ramps have none). `sections`: the lane sections' loop (sections.js) and its own patches. */
+export function endlessMap(trucks = START_TRUCKS, { sections = false } = {}) {
+  const m = sections ? sectionsLoop() : testLoop(), patches = sections ? sectionShoulders() : SHOULDER_PATCHES;
+  const shoulder = (id) => (patches[id] ?? []).map(([side, from, to]) => ({ side, from, to, width: SHOULDER, taper: SHOULDER_TAPER }));
+  return { ...m, id: sections ? "game-endless-sections" : "game-endless", name: "Endless", sections: [], roads: m.roads.map((r) => (shoulder(r.id).length ? { ...r, shoulder: shoulder(r.id) } : r)), traffic: { ...m.traffic, trucks, shape: true } };
 }
 /* The run starts ON THE MAIN LINE (4 December: "every endless run should start with some traffic ahead of you"), as the highway round does since slice 23, not on a slip road at 36 km/h. */
 export const startRoad = () => "loop-1";
 
-export function endlessType() {
-  return { id: "endless", title: "Endless", task: "endless", endless: true, map: () => endlessMap(START_TRUCKS), start: { road: startRoad(), end: "end" }, skill: 0, cars: START_CARS };
+export function endlessType({ sections = false } = {}) {
+  return { id: "endless", title: "Endless", task: "endless", endless: true, map: () => endlessMap(START_TRUCKS, { sections }), start: { road: sections ? sectionsStartRoad() : startRoad(), end: "end" }, skill: 0, cars: START_CARS, ...(sections ? { sections: true } : {}) };
+}
+
+/* THE SECTION THE PLAYER IS IN (sections.js), read off the road under the car as onPaved reads it: the leg the path leaves until the box is cleared, the one it joins after. Null on a ramp or off the lane sections' loop. */
+export function sectionNow(world, me) {
+  const L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
+  if (!p) return null;
+  return sectionOfRoad(L.legs[me.s > p.clearAt ? p.to : p.from]?.road);
 }
 
 /* The world and the player: worldFor with no pre-roll of its own, the run's fields set, then the run's own pre-roll (START_PREROLL, cars placed as near as START_SIGHT), the player cleared, and SIGHT_GAME from there. */
+/* `sections`: the lane sections' road (sections.js, Jay 16 December), where each section the player drives into is the next wave. */
 /* `limit` (s, or null): THE TEST DRIVE (unlocks.js): the run ends on its own after that much driving, with why "time". Absent, the run is exactly as before. */
-export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null } = {}) {
-  const def = { ...endlessType(), seed };
+export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false } = {}) {
+  const def = { ...endlessType({ sections }), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
-  const L = levelOf(wave);
+  const L = levelOf(wave, sections ? lanesOfSection(START_SECTION) : BASE_LANES);
   let world = { ...r.world, hornYield: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT };
   let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   world = { ...placePlayer(world, me), shapeSight: sightFor(car), shapeBehind: behindFor(sightFor(car)) };
-  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), dist: 0, end: null, events: [], ...newChainState() };
+  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION } : {}) };
 }
 
 /* THE WINDOW BEHIND FOLLOWS THE SIGHT (code review, 13 December). Shaping places a car behind the player only between the sight (world.shapeSight) and the window's back edge (world.shapeBehind; sim/shaping.js),
@@ -246,20 +257,22 @@ export function enTick(es, inp) {
      on, a wreck stops where it hit, as everywhere else. */
   if (es.end) { world = slideWrecks(es.world, world); me = asWreck(afterContact(me, c, world).me, world); return { ...es, me, world: withDriver(world, me) }; }
   let end = null, dist = es.dist + me.v * DT;
-  const wave = es.fixedWave ?? waveAt(world.t - es.t0);
+  /* THE WAVE: every WAVE_S s on the loop; on the lane sections' road, one more each time the car drives into the next section (a ramp is no section and changes nothing). */
+  const secAt = es.sections ? sectionNow(world, me) : null, sec = secAt ?? es.sec, newSec = es.sections && sec !== es.sec;
+  const wave = es.fixedWave ?? (es.sections ? es.wave + (newSec ? 1 : 0) : waveAt(world.t - es.t0));
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
   const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT });
   /* A LANE CHANGE CANCELS THE STALK, as a car's does and as hwTick's does (slice 31 review): Endless left it on, so one signal could pay GREAT SIGNAL on every later change the same way, and the traffic kept
      offering courtesy to a signal already spent. HighwayRun turns the button off when me.signal comes back null. */
   if (moved && me.signal === moved) me = { ...me, signal: null };   // only the signal for the move just made: one already put on the other way, for the next move, stays
-  if (wave !== es.wave) { const L = levelOf(wave); world = { ...world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead }; }
+  if (wave !== es.wave || newSec) { const L = levelOf(wave, es.sections ? lanesOfSection(sec) : BASE_LANES); world = { ...world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead }; }
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
   else if (es.limit != null && world.t - es.t0 >= es.limit - 1e-9) end = { why: "time" };   // the test drive's time is up (unlocks.js), with no contact on this tick
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   me = asWreck(afterContact(me, c, world).me, world);
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(es.sections ? { sec } : {}) };
 }
 
 /* The score: km to one decimal. */
