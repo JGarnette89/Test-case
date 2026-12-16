@@ -745,7 +745,8 @@ export default function Game() {
         /* THE STORED BEST IS READ AGAIN BEFORE IT IS WRITTEN (code review, 13 December): `best` is 0 when the read on mount failed, and a lower score then overwrote the real best. A read that fails now writes nothing. */
         if (nb !== best) { setBests((b) => ({ ...b, [car]: nb })); readJSON(scoreKeyOf(car), null).then((was) => (Number.isFinite(was) && was >= nb ? null : writeJSON(scoreKeyOf(car), nb))).catch(() => {}); }
         /* AGAIN from the watch after a crash (watch.js): the best is kept as above, and a fresh run starts at once, with no end card. */
-        if (v.again && !opened.length) { playEndless(car); return; }   // a run that opened a tier shows its card first
+        if (opened.length) v = { ...v, again: false };   // a run that opened a tier shows its card first
+        if (v.again) { playEndless(car); return; }
         setEndRes({ ...v, newBest: nb !== best && best > 0, opened }); setPhase("endresult");
       } });
     }
