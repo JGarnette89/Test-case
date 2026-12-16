@@ -8,8 +8,8 @@
      3. MORE GET PAST: more cars that came up behind the crash get PAST m beyond it than without.
      4. PILEUPS STILL: the traffic still adds a crash of its own within VIEW m of the player's car on most runs (verify-slide 5's
         promise, which this must not take away).
-   Measured 16 December, seeds 1-6 [M]: 94 cars came up behind, 18 got past with it and 11 of 91 without; 10 steered round a wreck and
-   none of them crashed; crashes in view on 6 of 6 runs. Held at 5 cars steering round, under half of them crashing, more past than
+   Measured 16 December, seeds 1-6 [M]: 93 cars came up behind, 18 got past with it and 11 of 91 without; 8 steered round a wreck and
+   3 of them crashed; crashes in view on 6 of 6 runs. Held at 5 cars steering round, under half of them crashing, more past than
    without, pileups on over half the runs.
    Sabotaged once (16 December): endless.js with aroundWrecks false failed 2 and 3. Probe for more seeds and waves: tools/measure/wreck-pass.mjs.
    Usage: node tools/verify-wreckpass.mjs

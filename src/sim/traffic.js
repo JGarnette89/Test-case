@@ -654,7 +654,8 @@ export function wantedGap(me, leader) {
   const t = me.headway ?? HEADWAY;
   /* AND THIS DRIVER OWN WILLINGNESS TO BRAKE, for the same reason. */
   const b = me.brake ?? BRAKE;
-  return STANDSTILL
+  /* ...and room kept to get round a wreck ahead (lanechange.js aroundWreck; only after an Endless crash). */
+  return STANDSTILL + (me.keepBack ?? 0)
     + Math.max(0, me.v * t + (me.v * closing) / (2 * Math.sqrt(vehicleOf(me).accel * b)));
 }
 

@@ -323,7 +323,11 @@ export function laneStep(world, me, out, view) {
     if (met) return { ...out, want: null, turnsMet: (out.turnsMet ?? 0) + 1 };
   }
   /* A WRECK IN THIS LANE AHEAD (below; Endless only, `world.aroundWrecks`): a way round it comes first, at any speed. */
-  if (world.aroundWrecks) { const r = aroundWreck(world, out, layout, path, leg, view); if (r) return r; }
+  if (world.aroundWrecks) {
+    const r = aroundWreck(world, out, layout, path, leg, view);
+    if (r.lc !== out.lc || r.lcPrep !== out.lcPrep) return r;
+    out = r;   // the gap kept back (or not) is all; the ordinary reasons to change lane, below, still get their turn
+  }
   /* PAST THE BOX, ON THE ROAD JOINED: the exit stretch (exitStep, below). */
   if (out.s > path.clearAt + EXIT_FROM && (out.v >= LC_SPEED || layout.legs[path.to]?.accel) && world.course.graph) return exitStep(world, quiet(out), layout, path, view);
   if (out.going || out.stoppedAt != null || out.v < LC_SPEED) return quiet(out);
@@ -982,26 +986,33 @@ const laneAt = (layout, p, s) => (s > p.clearAt ? { lane: layout.legs[p.to]?.out
    change round it begun, or the driver as they were. */
 function aroundWreck(world, out, layout, path, leg, view) {
   const wrecks = wrecksOf(world);
-  if (!wrecks.length || out.player || out.parked) return null;
+  /* Nothing to keep back for any more: the ordinary gap. */
+  const clear = () => (out.keepBack != null ? { ...out, keepBack: undefined } : out);
+  if (!wrecks.length || out.player || out.parked) return clear();
   const onExit = out.s > path.clearAt;
-  if (onExit ? out.s <= path.clearAt + EXIT_FROM : out.s > path.stopAt) return null;   // in the box, or just out of it: nobody changes lane there
+  if (onExit ? out.s <= path.clearAt + EXIT_FROM : out.s > path.stopAt) return clear();   // in the box, or just out of it: nobody changes lane there
   const { lane, u } = laneAt(layout, path, out.s);
   const here = poseOf(world, out);
   /* In a queue: what is in front of them in their lane is barely moving, or they are. */
   const queued = out.v < LC_SPEED || (!!view?.leader && view.leader.id !== "line" && (view.leader.v ?? 0) < LC_SPEED && view.gap < WRECK_LOOK);
   const mine = wreckOn(world, out, lane, u, wrecks, here, queued);
-  if (!mine) return null;
+  if (!mine) return clear();
   const T0 = EVADE * LC_TIME / Math.sqrt(vehicleOf(out).lateral ?? 1);
   const ownT = T0 * (1 + 0.5 * (deficitOf(out.ratings ?? {}, "steering").deficit ?? 0));
+  /* LEAVE ROOM TO GET ROUND: a driver who knows the wreck blocks their lane and cannot go round it yet stops far enough back from
+     what is in front of them to swing out from a crawl once the lane beside opens (traffic.js wantedGap adds it to the standstill
+     gap). Without it they stop STANDSTILL behind the car in front and are boxed in for good. The whole room to swing out from a crawl
+     (below) on top of STANDSTILL: drivers come to rest short of the gap they want, measured 1.6 to 2.6 m short [M]. */
+  const held = () => ({ ...out, keepBack: swingRoom(LC_SPEED, ownT) + 2 * STANDSTILL + 1 });
   /* ROOM TO FINISH before the seam or the line, at the speed they have, or a crawl's. */
   const v = Math.max(out.v, LC_SPEED);
-  if ((onExit ? path.length : path.stopAt) - out.s < v * ownT * 1.2 + 10) return null;
+  if ((onExit ? path.length : path.stopAt) - out.s < v * ownT * 1.2 + 10) return clear();
   /* ROOM TO SWING OUT before the car or the wreck in front. A car moves across only as it moves on (the blend above), and is held
      to the old lane, braking for what is in front of it there, until it is far enough across that the bodies cannot meet
      (crossing.js `protrudes`): RELEASE of the blend (swingRoom), and its standstill gap besides. */
   const leader = view?.leader && view.leader.id !== "line" && view.gap < mine.d ? view.leader : mine.a;
   const gap = leader === mine.a ? mine.d : view.gap, closing = Math.max(0, out.v - (leader === mine.a ? 0 : leader.v ?? 0));
-  if (gap < swingRoom(Math.max(closing, LC_SPEED), ownT) + STANDSTILL + 1) return null;
+  if (gap < swingRoom(Math.max(closing, LC_SPEED), ownT) + STANDSTILL + 1) return held();
   const want = out.v0 ?? out.v;
   let best = null;
   for (const dir of [-1, 1]) {
@@ -1027,11 +1038,11 @@ function aroundWreck(world, out, layout, path, leg, view) {
     const room = o.nb.ahead ? clearBetween(o.nb.da, out, o.nb.ahead) + 3 * Math.min(want, o.nb.ahead.v ?? 0) : Infinity;
     if (!best || room > best.room) best = { ...o, room };
   }
-  if (!best) return null;
+  if (!best) return held();
   const moved = attempt(world, out, path, { ...best, wreck: true }, T0);
-  if (moved.lc && moved.lc !== out.lc) return { ...moved, lc: { ...moved.lc, wreck: true }, wreckMoves: (out.wreckMoves ?? 0) + 1 };
-  /* Looking over a shoulder first is progress; nothing doing round the wreck leaves the ordinary reasons to change lane (laneStep, below) their turn. */
-  return moved.lcPrep && moved.lcPrep !== out.lcPrep ? moved : null;
+  if (moved.lc && moved.lc !== out.lc) return { ...moved, lc: { ...moved.lc, wreck: true }, wreckMoves: (out.wreckMoves ?? 0) + 1, keepBack: undefined };
+  /* Looking over a shoulder first is progress too. */
+  return moved.lcPrep && moved.lcPrep !== out.lcPrep ? { ...moved, keepBack: held().keepBack } : held();
 }
 
 function attempt(world, out, path, best, T0) {
