@@ -62,7 +62,21 @@ class Part:
     """One bmesh per vehicle; every piece carries its material index, so a vehicle exports as one mesh (one draw call per material)."""
 
     def __init__(self, name):
-        self.name, self.bm, self.mats = name, bmesh.new(), []
+        self.name, self.mats = name, []
+        # THE PARTS THAT COME OFF (Jay, 16 December: "some body damage/lost parts on impact"; he picked "Built in Blender"): a damage car's pieces go into named
+        # groups (bumpers, hood, wing, wheels); "" is the rest, the core. The car itself is exported whole as before; the core and each part are exported as well
+        # (NAME~core, NAME~part), each part with its origin at its own centre, for the game to throw on a crash (three/actors.js).
+        self.bms, self.group = {"": bmesh.new()}, ""
+
+    @property
+    def bm(self):
+        return self.bms[self.group]
+
+    def into(self, group, on=True):
+        """Puts what follows into a named part (only on a damage car, `on`); into("") goes back to the core."""
+        g = group if on else ""
+        self.bms.setdefault(g, bmesh.new())
+        self.group = g
 
     def mi(self, m):
         m = MATS[m]
@@ -116,25 +130,61 @@ class Part:
                               (xa, s * y0, za + lift + 0.006), (xb, s * y0, zb + lift + 0.006), (xb, s * y1, zb + lift + 0.006), (xa, s * y1, za + lift + 0.006)])
 
     def finish(self, extras):
-        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
-        # fitted to the sim's car exactly: mirrors, arches and lamps stand a centimetre or two proud of the 4.5 by 1.8 m plan, so the whole is scaled back by under 1%
-        xs = [v.co.x for v in self.bm.verts]
-        ys = [v.co.y for v in self.bm.verts]
+        for bm in self.bms.values():
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        # fitted to the sim's car exactly: mirrors, arches, bumpers and lamps stand a centimetre or two proud of the 4.5 by 1.8 m plan, so the whole is scaled back by about 1%
+        allv = [v for bm in self.bms.values() for v in bm.verts]
+        xs = [v.co.x for v in allv]
+        ys = [v.co.y for v in allv]
         sx, sy = LEN / (max(xs) - min(xs)), WID / (max(ys) - min(ys))
         cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
-        for v in self.bm.verts:
+        for v in allv:
             v.co.x = (v.co.x - cx) * sx
             v.co.y = (v.co.y - cy) * sy
-        me = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(me)
-        self.bm.free()
-        for m in self.mats:
-            me.materials.append(m)
+
+        def as_mesh(nm, bm):
+            me = bpy.data.meshes.new(nm)
+            bm.to_mesh(me)
+            for m in self.mats:
+                me.materials.append(m)
+            return me
+
+        # the whole car, as every car always was: the core and every part in one mesh
+        whole = bmesh.new()
+        for bm in self.bms.values():
+            tmp = bpy.data.meshes.new("tmp")
+            bm.to_mesh(tmp)
+            whole.from_mesh(tmp)
+            bpy.data.meshes.remove(tmp)
+        me = as_mesh(self.name, whole)
+        whole.free()
         ob = bpy.data.objects.new(self.name, me)
+        parts = sorted(g for g in self.bms if g)
         for k, v in extras.items():
             ob[k] = v
+        if parts:
+            ob["parts"] = parts
         bpy.context.scene.collection.objects.link(ob)
+        if parts:
+            for g, bm in self.bms.items():
+                c = Vector((0, 0, 0))
+                if g:
+                    vs = [v.co for v in bm.verts]
+                    c = Vector(((min(v.x for v in vs) + max(v.x for v in vs)) / 2, (min(v.y for v in vs) + max(v.y for v in vs)) / 2, (min(v.z for v in vs) + max(v.z for v in vs)) / 2))
+                    for v in bm.verts:
+                        v.co -= c
+                po = bpy.data.objects.new(f"{self.name}~{g or 'core'}", as_mesh(f"{self.name}~{g or 'core'}", bm))
+                po.location = c
+                bpy.context.scene.collection.objects.link(po)
+                PART_OBS.append(po)
+        for bm in self.bms.values():
+            bm.free()
         return ob
+
+
+# THE DAMAGE CARS: the ones built with parts that come off. A test on the Economy hatch first (Jay, 16 December), the rest once he has tried it.
+DAMAGE = ("hatch",)
+PART_OBS = []
 
 
 X = lambda cm: cm / 100 - LEN / 2   # plan centimetres from the tail -> metres from the centre
@@ -179,6 +229,7 @@ TRAFFIC_ONLY = ("pickup", "van", "crossover")
 
 def build(name, c):
     P = Part(name)
+    dmg = name in DAMAGE
     brand, tier = c["b"], c["t"]
     flare = brand == "rw" and tier >= 2
     hw = HW - (0.05 if flare else 0.0)
@@ -240,11 +291,13 @@ def build(name, c):
     for wx in c["wb"]:
         x = X(wx)
         for s in (1, -1):
+            P.into(f"wheel_{'f' if wx == c['wb'][1] else 'r'}{'l' if s == 1 else 'r'}", dmg)   # Blender's +y is the car's left
             P.cyl("Tire", r, 0.22, (x, s * (HW - 0.115), r), 12)
             rim = r * (0.68 if brand == "au" else 0.58)
             P.cyl("Trim", rim, 0.02, (x, s * (HW - 0.004), r), 10)
             if brand == "au" and tier >= 2 and name not in TRAFFIC_ONLY:
                 P.box("Caliper", x - 0.07, x + 0.07, s * (HW - 0.03), s * (HW - 0.012), r + rim * 0.15, r + rim * 0.75)
+            P.into("")
             if flare:
                 P.both("Paint", x - r - 0.08, x + r + 0.08, hw - 0.01, HW, rh + 0.02, r * 2 + 0.06)
     F, B = LEN / 2, -LEN / 2
@@ -264,8 +317,10 @@ def build(name, c):
         P.box("Dark", F - 0.04, F + 0.012, -0.34, 0.34, zh - 0.2, zh - 0.02)
         if len(hood) >= 2:
             (h0x, h0z), (h1x, h1z) = hood[0], hood[-2]
+            P.into("hood", dmg)
             P.hexa("Paint", [(h0x + 0.1, 0.09, h0z - 0.02), (h1x - 0.05, 0.09, h1z - 0.02), (h1x - 0.05, -0.09, h1z - 0.02), (h0x + 0.1, -0.09, h0z - 0.02),
                              (h0x + 0.1, 0.05, h0z + 0.05), (h1x - 0.05, 0.04, h1z + 0.01), (h1x - 0.05, -0.04, h1z + 0.01), (h0x + 0.1, -0.05, h0z + 0.05)])
+            P.into("")
         if name != "pickup":
             P.strip("Stripe", top, 0.14, 0.32, side=1)
             if not c.get("open"):
@@ -293,8 +348,23 @@ def build(name, c):
         P.strip("Dark", top, -0.07, 0.07, side=1)
         if not c.get("open"):
             P.strip("Dark", [(X(rr[0]), Z(rr[1]) + 0.04), (X(rf[0]), Z(rf[1]) + 0.04)], -0.07, 0.07, 0.006, side=1)
+    if dmg:
+        # THE PARTS THAT COME OFF [invented, for Jay]: a bumper bar at each end in the body's paint, standing a couple of centimetres proud and wrapping the rounded corners;
+        # a hood panel lying just on the hood (the body under it is painted the same, so it leaves no hole). The wheels and the wing are parts as they are.
+        P.into("bumper_f")
+        P.box("Paint", F - 0.10, F + 0.02, -(HW - 0.04), HW - 0.04, rh + 0.03, min(zh - 0.22, Z(bump) - 0.08))
+        P.into("bumper_r")
+        P.box("Paint", B - 0.02, B + 0.10, -(HW - 0.04), HW - 0.04, rh + 0.03, min(zt - 0.12, Z(tail) - 0.28))
+        if len(hood) >= 3:
+            P.into("hood")
+            pts = hood[:-1]
+            for (xa, za), (xb, zb_) in zip(pts, pts[1:]):
+                P.hexa("Paint", [(xa, 0.7, za + 0.004), (xb, 0.7, zb_ + 0.004), (xb, -0.7, zb_ + 0.004), (xa, -0.7, za + 0.004),
+                                 (xa, 0.7, za + 0.014), (xb, 0.7, zb_ + 0.014), (xb, -0.7, zb_ + 0.014), (xa, -0.7, za + 0.014)])
+        P.into("")
     # tier details
     if c.get("wing"):
+        P.into("wing", dmg)
         wx, wz, wl, wt_, tilt = c["wing"]
         x0, x1, z0 = X(wx), X(wx + wl), Z(wz)
         k = math.tan(math.radians(tilt)) * (x1 - x0)
@@ -304,6 +374,7 @@ def build(name, c):
         if z0 > base + 0.03:
             sx = (x0 + x1) / 2
             P.both("Dark", sx - 0.03, sx + 0.03, 0.42, 0.47, base - 0.02, z0 + 0.01)
+        P.into("")
     if c.get("scoop"):
         hx0, hx1 = X(cowl[0]) + 0.25, X(cowl[0]) + 0.85
         hz = Z(cowl[1]) - 0.02
@@ -333,6 +404,7 @@ def build(name, c):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     MATS.clear()
+    PART_OBS.clear()
     for name, args in SPEC.items():
         mat(name, *args)
     obs = []
@@ -343,8 +415,9 @@ def main():
         bb = [ob.matrix_world @ Vector(v) for v in ob.bound_box]
         print(f"{name:12s} tris {len(me.loop_triangles):5d}  x {min(v.x for v in bb):+.3f} {max(v.x for v in bb):+.3f}  y {min(v.y for v in bb):+.3f} {max(v.y for v in bb):+.3f}  z {min(v.z for v in bb):.3f} {max(v.z for v in bb):.3f}")
         obs.append(ob)
-    for ob in obs:
+    for ob in obs + PART_OBS:
         ob.select_set(True)
+    print("parts", ", ".join(o.name for o in PART_OBS))
     bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
                               export_normals=True, export_materials="EXPORT", export_cameras=False, export_lights=False,
                               export_extras=True)
