@@ -14,17 +14,24 @@
         shows them): a real pass from a run, the car passed made a hothead, is logged smoked, adds LINK_SMOKED and pops SMOKED; the same
         pass of a crashed hothead, or with `reckless` off, does not. A wreck going from ahead to behind beside the player's line within
         DODGE_S s of its crash is DODGED; an older one, one farther across than DODGE_SIDE, or one never ahead is not.
+     6. THE CHASE AND THE WARNING (Jay, having played it, 16 December: the warning shows "but it has yet to pass me and tends to just disappear
+        after a few seconds"): a hothead behind the player wants at least the player's speed plus CHASE, and its own speed once level or
+        ahead; over seeds 1-6 at wave 3, the swimmer driving at FAST of its car's top, most cars warned of come past the player (measured
+        4 of 5, the fifth run ending in a crash first [M]; held at 4);
+        the warning is held HOLD s for the car last warned of while it is still behind, and not after.
    Sabotaged once each (16 December): hotTick letting the lunge start anywhere from BEHIND m back failed 3 (a lunge in the fair zone);
    hotTick making hotheads in a narrow section failed 1; chainObserve never marking a pass smoked failed 5. lanechange.js lungeAt letting
    the player be the car ignored failed nothing: the fair zone keeps a lunging hothead from ever being level with the player, so the
-   player's car is never in reach; 3 holds the count all the same, for the day the zone changes.
+   player's car is never in reach; 3 holds the count all the same, for the day the zone changes. hotTick without the chase failed 6
+   (4 ticks behind the player wanting less).
    Usage: node tools/verify-hothead.mjs
    ===================================================================== */
-import { HOT, HOT_PAINT, hotMax, hotTick, relOf } from "../src/game/hothead.js";
+import { HOT, HOT_PAINT, hotMax, hotTick, hotBehind, relOf } from "../src/game/hothead.js";
 import { newEndless, enTick } from "../src/game/endless.js";
 import { CHAIN, chainObserve, dodgeTrackStep, newDodgeTrack } from "../src/game/chain.js";
 import { swimmer, runEndless } from "./lib/endless-drive.mjs";
 import { DT } from "../src/sim/crossing.js";
+import { CARS } from "../src/game/cars.js";
 import { HIGHWAY_TOP } from "../src/sim/traffic.js";
 import { limitAt } from "../src/sim/graph.js";
 
@@ -130,6 +137,42 @@ console.log("5. THE LINKS");
   check(!past(at(0, 3), 10 + CHAIN.DODGE_S + 1).length, `one older than DODGE_S (${CHAIN.DODGE_S} s): not`);
   check(!past(at(0, CHAIN.DODGE_SIDE + 1), 12).length, `one farther across than DODGE_SIDE (${CHAIN.DODGE_SIDE} m): not`);
   check(!dodgeTrackStep(newDodgeTrack(), me, [at(-6, 3)], 12).dodged.length, "one never seen ahead: not");
+}
+
+console.log("6. THE CHASE AND THE WARNING");
+const FAST = 0.95;   // of the car's top: a player near flat out, as Jay drives [instrument]
+{
+  let behindBad = 0, aheadBad = 0, behindN = 0, aheadN = 0, warned = 0, passed = 0, held = null;
+  const notes = [];
+  for (const seed of SEEDS) {
+    const es0 = newEndless(seed, { wave: 3, sections: true, reckless: true });
+    const H = {};
+    let prev = null;
+    runEndless(es0, swimmer({ car: CARS[es0.car], aimOfTop: FAST }), { maxS: 90, hook: (es) => {
+      const w = es.world, pl = w.actors.find((a) => a.player);
+      for (const a of w.actors) {
+        if (!a.hot || a.crash) continue;
+        const along = relOf(w, pl, a).along;
+        if (along < 0) { behindN++; if (a.hot.v < pl.v + HOT.CHASE - 1e-9) behindBad++; }
+        else { aheadN++; if (a.hot.v !== a.hot.base) aheadBad++; }
+        if (H[a.id] && !H[a.id].past && along > 0) H[a.id].past = true;
+      }
+      const b = hotBehind(w, prev);
+      if (b) H[b.id] ??= { past: false };
+      if (!held && prev && !hotBehind(w) && b) held = { w, prev };
+      prev = b;
+    } });
+    for (const [id, h] of Object.entries(H)) { warned++; if (h.past) passed++; notes.push(`${seed}:${id} ${h.past ? "past" : "not past"}`); }
+  }
+  console.log("   " + notes.join(" | "));
+  check(behindN > 0 && behindBad === 0, `behind the player, a hothead wants at least the player's speed plus CHASE (${behindBad} of ${behindN} ticks not)`);
+  check(aheadN > 0 && aheadBad === 0, `level or ahead, its own speed (${aheadBad} of ${aheadN} ticks not)`);
+  check(warned >= 4 && passed >= 4, `${passed} of ${warned} cars warned of came past the player`);
+  check(!!held, "the case arose: a warning held while its car no longer qualifies");
+  if (held) {
+    const { w, prev } = held, later = { ...w, t: prev.at + HOT.HOLD + 0.1 };
+    check(hotBehind(w, prev)?.id === prev.id && !hotBehind(later, prev), `held for the same car within HOLD (${HOT.HOLD} s), gone after`);
+  }
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall held");

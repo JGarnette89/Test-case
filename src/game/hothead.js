@@ -52,8 +52,16 @@ export const HOT = Object.freeze({
   /* THE LUNGE (sim/lanechange.js attempt): after WAIT s in the lunge zone, WAIT drawn between WAIT_MIN and WAIT_MAX for each hothead and again after each lunge, a hothead changes lanes into a car
      beside them. The lunge zone is the fair zone's near edge to LUNGE_SPAN m past it: far enough off to stop or steer for, near enough to see happen [invented, for Jay; tuned in verify-hothead]. */
   WAIT_MIN: 1, WAIT_MAX: 4, LUNGE_SPAN: 250,
-  /* THE WARNING: one behind the player, nearer than WARN m and coming up faster, is shown at the bottom of the screen [invented]. */
-  WARN: 250,
+  /* THE CHASE (Jay, having played it, 16 December: the warning shows "but it has yet to pass me and tends to just disappear after a few seconds"): one behind the player wants at least the
+     player's speed plus CHASE, so it comes up and past; ahead of them, its own speed again. Before this the one behind wanted only its own speed, which a player near their car's top outran,
+     and in traffic it came up to the player's speed and sat there [M, 16 December: of 16 warnings over waves 3 and 6, the swimmer driving, 3 ended with the car past, 10 with it no faster than the
+     player] [invented]. */
+  CHASE: 40 / 3.6,
+  /* THE WARNING: one behind the player, nearer than WARN m and closing fast enough to reach them within WARN_S s, is shown at the bottom of the screen; a car merely faster for a moment, 200 m
+     back, is not one coming past [invented; WARN_S for Jay's feedback above]. */
+  WARN: 250, WARN_S: 8,
+  /* ...and once shown for a car, held for HOLD s after it stops qualifying while that car is still behind the player within WARN, so traffic slowing it for a moment does not blink it off [invented]. */
+  HOLD: 2,
   /* Never in a section of this many lanes or fewer (sections.js) [Jay: the plan's "keep them out of 2-lane sections"]. */
   NARROW: 2,
 });
@@ -86,7 +94,7 @@ export function asHot(world, a, v, cfg = HOT) {
   const who = driver(driverRoad(world, a), world.seed, a.n, cfg.RATINGS, null, "car", 0);
   const out = { ...a };
   for (const k of PERSONAL) out[k] = who[k];
-  return { ...out, v0: v, colour: HOT_PAINT, hot: { v, reads: 1, look: cfg.LOOK, settle: cfg.SETTLE, edge: cfg.EDGE, lunge: false, zoneT: 0, wait: waitFor(world, a, 0, cfg) }, dims: { ...VEHICLES.car, accel: cfg.ACCEL, lateral: cfg.LATERAL } };
+  return { ...out, v0: v, colour: HOT_PAINT, hot: { v, base: v, reads: 1, look: cfg.LOOK, settle: cfg.SETTLE, edge: cfg.EDGE, lunge: false, zoneT: 0, wait: waitFor(world, a, 0, cfg) }, dims: { ...VEHICLES.car, accel: cfg.ACCEL, lateral: cfg.LATERAL } };
 }
 
 /* ONE TICK, after the sim's: `es` the run before it, `world` after it, `wave` the wave now, `narrow` whether the player is in a narrow section. Returns { world, hotAt, hotN } (hotAt: when the next may
@@ -106,9 +114,11 @@ export function hotTick(es, world, wave, narrow, cfg = HOT) {
     if (a.lc?.lunge && a.hot.lunge) { lunges += 1; zoneT = 0; wait = waitFor(world, a, lunges, cfg); }
     else if (inLunge) zoneT += DT;
     const lunge = inLunge && zoneT >= wait;
-    const hot = { ...a.hot, reads: want, zoneT, wait, lunges, lunge };
+    /* The chase: behind the player, at least their speed plus CHASE; level with them or ahead, its own. */
+    const base = a.hot.base ?? a.hot.v, v = r.along < 0 ? Math.max(base, vMe + cfg.CHASE) : base;
+    const hot = { ...a.hot, v, reads: want, zoneT, wait, lunges, lunge };
     changed = true;
-    return { ...a, hot };
+    return { ...a, v0: v, hot };
   });
   /* A new one, if the wave allows another and it is time. */
   const live = actors.filter((a) => a.hot && !a.crash).length;
@@ -125,15 +135,21 @@ export function hotTick(es, world, wave, narrow, cfg = HOT) {
   return { world: changed ? { ...world, actors } : world, hotAt, hotN };
 }
 
-/* THE WARNING: the nearest hothead behind the player, nearer than WARN m and faster than the player: { d (m behind), across (m, + to the player's right) } or null. */
-export function hotBehind(world, cfg = HOT) {
+/* THE WARNING: the nearest hothead behind the player, nearer than WARN m and closing on them fast enough to reach them within WARN_S s, or, for HOLD s after it stops qualifying, the one last
+   warned of while it is still behind the player within WARN: { id, d (m behind), across (m, + to the player's right), at (the clock when it last qualified) } or null. `prev` is the last answer. */
+export function hotBehind(world, prev = null, cfg = HOT) {
   const pl = world.actors.find((a) => a.player);
   if (!pl) return null;
   let best = null;
   for (const a of world.actors) {
-    if (!a.hot || a.crash || (a.v ?? 0) <= (pl.v ?? 0)) continue;
+    const closing = (a.v ?? 0) - (pl.v ?? 0);
+    if (!a.hot || a.crash || closing <= 0) continue;
     const r = relOf(world, pl, a);
-    if (r.along < 0 && -r.along <= cfg.WARN && r.turn < 60 && (!best || -r.along < best.d)) best = { d: -r.along, across: r.across };
+    if (r.along < 0 && -r.along <= cfg.WARN && -r.along <= closing * cfg.WARN_S && r.turn < 60 && (!best || -r.along < best.d)) best = { id: a.id, d: -r.along, across: r.across, at: world.t };
   }
-  return best;
+  if (best || !prev || world.t - prev.at > cfg.HOLD) return best;
+  const a = world.actors.find((x) => x.id === prev.id);
+  if (!a?.hot || a.crash) return null;
+  const r = relOf(world, pl, a);
+  return r.along < 0 && -r.along <= cfg.WARN && r.turn < 60 ? { id: a.id, d: -r.along, across: r.across, at: prev.at } : null;
 }
