@@ -23,6 +23,12 @@ export const lookRects = (size) => [["left", "◀ LOOK"], ["back", "BACK"], ["ri
 }));
 export const LOOK_KEYS = Object.freeze({ z: "left", x: "back", c: "right" });
 
+/* THE TOGGLE (Jay, 15 December: "hide them behind a toggle that's somewhere in the top left corner for all vehicles by default"): a LOOK button in the top left, lit while the three buttons are shown. They start hidden, for
+   every vehicle; the choice is kept between runs through src/storage.js (Game.jsx LOOKS_KEY). The keys Z, X and C look whether the buttons are shown or not. In the watch after a crash (watch.js) neither the toggle nor
+   the buttons are drawn: a finger turns the camera instead (freelook.js). 76 by 44 px, on the 44 px floor; the score's top is 74 px down and the frame counter sits under the toggle. */
+export const LOOK_TOGGLE = Object.freeze({ x: 12, y: 8, w: 76, h: 44 });
+export const lookToggleRect = () => ({ kind: "toggle", label: "LOOK", ...LOOK_TOGGLE });
+
 export const newGlance = () => ({ yaw: 0, back: null, holds: new Map(), tap: null });
 
 /* A press: `who` is a pointer id or a key, `kind` left, right or back, `at` in ms. The newest press wins while several are held. */

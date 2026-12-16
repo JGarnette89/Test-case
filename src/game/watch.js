@@ -6,7 +6,7 @@
    straight, no signal, no horn. What the traffic does next is the sim's own (crossing.js step, contact.js playerContact): a car that cannot stop in time crashes into the wreck, and nothing here makes it. The score was
    settled at the crash (endless.js enTick's `es.end` branch moves neither the distance nor the chain).
    Two buttons stand where the signals and the horn were: AGAIN starts a fresh run at once, SCORE goes to the end card. Both save the best the same way (Game.jsx). The low camera rises and pulls back so the wreck and the
-   road behind it are in the frame; the look buttons still turn it.
+   road behind it are in the frame. The look buttons and their toggle are not drawn in the watch: a finger dragged on the screen turns the camera instead (freelook.js; Jay, 15 December).
    Pure, no three, no React: HighwayRun.js draws it and takes the taps, and a check can read it here.
    ===================================================================== */
 import { SIGNAL_BUTTON } from "./signalbuttons.js";
