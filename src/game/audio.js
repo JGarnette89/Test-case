@@ -1,0 +1,162 @@
+/* =====================================================================
+   THE SOUND ON THE SPEAKER (Web Audio): plays sound.js's voices for the car of an Endless run. HighwayRun.js makes one `carSound` a run and calls its `frame` once a drawn frame; nothing here touches the sim.
+
+   ONE AUDIO CONTEXT FOR THE PAGE, made and resumed only inside a tap or a key press (phones and browsers keep sound off until the person acts): this module listens for the first press anywhere, so the tap that
+   starts a run is the one that lets it sound. Where there is no Web Audio (Node, the checks) everything here is a quiet no-op.
+   THE MUTE is kept through src/storage.js and holds across runs and reloads.
+   ===================================================================== */
+import { voiceOf, gearSpeeds, newBox, boxStep, engineCycle, REF_RPM, MUTE_KEY } from "./sound.js";
+import { readJSON, writeJSON } from "../storage.js";
+
+const AC = typeof globalThis !== "undefined" ? globalThis.AudioContext ?? globalThis.webkitAudioContext ?? null : null;
+let ac = null, muted = false;
+const live = new Set();   // the runs sounding now, so a mute reaches them at once
+
+/* The context, made on a press. `make` false only reads it. */
+export function audioContext(make = false) {
+  if (!ac && make && AC) { try { ac = new AC({ latencyHint: "interactive" }); } catch { ac = null; } }
+  return ac;
+}
+const unlock = () => { const c = audioContext(true); if (c && c.state !== "running") c.resume?.().catch?.(() => {}); };
+if (AC && typeof window !== "undefined") for (const ev of ["pointerdown", "touchend", "click", "keydown"]) window.addEventListener(ev, unlock, { capture: true, passive: true });
+readJSON(MUTE_KEY, false).then((m) => { muted = !!m; for (const r of live) r.level(); }).catch(() => {});
+
+export const isMuted = () => muted;
+export function setMuted(m) { muted = !!m; writeJSON(MUTE_KEY, muted).catch(() => {}); for (const r of live) r.level(); return muted; }
+
+const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+/* A soft clipper: tanh, normalised so a full-scale input stays full scale. */
+function clipCurve(k) {
+  const n = 1024, c = new Float32Array(n), m = Math.tanh(k);
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(k * x) / m; }
+  return c;
+}
+let noiseBuf = null;
+function noise(c) {
+  if (noiseBuf && noiseBuf.sampleRate === c.sampleRate) return noiseBuf;
+  noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  let s = 12345;
+  for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) >>> 0; d[i] = (s / 4294967296) * 2 - 1; }
+  return noiseBuf;
+}
+const cycles = new Map();   // a voice's cycle, drawn once a sample rate
+function cycleBuffer(c, voice) {
+  const key = `${voice.brand}@${c.sampleRate}`;
+  if (!cycles.has(key)) { const d = engineCycle(voice, c.sampleRate), b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d); cycles.set(key, b); }
+  return cycles.get(key);
+}
+
+/* A make's horn, sounded once into `dest`: its tones together through its filter, for each toot. */
+export function playHorn(c, dest, horn, at = c.currentTime) {
+  const out = c.createGain(), lp = c.createBiquadFilter(), bite = c.createBiquadFilter();
+  lp.type = "lowpass"; lp.frequency.value = horn.lp; lp.Q.value = 0.8;
+  bite.type = "peaking"; bite.frequency.value = horn.lp * 0.7; bite.Q.value = 1.4; bite.gain.value = 5;
+  out.gain.value = horn.gain;
+  lp.connect(bite); bite.connect(out); out.connect(dest);
+  let end = at;
+  for (const [t0, len] of horn.toots) {
+    const g = c.createGain(), s = at + t0, e = s + len;
+    g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(1, s + 0.012); g.gain.setValueAtTime(1, e - 0.04); g.gain.linearRampToValueAtTime(0, e);
+    g.connect(lp);
+    for (const hz of horn.tones) { const o = c.createOscillator(); o.type = horn.wave; o.frequency.value = hz; o.detune.setValueAtTime(-30, s); o.detune.linearRampToValueAtTime(0, s + 0.05); o.connect(g); o.start(s); o.stop(e + 0.02); }
+    end = Math.max(end, e);
+  }
+  setTimeout(() => { try { out.disconnect(); } catch { /* gone already */ } }, (end - c.currentTime + 0.3) * 1000);
+}
+
+/* A run's sound for `car` (cars.js). `frame(state)` once a drawn frame: { v (m/s), throttle (0 to 1), honkAt (the player's last honk, sim time, or null), paused, ended, dt (s, the frame's) }. */
+export function carSound(car) {
+  const voice = voiceOf(car);
+  const speeds = voice ? gearSpeeds(voice, car.top) : null;
+  let box = newBox(), g = null, lastHonk, load = 0, boost = 0, highAt = -1e9, clock = 0, dead = false, gone = false, pausedNow = false;
+  const r = {
+    level() { if (g) g.master.gain.setTargetAtTime(muted || pausedNow ? 0 : 1, g.c.currentTime, 0.04); },
+    toggleMute() { return setMuted(!muted); },
+    get muted() { return muted; },
+    frame(s) {
+      if (gone) return;
+      const honked = lastHonk !== undefined && s.honkAt != null && s.honkAt !== lastHonk;   // the first frame only learns the honk the run started with
+      lastHonk = s.honkAt ?? null;
+      const c = audioContext(false);
+      if (!c || c.state !== "running") return;
+      if (!g) build(c);
+      const now = c.currentTime, dt = clamp(s.dt ?? 0, 0, 0.1);
+      clock += dt;
+      if (!!s.paused !== pausedNow) { pausedNow = !!s.paused; r.level(); }
+      if (honked && !s.paused && !s.ended && voice) playHorn(c, g.master, voice.horn);
+      if (!voice || dead || s.paused) return;
+      if (s.ended) {   // the crash: the engine winds down and dies
+        dead = true;
+        g.src.playbackRate.setTargetAtTime(g.src.playbackRate.value * 0.35, now, 0.25);
+        g.engine.gain.setTargetAtTime(0, now, 0.22);
+        if (g.whistle) g.whistleGain.gain.setTargetAtTime(0, now, 0.1);
+        return;
+      }
+      const step = boxStep(box, voice, speeds, Math.max(0, s.v ?? 0), s.throttle ?? 0, dt);
+      box = step.box;
+      const want = step.cut ? 0 : s.throttle ?? 0;
+      load += (want - load) * clamp(dt / 0.08);
+      const u = clamp((step.rpm - voice.idle) / (voice.redline - voice.idle));
+      g.src.playbackRate.setTargetAtTime(step.rpm / REF_RPM, now, 0.045);
+      g.pre.gain.setTargetAtTime(voice.drive[0] + (voice.drive[1] - voice.drive[0]) * load, now, 0.05);
+      g.lp.frequency.setTargetAtTime(voice.lp[0] + voice.lp[1] * load + voice.lp[2] * u, now, 0.05);
+      g.engine.gain.setTargetAtTime(voice.level[0] + voice.level[1] * load + voice.level[2] * u, now, 0.05);
+      if (voice.roar) g.extra.gain.setTargetAtTime(voice.roar.gain * load * Math.pow(clamp((u - 0.4) / 0.55), 1.5), now, 0.06);
+      if (voice.scream) g.extra.gain.setTargetAtTime(voice.scream.gain * (0.35 + 0.65 * load) * Math.pow(clamp((u - voice.scream.from) / (1 - voice.scream.from)), 2), now, 0.05);
+      if (voice.turbo) {
+        const T = voice.turbo, aim = (s.throttle ?? 0) * clamp((u - 0.15) / 0.45);
+        boost += (aim - boost) * clamp(dt / (aim > boost ? T.spool : T.unspool));
+        g.whistle.frequency.setTargetAtTime(T.whistleLo + (T.whistleHi - T.whistleLo) * boost, now, 0.06);
+        g.whistleGain.gain.setTargetAtTime(T.whistle * Math.pow(boost, 1.5), now, 0.06);
+        if ((s.throttle ?? 0) > 0.5) highAt = clock;
+        else if ((s.throttle ?? 0) < 0.15 && boost > 0.35 && clock - highAt < 0.5) { hiss(c, T.hiss * boost); boost *= 0.3; highAt = -1e9; }   // the blow-off valve
+      }
+    },
+    dispose() {
+      if (gone) return;
+      gone = true; live.delete(r);
+      if (!g) return;
+      const { c, master, src, whistle } = g;
+      master.gain.setTargetAtTime(0, c.currentTime, 0.05);
+      setTimeout(() => { try { src.stop(); whistle?.stop(); master.disconnect(); } catch { /* gone already */ } }, 400);
+    },
+  };
+  function hiss(c, amount) {
+    const src = c.createBufferSource(), bp = c.createBiquadFilter(), env = c.createGain(), t = c.currentTime;
+    src.buffer = noise(c); bp.type = "bandpass"; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(3200, t); bp.frequency.exponentialRampToValueAtTime(1300, t + 0.4);
+    env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(amount, t + 0.02); env.gain.exponentialRampToValueAtTime(0.0005, t + 0.45);
+    src.connect(bp); bp.connect(env); env.connect(g.master); src.start(t); src.stop(t + 0.5);
+  }
+  function build(c) {
+    const master = c.createGain();
+    master.gain.value = muted ? 0 : 1;
+    master.connect(c.destination);
+    g = { c, master };
+    live.add(r);
+    if (!voice) return;
+    const src = c.createBufferSource(), pre = c.createGain(), shaper = c.createWaveShaper(), lp = c.createBiquadFilter(), engine = c.createGain();
+    src.buffer = cycleBuffer(c, voice); src.loop = true; src.playbackRate.value = voice.idle / REF_RPM;
+    shaper.curve = clipCurve(1.2); shaper.oversample = "2x";
+    lp.type = "lowpass"; lp.Q.value = 0.7; lp.frequency.value = voice.lp[0];
+    pre.gain.value = voice.drive[0]; engine.gain.value = 0;
+    src.connect(pre); pre.connect(shaper); shaper.connect(lp); lp.connect(engine); engine.connect(master);
+    Object.assign(g, { src, pre, lp, engine });
+    if (voice.roar || voice.scream) {   // the make's signature band, on the clipped engine
+      const f = c.createBiquadFilter(), extra = c.createGain();
+      if (voice.roar) { f.type = "bandpass"; f.frequency.value = voice.roar.hz; f.Q.value = voice.roar.q; } else { f.type = "highpass"; f.frequency.value = voice.scream.hz; f.Q.value = 0.8; }
+      extra.gain.value = 0;
+      shaper.connect(f); f.connect(extra); extra.connect(engine);
+      g.extra = extra;
+    }
+    if (voice.turbo) {
+      const whistle = c.createOscillator(), whistleGain = c.createGain();
+      whistle.type = "sine"; whistle.frequency.value = voice.turbo.whistleLo; whistleGain.gain.value = 0;
+      whistle.connect(whistleGain); whistleGain.connect(master); whistle.start();
+      Object.assign(g, { whistle, whistleGain });
+    }
+    src.start();
+  }
+  return r;
+}
