@@ -1,0 +1,202 @@
+/* =====================================================================
+   ENDLESS IN SECTIONS (src/game/sections.js, src/game/endless.js; Jay, 16 December 2026: "each wave leads you into a new section of highway with a different amount of lanes (2-7)").
+   Expectations are restated here in the check, not read from the modules' constants. Every negative assertion has its case-arose line directly above it.
+
+     1. THE MAP: it loads with no lane count capped and no added or closing lane too long for its road, and every lane count from 2 to 7 is a section of it.
+     2. THE JOINS: where the lane count changes, the median edge runs straight on (the two roads' left edges meet), and the through lanes' paths across the join do not kink.
+     3. THE WAVES: over swimmer runs, the wave goes up by one each time the player enters a new section and at no other time (not on the clock), and the traffic target is the wave's,
+        scaled by the section's lanes and capped.
+     4. THE TRAFFIC: a wide section carries more cars than a narrow one. Traffic cars touching is reported, not asserted: a busy lane drop queues and a slow reactor can touch at a crawl
+        (DECISIONS 10.145 to 10.148), and traffic crashing is part of the game.
+     5. THE START: the first wave is long enough to be a wave.
+     6. THE OLD LOOP: Endless without sections is the old loop, on the clock.
+     7. THE GAME: the Endless screen asks for sections.
+   Usage: node tools/verify-sections.mjs [sections, e.g. 2 3]
+   ===================================================================== */
+import { sectionsLoop, sectionOfRoad, lanesOfSection, SECTIONS } from "../src/game/sections.js";
+import { newEndless, sectionNow } from "../src/game/endless.js";
+import { swimmer, runEndless } from "./lib/endless-drive.mjs";
+import { CARS as CAR_SPECS, DEFAULT_CAR } from "../src/game/cars.js";
+import { loadMap } from "../src/map/load.js";
+import { seedGraph, DT } from "../src/sim/crossing.js";
+// BARE WORLD: only the road graph's lane paths across the joins are read (section 2); no car moves in that world, so who is in it cannot change the answer. The runs use newEndless, the game's own world.
+import { readFileSync } from "node:fs";
+
+let failed = 0;
+const check = (ok, msg) => { console.log(`${ok ? " ok " : "FAIL"} ${msg}`); if (!ok) failed++; };
+const want = process.argv.slice(2).filter((a) => /^\d+$/.test(a)).map(Number);
+const on = (n) => want.length === 0 || want.includes(n);
+
+const LANE_W = 3.6;                          // m, a lane [restated: map/format.js LANE]
+const COUNTS = [2, 3, 4, 5, 6, 7];           // [Jay: "a different amount of lanes (2-7)"]
+const CARS = (wave, lanes) => Math.min(60, Math.round(((30 + 3 * (wave - 1)) * lanes) / 3));   // [restated: wave 1 is 30 cars on 3 lanes, 3 more a wave, cap 60]
+const WAVE_S = 30;                           // s, the old loop's wave [restated: endless.js WAVE_S]
+const KINK_DEG = 2;                          // degrees between two path segments across a join [instrument: the old loop's joins measure under 2]
+const EDGE_M = 0.05;                         // m, the median edges' miss at a join [instrument]
+const FIRST_WAVE_M = 500;                    // m, the least first wave [invented: about 20 s at 100 km/h]
+const SEEDS = [1, 2, 3, 4], RUN_S = Number(process.env.SECTIONS_RUN_S) || 240;   // SECTIONS_RUN_S shortens it for a sabotage run only
+const LAP_SEED = 1, LAP_S = Number(process.env.SECTIONS_RUN_S) || 420, LAP_AIM = 0.7;   // one faster run, at 0.7 of the car's top, that drives a whole lap and every section [instrument]
+
+const map = sectionsLoop();
+const L = loadMap(map);
+
+/* ---------------------------------------------------------------- 1. THE MAP */
+if (on(1)) {
+  console.log("1. THE MAP");
+  check(L.ok !== false && !L.error, `the sections map loads (${map.roads.length} roads, ${map.nodes.length} explicit nodes)`);
+  const warns = L.warnings ?? [];
+  const wide = map.roads.filter((r) => r.lanes > 5).length;
+  console.log(`     case arose: ${wide} roads wider than 5 lanes, the old cap`);
+  check(wide > 0 && !warns.some((w) => w.code === "lanes-capped" || /lanes-capped/.test(JSON.stringify(w))), "no road's lanes are capped");
+  const drops = map.roads.filter((r) => r.accel?.start?.drop).length, adds = map.roads.filter((r) => r.accel?.start && !r.accel.start.drop).length;
+  console.log(`     case arose: ${drops} closing lanes and ${adds} slip-road lanes on the map`);
+  check(drops > 0 && !warns.some((w) => /accel-too-long/.test(JSON.stringify(w))), "no closing lane or slip-road lane is too long for its road");
+  const steps = map.roads.flatMap((r) => r.points.slice(1).map((q, i) => Math.hypot(q.x - r.points[i].x, q.y - r.points[i].y)));
+  console.log(`     case arose: ${steps.length} steps between road points`);
+  check(steps.length > 0 && Math.min(...steps) > 0.1, `no road repeats a point (shortest step ${Math.min(...steps).toFixed(2)} m)`);
+  const have = [...new Set(map.roads.filter((r) => /^lanes-/.test(r.id)).map((r) => r.lanes))].sort((a, b) => a - b);
+  check(COUNTS.every((n) => have.includes(n)) && have.every((n) => COUNTS.includes(n)), `every lane count from 2 to 7 is on the map, and no other (${have.join(", ")})`);
+  const secLanes = SECTIONS.map((s) => s.lanes);
+  check(COUNTS.every((n) => secLanes.includes(n)), `every lane count from 2 to 7 is a section's (${secLanes.join(", ")})`);
+}
+
+/* ---------------------------------------------------------------- 2. THE JOINS */
+if (on(2)) {
+  console.log("2. THE JOINS");
+  const main = map.roads.filter((r) => /^lanes-/.test(r.id));   // in lap order
+  const head = (p, q) => Math.atan2(q.y - p.y, q.x - p.x);
+  const leftEdge = (p, h, lanes) => ({ x: p.x + Math.sin(h) * (lanes * LANE_W) / 2, y: p.y - Math.cos(h) * (lanes * LANE_W) / 2 });   // left of heading h, y down
+  let changes = 0, worstEdge = 0;
+  main.forEach((a, i) => {
+    const b = main[(i + 1) % main.length];
+    if (a.lanes === b.lanes) return;
+    changes++;
+    const n = a.points.length;
+    const ea = leftEdge(a.points[n - 1], head(a.points[n - 2], a.points[n - 1]), a.lanes), eb = leftEdge(b.points[0], head(b.points[0], b.points[1]), b.lanes);
+    worstEdge = Math.max(worstEdge, Math.hypot(ea.x - eb.x, ea.y - eb.y));
+  });
+  console.log(`     case arose: ${changes} joins where the lane count changes`);
+  check(changes >= COUNTS.length && worstEdge < EDGE_M, `the median edge runs straight on at every join (worst miss ${worstEdge.toFixed(3)} m)`);
+  const w = seedGraph(1, 30, L, { every: 1, target: 10, posted: true });
+  check(!w.course?.graph?.error, "the road graph builds");
+  let joins = 0, worst = 0, worstAt = "";
+  for (const a of w.course.at) {
+    const ps = a.layout?.paths;
+    if (!ps || !Object.keys(ps).some((k) => /lanes-/.test(k))) continue;
+    if (/^(off|on)-/.test(String(a.node)) || Object.keys(ps).some((k) => /(off|on)-/.test(k))) continue;   // the interchanges are the old loop's ramps
+    joins++;
+    for (const [k, p] of Object.entries(ps)) {
+      const pts = p.pts ?? [];
+      for (let i = 2; i < pts.length; i++) {
+        const h1 = Math.atan2(pts[i - 1].y - pts[i - 2].y, pts[i - 1].x - pts[i - 2].x), h2 = Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x);
+        const d = (Math.abs(((h2 - h1 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) * 180) / Math.PI;
+        if (d > worst) { worst = d; worstAt = `${a.node} ${k}`; }
+      }
+    }
+  }
+  console.log(`     case arose: ${joins} joins between highway roads with paths across them`);
+  check(joins >= COUNTS.length && worst < KINK_DEG, `no path across a join kinks (worst ${worst.toFixed(2)} degrees, ${worstAt})`);
+}
+
+/* ---------------------------------------------------------------- the runs, made once */
+let runs = null;
+const theRuns = () => {
+  if (runs) return runs;
+  const plan = [...SEEDS.map((seed) => ({ seed, secs: RUN_S, pol: () => swimmer() })), { seed: LAP_SEED, secs: LAP_S, pol: () => swimmer({ car: CAR_SPECS[DEFAULT_CAR], aimOfTop: LAP_AIM }), lap: true }];
+  runs = plan.map(({ seed, secs, pol, lap }) => {
+    let es = newEndless(seed, { sections: true });
+    const start = { sec: es.sec, wave: es.wave, target: es.world.target };
+    const log = { seed, lap: !!lap, start, entries: 0, narrower: 0, badWave: [], clockWaves: 0, badTarget: [], longest: 0, traffic: new Set(), touches: [], cars: {}, lanesSeen: new Set(), firstWaveM: null, dist0: es.dist ?? 0, ticks: 0 };
+    let sec = es.sec, wave = es.wave, since = 0;
+    es = runEndless(es, pol(), { maxS: secs, hook: (e) => {
+      log.ticks++;
+      if (e.sec !== sec) {
+        log.entries++;
+        if (lanesOfSection(e.sec) < lanesOfSection(sec)) log.narrower++;
+        if (e.wave !== wave + 1) log.badWave.push(`t${(e.world.t - e.t0).toFixed(0)} section ${sec}->${e.sec} wave ${wave}->${e.wave}`);
+        if (log.firstWaveM === null) log.firstWaveM = (e.dist ?? 0) - log.dist0;
+        sec = e.sec; since = 0;
+      } else {
+        since += DT;
+        log.longest = Math.max(log.longest, since);
+        if (e.wave !== wave) log.clockWaves++;
+      }
+      wave = e.wave;
+      if (e.world.target !== CARS(e.wave, lanesOfSection(e.sec))) log.badTarget.push(`t${(e.world.t - e.t0).toFixed(0)} wave ${e.wave} ${lanesOfSection(e.sec)} lanes target ${e.world.target}`);
+      for (const c of e.world.crashes ?? []) if (!String(c.a).includes("player") && !String(c.b).includes("player") && !log.traffic.has(`${c.a}|${c.b}`)) { log.traffic.add(`${c.a}|${c.b}`); log.touches.push(`${(e.world.t - e.t0).toFixed(0)} s in the ${lanesOfSection(e.sec)}-lane section, ${["a", "b"].map((k) => e.world.actors.find((x) => x.id === c[k])?.v ?? 0).map((v) => (v * 3.6).toFixed(0)).join(" and ")} km/h`); }
+      const n = e.world.actors.filter((a) => !a.parked && !a.player).length;
+      (log.cars[lanesOfSection(e.sec)] ??= []).push(n);
+      log.lanesSeen.add(lanesOfSection(e.sec));
+    } });
+    log.end = es.end?.why ?? null; log.km = ((es.dist ?? 0) - log.dist0) / 1000; log.wave = es.wave;
+    console.log(`     seed ${seed}${lap ? " (the faster lap)" : ""}: ${log.km.toFixed(1)} km in ${secs} s or to its end (${log.end ?? "none"}), ${log.entries} sections entered, wave ${log.wave}`);
+    return log;
+  });
+  return runs;
+};
+
+/* ---------------------------------------------------------------- 3. THE WAVES */
+if (on(3)) {
+  console.log("3. THE WAVES");
+  const R = theRuns();
+  check(R.every((r) => r.start.wave === 1 && r.start.sec === 0 && r.start.target === CARS(1, 3)), `every run starts at wave 1 in the 3-lane section with ${CARS(1, 3)} cars`);
+  const entries = R.reduce((s, r) => s + r.entries, 0), narrower = R.reduce((s, r) => s + r.narrower, 0);
+  console.log(`     case arose: ${entries} sections entered over the runs, ${narrower} of them narrower than the one before`);
+  check(entries >= 2 * R.length && narrower > 0 && R.every((r) => r.badWave.length === 0), `the wave goes up by one at every new section${R.flatMap((r) => r.badWave).slice(0, 3).map((s) => `; ${s}`).join("")}`);
+  const longest = Math.max(...R.map((r) => r.longest));
+  console.log(`     case arose: the longest stay in one section is ${longest.toFixed(0)} s, over the old loop's ${WAVE_S} s wave`);
+  check(longest > WAVE_S && R.every((r) => r.clockWaves === 0), "the wave never changes inside a section (not on the clock)");
+  const lapRun = R.find((r) => r.lap);
+  console.log(`     case arose: the faster lap drove sections of ${[...lapRun.lanesSeen].sort().join(", ")} lanes`);
+  check(COUNTS.every((n) => lapRun.lanesSeen.has(n)) && lapRun.badWave.length === 0, "on the faster lap the player drives every lane count from 2 to 7, a wave each");
+  const ticks = R.reduce((s, r) => s + r.ticks, 0), lanesSeen = new Set(R.flatMap((r) => Object.keys(r.cars).map(Number)));
+  console.log(`     case arose: ${ticks} ticks read, in sections of ${[...lanesSeen].sort().join(", ")} lanes`);
+  check(lanesSeen.size >= 3 && R.every((r) => r.badTarget.length === 0), `the traffic target is the wave's, scaled by the lanes and capped at 60${R.flatMap((r) => r.badTarget).slice(0, 3).map((s) => `; ${s}`).join("")}`);
+}
+
+/* ---------------------------------------------------------------- 4. THE TRAFFIC */
+if (on(4)) {
+  console.log("4. THE TRAFFIC");
+  const R = theRuns();
+  const ticks = R.reduce((s, r) => s + r.ticks, 0);
+  console.log(`     case arose: ${ticks} ticks of traffic over ${R.reduce((s, r) => s + r.km, 0).toFixed(1)} km`);
+  const touched = R.flatMap((r) => r.touches.map((t) => `seed ${r.seed}${r.lap ? " lap" : ""} at ${t}`));
+  console.log(`     reported: ${touched.length} traffic touches${touched.length ? `: ${touched.join("; ")}` : ""}`);
+  const mean = (lanes) => { const v = R.flatMap((r) => r.cars[lanes] ?? []); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const by = Object.fromEntries(COUNTS.map((n) => [n, mean(n)]).filter(([, m]) => m !== null));
+  console.log(`     mean cars by lanes: ${Object.entries(by).map(([k, m]) => `${k}: ${m.toFixed(0)}`).join(", ")}`);
+  check(by[3] != null && Math.max(...Object.entries(by).filter(([k]) => k > 3).map(([, m]) => m)) > by[3] * 1.4, "a wide section carries more cars than the 3-lane one");
+}
+
+/* ---------------------------------------------------------------- 5. THE START */
+if (on(5)) {
+  console.log("5. THE START");
+  const R = theRuns();
+  const firsts = R.map((r) => r.firstWaveM).filter((m) => m !== null);
+  console.log(`     case arose: ${firsts.length} runs reached their second section`);
+  check(firsts.length > 0 && Math.min(...firsts) >= FIRST_WAVE_M, `the first wave is at least ${FIRST_WAVE_M} m of driving (${firsts.map((m) => m.toFixed(0)).join(", ")} m)`);
+}
+
+/* ---------------------------------------------------------------- 6. THE OLD LOOP */
+if (on(6)) {
+  console.log("6. THE OLD LOOP");
+  let es = newEndless(1);
+  check(!es.sections && es.world.course.map?.id !== "game-endless-sections" && !es.world.actors.some((a) => /^lanes-/.test(String(a.road ?? ""))), "Endless without sections is not on the sections map");
+  const w0 = es.wave;
+  es = runEndless(es, swimmer(), { maxS: WAVE_S + 2 });
+  console.log(`     case arose: the old loop ran ${(es.world.t - es.t0).toFixed(0)} s, past one ${WAVE_S} s wave`);
+  check(es.world.t - es.t0 > WAVE_S && es.wave === w0 + 1, `the old loop's wave still goes on the clock (wave ${w0} to ${es.wave})`);
+  check(sectionNow(es.world, es.me) === null, "the old loop has no sections");
+}
+
+/* ---------------------------------------------------------------- 7. THE GAME */
+if (on(7)) {
+  console.log("7. THE GAME");
+  const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
+  const calls = src.match(/newEndless\(endSeed, \{[^}]*\}\)/g) ?? [];   // the whole options object, which may hold a call of its own (the test drive's wave)
+  console.log(`     case arose: ${calls.length} Endless starts in the game`);
+  check(calls.length > 0 && calls.every((c) => /sections:\s*true/.test(c)), "every Endless start in the game asks for sections");
+}
+
+console.log(failed ? `\n${failed} FAILED` : "\nall ok");
+process.exit(failed ? 1 : 0);
