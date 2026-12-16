@@ -168,12 +168,15 @@ export async function slice24Checks(check) {
         if (b.mode === "route") {
           const Lq = world.course.at[b.k].layout.paths[b.route], wantEnd = Math.min(b.from + b.reach, Lq.length);
           if (Math.abs(b.end - wantEnd) > 1e-9) routeBad.push(`${tg} ${b.id}`);
+          /* past its own route's end the beam carries on along the road joined there and stops only where the road does (headlights thread, 16 December; tools/verify-beamseam.mjs holds the legs) */
+          const lastL = b.legs[b.legs.length - 1], lastP = world.course.at[lastL.k].layout.paths[lastL.route], run = b.legs.reduce((t, L) => t + L.s1 - L.s0, 0);
+          if (Math.abs(run - b.reach) > 1e-6 && !(Math.abs(lastL.s1 - lastP.length) <= 1e-9 && !world.course.joins[`${lastL.k}|${lastP.to}`])) routeBad.push(`${tg} ${b.id} run ${run.toFixed(1)} of ${b.reach.toFixed(1)}`);
           if (b.from + b.reach <= Lq.length) fullReach++; else clipped++;
           const P0 = b.pts[0], P2 = b.pts[b.pts.length - 1], straight = Math.hypot(P2.x - P0.x, P2.y - P0.y);
           let arc = 0; for (let i = 1; i < b.pts.length; i++) arc += Math.hypot(b.pts[i].x - b.pts[i - 1].x, b.pts[i].y - b.pts[i - 1].y);
           if (straight > arc + 0.2) follows.push(`${tg} ${b.id}`);
           if (arc - straight > 0.5) bends++;
-          const q0 = poseOnGraph(world.course, b.k, b.route, b.end);
+          const q0 = poseOnGraph(world.course, lastL.k, lastL.route, lastL.s1);
           if (Math.hypot(q0.x - P2.x, q0.y - P2.y) > 1e-6) follows.push(`${tg} ${b.id} end`);
         }
       }
@@ -181,9 +184,9 @@ export async function slice24Checks(check) {
     check(n >= 500 && atRest >= 10 && minBinds >= 3 && fast >= 20, `CASE AROSE: ${n} beams: ${atRest} at rest, ${minBinds} slow enough that the 8 m floor binds, ${fast} at a speed whose 2 s is the reach (at least 500, 10, 3 and 20) [M, this run]`);
     check(bad.length === 0, `the reach is max(8 m, speed x 2 s) on every beam, to 1e-9 (stated in the check: 8 and 2)${bad.length ? ` -- not ${bad.slice(0, 4).join("; ")}` : ""}`);
     check(BEAM_MIN === 8 && BEAM_S === 2 && reachOf(0) === 8 && reachOf(10) === 20, "and the module's own constants agree: BEAM_MIN 8, BEAM_S 2, reachOf(0) 8, reachOf(10) 20");
-    check(fullReach >= 20, `CASE AROSE: ${fullReach} beams ran their full reach along the route and ${clipped} were cut short by the route's end (at least 20 full) [M, this run]`);
-    check(routeBad.length === 0, `a beam on its route ends at the reach or the route's end, whichever is nearer, on every one${routeBad.length ? ` -- not ${routeBad.slice(0, 4).join("; ")}` : ""}`);
-    check(bends >= 1 && follows.length === 0, `the beam follows a bend: ${bends} beams round one (the route's arc more than 0.5 m longer than its chord), and none is further from the nose in the plane than along the route, each ending on the route's own point${follows.length ? ` -- not ${follows.slice(0, 4).join("; ")}` : ""} [M, this run]`);
+    check(fullReach >= 20, `CASE AROSE: ${fullReach} beams ran their full reach along their own route and ${clipped} reached past its end (at least 20 full) [M, this run]`);
+    check(routeBad.length === 0, `a beam on its route leaves its own route at the reach or the route's end, whichever is nearer, and covers its whole reach unless the road ends, on every one${routeBad.length ? ` -- not ${routeBad.slice(0, 4).join("; ")}` : ""}`);
+    check(bends >= 1 && follows.length === 0, `the beam follows a bend: ${bends} beams round one (the route's arc more than 0.5 m longer than its chord), and none is further from the nose in the plane than along the route, each ending on its last route's own point${follows.length ? ` -- not ${follows.slice(0, 4).join("; ")}` : ""} [M, this run]`);
 
     /* A LANE-CHANGING CAR points along its body. Constructed: a car on its route, then the same car drawn 1.5 m to the side and turned 15 degrees (a lane change under way). */
     const f0 = frames().find((f) => beamsOf(f.world, f.poses).some((b) => b.mode === "route" && b.v > 3));

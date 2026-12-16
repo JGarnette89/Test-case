@@ -17,6 +17,8 @@
    ===================================================================== */
 import { poseOnGraph } from "../sim/graph.js";
 import { lenOf } from "../sim/traffic.js";
+import { wantFor } from "../sim/crossing.js";
+import { routeForSignal } from "../sim/drive.js";
 import { viewPolygon, footprintOf } from "./highway.js";
 
 export const BEAM_S = 2;     // seconds of travel at the vehicle's current speed [invented, for Jay]
@@ -31,7 +33,7 @@ const AROUND = 6;            // m beyond the reach within which another vehicle'
 
 const isVehicle = (p) => !p.ped && !p.trailer;   // the rig's trailer (slice 34) has no head lamps
 
-/* One beam per vehicle pose: { id, mode ("route" | "heading"), v, reach, nose, k, route, from, end, pts }. `poses` are the drawn poses ({ id, x, y, z, heading (degrees), length, width, ped }); `world` supplies each one's
+/* One beam per vehicle pose: { id, mode ("route" | "heading"), v, reach, nose, k, route, from, end, run, legs, pts }; `end` is where it leaves its own route (that route's length when it carries on past it), `run` the metres it covers, `legs` the routes it lies on (legsAhead). `poses` are the drawn poses ({ id, x, y, z, heading (degrees), length, width, ped }); `world` supplies each one's
    speed and place on its route (a parked car has none: it is at rest on its heading). `pts` are the beam's centre line from the nose, { x, y, z, h } with h in radians, STEP_M apart. */
 export function beamsOf(world, poses) {
   const byId = new Map((world.actors ?? []).map((a) => [a.id, a]));
@@ -46,9 +48,9 @@ export function beamsOf(world, poses) {
       const from = Math.min(q.length, a.s + lenOf(a) / 2), P0 = poseOnGraph(world.course, a.k ?? 0, a.route, from), h0 = ((P0.heading ?? 0) * Math.PI) / 180;
       const side = Math.abs(-(nose.x - P0.x) * Math.sin(h0) + (nose.y - P0.y) * Math.cos(h0)), dh = Math.abs((((p.heading ?? 0) - (P0.heading ?? 0) + 540) % 360) - 180);
       if (side <= OFF_ROUTE_M && dh <= OFF_ROUTE_DEG) {
-        const end = Math.min(q.length, from + reach), n = Math.max(1, Math.ceil((end - from) / STEP_M)), pts = [];
-        for (let i = 0; i <= n; i++) { const r = poseOnGraph(world.course, a.k ?? 0, a.route, from + ((end - from) * i) / n); pts.push({ x: r.x, y: r.y, z: r.z ?? 0, h: ((r.heading ?? 0) * Math.PI) / 180 }); }
-        beam = { mode: "route", k: a.k ?? 0, route: a.route, from, end, nose: { x: P0.x, y: P0.y, z: P0.z ?? 0 }, pts };
+        const legs = legsAhead(world, a, from, reach), run = legs.reduce((t, L) => t + L.s1 - L.s0, 0), n = Math.max(1, Math.ceil(run / STEP_M)), pts = [];
+        for (let i = 0; i <= n; i++) { const r = alongLegs(world.course, legs, (run * i) / n); pts.push({ x: r.x, y: r.y, z: r.z ?? 0, h: ((r.heading ?? 0) * Math.PI) / 180 }); }
+        beam = { mode: "route", k: a.k ?? 0, route: a.route, from, end: legs[0].s1, run, legs, nose: { x: P0.x, y: P0.y, z: P0.z ?? 0 }, pts };
       }
     }
     if (!beam) {
@@ -59,6 +61,36 @@ export function beamsOf(world, poses) {
     out.push({ id: p.id, v, reach, ...beam });
   }
   return out;
+}
+
+/* THE ROAD THE BEAM LIES ON (Jay, 16 December: the light would "hit an invisible barrier in the road and don't project past it until the car passes that spot"). A route is one piece of the course, and the beam used to stop
+   at the piece's end, so at every seam (where one piece of road meets the next) the light ended in a straight line across the road until the car crossed it [M: about 3 in 100 Endless beams, seeds 1, 8 and 17,
+   tools/verify-beamseam.mjs]. Past the end it now carries on along the piece the vehicle will be on, chosen as the sim chooses it at the seam: the player's by its signal (drive.js routeForSignal, as stepOnRoute does), anyone
+   else's by crossing.js wantFor (the traffic step's own choice). It stops only where the road does (the edge of the world: no join). Legs are { k, route, s0, s1 } in order from the nose, at most MAX_LEGS [instrument]. */
+const MAX_LEGS = 4;
+export function legsAhead(world, a, from, reach) {
+  const course = world.course, legs = [];
+  let k = a.k ?? 0, route = a.route, s0 = from, left = reach;
+  for (let i = 0; i < MAX_LEGS; i++) {
+    const path = course.at[k].layout.paths[route], s1 = Math.min(path.length, s0 + left);
+    legs.push({ k, route, s0, s1 });
+    left -= s1 - s0;
+    if (left <= 1e-9) break;
+    const j = course.joins?.[`${k}|${path.to}`];
+    if (!j) break;
+    const there = course.at[j.k].layout, next = a.player ? routeForSignal(there, j.side, a.signal) : wantFor(world, a, j.k, j.side).route;
+    if (!next || !there.paths[next]) break;
+    k = j.k; route = next; s0 = 0;
+  }
+  return legs;
+}
+/* The pose `d` metres along the legs from the first one's start. */
+function alongLegs(course, legs, d) {
+  for (let i = 0; i < legs.length; i++) {
+    const L = legs[i], len = L.s1 - L.s0;
+    if (d <= len + 1e-9 || i === legs.length - 1) return poseOnGraph(course, L.k, L.route, L.s0 + Math.min(d, len));
+    d -= len;
+  }
 }
 
 /* The footprints that can stop light: every vehicle's full footprint, with a bounding circle for the quick test. */

@@ -15,7 +15,7 @@ import { newEndless, withLowCam, enTick, hornTargetOf } from "../../src/game/end
 import { timeOf, BEAM_STRENGTH } from "../../src/game/daynight.js";
 import { createStage } from "../../src/game/three/stage.js";
 import { newCamera, applyView, newLowCamera, applyLowView } from "../../src/game/three/view.js";
-import { newBeams, updateBeams } from "../../src/game/three/beams.js";
+import { newBeams, updateBeams, COLS, PEAK } from "../../src/game/three/beams.js";
 import { newActors, updateActors } from "../../src/game/three/actors.js";
 import { beamsOf, footprints, litPolygon } from "../../src/game/beam.js";
 import { withCues } from "../../src/game/hornCue.js";
@@ -73,10 +73,10 @@ export async function drive35(hs0, { low = true, frames = 100, hook = null, keyA
 }
 const esOf = (seed, id = "fastback") => withLowCam(newEndless(seed, { car: id }));
 
-/* The triangles a beam mesh draws, as their vertices' (x, y) in the sim's frame and height. */
+/* The triangles a beam mesh draws, as their vertices' (x, y) in the sim's frame, height and red (its light). */
 function trianglesOf(m) {
-  const g = m.geometry, P = g.attributes.position.array, ix = g.index.array, k = g.drawRange.count, out = [];
-  for (let i = 0; i + 2 < k; i += 3) out.push([ix[i], ix[i + 1], ix[i + 2]].map((v) => [P[v * 3], P[v * 3 + 2], P[v * 3 + 1]]));
+  const g = m.geometry, P = g.attributes.position.array, Cl = g.attributes.color.array, ix = g.index.array, k = g.drawRange.count, out = [];
+  for (let i = 0; i + 2 < k; i += 3) out.push([ix[i], ix[i + 1], ix[i + 2]].map((v) => [P[v * 3], P[v * 3 + 2], P[v * 3 + 1], Cl[v * 3]]));
   return out;
 }
 const coveredBy = (tris, x, y) => tris.some((t) => inTri(x, y, t[0], t[1], t[2]));
@@ -85,7 +85,7 @@ const isVeh = (a) => !a.ped;
 
 /* ------------------------------------------------------------------ one pass over one run, read off the scene graph frame by frame */
 async function collect(time, seed, { frames = 100, keyAt = {} } = {}) {
-  const R = { time, frames: 0, expected: 0, missing: 0, playerMissing: 0, shown: 0, beamsVisible: 0, roadDev: 0, roadN: 0, vtxN: 0, vtxOut: 0, polyBeams: 0, droppedCells: 0, noPoly: 0, maxR: 0, shape: null, snap: null,
+  const R = { time, frames: 0, expected: 0, missing: 0, playerMissing: 0, shown: 0, beamsVisible: 0, roadDev: 0, roadN: 0, vtxN: 0, vtxOut: 0, vtxDark: 0, polyBeams: 0, droppedCells: 0, noPoly: 0, maxR: 0, shape: null, snap: null,
     runG: [], brkG: [], runE: [], brkE: [], tailOff: 0, tailOn: 0, headOn: 0, headOff: 0, poolBrake: 0, poolBrakeOff: 0, poolRunOn: 0, nonBlinkLit: 0, nonBlinkN: 0, blinkN: 0, blinkLit: 0, blinkWrong: 0, blinkBoundary: 0,
     playerBlinkN: 0, playerBlinkLit: 0, trafficBlinkN: 0, wrongSide: 0, lampOn: 0, lampOff: 0, scn: null, vehInReach: 0, minGlow: Infinity, cues: [] };
   const hook = (stage, p, camera, n) => {
@@ -104,19 +104,19 @@ async function collect(time, seed, { frames = 100, keyAt = {} } = {}) {
         if (!m.visible) continue;
         const beam = m.userData.beam, poly = litPolygon(beam, fps), tris = trianglesOf(m), vs = new Map();
         for (const t of tris) for (const v of t) vs.set(`${v[0]},${v[1]}`, v);
-        if (poly) { R.polyBeams++; R.droppedCells += Math.max(0, (m.userData.rows - 1) * 6 - tris.length / 2); } else R.noPoly++;
+        if (poly) { R.polyBeams++; R.droppedCells += Math.max(0, (m.userData.rows - 1) * (COLS - 1) - tris.length / 2); } else R.noPoly++;
         const near = (R.allPts ??= scn.roads.flatMap((r) => (r.road ?? r).pts)).filter((q) => Math.hypot(q.x - beam.nose.x, q.y - beam.nose.y) < beam.reach + 60);
         for (const v of vs.values()) {
           R.vtxN++;
-          if (poly && !inside(poly, v[0], v[1])) R.vtxOut++;
+          if (poly && !inside(poly, v[0], v[1])) { R.vtxDark++; if (v[3] > 0) R.vtxOut++; }
           let best = Infinity, bz = 0;
           for (const q of near) { const d = Math.hypot(q.x - v[0], q.y - v[1]); if (d < best) { best = d; bz = q.z ?? 0; } }
           if (best < 12) { R.roadN++; R.roadDev = Math.max(R.roadDev, Math.abs(v[2] - bz)); }
         }
         const c = m.geometry.attributes.color.array; for (let i = 0; i < c.length; i += 3) R.maxR = Math.max(R.maxR, c[i]);
-        if (!poly && !R.shape && tris.length === (m.userData.rows - 1) * 12 && m.userData.rows >= 8) {
-          const col = (row, c7) => c[(row * 7 + c7) * 3];
-          R.shape = { rows: m.userData.rows, centre: Array.from({ length: m.userData.rows }, (_, r) => col(r, 3)), edge1: col(1, 0), centre1: col(1, 3) };
+        if (!poly && !R.shape && tris.length === (m.userData.rows - 1) * (COLS - 1) * 2 && m.userData.rows >= 8) {
+          const mid = (COLS - 1) / 2, col = (row, cc) => c[(row * COLS + cc) * 3], centre = Array.from({ length: m.userData.rows }, (_, r) => col(r, mid)), top = centre.indexOf(Math.max(...centre));
+          R.shape = { rows: m.userData.rows, centre, top, edgeTop: col(top, 0), nextTop: col(top, 1), centreTop: col(top, mid) };
         }
       }
     }
@@ -177,11 +177,12 @@ export async function lightChecks(check) {
   check(N.roadN >= 500 && mx(roadZ) - mn(roadZ) >= 0, `the case arose: ${N.roadN} beam vertices were compared with the road under them (at least 500)  [M, this run]`);
   check(N.roadDev <= 0.1, `every sampled beam vertex lies within 0.1 m of the road surface (worst ${N.roadDev.toFixed(3)} m over ${N.roadN} vertices)  [M, this run; the bar is the spec's]`);
   check(N.polyBeams >= 5 && N.droppedCells > 0 && N.noPoly > 0, `the case arose: ${N.polyBeams} sampled beams had another vehicle in reach (a lit polygon) and ${N.noPoly} had none; ${N.droppedCells} cells were left out for shadow  [M, this run]`);
-  check(N.vtxOut === 0, `every vertex of every sampled beam that has a lit polygon lies inside it (${N.vtxN} vertices of ${N.polyBeams + N.noPoly} beams, ${N.vtxOut} outside)  [M, this run]`);
+  check(N.vtxDark > 0, `the case arose: ${N.vtxDark} drawn vertices of the sampled beams lie outside their lit polygon, on the edge of a shadow  [M, this run]`);
+  check(N.vtxOut === 0, `no vertex outside a beam's lit polygon carries light: the shadow's edge is a ramp to nothing (headlights thread, 16 December), never light in the shadow (${N.vtxN} vertices of ${N.polyBeams + N.noPoly} beams, ${N.vtxOut} lit outside)  [M, this run]`);
   check(Y.vehInReach >= 300 && Y.frames >= 90, `the case arose: ${Y.vehInReach} vehicle-frames in reach by day over ${Y.frames} frames  [M, this run]`);
   check(Y.shown === 0 && Y.beamsVisible === 0, `BY DAY no beam is built or drawn (${Y.shown} built, ${Y.beamsVisible} visible, over ${Y.frames} frames)`);
   check(D.frames >= 90 && D.beamsVisible > 100 && N.maxR > 0 && D.maxR > 0, `the case arose: beams at dusk (${D.beamsVisible} beam-frames) and at night (${N.beamsVisible}), with light in them (peak ${D.maxR.toFixed(3)} and ${N.maxR.toFixed(3)})  [M, this run]`);
-  check(Math.abs(D.maxR / N.maxR - 0.5) < 1e-6, `DUSK'S IS HALF OF NIGHT'S: the brightest vertex of a dusk beam is ${D.maxR.toFixed(4)} and of a night beam ${N.maxR.toFixed(4)}, a ratio of ${(D.maxR / N.maxR).toFixed(6)}  [M, this run]`);
+  check(N.maxR <= PEAK + 1e-6 && N.maxR > 0.8 * PEAK && D.maxR <= 0.5 * PEAK + 1e-6 && D.maxR > 0.8 * 0.5 * PEAK, `DUSK'S IS HALF OF NIGHT'S: the brightest vertex of a night beam is ${N.maxR.toFixed(4)}, within PEAK ${PEAK} and above 0.8 of it, and of a dusk beam ${D.maxR.toFixed(4)}, within half of PEAK and above 0.8 of that (the brightest depends on a beam's length since the soft profile of 16 December; the same frame at both strengths is held exactly below)  [M, this run]`);
   const sn = N.snap;
   const B1 = newBeams(new THREE.Group()), B2 = newBeams(new THREE.Group());
   updateBeams(B1, sn.world, sn.poses, 1, sn.cam, 400); updateBeams(B2, sn.world, sn.poses, 0.5, sn.cam, 400);
@@ -191,8 +192,8 @@ export async function lightChecks(check) {
   const S = N.shape;
   check(S && S.rows >= 8, `the case arose: an unshadowed beam of ${S?.rows ?? 0} rows was found on a night frame`);
   const cen = S.centre;
-  check(cen[0] === mx(cen) && cen.every((v, i) => i === 0 || v < cen[i - 1] + 1e-9) && cen[0] > cen[Math.floor(cen.length / 2)] && cen[cen.length - 1] === 0, `the beam is brightest just ahead of the lamps and falls to nothing at the reach (centre line ${cen[0].toFixed(3)} at the nose, ${cen[Math.floor(cen.length / 2)].toFixed(3)} half way, ${cen[cen.length - 1].toFixed(3)} at the tip, never rising)  [M, this run]`);
-  check(S.centre1 > S.edge1 * 2, `and brighter on the centre line than at the edges, so it reads as two lamps' throw (centre ${S.centre1.toFixed(3)}, edge ${S.edge1.toFixed(3)} one row out)  [M, this run]`);
+  check(cen[0] === 0 && S.top >= 1 && cen.every((v, i) => i <= S.top || v < cen[i - 1] + 1e-9) && cen[S.top] > cen[Math.floor(cen.length / 2)] && cen[cen.length - 1] === 0, `the beam rises from nothing at the lamps to its brightest just ahead of them (row ${S.top}, ${cen[S.top].toFixed(3)}) and falls to nothing at the reach (${cen[Math.floor(cen.length / 2)].toFixed(3)} half way, ${cen[cen.length - 1].toFixed(3)} at the tip, never rising after its brightest)  [M, this run; soft since the headlights thread, 16 December]`);
+  check(S.centreTop > S.nextTop * 2 && S.edgeTop === 0, `and brighter on the centre line than at the sides, fading to nothing at the edge (at its brightest row: centre ${S.centreTop.toFixed(3)}, one column in from the edge ${S.nextTop.toFixed(3)}, the edge ${S.edgeTop.toFixed(3)})  [M, this run]`);
   /* the shadow: a car placed in another's beam leaves the road behind it unlit */
   const me = sn.poses.find((a) => a.player), mine = beamsOf(sn.world, [me])[0], at = (i) => mine.pts[i], lone = [me];
   const extra = { id: "synthetic-in-the-beam", x: at(7).x, y: at(7).y, z: at(7).z, heading: (at(7).h * 180) / Math.PI, length: 4.5, width: 1.8, height: 1.5, n: 0 };
