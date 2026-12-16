@@ -264,4 +264,4 @@ export function enTick(es, inp) {
 export const kmOf = (m) => Math.round(m / 100) / 10;
 /* The best kept: a longer distance replaces it, a shorter or equal one does not. */
 export const betterBest = (prev, m) => (Number.isFinite(prev) && prev >= m ? prev : m);
-export const END_WORDS = { contact: "You hit something.", edge: "You left the highway by an exit ramp.", road: "You left the paved road." };
+export const END_WORDS = { contact: "You hit something.", edge: "You left the highway by an exit ramp.", road: "You left the paved road.", quit: "You ended the run." };
