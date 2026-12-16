@@ -30,6 +30,7 @@ import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holdin
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, kmOf, endlessZoom, HORN_MAX } from "./endless.js";
 import { CHAIN, pointsText, multText, quietLeft } from "./chain.js";
+import { TEST_MULT } from "./unlocks.js";
 import { CARS, hudSpeed } from "./cars.js";
 import { paintCarCue } from "./carlook.js";
 import { drawBeams, nightLayer } from "./beam.js";
@@ -325,6 +326,12 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.fillStyle = honking ? "#1a1c20" : n ? "#ffffff" : "rgba(255,255,255,0.45)"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + 18);
       for (let i = 0; i < HORN_MAX; i++) { ctx.fillStyle = i < n ? AMBER : "rgba(255,255,255,0.22)"; ctx.beginPath(); ctx.arc(r.x + r.w / 2 + (i - (HORN_MAX - 1) / 2) * 14, r.y + r.h - 14, 4.5, 0, Math.PI * 2); ctx.fill(); }
       }
+    }
+    /* THE TEST DRIVE (unlocks.js): the time left and the chain to reach, under the score; gone once the run has ended. */
+    if (endless && hs.limit != null && !hs.end) {
+      const left = Math.max(0, Math.ceil(hs.limit - (world.t - hs.t0))), got = (hs.chain?.best ?? 1) >= TEST_MULT - 1e-9;
+      ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.font = `700 15px ${FONT}`; ctx.fillStyle = got ? "#8fd694" : AMBER;
+      ctx.fillText(`TEST DRIVE ${left} s · ${got ? `${multText(TEST_MULT)} reached` : `reach ${multText(TEST_MULT)}`}`, size.w / 2, 140);
     }
     if (lane.accel && hs.n === 0) { ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.font = `13px ${FONT}`; ctx.textBaseline = "top"; ctx.fillText("Signal, and move over when there is room.", size.w / 2, 120); }
     /* PAUSE (pause.js): the button in the top right while the run can be paused; paused, the picture is dimmed under the menu. */

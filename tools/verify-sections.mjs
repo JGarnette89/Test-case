@@ -193,7 +193,7 @@ if (on(6)) {
 if (on(7)) {
   console.log("7. THE GAME");
   const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
-  const calls = src.match(/newEndless\([^)]*\)/g) ?? [];
+  const calls = src.match(/newEndless\(endSeed, \{[^}]*\}\)/g) ?? [];   // the whole options object, which may hold a call of its own (the test drive's wave)
   console.log(`     case arose: ${calls.length} Endless starts in the game`);
   check(calls.length > 0 && calls.every((c) => /sections:\s*true/.test(c)), "every Endless start in the game asks for sections");
 }
