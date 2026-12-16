@@ -173,7 +173,8 @@ export function endlessType() {
 }
 
 /* The world and the player: worldFor with no pre-roll of its own, the run's fields set, then the run's own pre-roll (START_PREROLL, cars placed as near as START_SIGHT), the player cleared, and SIGHT_GAME from there. */
-export function newEndless(seed, { wave = 1, car = DEFAULT_CAR } = {}) {
+/* `limit` (s, or null): THE TEST DRIVE (unlocks.js): the run ends on its own after that much driving, with why "time". Absent, the run is exactly as before. */
+export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null } = {}) {
   const def = { ...endlessType(), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
   const L = levelOf(wave);
@@ -182,7 +183,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR } = {}) {
   if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   world = { ...placePlayer(world, me), shapeSight: sightFor(car), shapeBehind: behindFor(sightFor(car)) };
-  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, dist: 0, end: null, events: [], ...newChainState() };
+  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), dist: 0, end: null, events: [], ...newChainState() };
 }
 
 /* THE WINDOW BEHIND FOLLOWS THE SIGHT (code review, 13 December). Shaping places a car behind the player only between the sight (world.shapeSight) and the window's back edge (world.shapeBehind; sim/shaping.js),
@@ -255,6 +256,7 @@ export function enTick(es, inp) {
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: "road" };
+  else if (es.limit != null && world.t - es.t0 >= es.limit - 1e-9) end = { why: "time" };   // the test drive's time is up (unlocks.js), with no contact on this tick
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   me = asWreck(afterContact(me, c, world).me, world);
   return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch };
@@ -264,4 +266,4 @@ export function enTick(es, inp) {
 export const kmOf = (m) => Math.round(m / 100) / 10;
 /* The best kept: a longer distance replaces it, a shorter or equal one does not. */
 export const betterBest = (prev, m) => (Number.isFinite(prev) && prev >= m ? prev : m);
-export const END_WORDS = { contact: "You hit something.", edge: "You left the highway by an exit ramp.", road: "You left the paved road." };
+export const END_WORDS = { contact: "You hit something.", edge: "You left the highway by an exit ramp.", road: "You left the paved road.", time: "Time is up." };

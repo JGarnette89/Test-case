@@ -34,6 +34,7 @@ import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf } from "./cars.js";
 import { pointsText, multText } from "./chain.js";
+import { UNLOCKS_KEY, cleanUnlocks, emptyUnlocks, isOpen, openTierOf, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, MARKS, TEST_S, TEST_MULT, TRUCK_STARS, testWaveOf } from "./unlocks.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
 import { offsetOf, thumbTarget, zoneRect, rangeOf, isTap, DEAD, mergeRects } from "./control.js";
@@ -567,13 +568,13 @@ function gameScene(def) {
 /* THE CAR CHOICE (slice 25, redrawn in slice 26 for fifteen cars), opened by Endless on the title: five tier rows of three cards, each 44 px or more and the three across a 360 px phone. A card is the car's name, its top speed and 0-100 (the honest ones,
    cars.js), three short bars for speed, braking and handling (each scaled across all fifteen: cars.js barsOf), and that car's own best. Pure props, so a check renders it. */
 const BARS = [["speed", "SPD"], ["braking", "BRK"], ["handling", "HND"]];
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null }) {
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open = null, goal = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null }) {
   /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). */
   const cardOf = (id) => {
-    const c = CARS[id], b = bests[id] ?? 0, bars = barsOf(c);
+    const c = CARS[id], b = bests[id] ?? 0, bars = barsOf(c), shut = open ? !open(id) : false;   // `open` (unlocks.js): absent, every car is open
     return (
-      <button key={id} style={{ ...(id === last ? S.btn : S.btnGhost), minHeight: 96, minWidth: 0, padding: "6px 6px", flexDirection: "column", justifyContent: "flex-start", alignItems: "stretch", gap: 2, textAlign: "left", fontSize: 12 }} onClick={() => onPick(id)} aria-pressed={id === last}>
-        <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}><span style={{ width: 9, height: 9, borderRadius: 2, flex: "none", background: c.colour, border: "1px solid rgba(0,0,0,0.5)" }} />{c.name}</span>
+      <button key={id} disabled={shut} style={{ ...(id === last && !shut ? S.btn : S.btnGhost), ...(shut ? { opacity: 0.4 } : {}), minHeight: 96, minWidth: 0, padding: "6px 6px", flexDirection: "column", justifyContent: "flex-start", alignItems: "stretch", gap: 2, textAlign: "left", fontSize: 12 }} onClick={() => { if (!shut) onPick(id); }} aria-pressed={id === last && !shut}>
+        <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}><span style={{ width: 9, height: 9, borderRadius: 2, flex: "none", background: c.colour, border: "1px solid rgba(0,0,0,0.5)" }} />{c.name}{shut ? " · locked" : ""}</span>
         {c.brand && <span style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.1, opacity: 0.75 }}>{c.brand}</span>}
         <span style={{ fontSize: 11, fontWeight: 400, lineHeight: 1.2 }}>{Math.round(c.top * 3.6)} km/h<br />0-100 in {c.t100.toFixed(1)} s</span>
         {BARS.map(([key, tag]) => (
@@ -590,11 +591,12 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowC
     <div style={{ ...S.card, maxWidth: 460, gap: 8 }}>
       <div style={{ ...S.big, fontSize: 28 }}>Choose your car</div>
       <div style={{ ...S.dim, fontSize: 13 }}>Every tier has a speed, a braking and a handling car. Each car keeps its own best.</div>
+      {open && goal && <div style={{ ...S.hint, fontSize: 13 }}>Score {pointsText(goal.mark)} in one run with {/^[AEIOU]/.test(goal.from) ? "an" : "a"} {goal.from} car to open the {goal.name}s. After any run you can also try a {TEST_S}-second test drive to open them sooner.</div>}
       {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
       {onLowCam && lowCam && onRaster && <button style={raster ? S.btn : S.btnGhost} onClick={() => onRaster(!raster)} aria-pressed={raster}>Look: {raster ? "Night Raster" : "smooth 3D"}</button>}
       {TIERS.map((t, ti) => (
         <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>{t.name.toUpperCase()}</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>{t.name.toUpperCase()}{open && ti > 0 && !open(CAR_IDS.find((id) => CARS[id].tier === ti)) ? (goal?.tier === ti ? ` · LOCKED: ${pointsText(goal.best)} of ${pointsText(goal.mark)} with ${/^[AEIOU]/.test(goal.from) ? "an" : "a"} ${goal.from} car` : ` · LOCKED: ${pointsText(MARKS[ti])} with ${/^[AEIOU]/.test(TIERS[ti - 1].name) ? "an" : "a"} ${TIERS[ti - 1].name} car`) : ""}</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
             {CAR_IDS.filter((id) => CARS[id].tier === ti).map(cardOf)}
           </div>
@@ -602,7 +604,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, lowC
       ))}
       {/* SLICE 34: the truck's own row under the tiers, "Truck: 53-ft rig", on the same bars' scales (cars.js barsOf, BAR_FLOOR) and with its own best (scoreKeyOf("rig")). */}
       <div key="truck" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>TRUCK</div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>TRUCK{open && !open(RIG_ID) ? ` · LOCKED: ${TRUCK_STARS} stars on a Hard Learn to drive set` : ""}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>{[RIG_ID].map(cardOf)}</div>
         {onCarModels && <button style={carModels ? S.btn : S.btnGhost} onClick={() => onCarModels(!carModels)} aria-pressed={carModels}>Car look: {carModels ? "Blender models" : "simple boxes"}</button>}
         {onTruckModel && <button style={truckModel ? S.btn : S.btnGhost} onClick={() => onTruckModel(!truckModel)} aria-pressed={truckModel}>Truck look: {truckModel ? "Blender model" : "simple boxes"}</button>}
@@ -669,12 +671,41 @@ export default function Game() {
   const [bests, setBests] = useState({});
   const best = bests[car] ?? 0;
   const [endRes, setEndRes] = useState(null);
+  /* THE UNLOCKS (unlocks.js; Jay, 16 December: "Score gates"): what test drives and Learn to drive have opened, through src/storage.js; the score gates themselves are read from `bests`.
+     `unlocksOk` turns true once the stored value is read, so nothing is locked by a read still on its way. `testReady`: a test drive is offered once after each regular run. `testRef`: the tier a test drive now running is for. */
+  const [unlocks, setUnlocks] = useState(emptyUnlocks());
+  const [unlocksOk, setUnlocksOk] = useState(false);
+  const [testReady, setTestReady] = useState(false);
+  const testRef = useRef(null);
+  const prevCarRef = useRef(null);   // the car chosen before a test drive, given back if the test fails
+  const saveUnlocks = (u) => { setUnlocks(u); writeJSON(UNLOCKS_KEY, u).catch(() => {}); };
+  useEffect(() => {
+    let off = false;
+    readJSON(UNLOCKS_KEY, null).then((v) => {
+      if (off) return;
+      let u = cleanUnlocks(v);
+      const all = allFromSearch(typeof window !== "undefined" ? window.location?.search : "");   // ?cars=all opens every vehicle on this device for testing; ?cars=locked puts the ladder back
+      if (all != null && all !== u.all) { u = { ...u, all }; writeJSON(UNLOCKS_KEY, u).catch(() => {}); }
+      setUnlocks(u); setUnlocksOk(true);
+    }).catch(() => { if (!off) setUnlocksOk(true); });
+    return () => { off = true; };
+  }, []);
+  const openFn = unlocksOk ? (id) => isOpen(id, bests, unlocks) : null;
+  /* A stored last car that is still locked (a new player's default, or ?cars=locked after ?cars=all) gives way to the first open one. */
+  useEffect(() => { if (unlocksOk && (phase === "title" || phase === "carchoice") && !isOpen(car, bests, unlocks)) setCar(fallbackCar(bests, unlocks)); }, [unlocksOk, phase, car, bests, unlocks]);
   useEffect(() => {
     let off = false;
     readJSON(LAST_CAR_KEY, DEFAULT_CAR).then((v) => { if (!off && CARS[v]) setCar(v); }).catch(() => {});
     CHOICE_IDS.forEach((id) => readJSON(scoreKeyOf(id), 0).then((v) => { if (!off && Number.isFinite(v)) setBests((b) => ({ ...b, [id]: v })); }).catch(() => {}));
     return () => { off = true; };
   }, []);
+
+  /* THE TRUCK'S KEY (unlocks.js): a finished Hard set with TRUCK_STARS stars or more opens the truck in Endless. */
+  useEffect(() => {
+    if (phase !== "summary" || !unlocksOk || unlocks.truck || plan.length === 0 || stars.length < plan.length) return;
+    if (plan.every((r) => (r.level ?? level) === "hard") && truckEarned("hard", total)) saveUnlocks({ ...unlocks, truck: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, unlocksOk]);
 
   /* THE FRESH START (Jay, 7 December: "Don't worry about preserving the best score"): the first time the choice opens, the old keys (slice 22's single best and slice 25's five) are deleted, through src/storage.js. Idempotent. */
   useEffect(() => { if (phase === "carchoice") dropOldBests(Storage).catch(() => {}); }, [phase]);
@@ -684,7 +715,9 @@ export default function Game() {
     if (phase !== "building" || (!cur && !endless)) return undefined;
     let cancelled = false;
     const h = setTimeout(() => {
-      const rs = endless ? (useLow ? withLowCam(newEndless(endSeed, { car })) : newEndless(endSeed, { car })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      const ti = testRef.current;   // a test drive (unlocks.js): held at its tier's gate wave, ended after TEST_S
+      const made = () => (ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S }) : newEndless(endSeed, { car }));
+      const rs = endless ? (useLow ? withLowCam(made()) : made()) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");
@@ -697,12 +730,23 @@ export default function Game() {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
       return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, looks: looksRef.current, onLooks: pickLooks, onEnd: (v) => {
-        const nb = betterBest(best, v.score);   // the best is the SCORE (slice 31, chain.js)
+        /* A TEST DRIVE (unlocks.js) keeps no best and is one try: AGAIN from its watch goes to the result card instead. */
+        const test = testRef.current;
+        if (test != null) {
+          testRef.current = null; setTestReady(false);
+          const passed = testPassed(v);
+          if (passed) saveUnlocks(withTestTier(unlocks, test)); else if (prevCarRef.current) setCar(prevCarRef.current);
+          setEndRes({ ...v, test: { tier: test, passed, car }, opened: passed ? newlyOpen(openTierOf(bests, unlocks), openTierOf(bests, withTestTier(unlocks, test))) : [] }); setPhase("endresult");
+          return;
+        }
+        setTestReady(true);
+        const nb = betterBest(best, v.score);
+        const opened = newlyOpen(openTierOf(bests, unlocks), openTierOf({ ...bests, [car]: nb }, unlocks));   // the best is the SCORE (slice 31, chain.js)
         /* THE STORED BEST IS READ AGAIN BEFORE IT IS WRITTEN (code review, 13 December): `best` is 0 when the read on mount failed, and a lower score then overwrote the real best. A read that fails now writes nothing. */
         if (nb !== best) { setBests((b) => ({ ...b, [car]: nb })); readJSON(scoreKeyOf(car), null).then((was) => (Number.isFinite(was) && was >= nb ? null : writeJSON(scoreKeyOf(car), nb))).catch(() => {}); }
         /* AGAIN from the watch after a crash (watch.js): the best is kept as above, and a fresh run starts at once, with no end card. */
-        if (v.again) { playEndless(car); return; }
-        setEndRes({ ...v, newBest: nb !== best && best > 0 }); setPhase("endresult");
+        if (v.again && !opened.length) { playEndless(car); return; }   // a run that opened a tier shows its card first
+        setEndRes({ ...v, newBest: nb !== best && best > 0, opened }); setPhase("endresult");
       } });
     }
     if (frozen.current.def?.highway) {
@@ -725,7 +769,9 @@ export default function Game() {
   const total = stars.reduce((s, n) => s + (n ?? 0), 0);
   const isLast = ix >= plan.length - 1;
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
-  const playEndless = (id = car) => { setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
+  const playEndless = (id = car) => { testRef.current = null; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
+  /* THE TEST DRIVE of tier `ti` in car `id` (unlocks.js): the run is held at the tier's gate wave and ends after TEST_S; the last car stays the one the player chose. */
+  const testDrive = (ti, id) => { testRef.current = ti; prevCarRef.current = car; setTestReady(false); setCar(id); setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
   const play = () => { setEndless(false); const p = drawLevelSet((Math.random() * 2 ** 31) >>> 0, level); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "learnmenu"); };
 
   if (phase === "round" || phase === "replay") {
@@ -770,25 +816,38 @@ export default function Game() {
         </div>
       )}
 
-      {phase === "carchoice" && <CarChoice bests={bests} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} />}
+      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} goal={openFn ? nextGoal(bests, unlocks) : null} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
-          <div style={S.big}>Endless</div>
-          <div style={S.sub}>Swim through the traffic for as long as you can. It gets harder every 30 seconds. The run ends when you touch anything or leave the road.</div>
+          <div style={S.big}>{testRef.current != null ? "Test drive" : "Endless"}</div>
+          <div style={S.sub}>{testRef.current != null ? `Last ${TEST_S} seconds in wave ${testWaveOf(testRef.current)} traffic and reach ${multText(TEST_MULT)} once to open the ${TIERS[testRef.current].name}s. Touch anything or leave the road and the test is over.` : "Swim through the traffic for as long as you can. It gets harder every 30 seconds. The run ends when you touch anything or leave the road."}</div>
         </div>
       )}
 
       {phase === "endresult" && endRes && (
         <div style={S.card}>
-          <div style={S.dim}>Endless · {CARS[car].tierName} {CARS[car].name}</div>
+          <div style={S.dim}>{endRes.test ? "Test drive" : "Endless"} · {CARS[endRes.test?.car ?? car].tierName} {CARS[endRes.test?.car ?? car].name}</div>
           <div style={S.big}>{pointsText(endRes.score)}</div>
           <div style={S.sub}>{kmOf(endRes.m).toFixed(1)} km · best multiplier {multText(endRes.bestMult)}</div>
           <div style={S.fault}>{ENDLESS_END[endRes.why] ?? endRes.why}</div>
-          <div style={S.sub}>Wave {endRes.wave}. {CARS[car].name} best {pointsText(best)}{endRes.newBest ? " (a new best)" : ""}.</div>
+          {!endRes.test && <div style={S.sub}>Wave {endRes.wave}. {CARS[car].name} best {pointsText(best)}{endRes.newBest ? " (a new best)" : ""}.</div>}
+          {endRes.test && <div style={endRes.test.passed ? S.praise : S.sub}>{endRes.test.passed ? `Test drive passed.` : `Test drive: ${endRes.why === "time" ? `the chain reached ${multText(endRes.bestMult)}, short of ${multText(TEST_MULT)}` : "the run ended before the 90 seconds"}. Try again after your next run.`}</div>}
+          {endRes.opened?.map((n) => <div key={n} style={{ ...S.praise, fontSize: 20, fontWeight: 700 }}>The {n}s are open.</div>)}
+          {(() => {
+            /* PROGRESS AND THE TEST DRIVE OFFER (unlocks.js): how far this tier's best is from the next mark, and one 90-second try at it after each regular run. */
+            const g = unlocksOk ? nextGoal(bests, unlocks) : null;
+            if (!g || endRes.test || endRes.opened?.length) return null;
+            const ids = CAR_IDS.filter((id) => CARS[id].tier === g.tier);
+            return (<>
+              <div style={S.dim}>{pointsText(Math.max(0, g.mark - g.best))} more in one run with {/^[AEIOU]/.test(g.from) ? "an" : "a"} {g.from} car opens the {g.name}s.</div>
+              {testReady && <div style={S.hint}>Or test drive a {g.name.toLowerCase()} now: last {TEST_S} seconds in heavy traffic and reach {multText(TEST_MULT)} once. One try.</div>}
+              {testReady && <div style={S.row}>{ids.map((id) => <button key={id} style={S.btnGhost} onClick={() => testDrive(g.tier, id)}>Test {CARS[id].name}</button>)}</div>}
+            </>);
+          })()}
           <div style={S.row}>
             <button style={S.btnGhost} onClick={() => setPhase("carchoice")}>Change car</button>
-            <button style={S.btn} onClick={() => playEndless(car)}><RotateCcw size={18} /> Again</button>
+            <button style={S.btn} onClick={() => playEndless(car)}><RotateCcw size={18} /> {endRes.test && !endRes.test.passed ? `Drive the ${CARS[car].name}` : "Again"}</button>
           </div>
         </div>
       )}
