@@ -6,7 +6,7 @@
      4. THE RIGHT WAY ROUND, through the 3D camera itself (three/view.js applyLowView, a real PerspectiveCamera, a 412 x 915 phone): steering left turns the car's heading the way "left" turns the camera (sim/player.js);
         a car level with you in the lane to your left is out of the frame looking ahead and in it looking left, and the same to the right; a car 25 m behind in your lane is out of the frame looking ahead and in it looking back;
         the truck looking back shows its own cab and its trailer's tail.
-     5. THE SCREEN (source text): the glance turns the low camera only (the heading and the lens it is given), a look button's press never reaches the steering, and the buttons are drawn and taken only with the low camera.
+     5. THE SCREEN (source text): the glance turns the low camera only (the heading and the lens it is given), a look button's press never reaches the steering, and the buttons are drawn and taken only with the low camera (and, since 16 December, only while the LOOK toggle is on and outside the watch, which verify-freelook holds).
    SABOTAGE: section 4 is run again with the left and right turned the wrong way round and must FAIL there.
    Usage: node tools/verify-glance.mjs
    ===================================================================== */
@@ -92,8 +92,8 @@ console.log("5. THE SCREEN (source text)");
 {
   const src = fs.readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
   check(/heading: UP_HEADING - chase\.rot \+ gl8\.yaw/.test(src) && /lens: glanceLens\(lens0, gl8\.back\)/.test(src), "the glance turns the low camera only: the heading and the lens the low frame is given");
-  check(/const lk = lowOn \? lookRects\(size\)/.test(src) && /if \(lk\) \{ btnIds\.add\(q\.id\); lookPress\(glance, q\.id, lk\.kind, performance\.now\(\)\); return; \}/.test(src), "a look button's press is taken before the steering, and only with the low camera");
-  check(/if \(lowOn && LOOK_KEYS\[e\.key\]\)/.test(src) && /if \(lowOn\) \{\s*for \(const r of lookRects\(size\)\)/.test(src), "the keys Z, X and C and the drawn buttons are the low camera's only");
+  check(/const lk = lowOn && looksOn \? lookRects\(size\)/.test(src) && /if \(lk\) \{ btnIds\.add\(q\.id\); lookPress\(glance, q\.id, lk\.kind, performance\.now\(\)\); return; \}/.test(src), "a look button's press is taken before the steering, and only with the low camera");
+  check(/if \(lowOn && LOOK_KEYS\[e\.key\]\)/.test(src) && /if \(lowOn && looksOn && watchAt == null\) \{\s*for \(const r of lookRects\(size\)\)/.test(src), "the keys Z, X and C and the drawn buttons are the low camera's only (the buttons also only while their toggle is on and outside the watch: verify-freelook)");
   check(!/enTick\([^)]*glance/.test(src) && !/hwTick\([^)]*glance/.test(src), "nothing of the glance goes into the sim's tick");
 }
 
