@@ -108,40 +108,48 @@ export function setCarModelsOn(on) { CAR_MODELS_ON = !!on; }
 export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player ? (CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR) : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
 export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return null; const id = carModelIdOf(a); return id ? CAR_MODELS[id] ?? null : null; };
 /* THE PARTS THAT COME OFF (Jay, 16 December: "some body damage/lost parts on impact"; he picked the parts built in Blender, a test on the Economy hatch first). A damage car's
-   model (tools/blender/build_cars.py DAMAGE) comes with its core and its parts (bumpers, hood, wing, wheels) as well as the whole car, handed in by carmodels.js. A car is drawn
+   model (tools/blender/build_cars.py DAMAGE) comes with its core and its parts (bumpers, hood, boot, roof, doors, mirrors, wing, wheels) as well as the whole car, handed in by carmodels.js. A car is drawn
    whole until it crashes; then it is drawn as its core and the parts it keeps, and the parts on the side that was hit are thrown as debris. All of it is drawing: the sim's
    car, its footprint, its slide and the score never see it. The debris flies, bounces and slides on the road by its own few lines of motion here, and nothing runs into it. */
 const CAR_PARTS = new WeakMap();
 export function setCarParts(tpl, parts) { if (tpl) CAR_PARTS.set(tpl, parts); }
 export const DAMAGE = Object.freeze({
-  full: 14,        // m/s of closing speed that sheds the most [invented, for Jay]
-  least: 0.35,     // the share of "the most" every crash gets at least, so something always comes off [invented, for Jay: exaggerated]
-  carry: 0.5,      // of the car's own velocity a part keeps as it comes off [invented: more than the wreck keeps (sim/wreck.js KEEP 0.3), so the parts land just ahead of it]
-  launch: 7,       // m/s a part is thrown away from the hit, at the most [invented, for Jay: exaggerated]
-  up: 5,           // m/s upward, at the most [invented, for Jay: exaggerated]
-  spin: 14,        // rad/s of tumble, at the most [invented]
+  /* Jay, 16 December, after the hatch test: "More parts, thrown farther" and "I'm looking for over the top". */
+  full: 10,        // m/s of closing speed that sheds the most [invented, for Jay: over the top]
+  least: 0.5,      // the share of "the most" every crash gets at least, so plenty always comes off [invented, for Jay: over the top]
+  carry: 0.7,      // of the car's own velocity a part keeps as it comes off [invented: more than the wreck keeps (sim/wreck.js KEEP 0.3), so the parts fly on ahead of it]
+  launch: 16,      // m/s a part is thrown away from the hit, at the most [invented, for Jay: over the top]
+  up: 10,          // m/s upward, at the most [invented, for Jay: over the top]
+  spin: 24,        // rad/s of tumble, at the most [invented]
   gravity: 9.8,    // m/s^2 [physics]
-  bounce: 0.35,    // of the speed into the road a part keeps as it bounces [invented]
-  scrub: 8,        // m/s^2 a part slows as it slides and tumbles on the road [invented: about 0.8 g]
-  max: 60,         // pieces on the road at once; the oldest go first [invented, for the phone]
+  bounce: 0.5,     // of the speed into the road a part keeps as it bounces [invented]
+  scrub: 6,        // m/s^2 a part slows as it slides and tumbles on the road [invented: about 0.6 g]
+  max: 150,        // pieces on the road at once; the oldest go first [invented, for the phone]
   keep: 120,       // s a piece stays on the road [invented]
 });
 const rand = (seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-/* Which parts come off: by where the other car was (`fwd` ahead of the middle, `side` to its right, in metres) and how hard (`k`, 0 to 1). */
+/* Which parts come off: by where the other car was (`fwd` ahead of the middle, `side` to its right, in metres) and how hard (`k`, 0 to 1). The thresholds are [invented, for Jay:
+   over the top]: an end hit always takes that bumper and the hood or boot, a side hit that door, mirror and wheel; a hard hit takes nearly everything. */
 export function shedOf(fwd, side, k) {
-  const out = [], s = side > 0 ? "r" : "l";
+  const out = [], s = side > 0 ? "r" : "l", o = s === "r" ? "l" : "r";
   if (Math.abs(fwd) >= Math.abs(side) * 0.8) {
-    const end = fwd > 0 ? "f" : "r";
-    out.push(`bumper_${end}`);
-    if (k > 0.4) out.push(end === "f" ? "hood" : "wing");
-    if (k > 0.75) out.push(`wheel_${end}${s}`);
+    const end = fwd > 0 ? "f" : "r", back = end === "f" ? "r" : "f";
+    out.push(`bumper_${end}`, end === "f" ? "hood" : "boot");
+    if (end === "r" || k > 0.6) out.push("wing");
+    if (k > 0.45) out.push("mirror_l", "mirror_r");
+    if (k > 0.5) out.push(`wheel_${end}${s}`);
+    if (k > 0.7) out.push(`wheel_${end}${o}`);
+    if (k > 0.8) out.push("roof", end === "f" ? "boot" : "hood");
+    if (k > 0.9) out.push("door_l", "door_r", `bumper_${back}`);
   } else {
     const end = fwd >= 0 ? "f" : "r";
-    out.push(`wheel_${end}${s}`);
-    if (k > 0.5) out.push(`bumper_${end}`);
-    if (k > 0.8) out.push(`wheel_${end === "f" ? "r" : "f"}${s}`);
+    out.push(`door_${s}`, `mirror_${s}`, `wheel_${end}${s}`);
+    if (k > 0.5) out.push(`wheel_${end === "f" ? "r" : "f"}${s}`);
+    if (k > 0.6) out.push(`bumper_${end}`, end === "f" ? "hood" : "boot");
+    if (k > 0.8) out.push("roof", "wing");
+    if (k > 0.9) out.push(`door_${o}`, `mirror_${o}`);
   }
-  return out;
+  return [...new Set(out)];
 }
 const VEL = new THREE.Vector3(), AX = new THREE.Vector3(), QQ = new THREE.Quaternion(), BOX = new THREE.Box3();
 /* A crashed damage car: drawn from here on as its core and the parts it keeps; the ones on the hit side thrown. `other` is the nearest vehicle at the crash. */
@@ -168,13 +176,20 @@ function breakCar(A, e, a, other) {
   const d = Math.hypot(dx, dy) || 1, ux = -dx / d, uy = -dy / d;   // away from the other car
   const rnd = rand(idHash(a) ^ Math.round((a.x + a.y) * 10));
   e.root.updateWorldMatrix(true, true);
+  const mid = e.root.getWorldPosition(new THREE.Vector3()), at = new THREE.Vector3();
   for (const name of shedOf(fwd, side, k)) {
     const piece = pieces[name];
     if (!piece) continue;
     piece.traverse((o) => { if (o.isMesh && o.material === now) { o.material = steady; const i = e.paintParts.indexOf(o); if (i >= 0) e.paintParts.splice(i, 1); } });
-    A.group.attach(piece);
+    /* thrown outward from the car's middle, the way it sits on the car (a front bumper forward, a mirror sideways), pushed a little away from the hit and fanned out [invented, for Jay:
+       over the top]; three's x and z are the sim's x and y here, as everywhere in this file */
+    piece.getWorldPosition(at);
+    const ox = at.x - mid.x, oz = at.z - mid.z, ol = Math.hypot(ox, oz) || 1;
     const f = 0.5 + 0.5 * rnd(), spread = (rnd() - 0.5) * 2;
-    const vx = v.x * DAMAGE.carry + (ux - uy * spread * 0.5) * DAMAGE.launch * k * f, vy = v.y * DAMAGE.carry + (uy + ux * spread * 0.5) * DAMAGE.launch * k * f;
+    let dx_ = (ox / ol) * 0.7 + ux * 0.3, dy_ = (oz / ol) * 0.7 + uy * 0.3;
+    const dl = Math.hypot(dx_, dy_) || 1; dx_ /= dl; dy_ /= dl;
+    const vx = v.x * DAMAGE.carry + (dx_ - dy_ * spread * 0.6) * DAMAGE.launch * k * f, vy = v.y * DAMAGE.carry + (dy_ + dx_ * spread * 0.6) * DAMAGE.launch * k * f;
+    A.group.attach(piece);
     const w = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(DAMAGE.spin * k * (0.4 + 0.6 * rnd()));
     A.debris.push({ obj: piece, v: new THREE.Vector3(vx, DAMAGE.up * k * (0.4 + 0.6 * rnd()), vy), w, floor: a.z ?? 0, born: A.debrisT ?? 0, rest: false });
   }

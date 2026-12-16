@@ -182,8 +182,9 @@ class Part:
         return ob
 
 
-# THE DAMAGE CARS: the ones built with parts that come off. A test on the Economy hatch first (Jay, 16 December), the rest once he has tried it.
-DAMAGE = ("hatch",)
+# THE DAMAGE CARS: the ones built with parts that come off. A test on the Economy hatch first (Jay, 16 December); after trying it he asked for "More parts, thrown farther"
+# and "I'm looking for over the top", so every car has them, and more of them: bumpers, hood, boot, roof, doors, mirrors, the wing and all four wheels.
+DAMAGE = "all"
 PART_OBS = []
 
 
@@ -229,7 +230,7 @@ TRAFFIC_ONLY = ("pickup", "van", "crossover")
 
 def build(name, c):
     P = Part(name)
-    dmg = name in DAMAGE
+    dmg = DAMAGE == "all" or name in DAMAGE
     brand, tier = c["b"], c["t"]
     flare = brand == "rw" and tier >= 2
     hw = HW - (0.05 if flare else 0.0)
@@ -276,8 +277,10 @@ def build(name, c):
         P.hexa("Glass", [(X(a), wb_, zb), (X(d), wb_, zb), (X(d), -wb_, zb), (X(a), -wb_, zb),
                          (X(rr[0]), wt, Z(rr[1])), (X(rf[0]), wt, Z(rf[1])), (X(rf[0]), -wt, Z(rf[1])), (X(rr[0]), -wt, Z(rr[1]))])
         rz0, rz1 = Z(rr[1]), Z(rf[1])
+        P.into("roof", dmg)   # the roof panel lies on the glass, so the cabin stays closed without it
         P.hexa("Dark" if brand == "au" else "Paint", [(X(rr[0]) - 0.03, wt + 0.02, rz0 - 0.01), (X(rf[0]) + 0.02, wt + 0.02, rz1 - 0.01), (X(rf[0]) + 0.02, -wt - 0.02, rz1 - 0.01), (X(rr[0]) - 0.03, -wt - 0.02, rz0 - 0.01),
                          (X(rr[0]) - 0.01, wt - 0.02, rz0 + 0.04), (X(rf[0]), wt - 0.02, rz1 + 0.04), (X(rf[0]), -wt + 0.02, rz1 + 0.04), (X(rr[0]) - 0.01, -wt + 0.02, rz0 + 0.04)])
+        P.into("")
         # the B pillar, painted, at the cabin's middle
         xm = (X(a) + X(d)) / 2
         for s in (1, -1):
@@ -361,6 +364,32 @@ def build(name, c):
             for (xa, za), (xb, zb_) in zip(pts, pts[1:]):
                 P.hexa("Paint", [(xa, 0.7, za + 0.004), (xb, 0.7, zb_ + 0.004), (xb, -0.7, zb_ + 0.004), (xa, -0.7, za + 0.004),
                                  (xa, 0.7, za + 0.014), (xb, 0.7, zb_ + 0.014), (xb, -0.7, zb_ + 0.014), (xa, -0.7, za + 0.014)])
+        # the boot lid, lying on the deck as the hood panel lies on the hood; the pickup's is its tailgate, between the tail lamps
+        P.into("boot")
+        if c.get("bed"):
+            P.box("Paint", B - 0.015, B + 0.005, -0.28, 0.28, zt - 0.1, Z(deck[1]) - 0.02)
+        else:
+            back = [p for p in top if p[0] <= X(a) + 0.01]
+            for (xa, za), (xb, zb_) in zip(back, back[1:]):
+                P.hexa("Paint", [(xa + 0.02, 0.7, za + 0.004), (xb, 0.7, zb_ + 0.004), (xb, -0.7, zb_ + 0.004), (xa + 0.02, -0.7, za + 0.004),
+                                 (xa + 0.02, 0.7, za + 0.014), (xb, 0.7, zb_ + 0.014), (xb, -0.7, zb_ + 0.014), (xa + 0.02, -0.7, za + 0.014)])
+        # a door on each side between the wheels, standing a few millimetres proud; behind it, on the core, a dark opening that shows once it has gone
+        dx0 = max(X(c["wb"][0]) + r + 0.08, X(a) - 0.1)
+        if c.get("intakes"):
+            dx0 = max(dx0, X(c["wb"][0]) + r + 0.6)
+        dx1 = min(X(c["wb"][1]) - r - 0.08, X(d) + 0.1)
+        dz0, dz1 = rh + 0.05, zb - 0.08
+        if dx1 - dx0 > 0.5 and dz1 - dz0 > 0.2:
+            for s, sd in ((1, "l"), (-1, "r")):
+                P.into(f"door_{sd}")
+                P.box("Paint", dx0, dx1, s * (hw - 0.004), s * (hw + 0.008), dz0, dz1)
+                P.into("")
+                P.box("Dark", dx0 + 0.04, dx1 - 0.04, s * (hw - 0.002), s * (hw + 0.004), dz0 + 0.04, dz1 - 0.04)
+        # a mirror on each side at the windscreen's foot, inside the car's width
+        mx = X(d)
+        for s, sd in ((1, "l"), (-1, "r")):
+            P.into(f"mirror_{sd}")
+            P.box("Paint", mx - 0.2, mx - 0.08, s * (hw - 0.14), s * (hw - 0.002), zb + 0.01, zb + 0.1)
         P.into("")
     # tier details
     if c.get("wing"):
@@ -376,18 +405,22 @@ def build(name, c):
             P.both("Dark", sx - 0.03, sx + 0.03, 0.42, 0.47, base - 0.02, z0 + 0.01)
         P.into("")
     if c.get("scoop"):
+        P.into("hood", dmg)
         hx0, hx1 = X(cowl[0]) + 0.25, X(cowl[0]) + 0.85
         hz = Z(cowl[1]) - 0.02
         P.hexa("Dark", [(hx0, 0.2, hz), (hx1, 0.2, hz - 0.04), (hx1, -0.2, hz - 0.04), (hx0, -0.2, hz),
                         (hx0, 0.2, hz + 0.08), (hx1, 0.2, hz - 0.02), (hx1, -0.2, hz - 0.02), (hx0, -0.2, hz + 0.08)])
+        P.into("")
     if c.get("intakes"):
         # a side intake just ahead of the rear wheel, where a mid-mounted engine breathes
         ix = X(c["wb"][0]) + r + 0.12
         P.both("Dark", ix, ix + 0.45, hw - 0.004, hw + 0.002, rh + 0.12, min(zb, Z(deck[1])) - 0.1)
     if c.get("louvre"):
+        P.into("boot", dmg)
         for k in range(4):
             xx = X(30 + k * 26)
             P.box("Dark", xx, xx + 0.12, -0.55, 0.55, Z(deck[1]) + 0.01, Z(deck[1]) + 0.03)
+        P.into("")
     if c.get("fin"):
         P.hexa("Paint", [(B + 0.15, 0.02, Z(deck[1]) - 0.02), (X(rr[0]), 0.02, Z(rr[1])), (X(rr[0]), -0.02, Z(rr[1])), (B + 0.15, -0.02, Z(deck[1]) - 0.02),
                          (B + 0.15, 0.02, Z(deck[1]) + 0.12), (X(rr[0]), 0.02, Z(rr[1]) + 0.04), (X(rr[0]), -0.02, Z(rr[1]) + 0.04), (B + 0.15, -0.02, Z(deck[1]) + 0.12)])
