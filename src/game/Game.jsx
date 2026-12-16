@@ -604,7 +604,8 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open
       ))}
       {/* SLICE 34: the truck's own row under the tiers, "Truck: 53-ft rig", on the same bars' scales (cars.js barsOf, BAR_FLOOR) and with its own best (scoreKeyOf("rig")). */}
       <div key="truck" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>TRUCK{open && !open(RIG_ID) ? ` · LOCKED: ${TRUCK_STARS} stars on a Hard Learn to drive set` : ""}</div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>TRUCK</div>
+        {open && !open(RIG_ID) && <div style={{ fontSize: 12, color: DIM, textAlign: "left" }}>LOCKED: {TRUCK_STARS} stars on a Hard Learn to drive set</div>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>{[RIG_ID].map(cardOf)}</div>
         {onCarModels && <button style={carModels ? S.btn : S.btnGhost} onClick={() => onCarModels(!carModels)} aria-pressed={carModels}>Car look: {carModels ? "Blender models" : "simple boxes"}</button>}
         {onTruckModel && <button style={truckModel ? S.btn : S.btnGhost} onClick={() => onTruckModel(!truckModel)} aria-pressed={truckModel}>Truck look: {truckModel ? "Blender model" : "simple boxes"}</button>}
