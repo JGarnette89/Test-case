@@ -17,6 +17,7 @@ export function hudOf(run) {
   return {
     score: pts, km: `${(run.km ?? 0).toFixed(1)} KM`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
     mult: (run.links ?? 0) > 0 ? `×${(run.mult ?? 1).toFixed(1)}` : null, quiet: Math.max(0, Math.min(1, run.quiet ?? 0)), pop,
+    pace: run.pace ? { word: run.pace, flat: !!run.paceFlat } : null,
   };
 }
 
@@ -48,6 +49,12 @@ export function drawRasterHud(ctx, size, run) {
       drawPixelText(ctx, s.pop.word, xr - pw + 5, top + 48, { px: 2, colour: s.pop.near ? "#ffffff" : H.dark });
       ctx.globalAlpha = 1;
     }
+  }
+  /* POINTS NEED PACE (game/pace.js): under the score, FLAT OUT in amber, or SPEED UP / TOO SLOW in red. */
+  if (s.pace) {
+    const pw = pixelWidth(s.pace.word, 2) + 12, py = top + 90;   // below the last link's word (top + 44 to 66) and the test drive's line (HighwayRun, 140 to 155)
+    box(ctx, (size.w - pw) / 2, py, pw, 22, s.pace.flat ? H.panel : H.red, s.pace.flat ? H.amber : H.dark);
+    drawPixelText(ctx, s.pace.word, size.w / 2, py + 4, { px: 2, colour: s.pace.flat ? H.amber : "#ffffff", align: "center", glow: s.pace.flat ? H.glow : null });
   }
   /* the speed, where the readout was */
   drawPixelText(ctx, s.speed, 10, size.h - 132, { px: 2, colour: H.ink });
