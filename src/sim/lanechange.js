@@ -115,6 +115,36 @@ const PREP_HOLD = 2.0;
 const PREP_GRACE = (LC_EVERY + 1) * DT + PREP_HOLD;
 /* Once changed, not again for this long: a driver settles in a lane. */
 const SETTLE = 6;
+/* A RECKLESS DRIVER (game/hothead.js; Endless only) weaves: they look `hot.look` s ahead for a better lane, not LOOK, so a lane whose car is farther off than that is one to go for; they settle `hot.settle` s
+   between changes, not SETTLE; they go for the longest gap (thereOf, below); and they judge the room to finish a change by the speed they are doing, not the far higher one they want (which would leave no stretch of road long enough).
+   Nobody else carries `hot`, so for everybody else these three are the expressions they replace. */
+const paceOf = (out) => (out.hot ? out.v : Math.max(out.v, out.v0 ?? out.v));
+const lookOf = (out, want) => Math.max(30, want * (out.hot?.look ?? LOOK));
+const settleOf = (out) => out.hot?.settle ?? SETTLE;
+/* THE LUNGE, CHOSEN (game/hothead.js; attempt has the rest): a reckless driver with `hot.lunge` set, and a car beside them in a lane beside (`option(dir)`: the lane, or null), goes into that lane,
+   held back by nothing ahead or not. Null when there is no such car or the change did not begin as a lunge. Nobody else carries `hot`. */
+/* The car a lunge goes into: one level with them in the lane beside, ahead (its centre within a car's length past theirs) or behind (in the blind spot); never the player's. Null otherwise. */
+const lungeAt = (out, nb) => {
+  if (!out.hot?.lunge) return null;
+  const car = nb.ahead && nb.da < lenOf(out) + lenOf(nb.ahead) / 2 ? nb.ahead : nb.behind && nb.db < BLIND_BEHIND ? nb.behind : null;
+  return car && !car.player ? car : null;
+};
+const lungeStep = (world, out, path, option, T0) => {
+  if (!out.hot?.lunge) return null;
+  for (const dir of [-1, 1]) {
+    const o = option(dir);
+    if (!o || !lungeAt(out, o.nb)) continue;
+    const moved = attempt(world, out, path, o, T0);
+    if (moved.lc?.lunge) return moved;
+  }
+  return null;
+};
+/* What a lane beside is worth: the speed of its car ahead if that car is within the look, else the speed wanted. A reckless driver also takes a lane whose car ahead is `hot.edge` m farther off than the one
+   they are behind as worth all they want, so in a column with a car in every lane they still go for the longest gap. */
+const thereOf = (out, gapThere, gapHere, vThere, here, want, look) => {
+  if (out.hot && gapThere > gapHere + (out.hot.edge ?? Infinity)) return want;
+  return gapThere < look ? Math.min(want, vThere ?? 0) : want;
+};
 
 /* KEEP RIGHT: THE KNOWLEDGE AXIS, ON THE LINK. The maintainer's ruling
    (SIMULATOR.md 1.1.17): "that would be a measure of law adherence,
@@ -272,7 +302,7 @@ export function laneStep(world, me, out, view) {
        missed after their registration delay; if it is still in the
        blind spot, they swing back to the lane they left, from wherever
        they are -- continuous, no jump. */
-    if (out.lc.missed && !out.lc.abort && t >= (out.lc.at ?? out.lc.t0) + out.lc.noticeAfter) {
+    if (out.lc.missed && !out.lc.abort && !out.lc.lunge && t >= (out.lc.at ?? out.lc.t0) + out.lc.noticeAfter) {   // a lunge (attempt, below) does not swing back
       const path = layout.paths[out.route];
       /* On the exit stretch the lanes are the `to` legs and the coordinate is distance remaining. */
       const exit = !!out.lc.exit, rem = path.length - out.s;
@@ -366,10 +396,10 @@ export function laneStep(world, me, out, view) {
   /* Room to finish before the line at THIS driver's pace: their own blend
      time, and the speed they may be doing by the end of it. */
   const ownT = T0 * (1 + 0.5 * (deficitOf(out.ratings ?? {}, "steering").deficit ?? 0));
-  if (path.stopAt - out.s < Math.max(out.v, out.v0 ?? out.v) * ownT * 1.2 + 15) return quiet(out);
+  if (path.stopAt - out.s < paceOf(out) * ownT * 1.2 + 15) return quiet(out);
   const want = out.v0 ?? out.v;
-  const look = Math.max(30, want * LOOK);
-  const settling = out.lcDone != null && t - out.lcDone < SETTLE;
+  const look = lookOf(out, want);
+  const settling = out.lcDone != null && t - out.lcDone < settleOf(out);
 
   /* THE PLAYER'S HORN (courtesy.js hornWanted, opt-in on world.hornYield): a courteous driver who has noticed it wants out of the player's lane, to the right if there is a lane there, else the left, and
      changes only through `attempt`: the same gap, looks and caution as any change. A mid-change driver never reaches here; none with no lane to go to stays. */
@@ -420,6 +450,23 @@ export function laneStep(world, me, out, view) {
      lanes for a turn goes on as soon as the first is done.) */
   if (settling) return out;
 
+  /* The lane beside, either way: where the change would land and who is there. */
+  const option = (dir) => {
+    const toLeg = beside(layout, leg, dir);
+    if (!toLeg || !layout.legs[toLeg]) return null;
+    /* A turn bay is for the turn, never for getting past somebody. */
+    if (layout.legs[toLeg].bay) return null;
+    const to = layout.legs[toLeg].pos ?? layout.legs[toLeg].lane;
+    /* ...and never out of the lane the turn needs. */
+    const route = layout.routesFrom(toLeg).find((r) => layout.paths[r].intent === path.intent && fits(out, layout.paths[r], world.road?.lane));
+    if (!route) return null;
+    const target = layout.paths[route];
+    const s2 = out.s * (target.stopAt / path.stopAt);
+    return { dir, to, toLeg, route, s2, nb: neighbours(world, out, toLeg, s2, route) };
+  };
+  const lunged = lungeStep(world, out, path, option, T0);
+  if (lunged) return lunged;
+
   /* THE MOTIVE: held back by a slower car in this lane. */
   const leader = view?.leader;
   if (!leader || leader.id === "line" || view.gap > look) return out;
@@ -437,21 +484,13 @@ export function laneStep(world, me, out, view) {
   const caution = out.caution ?? 1;
   let best = null;
   for (const dir of [-1, 1]) {
-    const toLeg = beside(layout, leg, dir);
-    if (!toLeg || !layout.legs[toLeg]) continue;
-    /* A turn bay is for the turn, never for getting past somebody. */
-    if (layout.legs[toLeg].bay) continue;
-    const to = layout.legs[toLeg].pos ?? layout.legs[toLeg].lane;
-    /* ...and never out of the lane the turn needs. */
-    const route = layout.routesFrom(toLeg).find((r) => layout.paths[r].intent === path.intent && fits(out, layout.paths[r], world.road?.lane));
-    if (!route) continue;
-    const target = layout.paths[route];
-    const s2 = out.s * (target.stopAt / path.stopAt);
-    const nb = neighbours(world, out, toLeg, s2, route);
-    const there = nb.ahead && clearBetween(nb.da, out, nb.ahead) < look ? Math.min(want, nb.ahead.v) : want;
+    const o = option(dir);
+    if (!o) continue;
+    const { nb } = o;
+    const there = thereOf(out, nb.ahead ? clearBetween(nb.da, out, nb.ahead) : Infinity, view.gap, nb.ahead?.v, here, want, look);
     const gain = there - here;
     if (gain < LC_GAIN * Math.max(0.2, caution)) continue;
-    if (!best || gain > best.gain) best = { dir, to, toLeg, route, s2, nb, gain };
+    if (!best || gain > best.gain) best = { ...o, gain };
   }
   if (!best) return out;
   return attempt(world, out, path, best, T0);
@@ -500,18 +539,22 @@ export const kappaOf = (out) => Math.max(0.3, Math.min(1.7, out.caution ?? 1));
 export const MERGE_TOLERANCES = [2, 2.5, 3];
 /* THE DEFAULT (13 November, `[Jay]`: "2.5s seemed to have whatever effect it needed, no further changes there"): a world carries 2.5 s unless it is built with `mergeTolerance: null`, which is OFF and stays expressible for a comparison. */
 export const DEFAULT_MERGE_TOLERANCE = 2.5;
+/* A RECKLESS DRIVER MISJUDGES THE ROOM (game/hothead.js; Endless only): `out.hot.reads` > 1 is how much shorter than it is they believe every stop to be, theirs and the other car's, so they take a gap
+   that much too small, the floor included. Whether that gap then holds is the sim's: the cars brake as they can, and contact is found as always. Never against the player's own car: a wreck they cause is
+   one to get past, never one the player is made part of. No other driver carries `hot`, so for everybody else both are as before. */
+const readsOf = (out, other) => (other?.player ? 1 : Math.max(1, out?.hot?.reads ?? 1));
 export function leadNeed(out, ahead, kappa = kappaOf(out), tol = null) {
   const va = ahead?.v ?? out.v;
   const stop = Math.max(0, (out.v * out.v - va * va) / (2 * vehicleOf(out).most));
   let need = kappa * wantedGap(out, ahead ?? { v: out.v });
   if (tol) need = Math.min(need, tol * Math.max(out.v ?? 0, 0));
-  return Math.max(1.5 + stop, need);
+  return Math.max(1.5 + stop, need) / readsOf(out, ahead);
 }
 export function lagNeed(out, behind, kappa = kappaOf(out), tol = null) {
   const stop = Math.max(0, ((behind?.v ?? 0) ** 2 - out.v * out.v) / (2 * vehicleOf(behind).most));
   let need = kappa * wantedGap(behind ?? { v: 0 }, out);
   if (tol) need = Math.min(need, tol * (behind?.v ?? 0));
-  return Math.max(1.5 + stop, need);
+  return Math.max(1.5 + stop, need) / readsOf(out, behind);
 }
 export function gapFor(out, nb, kappa, world = null, merge = false, squeeze = 1) {
   /* At the FOLLOWER's hardest braking: a truck behind stops longer. */
@@ -811,9 +854,9 @@ function exitStep(world, out, layout, path, view) {
   const ownT = T0 * (1 + 0.5 * (deficitOf(out.ratings ?? {}, "steering").deficit ?? 0));
   const rem = path.length - out.s;
   /* The seam too near to finish a change: the next approach takes over. */
-  if (rem < Math.max(out.v, out.v0 ?? out.v) * ownT * 1.2 + 15) return out;
-  if (out.lcDone != null && t - out.lcDone < SETTLE) return out;
-  const want = out.v0 ?? out.v, look = Math.max(30, want * LOOK);
+  if (rem < paceOf(out) * ownT * 1.2 + 15) return out;
+  if (out.lcDone != null && t - out.lcDone < settleOf(out)) return out;
+  const want = out.v0 ?? out.v, look = lookOf(out, want);
   const pos = outLeg.pos ?? outLeg.lane;
   const option = (dir) => {
     const toLeg = layout.legAt(outLeg.base, pos + dir);
@@ -834,6 +877,8 @@ function exitStep(world, out, layout, path, view) {
     if (turn > BESIDE_TURN || Math.abs(sep - LANE) > BESIDE_SEP) return null;
     return { dir, to: pos + dir, toLeg, route, s2, sep, nb: exitNeighbours(world, out, layout, toLeg, target.length - s2, route, s2) };
   };
+  const lunged = lungeStep(world, out, path, (dir) => { const o = option(dir); return o && { ...o, exit: true }; }, T0);
+  if (lunged) return lunged;
   /* THE PLAYER'S HORN, as on the approach (above): right if there is a lane, else left, through `attempt` and nothing else. */
   if (out.hornWant) {
     const o = option(1) ?? option(-1);
@@ -852,7 +897,7 @@ function exitStep(world, out, layout, path, view) {
     for (const dir of [-1, 1]) {
       const o = option(dir);
       if (!o) continue;
-      const there = o.nb.ahead && clearBetween(o.nb.da, out, o.nb.ahead) < look ? Math.min(want, o.nb.ahead.v ?? 0) : want;
+      const there = thereOf(out, o.nb.ahead ? clearBetween(o.nb.da, out, o.nb.ahead) : Infinity, view.gap, o.nb.ahead?.v ?? 0, here, want, look);
       const gain = there - here;
       if (gain < LC_GAIN * Math.max(0.2, out.caution ?? 1)) continue;
       if (!best || gain > best.gain) best = { ...o, gain };
@@ -909,6 +954,10 @@ function attempt(world, out, path, best, T0) {
   const obs = deficitOf(out.ratings ?? {}, "observation").deficit ?? 0;
   const r = rng((world.seed ?? 1) * 7919 + (out.n ?? 0) * 104729 + (out.lcCount ?? 0) * 31 + 7);
   const inBlind = nb.behind && nb.db < BLIND_BEHIND;
+  /* THE LUNGE (game/hothead.js; Endless only): a reckless driver with `hot.lunge` set, and a car level with them in the lane beside (lungeAt), does not look and goes: the car is missed, they
+     do not swing back when they register it, and neither the room ahead nor the floor below holds them. It is the one way in the sim a driver changes lanes into a car, and the wreck it makes is the
+     hazard Jay asked for ("occasionally create a wreck you need to avoid"). hothead.js sets `lunge` only far ahead of the player; never into the player's own car. Nobody else carries `hot`. */
+  const struck = lungeAt(out, nb), lunge = !!struck;
   /* THE CHECKS AS EVENTS (checks.js, 27 October): the mirror and the
      shoulder check toward the move are LOOKS the driver makes before
      moving, decided here -- observation whether they look at all (the same
@@ -918,7 +967,7 @@ function attempt(world, out, path, best, T0) {
      now, the change WAITS for the looks (`lcPrep`) and is judged again
      when it can begin. `world.checks !== true`: the roll as it was. */
   let missed, plan = null;
-  if (world.checks !== true) missed = !!inBlind && r() < obs * 0.6;
+  if (world.checks !== true) missed = lunge || (!!inBlind && r() < obs * 0.6);
   else {
     if (out.lcPrep && t < out.lcPrep.ready) return out;   // still looking
     const p = out.lcPrep;
@@ -935,14 +984,14 @@ function attempt(world, out, path, best, T0) {
     const must = !!(best.mandatory || best.merge);
     const prepared = p && p.dir === best.dir && t <= (must ? (p.seen ?? p.ready) : p.ready) + PREP_GRACE;
     plan = prepared ? p : lcChecks(out, best.dir, t, r());
-    missed = !!inBlind && !plan.shoulder;
+    missed = lunge || (!!inBlind && !plan.shoulder);
     if (!prepared && plan.steps.length && must) return { ...out, lcPrep: { dir: best.dir, at: t, steps: plan.steps, ready: plan.ready, shoulder: plan.shoulder, late: plan.late, wrong: plan.wrong ?? null, seen: t } };
     if (prepared && must) out = { ...out, lcPrep: { ...p, seen: t } };
     if (!prepared && plan.steps.length) plan = { ...plan, begin: true };
   }
-  if (!leadOk) return out;
+  if (!leadOk && !lunge) return out;
   /* ...and every car beyond it that can demand room, each at its own lead need (above). */
-  for (const { car, d } of nb.aheads ?? []) if (car !== nb.ahead && clearBetween(d, out, car) < leadNeed(out, car, kappa, best.merge && world.mergeTolerance ? world.mergeTolerance * (best.squeeze ?? 1) : null)) return out;
+  if (!lunge) for (const { car, d } of nb.aheads ?? []) if (car !== nb.ahead && clearBetween(d, out, car) < leadNeed(out, car, kappa, best.merge && world.mergeTolerance ? world.mergeTolerance * (best.squeeze ?? 1) : null)) return out;
   /* Every time a driver got this far with somebody in the blind spot is
      an occasion to look or not -- counted whether they went or not, so
      a miss RATE can be read (verify-lanes.mjs), not only the misses. */
@@ -962,7 +1011,7 @@ function attempt(world, out, path, best, T0) {
      which braked as hard as it could and stopped overlapping it. The same
      rule as a bold gap (gapFor): an observation failure is a car missed,
      never one that cannot be survived. */
-  if (missed && !lagSurvivable) return counted;
+  if (missed && !lagSurvivable && !lunge) return counted;
 
   /* DECIDED, NOT YET BEGUN: the looks first, the turn signal on from now
      (crossing.js), the gap judged again when they are done. */
@@ -996,12 +1045,12 @@ function attempt(world, out, path, best, T0) {
       from: out.route, fromLeg: best.exit ? null : path.from, fromTo: path.to, t0: t, at: t,
       T: T0 * (1 + 0.5 * steer),
       L0, ov: weaveRoom(LANE) * steer,
-      missed, blind: !!inBlind, exit: !!best.exit, merge: !!best.merge,
+      missed, blind: !!inBlind, exit: !!best.exit, merge: !!best.merge, ...(lunge ? { lunge: true } : {}),
       /* A late shoulder check finds the car missed when it is made, if that is sooner than noticing it anyway. */
       noticeAfter: plan?.late?.length ? Math.min(REACTION_FLOOR + obs * REGISTER_SPAN, 0.3 + (plan.late[0][2] - plan.late[0][1]) + REACTION_FLOOR) : REACTION_FLOOR + obs * REGISTER_SPAN,
       /* Who they missed: until they notice, they do not brake for that car
          either (crossing.js, following). */
-      unseen: missed ? nb.behind.id : null,
+      unseen: lunge ? struck.id : missed ? nb.behind.id : null,
       ...(best.horn ? { hornOk: { leadOk, lagOk, lagSurvivable } } : {}),
       caution, gap: Math.min(leadGap, lagGap), mandatory: !!best.mandatory, keepRight: !!best.keepRight,
       /* How tight, against what a COMPETENT driver (caution 1) would

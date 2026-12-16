@@ -34,6 +34,7 @@ import { withRig } from "../sim/rig.js";
 import { newChainState, chainObserve } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
+import { hotTick, HOT } from "./hothead.js";
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION } from "./sections.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -185,7 +186,8 @@ export function sectionNow(world, me) {
 /* The world and the player: worldFor with no pre-roll of its own, the run's fields set, then the run's own pre-roll (START_PREROLL, cars placed as near as START_SIGHT), the player cleared, and SIGHT_GAME from there. */
 /* `sections`: the lane sections' road (sections.js, Jay 16 December), where each section the player drives into is the next wave. */
 /* `limit` (s, or null): THE TEST DRIVE (unlocks.js): the run ends on its own after that much driving, with why "time". Absent, the run is exactly as before. */
-export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false } = {}) {
+/* `reckless` (hothead.js; Jay, 16 December): reckless drivers from wave 2, and every wreck slides and spins while the run is on (sim/wreck.js), not only after it ends. Absent, the run is exactly as before. */
+export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false, reckless = false } = {}) {
   const def = { ...endlessType({ sections }), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
   const L = levelOf(wave, sections ? lanesOfSection(START_SECTION) : BASE_LANES);
@@ -194,7 +196,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, se
   if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   world = { ...placePlayer(world, me), shapeSight: sightFor(car), shapeBehind: behindFor(sightFor(car)) };
-  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION } : {}) };
+  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), ...(reckless ? { reckless: true } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION } : {}) };
 }
 
 /* THE WINDOW BEHIND FOLLOWS THE SIGHT (code review, 13 December). Shaping places a car behind the player only between the sight (world.shapeSight) and the window's back edge (world.shapeBehind; sim/shaping.js),
@@ -254,12 +256,15 @@ export function enTick(es, inp) {
   const c = playerContact(w, me);
   let world = c.world;
   /* AFTER THE END, WRECKS SLIDE AND SPIN (sim/wreck.js): the run is over, so the show can be bigger than the rules. While the run is
-     on, a wreck stops where it hit, as everywhere else. */
+     on, a wreck stops where it hit, as everywhere else, unless the run has reckless drivers (below). */
   if (es.end) { world = slideWrecks(es.world, world); me = asWreck(afterContact(me, c, world).me, world); return { ...es, me, world: withDriver(world, me) }; }
   let end = null, dist = es.dist + me.v * DT;
   /* THE WAVE: every WAVE_S s on the loop; on the lane sections' road, one more each time the car drives into the next section (a ramp is no section and changes nothing). */
   const secAt = es.sections ? sectionNow(world, me) : null, sec = secAt ?? es.sec, newSec = es.sections && sec !== es.sec;
   const wave = es.fixedWave ?? (es.sections ? es.wave + (newSec ? 1 : 0) : waveAt(world.t - es.t0));
+  /* THE RECKLESS DRIVERS (hothead.js): made and steered after the sim's step, before the chain reads the world, so a pass of one this tick is a pass of a hothead. None in a narrow section. */
+  let hotAt = es.hotAt, hotN = es.hotN;
+  if (es.reckless && !c.fresh?.length) ({ world, hotAt, hotN } = hotTick(es, world, wave, es.sections && (lanesOfSection(sec) ?? Infinity) <= HOT.NARROW));
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
   const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT });
   /* A LANE CHANGE CANCELS THE STALK, as a car's does and as hwTick's does (slice 31 review): Endless left it on, so one signal could pay GREAT SIGNAL on every later change the same way, and the traffic kept
@@ -271,8 +276,9 @@ export function enTick(es, inp) {
   else if (!onPaved(world, me)) end = { why: "road" };
   else if (es.limit != null && world.t - es.t0 >= es.limit - 1e-9) end = { why: "time" };   // the test drive's time is up (unlocks.js), with no contact on this tick
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
+  else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
   me = asWreck(afterContact(me, c, world).me, world);
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(es.sections ? { sec } : {}) };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(es.sections ? { sec } : {}), ...(es.reckless ? { hotAt, hotN } : {}) };
 }
 
 /* The score: km to one decimal. */

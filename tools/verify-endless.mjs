@@ -287,7 +287,8 @@ if (on(7)) {
   const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
   /* REVISED slice 25: the title's Endless button opens the car choice, and a car's button starts the run through newEndless with the car. */
   /* REVISED 16 December 2026 (lane sections, verify-sections): the run asks for sections. */
-  check(/setPhase\("carchoice"\)/.test(src) && /newEndless\(endSeed, \{ car, sections: true \}\)/.test(src) && /onPick=\{playEndless\}/.test(src), "the title's Endless button opens the car choice, and the choice starts a run through newEndless with the car");
+  /* REVISED 16 December 2026 (reckless drivers, verify-hothead): and for reckless drivers. */
+  check(/setPhase\("carchoice"\)/.test(src) && /newEndless\(endSeed, \{ car, sections: true, reckless: true \}\)/.test(src) && /onPick=\{playEndless\}/.test(src), "the title's Endless button opens the car choice, and the choice starts a run through newEndless with the car");
   const { build } = await import("vite");
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");

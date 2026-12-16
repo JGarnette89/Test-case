@@ -2,6 +2,7 @@
    THE CHAIN (slice 31; Jay, 9 December 2026: "using their signals correctly when changing lanes/passing. It shows another level of prediction and quick hands to signal in advance at 140kmh and I think if we have
    the ability we should use it to reward the player"). ONE chain, a multiplier on the score. Two things add links to it: a near-miss pass and a correctly signalled lane change. A quiet stretch with no new link ends it;
    an unsignalled or late-signalled lane change only fails to add a link (it does not break the chain); contact already ends the run.
+   With reckless drivers (game/hothead.js) two more do: getting past a fresh wreck (DODGED) and passing a reckless driver (SMOKED).
 
    Pure, no React and no three: endless.js's enTick calls `chainObserve` once a tick with the state the sim has just produced, and this module only READS it -- no field of the world or the car is written, so the chain cannot
    change a tick of the drive (verify-endless section 19 holds that). Every number is in ONE object, CHAIN, for Jay to tune by feel; each is [invented, for Jay] unless marked.
@@ -29,10 +30,17 @@ export const CHAIN = Object.freeze({
   POP_S: 1,
   /* How near (m, centre to centre) a car is followed for a pass [instrument: a pass starts well inside it at any closing speed the game reaches, 75 m/s relative is 4 m a tick]. */
   WATCH: 40,
+  /* WITH RECKLESS DRIVERS (game/hothead.js; Jay picked the plan's two links, 16 December). SMOKED: a pass of a reckless driver, LINK_SMOKED links. DODGED: getting past a wreck within DODGE_S s of
+     its crash, beside the player's line (its centre within DODGE_SIDE m across), LINK_DODGED links, once a tick however many are passed. The plan said 5 s; the wrecks reckless drivers make start
+     150 to 300 m ahead [M, 16 December, the swimmer, wave 6], 6 s or more at 180 km/h, so 5 s would pay only a wreck the player was already on top of [invented, for Jay]. */
+  LINK_SMOKED: 1, LINK_DODGED: 2, DODGE_S: 12, DODGE_SIDE: 8,
 });
 const EPS = 1e-6;   // s [instrument]: the sim's clock adds 0.05 each tick in floating point, so 2.0 s of lead can read 1.9999999
 
-export const POP_WORDS = Object.freeze({ ok: "SIGNAL", good: "GREAT SIGNAL", near: "CLOSE" });
+export const POP_WORDS = Object.freeze({ ok: "SIGNAL", good: "GREAT SIGNAL", near: "CLOSE", smoked: "SMOKED", dodged: "DODGED" });
+/* The words for a brush with danger, drawn in the warning colour; the rest in the calm one. */
+export const HOT_WORDS = Object.freeze(["CLOSE", "SMOKED", "DODGED"]);
+export const isHotWord = (w) => HOT_WORDS.includes(w);
 
 /* ------------------------------------------------------------------ a signalled lane change */
 
@@ -107,6 +115,25 @@ export function passTrackStep(pt, me, others, cfg = CHAIN) {
   return { pt: { cars }, passes };
 }
 
+/* ------------------------------------------------------------------ a wreck got past */
+export const newDodgeTrack = () => ({ cars: {} });
+/* ONE TICK of the dodge tracker. `me` as passTrackStep's; `wrecks` the same bodies for cars that have crashed, each with `crashT` (the clock at its crash); `t` the clock now. A DODGE: a wreck
+   younger than DODGE_S s goes from ahead of the player (along the player's heading, centres more than half the two lengths apart) to behind, its centre within DODGE_SIDE m across, without contact
+   (contact ends the run). Returns { dt, dodged } with every wreck got past this tick (ids). */
+export function dodgeTrackStep(dt, me, wrecks, t, cfg = CHAIN) {
+  const h = (me.rot * Math.PI) / 180, fx = Math.cos(h), fy = Math.sin(h);
+  const cars = {}, dodged = [];
+  for (const w of wrecks) {
+    if (w.crashT == null || t - w.crashT > cfg.DODGE_S + EPS) continue;
+    const dx = w.x - me.x, dy = w.y - me.y, along = dx * fx + dy * fy, across = -dx * fy + dy * fx, H = (me.length + w.length) / 2;
+    if (Math.abs(across) > cfg.DODGE_SIDE) continue;
+    if (along > H) cars[w.id] = true;
+    else if (dt.cars[w.id] && along < -H) dodged.push(w.id);
+    else if (dt.cars[w.id]) cars[w.id] = true;
+  }
+  return { dt: { cars }, dodged };
+}
+
 /* ------------------------------------------------------------------ the chain and the score */
 
 export const newChain = () => ({ links: 0, mult: 1, lastAt: null, best: 1 });
@@ -129,10 +156,10 @@ export const multText = (mult) => `x${mult.toFixed(1)}`;
 
 /* ------------------------------------------------------------------ what enTick holds */
 
-export const newChainState = () => ({ chain: newChain(), score: 0, track: { lane: newLaneTrack(), pass: newPassTrack() }, pop: null, chainLog: [] });
+export const newChainState = () => ({ chain: newChain(), score: 0, track: { lane: newLaneTrack(), pass: newPassTrack(), dodge: newDodgeTrack() }, pop: null, chainLog: [] });
 
 const live = (a) => !a.player && !a.shadow && !a.shadowOf && !a.parked && !a.offLane;
-const bodyOf = (world, a) => { const p = poseOf(world, a); return { id: a.id, x: p.x, y: p.y, rot: p.rot, length: p.length, width: p.width, v: a.v ?? 0 }; };
+const bodyOf = (world, a) => { const p = poseOf(world, a); return { id: a.id, x: p.x, y: p.y, rot: p.rot, length: p.length, width: p.width, v: a.v ?? 0, crashT: a.crash?.t ?? null, hot: !!a.hot }; };
 
 /* ONE TICK of the chain, from the state the sim has just produced: `me` and `world` after the step, `inp` what was sent, `t0` the clock before it, `end` whether this tick ended the run (a tick of contact adds no link), `dm` the metres driven. Reads
    and writes nothing but what it returns: { chain, score, track, pop, chainLog, moved }; `moved` is not state, enTick reads it and drops it. */
@@ -146,18 +173,23 @@ export function chainObserve(es, { me, world, inp, t0, end, dm }, cfg = CHAIN) {
     const lane = { k: me.k ?? 0, base: ls.leg?.base ?? ls.id, exit: me.s > ls.path.clearAt, pos: ls.pos, accel: !!ls.accel };
     const lr = laneTrackStep(track.lane, { t0, t, signal: inp.signal ?? null, off: me.off ?? 0, lane, near: () => others.some((o) => Math.hypot(o.x - mine.x, o.y - mine.y) <= cfg.NEAR_TRAFFIC) }, cfg);
     const pr = passTrackStep(track.pass, mine, others, cfg);
-    track = { lane: lr.tr, pass: pr.pt }; moved = lr.moved;
+    /* With reckless drivers (es.reckless, game/hothead.js) only: the wrecks got past. */
+    const dr = es.reckless ? dodgeTrackStep(track.dodge ?? newDodgeTrack(), mine, others.filter((o) => o.crashT != null), t, cfg) : null;
+    track = { lane: lr.tr, pass: pr.pt, ...(dr ? { dodge: dr.dt } : {}) }; moved = lr.moved;
     let word = null;
-    const rank = { SIGNAL: 1, CLOSE: 2, "GREAT SIGNAL": 3 };
+    const rank = { SIGNAL: 1, CLOSE: 2, "GREAT SIGNAL": 3, SMOKED: 4, DODGED: 5 };
     const add = (w) => { if (!word || rank[w] > rank[word]) word = w; };
     if (lr.change) {
       log = [...log, { t, kind: "lane", ...lr.change }];
       if (lr.change.links > 0) { links += lr.change.links; add(POP_WORDS[lr.change.tier]); }
     }
     for (const p of pr.passes) {
-      log = [...log, { t, kind: "pass", id: p.id, gap: p.gap, closing: p.closing, near: p.near }];
+      const smoked = !!es.reckless && others.some((o) => o.id === p.id && o.hot && o.crashT == null);
+      log = [...log, { t, kind: "pass", id: p.id, gap: p.gap, closing: p.closing, near: p.near, ...(smoked ? { smoked } : {}) }];
       if (p.near) { links += cfg.LINK_NEAR; add(POP_WORDS.near); }
+      if (smoked) { links += cfg.LINK_SMOKED; add(POP_WORDS.smoked); }
     }
+    if (dr?.dodged.length) { log = [...log, { t, kind: "dodge", ids: dr.dodged }]; links += cfg.LINK_DODGED; add(POP_WORDS.dodged); }
     if (word) pop = { word, t };
   }
   const chain = chainStep(st.chain, links, t, cfg);

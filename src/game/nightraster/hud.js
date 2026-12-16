@@ -6,13 +6,14 @@
    ===================================================================== */
 import { NR } from "./palette.js";
 import { drawPixelText, pixelWidth } from "./pixelfont.js";
+import { isHotWord } from "../chain.js";
 
 const H = NR.hud;
 
 /* What the HUD says. `run` = { score, km, wave, kmh, mult, links, quiet (0..1 of the chain's quiet stretch left), pop: { word, age } or null, popS, signal ("left", "right" or null), blink, horn: { n, max, honking } }. */
 export function hudOf(run) {
   const pts = String(Math.round(run.score ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: run.pop.word === "CLOSE", alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
+  const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: isHotWord(run.pop.word), alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
   return {
     score: pts, km: `${(run.km ?? 0).toFixed(1)} KM`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
     mult: (run.links ?? 0) > 0 ? `×${(run.mult ?? 1).toFixed(1)}` : null, quiet: Math.max(0, Math.min(1, run.quiet ?? 0)), pop,
