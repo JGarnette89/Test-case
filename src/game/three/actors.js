@@ -109,14 +109,129 @@ export function setCarModels(m) { CAR_MODELS = m ?? null; }
 export function setCarModelsOn(on) { CAR_MODELS_ON = !!on; }
 export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player ? (CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR) : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
 export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return null; const id = carModelIdOf(a); return id ? CAR_MODELS[id] ?? null : null; };
+/* THE PARTS THAT COME OFF (Jay, 16 December: "some body damage/lost parts on impact"; he picked the parts built in Blender, a test on the Economy hatch first). A damage car's
+   model (tools/blender/build_cars.py DAMAGE) comes with its core and its parts (bumpers, hood, boot, roof, doors, mirrors, wing, wheels) as well as the whole car, handed in by carmodels.js. A car is drawn
+   whole until it crashes; then it is drawn as its core and the parts it keeps, and the parts on the side that was hit are thrown as debris. All of it is drawing: the sim's
+   car, its footprint, its slide and the score never see it. The debris flies, bounces and slides on the road by its own few lines of motion here, and nothing runs into it. */
+const CAR_PARTS = new WeakMap();
+export function setCarParts(tpl, parts) { if (tpl) CAR_PARTS.set(tpl, parts); }
+export const DAMAGE = Object.freeze({
+  /* Jay, 16 December, after the hatch test: "More parts, thrown farther" and "I'm looking for over the top". */
+  full: 10,        // m/s of closing speed that sheds the most [invented, for Jay: over the top]
+  least: 0.5,      // the share of "the most" every crash gets at least, so plenty always comes off [invented, for Jay: over the top]
+  carry: 0.7,      // of the car's own velocity a part keeps as it comes off [invented: more than the wreck keeps (sim/wreck.js KEEP 0.3), so the parts fly on ahead of it]
+  launch: 16,      // m/s a part is thrown away from the hit, at the most [invented, for Jay: over the top]
+  up: 10,          // m/s upward, at the most [invented, for Jay: over the top]
+  spin: 24,        // rad/s of tumble, at the most [invented]
+  gravity: 9.8,    // m/s^2 [physics]
+  bounce: 0.5,     // of the speed into the road a part keeps as it bounces [invented]
+  scrub: 6,        // m/s^2 a part slows as it slides and tumbles on the road [invented: about 0.6 g]
+  max: 150,        // pieces on the road at once; the oldest go first [invented, for the phone]
+  keep: 120,       // s a piece stays on the road [invented]
+});
+const rand = (seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+/* Which parts come off: by where the other car was (`fwd` ahead of the middle, `side` to its right, in metres) and how hard (`k`, 0 to 1). The thresholds are [invented, for Jay:
+   over the top]: an end hit always takes that bumper and the hood or boot, a side hit that door, mirror and wheel; a hard hit takes nearly everything. */
+export function shedOf(fwd, side, k) {
+  const out = [], s = side > 0 ? "r" : "l", o = s === "r" ? "l" : "r";
+  if (Math.abs(fwd) >= Math.abs(side) * 0.8) {
+    const end = fwd > 0 ? "f" : "r", back = end === "f" ? "r" : "f";
+    out.push(`bumper_${end}`, end === "f" ? "hood" : "boot");
+    if (end === "r" || k > 0.6) out.push("wing");
+    if (k > 0.45) out.push("mirror_l", "mirror_r");
+    if (k > 0.5) out.push(`wheel_${end}${s}`);
+    if (k > 0.7) out.push(`wheel_${end}${o}`);
+    if (k > 0.8) out.push("roof", end === "f" ? "boot" : "hood");
+    if (k > 0.9) out.push("door_l", "door_r", `bumper_${back}`);
+  } else {
+    const end = fwd >= 0 ? "f" : "r";
+    out.push(`door_${s}`, `mirror_${s}`, `wheel_${end}${s}`);
+    if (k > 0.5) out.push(`wheel_${end === "f" ? "r" : "f"}${s}`);
+    if (k > 0.6) out.push(`bumper_${end}`, end === "f" ? "hood" : "boot");
+    if (k > 0.8) out.push("roof", "wing");
+    if (k > 0.9) out.push(`door_${o}`, `mirror_${o}`);
+  }
+  return [...new Set(out)];
+}
+const VEL = new THREE.Vector3(), AX = new THREE.Vector3(), QQ = new THREE.Quaternion(), BOX = new THREE.Box3();
+/* A crashed damage car: drawn from here on as its core and the parts it keeps; the ones on the hit side thrown. `other` is the nearest vehicle at the crash. */
+function breakCar(A, e, a, other) {
+  const P = CAR_PARTS.get(e.tpl);
+  e.broken = true;
+  if (!P || !e.look) return;
+  const steady = matOf(new THREE.Color(a.player ? a.colour ?? PLAYER_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]).getHex());
+  const now = e.paintParts[0]?.material ?? steady;
+  e.body.remove(e.look);
+  e.paintParts = []; e.lamps.tail = [];
+  const look = new THREE.Group();
+  look.scale.copy(e.look.scale);
+  const core = P.core.clone(true);
+  dressLook(core, now, e.paintParts, e.lamps); look.add(core);
+  const pieces = {};
+  for (const [name, node] of Object.entries(P.parts)) { const c = node.clone(true); dressLook(c, now, e.paintParts, e.lamps); look.add(c); pieces[name] = c; }
+  e.body.add(look); e.look = look;
+  /* where the hit came from, in the car's own frame, and how hard */
+  const h = (a.heading * Math.PI) / 180, dx = (other?.x ?? a.x + Math.cos(h)) - a.x, dy = (other?.y ?? a.y + Math.sin(h)) - a.y;
+  const fwd = dx * Math.cos(h) + dy * Math.sin(h), side = -dx * Math.sin(h) + dy * Math.cos(h);
+  const v = e.vel ?? { x: 0, y: 0 }, ov = (other && A.byId.get(other.id)?.vel) ?? { x: 0, y: 0 };
+  const closing = Math.hypot(v.x - ov.x, v.y - ov.y), k = Math.min(1, Math.max(DAMAGE.least, closing / DAMAGE.full));
+  const d = Math.hypot(dx, dy) || 1, ux = -dx / d, uy = -dy / d;   // away from the other car
+  const rnd = rand(idHash(a) ^ Math.round((a.x + a.y) * 10));
+  e.root.updateWorldMatrix(true, true);
+  const mid = e.root.getWorldPosition(new THREE.Vector3()), at = new THREE.Vector3();
+  for (const name of shedOf(fwd, side, k)) {
+    const piece = pieces[name];
+    if (!piece) continue;
+    piece.traverse((o) => { if (o.isMesh && o.material === now) { o.material = steady; const i = e.paintParts.indexOf(o); if (i >= 0) e.paintParts.splice(i, 1); } });
+    /* thrown outward from the car's middle, the way it sits on the car (a front bumper forward, a mirror sideways), pushed a little away from the hit and fanned out [invented, for Jay:
+       over the top]; three's x and z are the sim's x and y here, as everywhere in this file */
+    piece.getWorldPosition(at);
+    const ox = at.x - mid.x, oz = at.z - mid.z, ol = Math.hypot(ox, oz) || 1;
+    const f = 0.5 + 0.5 * rnd(), spread = (rnd() - 0.5) * 2;
+    let dx_ = (ox / ol) * 0.7 + ux * 0.3, dy_ = (oz / ol) * 0.7 + uy * 0.3;
+    const dl = Math.hypot(dx_, dy_) || 1; dx_ /= dl; dy_ /= dl;
+    const vx = v.x * DAMAGE.carry + (dx_ - dy_ * spread * 0.6) * DAMAGE.launch * k * f, vy = v.y * DAMAGE.carry + (dy_ + dx_ * spread * 0.6) * DAMAGE.launch * k * f;
+    A.group.attach(piece);
+    const w = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(DAMAGE.spin * k * (0.4 + 0.6 * rnd()));
+    A.debris.push({ obj: piece, v: new THREE.Vector3(vx, DAMAGE.up * k * (0.4 + 0.6 * rnd()), vy), w, floor: a.z ?? 0, born: A.debrisT ?? 0, rest: false });
+  }
+  while (A.debris.length > DAMAGE.max) dropPiece(A, 0);
+}
+function dropPiece(A, i) { const p = A.debris[i]; A.group.remove(p.obj); A.debris.splice(i, 1); }
+export function clearDebris(A) { while (A.debris.length) dropPiece(A, 0); }
+/* One step of the debris: fall, tumble, bounce on the road, slide to a stop. `t` is the sim's clock carried: paused, nothing moves. */
+function stepDebris(A, t) {
+  const dt = Math.min(0.1, t - (A.debrisT ?? t));
+  A.debrisT = t;
+  if (!(dt > 0)) return;
+  for (let i = A.debris.length - 1; i >= 0; i--) {
+    const p = A.debris[i], o = p.obj;
+    if (t - p.born > DAMAGE.keep) { dropPiece(A, i); continue; }
+    if (p.rest) continue;
+    p.v.y -= DAMAGE.gravity * dt;
+    o.position.addScaledVector(p.v, dt);
+    const wl = p.w.length();
+    if (wl > 1e-3) { QQ.setFromAxisAngle(AX.copy(p.w).divideScalar(wl), wl * dt); o.quaternion.premultiply(QQ); }
+    o.updateMatrixWorld(true);
+    BOX.setFromObject(o);
+    const low = BOX.min.y - A.group.matrixWorld.elements[13] - p.floor;
+    if (low < 0) {
+      o.position.y -= low;
+      if (p.v.y < -1.5) { p.v.y = -p.v.y * DAMAGE.bounce; p.w.multiplyScalar(0.6); }
+      else p.v.y = Math.max(0, p.v.y);
+      const sp = Math.hypot(p.v.x, p.v.z), slow = Math.max(0, sp - DAMAGE.scrub * dt);
+      if (sp > 0) { p.v.x *= slow / sp; p.v.z *= slow / sp; }
+      p.w.multiplyScalar(Math.exp(-4 * dt));
+      if (slow < 0.05 && Math.abs(p.v.y) < 0.05 && p.w.length() < 0.2) p.rest = true;
+    }
+  }
+}
+
 const modelFor = (a) => (a.ped ? null : rigModelFor(a.kind ?? "car") ?? carModelFor(a));
 /* A car model, dressed: Paint takes the car's paint, Glass, Dark and Tire the game's, Head the game's head lamp and Tail the switching tail lamp (pushed into lamps.tail, so braking and
    night light it); Trim, Stripe and Caliper keep the model's colours. Its shadow is cast by two boxes at rest (the body to the waist and the cabin, from the model's `sill` and `cabin`),
    as the box cars' are (slice 24), at a fraction of the model's triangles. */
-function dressCar(tpl, a, paint, L, W, root, body, paintParts, lamps) {
-  const [l0, , w0] = tpl.userData.size ?? [L, 1.5, W];
-  const look = tpl.clone(true);
-  look.scale.set(L / l0, 1, W / w0);
+function dressLook(look, paint, paintParts, lamps) {
   look.traverse((o) => {
     if (!o.isMesh) return;
     const n = o.material?.name ?? "";
@@ -128,10 +243,17 @@ function dressCar(tpl, a, paint, L, W, root, body, paintParts, lamps) {
     else if (n === "Tail") { o.material = TAIL_OFF; lamps.tail.push(o); }
     o.castShadow = false; o.receiveShadow = true;
   });
+}
+function dressCar(tpl, a, paint, L, W, root, body, paintParts, lamps) {
+  const [l0, , w0] = tpl.userData.size ?? [L, 1.5, W];
+  const look = tpl.clone(true);
+  look.scale.set(L / l0, 1, W / w0);
+  dressLook(look, paint, paintParts, lamps);
   body.add(look);
   const sill = tpl.userData.sill ?? 0.3, [c0, c1, zb, top] = tpl.userData.cabin ?? [-L * 0.3, L * 0.2, 0.9, 1.4];
   root.add(part(GEO.box, SHADOW_ONLY, L, zb - sill, W, 0, sill + (zb - sill) / 2, 0, true));
   if (top > zb) root.add(part(GEO.box, SHADOW_ONLY, (c1 - c0) * (L / l0), top - zb, W * 0.8, ((c0 + c1) / 2) * (L / l0), zb + (top - zb) / 2, 0, true));
+  return look;
 }
 
 const part = (geo, mat, sx, sy, sz, x, y, z, cast = true) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; return m; };
@@ -150,10 +272,11 @@ function buildVehicle(a) {
      nothing itself, and `bp` adds the same box, un-lifted and un-tilted, to the root as a caster that draws nothing (colorWrite off; a material with `visible` false casts nothing). */
   const bp = (geo, mat, sx, sy, sz, x, y, z) => { const m = part(geo, mat, sx, sy, sz, x, y, z, false); body.add(m); root.add(part(geo, SHADOW_ONLY, sx, sy, sz, x, y, z, true)); return m; };
   const model = rigModelFor(kind), carTpl = model ? null : carModelFor(a);
+  let look = null;
   if (model) {
     dressModel(model, a, paint, L, W, H, root, body, paintParts);
   } else if (carTpl) {
-    dressCar(carTpl, a, paint, L, W, root, body, paintParts, lamps);
+    look = dressCar(carTpl, a, paint, L, W, root, body, paintParts, lamps);
   } else if (kind === "rigcab") {
     /* SLICE 34, THE RIG'S TRACTOR [invented, for Jay]: a tall cab at the front in the chosen paint, a dark chassis behind it under the trailer's nose, a front axle and two rear ones. */
     const cabL = 3.0;
@@ -220,7 +343,7 @@ function buildVehicle(a) {
     }
   }
   const pool = new THREE.Mesh(POOL_GEO, sprites().pool); pool.position.set(-L / 2 - LAMP.poolLen * 0.4, 0.03, 0); pool.visible = false; pool.userData.effect = true; pool.renderOrder = 1; root.add(pool); lamps.pool = pool;
-  return { root, tilt, body, lamps, L, W, H: carTpl?.userData.size?.[1] ?? H, kind, paintParts, colour: paintOf(a), shape: a.shape ?? null, tier: a.tier ?? 0, model: !!(model ?? carTpl), tpl: model ?? carTpl ?? null };
+  return { root, tilt, body, lamps, L, W, H: carTpl?.userData.size?.[1] ?? H, kind, paintParts, colour: paintOf(a), shape: a.shape ?? null, tier: a.tier ?? 0, model: !!(model ?? carTpl), tpl: model ?? carTpl ?? null, look, broken: false };
 }
 
 /* A person: legs that swing, a hi-vis torso, a head; life size times a lift for the phone [invented, as the 2D look's minimum]. */
@@ -243,17 +366,23 @@ export function newActors(parent) {
   const group = new THREE.Group();
   group.userData.kind = "actors";
   parent.add(group);
-  return { group, byId: new Map(), shown: 0, ids: [], time: "day", right: null };   // `time` (the stage's time of day) and `right` (the camera's right, in three's frame) are set by the stage each frame
+  return { group, byId: new Map(), shown: 0, ids: [], time: "day", right: null, debris: [], debrisT: null };   // `time` (the stage's time of day) and `right` (the camera's right, in three's frame) are set by the stage each frame
 }
 
 /* Place every actor of one frame. `t` is the sim's clock carried (the stride, the indicators). Returns the number placed. `limit` is for the check's sabotage (the update skipping the last actor is a defect it must see; it is not a setting). */
 export function updateActors(A, actors, t, limit = actors.length) {
   const seen = new Set();
   A.ids.length = 0;
+  A.debris ??= [];
+  stepDebris(A, t);
+  const broke = [];
   for (let i = 0; i < limit; i++) {
     const a = actors[i], id = a.id ?? `n${i}`;
     let e = A.byId.get(id);
     const kind = a.ped ? "ped" : a.kind ?? "car";
+    const wrecked = !!(a.crashed || a.wrecked);
+    /* a broken car that is whole again (a fresh run, a revive) is built again from the whole model, and the debris goes */
+    if (e?.broken && !wrecked) { if (a.player) clearDebris(A); e.broken = false; e.tpl = undefined; }
     if (!e || e.kind !== kind || (kind !== "ped" && (e.shape !== (a.shape ?? null) || e.tier !== (a.tier ?? 0)) ) || (kind !== "ped" && (e.L !== (a.length ?? CAR.length) || e.W !== (a.width ?? CAR.width))) || (kind !== "ped" && e.tpl !== (modelFor(a) ?? null))) {
       if (e) A.group.remove(e.root);
       e = a.ped ? buildPerson(a) : buildVehicle(a);
@@ -267,7 +396,18 @@ export function updateActors(A, actors, t, limit = actors.length) {
     r.position.set(a.x, (a.z ?? 0), a.y);
     r.rotation.y = -(a.heading * Math.PI) / 180;
     if (a.ped) poseOfPerson(e, a, t);
-    else poseOfVehicle(e, a, t, A);
+    else {
+      /* the car's velocity on the road, from frame to frame, kept from before a crash (the debris carries it) */
+      if (!wrecked && e.last && t > e.last.t) e.vel = { x: (a.x - e.last.x) / (t - e.last.t), y: (a.y - e.last.y) / (t - e.last.t) };
+      e.last = { x: a.x, y: a.y, t };
+      if (wrecked && !e.broken) broke.push([e, a]);
+      poseOfVehicle(e, a, t, A);
+    }
+  }
+  for (const [e, a] of broke) {
+    let other = null, best = Infinity;
+    for (let j = 0; j < limit; j++) { const b = actors[j]; if (b === a || b.ped) continue; const dd = (b.x - a.x) ** 2 + (b.y - a.y) ** 2; if (dd < best) { best = dd; other = b; } }
+    breakCar(A, e, a, other && best < 100 ? other : null);
   }
   for (const [id, e] of A.byId) {
     if (seen.has(id)) continue;
