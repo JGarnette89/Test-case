@@ -593,8 +593,7 @@ export function ConditionsPicker({ lock = LOCK0, onLock, open = false, onOpen = 
   );
 }
 
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open = null, goal = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, cond = LOCK0, onCond = null }) {
-  const [condOpen, setCondOpen] = useState(false);
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open = null, goal = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {} }) {
   /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). */
   const cardOf = (id) => {
     const c = CARS[id], b = bests[id] ?? 0, bars = barsOf(c), shut = open ? !open(id) : false;   // `open` (unlocks.js): absent, every car is open
@@ -620,7 +619,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open
       {open && goal && <div style={{ ...S.hint, fontSize: 13 }}>Score {pointsText(goal.mark)} in one run with {/^[AEIOU]/.test(goal.from) ? "an" : "a"} {goal.from} car to open the {goal.name}s. After any run you can also try a {TEST_S}-second test drive to open them sooner.</div>}
       {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
       {onLowCam && lowCam && onRaster && <button style={raster ? S.btn : S.btnGhost} onClick={() => onRaster(!raster)} aria-pressed={raster}>Look: {raster ? "Night Raster" : "smooth 3D"}</button>}
-      {onCond && <ConditionsPicker lock={cond} onLock={onCond} open={condOpen} onOpen={setCondOpen} />}
+      {onCond && <ConditionsPicker lock={cond} onLock={onCond} open={condOpen} onOpen={onCondOpen} />}
       {TIERS.map((t, ti) => (
         <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>{t.name.toUpperCase()}{open && ti > 0 && !open(CAR_IDS.find((id) => CARS[id].tier === ti)) ? (goal?.tier === ti ? ` · LOCKED: ${pointsText(goal.best)} of ${pointsText(goal.mark)} with ${/^[AEIOU]/.test(goal.from) ? "an" : "a"} ${goal.from} car` : ` · LOCKED: ${pointsText(MARKS[ti])} with ${/^[AEIOU]/.test(TIERS[ti - 1].name) ? "an" : "a"} ${TIERS[ti - 1].name} car`) : ""}</div>
@@ -675,6 +674,7 @@ export default function Game() {
   useEffect(() => { if (glOk === true) import("./three/carmodels.js").then((m) => m.pickCarModels(carModels)).catch(() => {}); }, [carModels, glOk]);
   const pickCarModels = (v) => { setCarModels(v); writeJSON(CAR_MODEL_KEY, v).catch(() => {}); };
   const [condLock, setCondLock] = useState(LOCK0);
+  const [condOpen, setCondOpen] = useState(false);   // the Conditions list open on the car screen (kept here: the screens between runRound and Game hold no state, verify-rounds)
   useEffect(() => { let off = false; readJSON(COND_KEY, LOCK0).then((v) => { if (!off) setCondLock(cleanLock(v)); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickCond = (v) => { const c = cleanLock(v); setCondLock(c); writeJSON(COND_KEY, c).catch(() => {}); };
   const [endless, setEndless] = useState(false);
@@ -849,7 +849,7 @@ export default function Game() {
         </div>
       )}
 
-      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} goal={openFn ? nextGoal(bests, unlocks) : null} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} cond={condLock} onCond={pickCond} />}
+      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} goal={openFn ? nextGoal(bests, unlocks) : null} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
