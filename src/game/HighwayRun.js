@@ -43,6 +43,8 @@ import { NR } from "./nightraster/palette.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
+import { newRadio, radioRects, radioLabel, volumeAt, STATION } from "./radio.js";
+import { radioSound, setRadioOn, setRadioVolume } from "./radioAudio.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -51,6 +53,26 @@ const EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const AMBER = "#F2B84B";
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+
+/* THE RADIO'S LINE (radio.js, radioAudio.js): a dark pill under the score, the station's tag in amber, the words wrapped to at most three lines, on the canvas like the rest of the HUD. */
+export const TICKER = Object.freeze({ y: 160, px: 14, line: 18, pad: 10, max: 3 });
+function drawTicker(ctx, size, text) {
+  const maxW = Math.min(size.w - 32, 420), tag = STATION.tag;
+  ctx.font = `700 ${TICKER.px}px ${FONT}`;
+  const tagW = ctx.measureText(tag).width + 10;
+  ctx.font = `500 ${TICKER.px}px ${FONT}`;
+  const lines = [], words = text.split(" "), room = maxW - 2 * TICKER.pad - tagW;
+  let cur = "";
+  for (const w of words) { const next = cur ? `${cur} ${w}` : w; if (ctx.measureText(next).width > room && cur) { lines.push(cur); cur = w; } else cur = next; }
+  if (cur) lines.push(cur);
+  if (lines.length > TICKER.max) { lines.length = TICKER.max; lines[TICKER.max - 1] += "…"; }
+  const h = lines.length * TICKER.line + 2 * TICKER.pad - 4, x = (size.w - maxW) / 2;
+  ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(x, TICKER.y, maxW, h, 12); ctx.fill();
+  ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.font = `700 ${TICKER.px}px ${FONT}`; ctx.fillStyle = AMBER; ctx.fillText(tag, x + TICKER.pad, TICKER.y + TICKER.pad - 1);
+  ctx.font = `500 ${TICKER.px}px ${FONT}`; ctx.fillStyle = "rgba(240,242,246,0.95)";
+  lines.forEach((l, i) => ctx.fillText(l, x + TICKER.pad + tagW, TICKER.y + TICKER.pad - 1 + i * TICKER.line));
+}
 
 /* THE FOLLOW MARK on the throttle (slice 21; MapRoad.jsx's own line): the sim's followTarget for the car ahead in the player's lane, none where there is a stop to make or nobody ahead. */
 export const followFor = (me, world, ahead = aheadOf(me, world.course, world)) => (ahead.stop ? null : followTarget(me, headwayOf(me, world)));
@@ -83,6 +105,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   let counter = "";
   const nrOn = lowOn && !!raster;
   const sound = endless ? carSound(car) : null;   // the make's engine and horn (sound.js, audio.js); the sound button is on the pause screen and M mutes
+  const radio = endless ? newRadio(def.seed ?? 0, car) : null, radioOut = endless ? radioSound() : null;   // THE HIGHWAY RADIO (radio.js decides, radioAudio.js plays); its switch and volume are on the pause screen
+  let crashAt = null, crashLane = null, volId = null;   // the crash's tick (world.t) and the lane it closed, for the radio; `volId`: the finger on the radio's volume track
   const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
   if (stage) { stage.setScene(sc); stage.setTime(time); }
   let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
@@ -105,7 +129,15 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stopped) return;
     const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight };
     /* PAUSED (pause.js): the menu takes the tap; nothing else does. */
-    if (paused) { btnIds.add(q.id); if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; } const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
+    if (paused) {
+      btnIds.add(q.id);
+      if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; }
+      if (radioOut) {   // THE RADIO (radio.js): its switch, and its volume, set where the finger lands and followed while it moves
+        const rr = radioRects(size, pauseMenuRects(size));
+        if (inRect(rr.toggle, q.x, q.y)) { setRadioOn(!radioOut.on); return; }
+        if (inRect(rr.volume, q.x, q.y)) { volId = q.id; setRadioVolume(volumeAt(rr.volume, q.x)); return; }
+      }
+      const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
     /* THE WATCH (watch.js): AGAIN and SCORE take a tap once armed; anywhere else a finger turns the camera (freelook.js); the look buttons and their toggle are not there. */
     if (watchAt != null) {
       const w = watchRects(size).find((r) => inRect(r, q.x, q.y));
@@ -123,9 +155,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (b) { btnIds.add(q.id); ctl.signal(b.kind); return; }
     ctl.pointer("down", q.id, q.x, q.y, size, performance.now());
   };
-  const onMove = (e) => { if (stopped || paused || btnIds.has(e.pointerId)) return; const q = local(e); if (freeHolding(free, q.id)) { freeDrag(free, q.id, q.x, q.y); return; } ctl.pointer("move", q.id, q.x, q.y, { w: canvas.clientWidth, h: canvas.clientHeight }, performance.now()); };
+  const onMove = (e) => { if (!stopped && paused && volId === e.pointerId && radioOut) { const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight }; setRadioVolume(volumeAt(radioRects(size, pauseMenuRects(size)).volume, q.x)); return; } if (stopped || paused || btnIds.has(e.pointerId)) return; const q = local(e); if (freeHolding(free, q.id)) { freeDrag(free, q.id, q.x, q.y); return; } ctl.pointer("move", q.id, q.x, q.y, { w: canvas.clientWidth, h: canvas.clientHeight }, performance.now()); };
   // The map screen's corner signal zones are not used here (Jay, 3 December: the buttons only), so a tap in a top corner leaves the indicator as it was.
-  const onUp = (e) => { if (freeHolding(free, e.pointerId)) { freeLetGo(free, e.pointerId); return; } if (btnIds.delete(e.pointerId)) { lookRelease(glance, e.pointerId, performance.now()); return; } const q = local(e), before = ctl.state.signal; ctl.pointer("up", q.id, q.x, q.y, { w: canvas.clientWidth, h: canvas.clientHeight }, performance.now()); ctl.state.signal = before; };
+  const onUp = (e) => { if (volId === e.pointerId) volId = null; if (freeHolding(free, e.pointerId)) { freeLetGo(free, e.pointerId); return; } if (btnIds.delete(e.pointerId)) { lookRelease(glance, e.pointerId, performance.now()); return; } const q = local(e), before = ctl.state.signal; ctl.pointer("up", q.id, q.x, q.y, { w: canvas.clientWidth, h: canvas.clientHeight }, performance.now()); ctl.state.signal = before; };
   const onKey = (e) => {
     if (stopped) return;
     if (e.type === "keyup") { held.delete(e.key); if (LOOK_KEYS[e.key]) lookRelease(glance, `key:${e.key}`, performance.now()); return; }
@@ -146,7 +178,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   win?.document?.addEventListener?.("visibilitychange", onHide);
   const stop = () => {
     if (stopped) return;   // the run's end stops the loop and the screen's cleanup calls stop again: the stage is torn down once (code review, 13 December)
-    stopped = true; cancel(handle); stage?.dispose(); sound?.dispose();
+    stopped = true; cancel(handle); stage?.dispose(); sound?.dispose(); radioOut?.dispose();
     canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
     win?.removeEventListener("keydown", onKey); win?.removeEventListener("keyup", onKey);
     win?.document?.removeEventListener?.("visibilitychange", onHide);
@@ -169,9 +201,12 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent, ...(hornQ ? { horn: true } : {}) }); hornQ = false;   // a horn press is one tick's input
       if (sent && !hs.me.signal) ctl.state.signal = null;   // a lane change cancels the stalk, as a car's does
       if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }
+      if (watchAt != null && crashAt == null) { crashAt = hs.world.t; try { crashLane = laneState(hs.me, hs.world); } catch { crashLane = null; } }   // the crash's tick and the lane it closed, for the radio
     }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
     sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, paused, ended: !!hs.end, dt: raw / 1000 });
+    if (radio && radioOut.on) for (const l of radio.observe({ t: hs.world.t, t0: hs.t0 ?? 0, wave: hs.wave ?? 1, crashAt, crashes: hs.world.crashes, lane: crashLane })) radioOut.say(l.text, { cut: l.kind === "crash" });   // the crash report cuts in
+    radioOut?.frame({ paused, now });
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */
@@ -339,6 +374,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.fillText(`TEST DRIVE ${left} s · ${got ? `${multText(TEST_MULT)} reached` : `reach ${multText(TEST_MULT)}`}`, size.w / 2, 140);
     }
     if (lane.accel && hs.n === 0) { ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.font = `13px ${FONT}`; ctx.textBaseline = "top"; ctx.fillText("Signal, and move over when there is room.", size.w / 2, 120); }
+    const said = radioOut?.line(now);
+    if (said && !paused) drawTicker(ctx, size, said);
     /* PAUSE (pause.js): the button in the top right while the run can be paused; paused, the picture is dimmed under the menu. */
     if (!paused && canPause(endless, hs.end, watchAt != null)) {
       const r = pauseRect(size);
@@ -360,6 +397,21 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
         ctx.fillStyle = main ? AMBER : "rgba(20,22,26,0.85)"; ctx.strokeStyle = main ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
         ctx.fillStyle = main ? "#1a1c20" : "#ffffff"; ctx.font = `700 16px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
+      }
+      if (radioOut) {   // THE RADIO (radio.js): its switch, and its volume as a track with the level filled
+        const rr = radioRects(size, ms), on = radioOut.on, label = radioLabel(on), vol = radioOut.volume, tr = rr.volume;
+        if (nrOn) drawRasterButton(ctx, rr.toggle, label, on ? "armed" : "off");
+        else {
+          ctx.fillStyle = on ? "rgba(242,184,75,0.4)" : "rgba(20,22,26,0.85)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(rr.toggle.x, rr.toggle.y, rr.toggle.w, rr.toggle.h, 12); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#ffffff"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`${label} · ${STATION.tag}`, rr.toggle.x + rr.toggle.w / 2, rr.toggle.y + rr.toggle.h / 2);
+        }
+        ctx.globalAlpha = on ? 1 : 0.45;
+        ctx.fillStyle = "rgba(20,22,26,0.85)"; ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(tr.x, tr.y, tr.w, tr.h, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(242,184,75,0.55)"; ctx.beginPath(); ctx.roundRect(tr.x + 2, tr.y + 2, Math.max(0, (tr.w - 4) * vol), tr.h - 4, 10); ctx.fill();
+        ctx.fillStyle = "#ffffff"; ctx.font = `700 13px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`RADIO VOLUME ${Math.round(vol * 100)}%`, tr.x + tr.w / 2, tr.y + tr.h / 2);
+        ctx.globalAlpha = 1;
       }
       if (sound) {   // THE SOUND BUTTON (sound.js), where PAUSE stood
         const r = soundRect(size), label = soundLabel(sound.muted);
