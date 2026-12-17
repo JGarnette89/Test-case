@@ -61,7 +61,7 @@ export const VOICES = Object.freeze({
 
 /* THE TIERS (17 December, Jay: "Use the plan"): each make keeps its own engine, and each tier adds one layer over the one below it [invented, for Jay]:
    - ECONOMY: a stock car, the voices above as they are: a soft exhaust, a faint whine, relaxed shifts.
-   - SEDAN: a fuller, louder exhaust, the induction clearly heard, quicker shifts.
+   - GT (the tier id "sedan"): a fuller, louder exhaust, the induction clearly heard, quicker shifts.
    - TUNER: the aftermarket: the turbo flutters on a lift (a chatter of the blow-off), bigger pops, short sharp shifts.
    - SPORTS: higher revs and a sharper note, one more gear, a bang on every hard upshift (Aurenheim's too), and Aurenheim's turbo goes twin.
    - HYPER: the loudest and highest-revving, near-instant shifts, and a hybrid's electric motor whining under the engine at low speed.
