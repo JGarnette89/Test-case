@@ -34,6 +34,7 @@ import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf } from "./cars.js";
 import { pointsText, multText } from "./chain.js";
+import { ghostKeyOf, GHOST_ON_KEY, unpackGhost } from "./runghost.js";
 import { UNLOCKS_KEY, cleanUnlocks, emptyUnlocks, isOpen, openTierOf, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, MARKS, TEST_S, TEST_MULT, TRUCK_STARS, testWaveOf } from "./unlocks.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
@@ -636,6 +637,15 @@ export default function Game() {
   const looksRef = useRef(false);
   useEffect(() => { let off = false; readJSON(LOOKS_KEY, false).then((v) => { if (!off && v === true) looksRef.current = true; }).catch(() => {}); return () => { off = true; }; }, []);
   const pickLooks = (v) => { looksRef.current = v; writeJSON(LOOKS_KEY, v).catch(() => {}); };
+  /* THE GHOST OF YOUR BEST RUN (runghost.js): each car's, read once on mount through src/storage.js and replaced when a run beats the car's best; shown unless the player switched it off (a stored false). */
+  const ghostsRef = useRef({}), ghostOnRef = useRef(true);
+  useEffect(() => {
+    let off = false;
+    readJSON(GHOST_ON_KEY, true).then((v) => { if (!off && v === false) ghostOnRef.current = false; }).catch(() => {});
+    CAR_IDS.forEach((id) => readJSON(ghostKeyOf(id), null).then((v) => { const g = unpackGhost(v, id); if (!off && g) ghostsRef.current[id] = g; }).catch(() => {}));
+    return () => { off = true; };
+  }, []);
+  const pickGhostOn = (v) => { ghostOnRef.current = v; writeJSON(GHOST_ON_KEY, v).catch(() => {}); };
   useEffect(() => { let off = false; readJSON(RASTER_KEY, true).then((v) => { if (!off && v === false) setRaster(false); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickRaster = (v) => { setRaster(v); writeJSON(RASTER_KEY, v).catch(() => {}); };
   /* THE TRUCK'S LOOK (14 December): the Blender model or the boxes, remembered; the model's loader is imported only here, in the browser, and only once the 3D look is possible. */
@@ -730,7 +740,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
-      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, looks: looksRef.current, onLooks: pickLooks, onEnd: (v) => {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, looks: looksRef.current, onLooks: pickLooks, ghost: ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, onEnd: (v, run) => {
         /* A TEST DRIVE (unlocks.js) keeps no best and is one try: AGAIN from its watch goes to the result card instead. */
         const test = testRef.current;
         if (test != null) {
@@ -744,7 +754,13 @@ export default function Game() {
         const nb = betterBest(best, v.score);
         const opened = newlyOpen(openTierOf(bests, unlocks), openTierOf({ ...bests, [car]: nb }, unlocks));   // the best is the SCORE (slice 31, chain.js)
         /* THE STORED BEST IS READ AGAIN BEFORE IT IS WRITTEN (code review, 13 December): `best` is 0 when the read on mount failed, and a lower score then overwrote the real best. A read that fails now writes nothing. */
-        if (nb !== best) { setBests((b) => ({ ...b, [car]: nb })); readJSON(scoreKeyOf(car), null).then((was) => (Number.isFinite(was) && was >= nb ? null : writeJSON(scoreKeyOf(car), nb))).catch(() => {}); }
+        /* The run's path goes with its best (runghost.js): held at once, so AGAIN races it straight away, and stored only where the score is, so the stored ghost is always the stored best's. */
+        if (nb !== best) {
+          setBests((b) => ({ ...b, [car]: nb }));
+          const path = run?.ghost ?? null, ghostCar = car, g = path ? unpackGhost(path, car) : null;
+          if (g) ghostsRef.current[car] = g;
+          readJSON(scoreKeyOf(car), null).then((was) => (Number.isFinite(was) && was >= nb ? null : Promise.all([writeJSON(scoreKeyOf(ghostCar), nb), g ? writeJSON(ghostKeyOf(ghostCar), path) : null]))).catch(() => {});
+        }
         /* AGAIN from the watch after a crash (watch.js): the best is kept as above, and a fresh run starts at once, with no end card. */
         if (opened.length) v = { ...v, again: false };   // a run that opened a tier shows its card first
         if (v.again) { playEndless(car); return; }
