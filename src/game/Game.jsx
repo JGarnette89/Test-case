@@ -33,7 +33,7 @@ import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig } from "./cars.js";
-import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanUpgrades, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, priceOf, buy, creditsFor, BAR_OF, G, upgradable } from "./upgrades.js";
+import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanUpgrades, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, priceOf, buy, creditsFor, creditsFromSearch, BAR_OF, G, upgradable } from "./upgrades.js";
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { pointsText, multText } from "./chain.js";
 import { UNLOCKS_KEY, cleanUnlocks, emptyUnlocks, isOpen, openTierOf, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, MARKS, TEST_S, TEST_MULT, TRUCK_STARS, testWaveOf } from "./unlocks.js";
@@ -774,7 +774,11 @@ export default function Game() {
   useEffect(() => {
     let off = false;
     readJSON(UPGRADES_KEY, null).then((v) => { if (!off) setUpgrades(cleanUpgrades(v)); }).catch(() => {});
-    readJSON(CREDITS_KEY, 0).then((v) => { if (!off) setCredits(cleanCredits(v)); }).catch(() => {});
+    readJSON(CREDITS_KEY, 0).then((v) => {
+      if (off) return;
+      const had = cleanCredits(v), top = creditsFromSearch(typeof window !== "undefined" ? window.location?.search : "");   // ?credits=N tops the purse up for testing
+      if (top != null && top > had) { setCredits(top); writeJSON(CREDITS_KEY, top).catch(() => {}); } else setCredits(had);
+    }).catch(() => {});
     return () => { off = true; };
   }, []);
   /* A run's credits, banked when it ends. */

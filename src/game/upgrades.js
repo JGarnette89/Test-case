@@ -95,6 +95,11 @@ export function buy(all, credits, id, slot) {
 }
 /* What a run's score earns. */
 export const creditsFor = (score) => (Number.isFinite(score) && score > 0 ? Math.floor(score / CREDIT_PER) : 0);
+/* FOR TESTING, as ?cars=all is (unlocks.js): the page opened with ?credits=N tops this device's purse up to N credits (never lowers it), at most 100,000; null when the address says nothing. */
+export function creditsFromSearch(search) {
+  const m = /[?&]credits=(\d{1,6})\b/.exec(search ?? "");
+  return m ? Math.min(100000, Number(m[1])) : null;
+}
 
 /* THE SHOWCASE'S NUMBERS: top speed (km/h), 0-100 (s), the stop from 100 km/h at full brake (m, the sim's own car, no reaction: lowcam.js stopDistance less the reaction run), and grip (g). */
 export const G = 9.81;

@@ -67,6 +67,7 @@ console.log("2. the purse");
 const p = (id, slot, n) => U.priceOf(id, { ...U.noUps(), [slot]: n }, slot);
 check(CAR_IDS.every((id) => p(id, "engine", 0) < p(id, "engine", 1) && p(id, "engine", 1) < p(id, "engine", 2) && p(id, "engine", 3) === null), "prices rise by level, and a full slot has none");
 check(TIERS.every((_, t) => t === 0 || p(of(t, "speed").id, "brakes", 0) > p(of(t - 1, "speed").id, "brakes", 0)), `and by tier (${TIERS.map((_, t) => p(of(t, "speed").id, "brakes", 0)).join(", ")} credits for a first level)`);
+check(U.creditsFromSearch("?cars=all&credits=5000") === 5000 && U.creditsFromSearch("?credits=999999") === 100000 && U.creditsFromSearch("?credits=-5") === null && U.creditsFromSearch("") === null, "?credits=N tops the purse up for testing, at most 100,000");
 check(U.creditsFor(5432) === 543 && U.creditsFor(0) === 0 && U.creditsFor(NaN) === 0 && U.creditsFor(-3) === 0, "a run's credits: 1 for every 10 points");
 const b1 = U.buy({}, 1000, "hatch", "engine");
 check(b1 && b1.credits === 850 && b1.upgrades.hatch.engine === 1 && b1.upgrades.hatch.brakes === 0, "buying takes the price and adds the level");
