@@ -6,18 +6,22 @@
         the loop has no seam.
      3. THE GEARBOX: at full throttle from rest to the car's top the revs stay between idle and redline, the gear only climbs, every gear is used once, and at the top the revs are near the redline;
         cruising at a steady speed it does not hunt between gears.
+     3b. THE ENGINE AS HEARD (17 December, Jay: "gear shifts ... would make changing speeds sound alive, instead of the car staying in one gear the whole time"): each upshift under load is heard (the throttle
+        cut to nothing, then the revs falling at least 15%), flooring it at a cruise kicks down with a blip that raises the revs, Hartwell and Rhenwerk pop on a lift (Rhenwerk's crackles quicker and higher,
+        Hartwell's lower and bigger) and Aurenheim hisses instead, and only Hartwell has the supercharger, only Aurenheim the turbo, only Rhenwerk the cam, which comes on with the revs.
      4. THE SOUND BUTTON on the pause screen: on the 44 px floor, on the screen and clear of RESUME, RESTART and QUIT on a 360 and a 412 px phone.
      5. THE SPEAKER (audio.js, against a stand-in AudioContext that records what is asked of it): nothing before the context runs (a press); the engine follows the revs; a honk sounds the make's horn once,
         never twice for one honk and never while paused; pause and mute silence it and the mute is stored; the crash winds the engine down; the turbo whistles under boost and hisses when let go; a car with no voice
         makes no engine.
      6. THE HOOKS (source text): HighwayRun.js feeds a frame, disposes at the stop, and takes the button and M.
    Sabotaged when written (16 December): the V8's pulses made even (section 2's lumpy line caught it), and the honk check made to forget the last honk (section 5's "once" line caught it).
+   Sabotaged again (17 December): the pops' rate set to nothing (the lift lines in 3b and the crackle line in 5 caught it), and the kickdown as first written never fired for the six or the four (3b's kickdown line caught it).
    Usage: node tools/verify-sound.mjs
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
 import { readFileSync } from "node:fs";
 import { CARS, CHOICE_IDS, RIG_ID } from "../src/game/cars.js";
-import { VOICES, voiceOf, engineCycle, gearSpeeds, newBox, boxStep, throttleOf, soundRect, REF_RPM, MUTE_KEY } from "../src/game/sound.js";
+import { VOICES, voiceOf, engineCycle, gearSpeeds, newBox, boxStep, newEngine, engineStep, rpmIn, throttleOf, soundRect, REF_RPM, MUTE_KEY } from "../src/game/sound.js";
 import { pauseMenuRects } from "../src/game/pause.js";
 
 let failed = 0;
@@ -68,6 +72,42 @@ for (const id of Object.keys(want)) {
     for (let n = 0; n < 200; n++) { const s = boxStep(b, voice, sp, kmh / 3.6, 0.35, DT); b = s.box; if (n === 40) before = b.shifts; }
     check(b.shifts === before, `cruising at ${kmh} km/h it settles in a gear and does not hunt (gear ${b.gear + 1})`);
   }
+}
+console.log("3b. THE ENGINE AS HEARD");
+for (const id of Object.keys(want)) {
+  const car = CARS[id], voice = voiceOf(car), sp = gearSpeeds(voice, car.top);
+  /* a run at full throttle from 30 km/h: the speed rises by the car's own launch, a little under its A0 */
+  let e = newEngine(), v = 30 / 3.6, ups = [], open = null, prev = null;
+  for (let n = 0; n < 2400 && v < car.top * 0.97; n++) {
+    const s = engineStep(e, voice, sp, v, 1, 1 / 60);
+    if (s.events.some((x) => x.kind === "up")) open = { from: prev.rpm, minLoad: 1, minRpm: Infinity, t: 0 };
+    if (open) { open.minLoad = Math.min(open.minLoad, s.load); open.minRpm = Math.min(open.minRpm, s.rpm); open.t += 1 / 60; if (open.t > voice.shift.cut + 6 * voice.shift.drop) { ups.push(open); open = null; } }
+    prev = s; v += Math.min(car.A0, car.P / Math.max(v, 1)) * 0.55 / 60;
+  }
+  check(ups.length >= voice.gears - 2 && ups.every((u) => u.minLoad < 0.1 && u.minRpm < 0.85 * u.from), `${voice.brand}: ${ups.length} upshifts heard on the way up, each with the throttle cut (lowest ${ups.map((u) => u.minLoad.toFixed(2)).join(", ")}) and the revs falling ${ups.map((u) => Math.round(100 * (1 - u.minRpm / u.from)) + "%").join(", ")}`);
+  /* cruise at 100 km/h, then floor it */
+  e = newEngine(); let s0 = null;
+  for (let n = 0; n < 300; n++) s0 = engineStep(e, voice, sp, 100 / 3.6, 0.3, 1 / 60);
+  let down = false, peak = 0;
+  for (let n = 0; n < 30; n++) { const s = engineStep(e, voice, sp, 100 / 3.6, 1, 1 / 60); down ||= s.events.some((x) => x.kind === "down"); peak = Math.max(peak, s.rpm); }
+  check(down && peak > 1.15 * s0.rpm, `floored at a 100 km/h cruise it kicks down: ${Math.round(s0.rpm)} rpm in gear ${s0.gear + 1} to a peak of ${Math.round(peak)}`);
+  /* a lift at high revs */
+  e = newEngine(); let pops = 0, hiss = 0, sizes = [];
+  for (let n = 0; n < 120; n++) engineStep(e, voice, sp, 120 / 3.6, 1, 1 / 60);
+  for (let n = 0; n < 120; n++) { const s = engineStep(e, voice, sp, 120 / 3.6, 0, 1 / 60); for (const x of s.events) { if (x.kind === "pop") { pops++; sizes.push(x.size); } if (x.kind === "hiss") hiss++; } }
+  if (voice.pops) check(pops >= 4 && hiss === 0, `${voice.brand}: a lift at speed pops ${pops} times in two seconds`);
+  else check(pops === 0 && hiss >= 1, `${voice.brand}: a lift under boost hisses (${hiss}) and does not pop`);
+  e = newEngine(); let quiet = 0;
+  for (let n = 0; n < 240; n++) quiet += engineStep(e, voice, sp, 100 / 3.6, 0.3, 1 / 60).events.filter((x) => x.kind === "pop" || x.kind === "hiss").length;
+  check(quiet === 0, `${voice.brand}: a steady cruise makes no pops or hisses`);
+}
+check(VOICES.handling.pops.rate > VOICES.speed.pops.rate && VOICES.handling.pops.hz > 4 * VOICES.speed.pops.hz && VOICES.speed.pops.dur > 2 * VOICES.handling.pops.dur, "Rhenwerk crackles quicker and higher, Hartwell bangs lower and longer");
+check(!!VOICES.speed.supercharger && !VOICES.braking.supercharger && !VOICES.handling.supercharger && !!VOICES.braking.turbo && !VOICES.speed.turbo && !VOICES.handling.turbo && !!VOICES.handling.cam && !VOICES.speed.cam && !VOICES.braking.cam, "the supercharger is Hartwell's, the turbo Aurenheim's, the cam Rhenwerk's");
+{
+  const voice = VOICES.handling, sp = gearSpeeds(voice, CARS.citycar.top), e = newEngine(); let lo = null, hi = null;
+  for (let n = 0; n < 200; n++) lo = engineStep(e, voice, sp, 40 / 3.6, 0.2, 1 / 60);
+  for (let n = 0; n < 200; n++) hi = engineStep(e, voice, sp, rpmIn(voice, sp, 2, 0) && 0.97 * sp[2], 1, 1 / 60);
+  check(!lo.cam && hi.cam, `Rhenwerk's cam is off at ${Math.round(lo.rpm)} rpm and on at ${Math.round(hi.rpm)} rpm`);
 }
 check(throttleOf(1) === 1 && throttleOf(0) === 0 && throttleOf(-1) === 0 && throttleOf(0.56) > 0.45 && throttleOf(0.56) < 0.55, "the throttle is the slider's top half above the coasting band, none on the brake");
 
@@ -121,6 +161,9 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   check(engine.gain.target > VOICES.speed.level[0] + 0.05, `under load the engine is louder than at idle (${engine.gain.target.toFixed(3)} against ${VOICES.speed.level[0]})`);
 
   let o = count("osc");
+  const whine = made.find((n) => n.kind === "osc" && n.type === "triangle");
+  check(!!whine && whine.frequency.target > 1000, `the supercharger whines with the revs (${whine ? Math.round(whine.frequency.target) : "no"} Hz)`);
+  o = count("osc");
   s.frame(st({ honkAt: 5 }));
   check(count("osc", 0) - o === VOICES.speed.horn.tones.length * VOICES.speed.horn.toots.length, `a honk sounds the Hartwell horn (${VOICES.speed.horn.tones.join(" and ")} Hz)`);
   o = count("osc");
@@ -157,7 +200,7 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   const quiet = run("wagon"), q0 = made.length;
   for (let n = 0; n < 120; n++) quiet.frame(st({ v: 22, throttle: 0.05 }));
   quiet.frame(st({ v: 22, throttle: 0 }));
-  check(count("source", q0) === 1, "with no boost built, letting go makes no hiss (only the engine's loop)");
+  check(count("source", q0) === 2, "with no boost built, letting go makes no hiss (only the engine's loop and the turbo's air)");
   s.dispose(); quiet.dispose();
 }
 {
@@ -165,6 +208,9 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   for (let n = 0; n < 60; n++) s.frame(st({ v: 14, throttle: 1 }));
   const hp = made.slice(from).find((n) => n.kind === "filter" && n.type === "highpass");
   check(!!hp, "the Rhenwerk has its scream band");
+  const p0 = count("source", from);
+  for (let n = 0; n < 120; n++) s.frame(st({ v: 33, throttle: 0 }));
+  check(count("source", from) - p0 >= 4, `a lift at speed crackles on the speaker (${count("source", from) - p0} bursts)`);
   s.frame(st({ honkAt: 3 }));
   check(count("osc", from) === VOICES.handling.horn.toots.length, `its horn is a double toot (${VOICES.handling.horn.toots.length} toots)`);
   s.dispose();

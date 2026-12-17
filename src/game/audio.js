@@ -5,7 +5,7 @@
    starts a run is the one that lets it sound. Where there is no Web Audio (Node, the checks) everything here is a quiet no-op.
    THE MUTE is kept through src/storage.js and holds across runs and reloads.
    ===================================================================== */
-import { voiceOf, gearSpeeds, newBox, boxStep, engineCycle, REF_RPM, MUTE_KEY } from "./sound.js";
+import { voiceOf, gearSpeeds, newEngine, engineStep, engineCycle, REF_RPM, MUTE_KEY } from "./sound.js";
 import { readJSON, writeJSON } from "../storage.js";
 
 const AC = typeof globalThis !== "undefined" ? globalThis.AudioContext ?? globalThis.webkitAudioContext ?? null : null;
@@ -69,7 +69,7 @@ export function playHorn(c, dest, horn, at = c.currentTime) {
 export function carSound(car) {
   const voice = voiceOf(car);
   const speeds = voice ? gearSpeeds(voice, car.top) : null;
-  let box = newBox(), g = null, lastHonk, load = 0, boost = 0, highAt = -1e9, clock = 0, dead = false, gone = false, pausedNow = false;
+  let eng = newEngine(), g = null, lastHonk, dead = false, gone = false, pausedNow = false;
   const r = {
     level() { if (g) g.master.gain.setTargetAtTime(muted || pausedNow ? 0 : 1, g.c.currentTime, 0.04); },
     toggleMute() { return setMuted(!muted); },
@@ -82,7 +82,6 @@ export function carSound(car) {
       if (!c || c.state !== "running") return;
       if (!g) build(c);
       const now = c.currentTime, dt = clamp(s.dt ?? 0, 0, 0.1);
-      clock += dt;
       if (!!s.paused !== pausedNow) { pausedNow = !!s.paused; r.level(); }
       if (honked && !s.paused && !s.ended && voice) playHorn(c, g.master, voice.horn);
       if (!voice || dead || s.paused) return;
@@ -90,50 +89,62 @@ export function carSound(car) {
         dead = true;
         g.src.playbackRate.setTargetAtTime(g.src.playbackRate.value * 0.35, now, 0.25);
         g.engine.gain.setTargetAtTime(0, now, 0.22);
-        if (g.whistle) g.whistleGain.gain.setTargetAtTime(0, now, 0.1);
+        for (const k of ["whistleGain", "whooshGain", "whineGain"]) g[k]?.gain.setTargetAtTime(0, now, 0.1);
         return;
       }
-      const step = boxStep(box, voice, speeds, Math.max(0, s.v ?? 0), s.throttle ?? 0, dt);
-      box = step.box;
-      const want = step.cut ? 0 : s.throttle ?? 0;
-      load += (want - load) * clamp(dt / 0.08);
-      const u = clamp((step.rpm - voice.idle) / (voice.redline - voice.idle));
-      g.src.playbackRate.setTargetAtTime(step.rpm / REF_RPM, now, 0.045);
-      g.pre.gain.setTargetAtTime(voice.drive[0] + (voice.drive[1] - voice.drive[0]) * load, now, 0.05);
-      g.lp.frequency.setTargetAtTime(voice.lp[0] + voice.lp[1] * load + voice.lp[2] * u, now, 0.05);
-      g.engine.gain.setTargetAtTime(voice.level[0] + voice.level[1] * load + voice.level[2] * u, now, 0.05);
-      if (voice.roar) g.extra.gain.setTargetAtTime(voice.roar.gain * load * Math.pow(clamp((u - 0.4) / 0.55), 1.5), now, 0.06);
-      if (voice.scream) g.extra.gain.setTargetAtTime(voice.scream.gain * (0.35 + 0.65 * load) * Math.pow(clamp((u - voice.scream.from) / (1 - voice.scream.from)), 2), now, 0.05);
+      const st = engineStep(eng, voice, speeds, Math.max(0, s.v ?? 0), s.throttle ?? 0, dt), load = st.load, u = st.u;
+      g.src.playbackRate.setTargetAtTime(st.rpm / REF_RPM, now, 0.012);
+      g.pre.gain.setTargetAtTime(voice.drive[0] + (voice.drive[1] - voice.drive[0]) * load, now, 0.02);
+      const cam = voice.cam && st.cam ? voice.cam : null;
+      g.lp.frequency.setTargetAtTime(voice.lp[0] + voice.lp[1] * load + voice.lp[2] * u + (cam ? cam.lp : 0), now, 0.02);
+      g.engine.gain.setTargetAtTime(voice.level[0] + voice.level[1] * load + voice.level[2] * u, now, 0.02);
+      if (voice.roar) g.extra.gain.setTargetAtTime(voice.roar.gain * load * Math.pow(clamp((u - 0.4) / 0.55), 1.5), now, 0.03);
+      if (voice.scream) g.extra.gain.setTargetAtTime(voice.scream.gain * (0.35 + 0.65 * load) * Math.pow(clamp((u - voice.scream.from) / (1 - voice.scream.from)), 2) + (cam ? cam.gain * (0.4 + 0.6 * load) : 0), now, 0.02);
+      if (voice.supercharger) {
+        g.whine.frequency.setTargetAtTime(st.rpm * voice.supercharger.ratio, now, 0.012);
+        g.whineGain.gain.setTargetAtTime(voice.supercharger.gain * Math.pow(load, 1.2) * (0.3 + 0.7 * u), now, 0.03);
+      }
       if (voice.turbo) {
-        const T = voice.turbo, aim = (s.throttle ?? 0) * clamp((u - 0.15) / 0.45);
-        boost += (aim - boost) * clamp(dt / (aim > boost ? T.spool : T.unspool));
-        g.whistle.frequency.setTargetAtTime(T.whistleLo + (T.whistleHi - T.whistleLo) * boost, now, 0.06);
-        g.whistleGain.gain.setTargetAtTime(T.whistle * Math.pow(boost, 1.5), now, 0.06);
-        if ((s.throttle ?? 0) > 0.5) highAt = clock;
-        else if ((s.throttle ?? 0) < 0.15 && boost > 0.35 && clock - highAt < 0.5) { hiss(c, T.hiss * boost); boost *= 0.3; highAt = -1e9; }   // the blow-off valve
+        const T = voice.turbo;
+        g.whistle.frequency.setTargetAtTime(T.whistleLo + (T.whistleHi - T.whistleLo) * st.boost, now, 0.05);
+        g.whistleGain.gain.setTargetAtTime(T.whistle * Math.pow(st.boost, 1.4), now, 0.05);
+        g.whooshF.frequency.setTargetAtTime(700 + 2600 * st.boost, now, 0.05);
+        g.whooshGain.gain.setTargetAtTime(T.whoosh * st.boost * (0.3 + 0.7 * load), now, 0.05);
+      }
+      for (const e of st.events) {
+        if (e.kind === "pop") pop(c, e.size);
+        else if (e.kind === "hiss") hiss(c, e.size);
       }
     },
     dispose() {
       if (gone) return;
       gone = true; live.delete(r);
       if (!g) return;
-      const { c, master, src, whistle } = g;
+      const { c, master } = g;
       master.gain.setTargetAtTime(0, c.currentTime, 0.05);
-      setTimeout(() => { try { src.stop(); whistle?.stop(); master.disconnect(); } catch { /* gone already */ } }, 400);
+      setTimeout(() => { for (const n of g.loops) { try { n.stop(); } catch { /* gone already */ } } try { master.disconnect(); } catch { /* gone already */ } }, 400);
     },
   };
+  /* The blow-off valve's hiss. */
   function hiss(c, amount) {
     const src = c.createBufferSource(), bp = c.createBiquadFilter(), env = c.createGain(), t = c.currentTime;
     src.buffer = noise(c); bp.type = "bandpass"; bp.Q.value = 0.9;
     bp.frequency.setValueAtTime(3200, t); bp.frequency.exponentialRampToValueAtTime(1300, t + 0.4);
     env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(amount, t + 0.02); env.gain.exponentialRampToValueAtTime(0.0005, t + 0.45);
-    src.connect(bp); bp.connect(env); env.connect(g.master); src.start(t); src.stop(t + 0.5);
+    src.connect(bp); bp.connect(env); env.connect(g.master); src.start(t, Math.random() * 0.5); src.stop(t + 0.5);
+  }
+  /* A pop or crackle in the exhaust: a burst of noise in the make's own band (Hartwell's low bang, Rhenwerk's sharp crack). */
+  function pop(c, size) {
+    const P = voice.pops, src = c.createBufferSource(), bp = c.createBiquadFilter(), env = c.createGain(), t = c.currentTime + Math.random() * 0.012;
+    src.buffer = noise(c); bp.type = "bandpass"; bp.Q.value = P.q; bp.frequency.value = P.hz * (0.8 + 0.45 * Math.random());
+    env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(P.gain * size, t + 0.002); env.gain.exponentialRampToValueAtTime(0.0005, t + P.dur * (0.7 + 0.6 * size));
+    src.connect(bp); bp.connect(env); env.connect(g.master); src.start(t, Math.random() * 0.8); src.stop(t + P.dur * 1.5 + 0.02);
   }
   function build(c) {
     const master = c.createGain();
     master.gain.value = muted ? 0 : 1;
     master.connect(c.destination);
-    g = { c, master };
+    g = { c, master, loops: [] };
     live.add(r);
     if (!voice) return;
     const src = c.createBufferSource(), pre = c.createGain(), shaper = c.createWaveShaper(), lp = c.createBiquadFilter(), engine = c.createGain();
@@ -143,6 +154,7 @@ export function carSound(car) {
     pre.gain.value = voice.drive[0]; engine.gain.value = 0;
     src.connect(pre); pre.connect(shaper); shaper.connect(lp); lp.connect(engine); engine.connect(master);
     Object.assign(g, { src, pre, lp, engine });
+    g.loops.push(src);
     if (voice.roar || voice.scream) {   // the make's signature band, on the clipped engine
       const f = c.createBiquadFilter(), extra = c.createGain();
       if (voice.roar) { f.type = "bandpass"; f.frequency.value = voice.roar.hz; f.Q.value = voice.roar.q; } else { f.type = "highpass"; f.frequency.value = voice.scream.hz; f.Q.value = 0.8; }
@@ -150,11 +162,23 @@ export function carSound(car) {
       shaper.connect(f); f.connect(extra); extra.connect(engine);
       g.extra = extra;
     }
-    if (voice.turbo) {
-      const whistle = c.createOscillator(), whistleGain = c.createGain();
+    if (voice.supercharger) {   // the blower's whine: two close tones, pitch with the revs
+      const whine = c.createOscillator(), whine2 = c.createOscillator(), bp = c.createBiquadFilter(), whineGain = c.createGain();
+      whine.type = "triangle"; whine2.type = "sine"; whine2.detune.value = 1200 + 8;
+      bp.type = "bandpass"; bp.frequency.value = 2400; bp.Q.value = 0.6; whineGain.gain.value = 0;
+      whine.connect(bp); whine2.connect(bp); bp.connect(whineGain); whineGain.connect(master);
+      whine.start(); whine2.start();
+      g.whine = { frequency: { setTargetAtTime: (v, t, k) => { whine.frequency.setTargetAtTime(v, t, k); whine2.frequency.setTargetAtTime(v, t, k); } } };
+      g.whineGain = whineGain; g.loops.push(whine, whine2);
+    }
+    if (voice.turbo) {   // the turbo: its whistle, and the rush of air as it spools
+      const whistle = c.createOscillator(), whistleGain = c.createGain(), air = c.createBufferSource(), whooshF = c.createBiquadFilter(), whooshGain = c.createGain();
       whistle.type = "sine"; whistle.frequency.value = voice.turbo.whistleLo; whistleGain.gain.value = 0;
       whistle.connect(whistleGain); whistleGain.connect(master); whistle.start();
-      Object.assign(g, { whistle, whistleGain });
+      air.buffer = noise(c); air.loop = true; whooshF.type = "bandpass"; whooshF.Q.value = 1.2; whooshF.frequency.value = 700; whooshGain.gain.value = 0;
+      air.connect(whooshF); whooshF.connect(whooshGain); whooshGain.connect(master); air.start();
+      Object.assign(g, { whistle, whistleGain, whooshF, whooshGain });
+      g.loops.push(whistle, air);
     }
     src.start();
   }

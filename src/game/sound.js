@@ -8,6 +8,11 @@
    - RHENWERK (handling): a high-revving four, raspy, that screams near its redline.
    Art is built in code (GAME.md): no recordings. Every number here is [invented, for Jay] unless marked otherwise; they are tuned by ear and Jay's ear rules.
 
+   SECOND PASS (Jay, 17 December: "we are missing a lot of sound that bring character to each vehicle. Exhaust sounds, turbo spool/supercharger whine and gear shifts for example would make changing speeds sound alive,
+   instead of the car staying in one gear the whole time and droning on"): each shift is heard (the throttle cut and the revs falling on an upshift, a blip on a downshift, a kickdown when the throttle is floored),
+   the exhaust pops and crackles on a lift and a hard upshift, Hartwell's supercharger whines with the revs, Aurenheim's turbo spools louder and hisses on the shift, and Rhenwerk's cam comes on near the top.
+   engineStep below is that behaviour as arithmetic: what the speaker hears and when (audio.js turns its events into sound).
+
    THE ENGINE'S PITCH comes from a gearbox that exists only for the sound: the sim has no gears (sim/player.js), so the revs are DERIVED from the car's own speed and a virtual set of ratios spanning
    the car's own top speed (cars.js `top`), and the load from the throttle the player holds (the slider's throttle half). Nothing here feeds back into the drive.
    ===================================================================== */
@@ -29,13 +34,17 @@ export const VOICES = Object.freeze({
     amps: [1.0, 0.42, 0.86, 0.55, 0.97, 0.38, 0.8, 0.6], offsets: [0, 0.09, -0.05, 0.11, 0, -0.08, 0.06, -0.1],
     ring: 1.6, decay: 0.42, grit: 0.28, drive: [1.6, 3.4], lp: [420, 900, 1700], level: [0.11, 0.1, 0.07],
     roar: { hz: 620, q: 1.1, gain: 0.55 },
+    shift: { cut: 0.2, drop: 0.07, blip: 0.14 },   // a lazy manual: a long lift, the revs sag slowly
+    pops: { hz: 240, q: 1.4, dur: 0.11, rate: 6, len: 1.4, gain: 0.3, bark: 1 },   // big low bangs on the overrun, one on a hard upshift
+    supercharger: { ratio: 0.6, gain: 0.03 },   // the blower's whine, Hz per rpm
     horn: { tones: [262, 330], wave: "sawtooth", lp: 1900, gain: 0.16, toots: [[0, 0.55]] },
   }),
   braking: Object.freeze({
     brand: "Aurenheim", engine: "turbo six", cyl: 6, idle: 780, redline: 6800, gears: 6, firstKmh: 50,
     amps: [1, 1, 1, 1, 1, 1], offsets: [0, 0, 0, 0, 0, 0],
     ring: 2.4, decay: 0.3, grit: 0.06, drive: [1.1, 1.8], lp: [520, 700, 1300], level: [0.1, 0.08, 0.07],
-    turbo: { whistleLo: 2400, whistleHi: 6200, whistle: 0.03, spool: 0.75, unspool: 0.35, hiss: 0.16 },
+    turbo: { whistleLo: 2200, whistleHi: 6400, whistle: 0.06, whoosh: 0.05, spool: 0.7, unspool: 0.35, hiss: 0.18, shiftHiss: 0.1 },
+    shift: { cut: 0.07, drop: 0.03, blip: 0.1 },   // quick and smooth, a hiss of the blow-off valve on each shift under boost
     horn: { tones: [435, 548], wave: "square", lp: 2600, gain: 0.11, toots: [[0, 0.45]] },
   }),
   handling: Object.freeze({
@@ -43,6 +52,9 @@ export const VOICES = Object.freeze({
     amps: [1, 0.94, 1, 0.94], offsets: [0, 0.02, 0, -0.02],
     ring: 3.6, decay: 0.24, grit: 0.45, drive: [2.2, 4.5], lp: [900, 1200, 3200], level: [0.085, 0.08, 0.08],
     scream: { hz: 2100, from: 0.62, gain: 0.7 },
+    cam: { at: 0.6, lp: 1400, gain: 0.25 },   // the second cam profile: above this share of the rev range the note hardens at once
+    shift: { cut: 0.11, drop: 0.035, blip: 0.1 },   // snappy, with a crackle on a hard upshift
+    pops: { hz: 1500, q: 0.9, dur: 0.04, rate: 13, len: 1.0, gain: 0.17, bark: 0.25 },   // sharp, fast crackles on the overrun
     horn: { tones: [588], wave: "square", lp: 3200, gain: 0.12, toots: [[0, 0.11], [0.17, 0.2]] },
   }),
 });
@@ -65,7 +77,7 @@ export const rpmIn = (voice, speeds, gear, v) => Math.max(voice.idle, (v / speed
 /* Where it shifts, as a share of the redline: up late under full throttle and early when cruising; down when the revs sag, sooner under throttle (a kickdown). */
 const lerp = (a, b, u) => a + (b - a) * u;
 export const upAt = (throttle) => lerp(0.5, 0.9, throttle);
-export const downAt = (throttle) => lerp(0.3, 0.52, throttle);
+export const downAt = (throttle) => lerp(0.3, 0.7, throttle);   // floored, it kicks down a gear or two (17 December: "instead of the car staying in one gear")
 export const SHIFT_CUT = 0.16;   // s the throttle is lifted for an upshift under load
 export const newBox = () => ({ gear: 0, cut: 0, shifts: 0 });
 /* One step of the gearbox: { box, rpm, cut } where `cut` is true while an upshift lifts the throttle. In first, at a crawl, the clutch slips and the revs rise with the throttle. */
@@ -74,7 +86,7 @@ export function boxStep(box, voice, speeds, v, throttle, dt) {
   const n = speeds.length;
   if (gear < n - 1 && rpmIn(voice, speeds, gear, v) > upAt(throttle) * voice.redline) { gear++; shifts++; if (throttle > 0.3) cut = SHIFT_CUT; }
   else {
-    while (gear > 0 && rpmIn(voice, speeds, gear, v) < downAt(throttle) * voice.redline && rpmIn(voice, speeds, gear - 1, v) < 0.92 * upAt(throttle) * voice.redline) { gear--; shifts++; }
+    while (gear > 0 && rpmIn(voice, speeds, gear, v) < downAt(throttle) * voice.redline && rpmIn(voice, speeds, gear - 1, v) < 0.97 * upAt(throttle) * voice.redline) { gear--; shifts++; }
   }
   let rpm = rpmIn(voice, speeds, gear, v);
   if (gear === 0) rpm = Math.max(rpm, voice.idle + throttle * 0.38 * (voice.redline - voice.idle));
@@ -118,3 +130,51 @@ export const SOUND_BUTTON = Object.freeze({ w: 128, h: 44 });
 export const soundRect = (size) => ({ kind: "sound", x: size.w - PAUSE_BUTTON.margin - SOUND_BUTTON.w, y: PAUSE_BUTTON.y, w: SOUND_BUTTON.w, h: SOUND_BUTTON.h });
 export const soundLabel = (muted) => (muted ? "SOUND OFF" : "SOUND ON");
 export const MUTE_KEY = "yourturn.sound.muted";
+
+/* THE ENGINE AS HEARD (17 December). One step: the gearbox, then what a listener hears of it. `rpm` is the revs heard (they hang through an upshift's lift and then fall to the new gear, flare on a downshift's blip),
+   `load` the throttle heard (nothing through the lift, a stab on the blip), `boost` the turbo's, `cam` Rhenwerk's second cam, and `events` the one-shots this step: { kind: "up" | "down" | "pop" | "hiss", size }. */
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+export function newEngine(seed = 11) { return { box: newBox(), aud: null, load: 0, shift: null, boost: 0, highAt: -1e9, clock: 0, over: 0, burst: 0, cam: false, rnd: mulberry(seed) }; }
+export function engineStep(e, voice, speeds, v, throttle, dt) {
+  const ev = [], S = voice.shift, P = voice.pops, T = voice.turbo, span = voice.redline - voice.idle;
+  e.clock += dt;
+  const was = e.box.gear, st = boxStep(e.box, voice, speeds, v, throttle, dt), R = st.rpm;
+  e.box = st.box;
+  if (e.aud == null) e.aud = R;
+  if (st.box.gear > was) { const loaded = throttle > 0.3; e.shift = { kind: "up", t: 0, from: e.aud, loaded }; ev.push({ kind: "up", size: loaded ? 1 : 0.3 }); }
+  else if (st.box.gear < was) { e.shift = { kind: "down", t: 0 }; ev.push({ kind: "down", size: 1 }); }
+  let want = throttle, aim = R, tau = 0.05;
+  if (e.shift?.kind === "up") {
+    const t = (e.shift.t += dt);
+    if (t < S.cut) { want = 0; aim = e.shift.from * (1 - (0.06 * t) / S.cut); tau = 0.02; }   // the lift: the revs hang and begin to sag
+    else { tau = S.drop; if (t > S.cut + 5 * S.drop) e.shift = null; }   // the clutch bites: the revs fall to the new gear
+    if (t >= S.cut && t - dt < S.cut && e.shift?.loaded) {   // the bark as the throttle comes back
+      if (P) { ev.push({ kind: "pop", size: P.bark >= 1 ? 1 : 0.6 }); if (P.bark < 1) e.burst = P.bark; }
+      if (T && e.boost > 0.3) { ev.push({ kind: "hiss", size: T.shiftHiss * e.boost }); e.boost *= 0.6; }
+    }
+  } else if (e.shift?.kind === "down") {
+    const t = (e.shift.t += dt);
+    if (t < S.blip) { want = Math.max(want, 0.75); aim = R * 1.08; tau = 0.03; } else e.shift = null;   // the blip that matches the revs
+  }
+  e.aud += (aim - e.aud) * clamp01(dt / tau);
+  e.load += (want - e.load) * clamp01(dt / (e.shift?.kind === "up" ? 0.022 : 0.05));
+  const u = clamp01((e.aud - voice.idle) / span);
+  /* THE LIFT: the throttle shut from a stab at speed */
+  const lift = throttle < 0.15 && e.clock - e.highAt < 0.5;
+  if (throttle > 0.5) e.highAt = e.clock;
+  if (lift) e.highAt = -1e9;
+  if (P) {
+    if (lift && u > 0.25) e.over = P.len;
+    if (throttle > 0.3) e.over = 0;   // back on the throttle, the overrun is over
+    const on = e.over > 0 || e.burst > 0;
+    e.over = Math.max(0, e.over - dt); e.burst = Math.max(0, e.burst - dt);
+    if (on && e.rnd() < P.rate * dt * (0.4 + u)) ev.push({ kind: "pop", size: 0.45 + 0.55 * e.rnd() });
+  }
+  if (T) {
+    const aimB = throttle * clamp01((u - 0.12) / 0.45);
+    e.boost += (aimB - e.boost) * clamp01(dt / (aimB > e.boost ? T.spool : T.unspool));
+    if (lift && e.boost > 0.35) { ev.push({ kind: "hiss", size: T.hiss * e.boost }); e.boost *= 0.3; }
+  }
+  if (voice.cam) e.cam = e.cam ? u > voice.cam.at - 0.05 : u > voice.cam.at;
+  return { rpm: e.aud, load: e.load, gear: e.box.gear, boost: e.boost, cam: e.cam, u, events: ev };
+}
