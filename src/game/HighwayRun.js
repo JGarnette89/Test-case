@@ -39,7 +39,8 @@ import { DRAW_M } from "./three/beams.js";
 import { timeOf, BEAM_STRENGTH, HAZE } from "./daynight.js";
 import { drawRasterHud, drawRasterButton, drawRasterPips } from "./nightraster/hud.js";
 import { drawPixelText } from "./nightraster/pixelfont.js";
-import { NR } from "./nightraster/palette.js";
+import { NR, RASTER } from "./nightraster/palette.js";
+import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
@@ -79,12 +80,14 @@ export function exitSigns(world, ex) {
 export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, looks = false, onLooks = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   const stage = gl ? makeStage(gl) : null, over = overlayContext(ctx);
-  const lowOn = !!(low && stage && endless && car), haze = lowOn ? lowFog(hs0.car) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
+  const cond = endless ? hs0.cond ?? null : null, wx = cond ? cond.weather : null;   // THE RUN'S CONDITIONS (conditions.js, endless.js newEndless): the real clock's and date's, or the player's lock; absent, the seed's own time as before
+  const lowOn = !!(low && stage && endless && car), haze = lowOn ? lowFog(hs0.car, wx) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
   let counter = "";
   const nrOn = lowOn && !!raster;
   const sound = endless ? carSound(car) : null;   // the make's engine and horn (sound.js, audio.js); the sound button is on the pause screen and M mutes
-  const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
-  if (stage) { stage.setScene(sc); stage.setTime(time); }
+  const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
+  if (stage) { stage.setScene(sc); stage.setTime(cond ?? time); }
+  const fx = cond ? newWeatherFx(cond.weather, def.seed) : null;   // falling snow or rain over the picture (weatherfx.js); none in clear weather or fog
   let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
   /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
@@ -191,7 +194,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
     const lens0 = lowOn && watchAt != null ? freeLens(watchLens(lowCamFor(hs0.car), (now - watchAt) / 1000), free) : lowCamFor(hs0.car), gl8 = lowOn ? stepGlance(glance, dt, now, lens0) : null;   // a glance turns the low camera round the car (glance.js): the picture only; in the watch it also rises and pulls back (watch.js)
-    const fogNow = lowOn && watchAt != null ? fogFor(hs0.car, glanceLens(lens0, gl8.back)) : haze;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
+    const fogNow = lowOn && watchAt != null ? fogFor(hs0.car, glanceLens(lens0, gl8.back), wx) : haze;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
     if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, lens: glanceLens(lens0, gl8.back) } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) } }); drawOverlays(over, size, frameScene); }
     else {
@@ -237,6 +240,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.setLineDash([6, 4]); ctx.strokeStyle = `rgba(255,255,255,${(0.9 * g.alpha).toFixed(3)})`; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
     }
 
+    /* THE WEATHER (weatherfx.js): over the picture, under the HUD; in Night Raster on the look's own pixel grid. */
+    if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0, v: me.v ?? 0 }); }
     /* THE HUD, on the canvas. */
     if (lowOn && counter) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
     ctx.textAlign = "center"; ctx.textBaseline = "top";

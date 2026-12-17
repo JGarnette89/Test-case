@@ -28,6 +28,7 @@
 import {
   decide, wantedGap, driver, timeToCover, weaveAt, wantedSpeed, stoppingRoom, underLoad, MOST_BRAKE,
   CAR, DT, PX_PER_M, M, vehicleOf, lenOf, widthOf, clearBetween, wantedFor, weaveRoom,
+  inWeather,
 } from "./traffic.js";
 import {
   layoutFor, intersectionFor, poseAt, SIDES, INTENTS,
@@ -1940,7 +1941,7 @@ export function step(world) {
          whatever instructions they are carrying (traffic.js,
          `underLoad`). Decided from, never written back -- the actor keeps
          its unloaded self, and the load is re-read every tick. */
-      let me = underLoad(raw, world.road);
+      let me = inWeather(underLoad(raw, world.road), world.weather);   // the run's weather (traffic.js inWeather): absent, the driver as they are
       let view = whatStops(me, world);
       /* GOING ROUND A BUS standing at its stop, where the road allows it
          and the oncoming gap is one this driver takes (passing.js). Decided
