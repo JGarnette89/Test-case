@@ -45,16 +45,17 @@ export function stopDistance(car, v0 = car.top) {
 }
 
 const cache = new Map();
-/* Where the haze starts and ends, metres ahead of the car, for a car id. */
-export function hazeFor(id) {
-  let h = cache.get(id);
+/* Where the haze starts and ends, metres ahead of the car, for a car id. `car` is the car as driven when it is upgraded (upgrades.js tunedCar: a faster top and better brakes move its stop), cars.js's own otherwise. */
+export function hazeFor(id, car = CARS[id]) {
+  const key = car === CARS[id] ? id : `${id}:${car.top}:${car.brake}`;
+  let h = cache.get(key);
   /* the rig (slice 34): its cab's nose is 3.25 m ahead of its centre, not the car's 2.25, so the haze starts that much further out */
-  if (!h) { const start = Math.ceil((stopDistance(CARS[id]) + HALF_LEN + (isRig(id) ? RIG.tractor.length / 2 - HALF_LEN : 0)) / 5) * 5; h = Object.freeze({ start, end: start + HAZE_LEN }); cache.set(id, h); }
+  if (!h) { const start = Math.ceil((stopDistance(car) + HALF_LEN + (isRig(id) ? RIG.tractor.length / 2 - HALF_LEN : 0)) / 5) * 5; h = Object.freeze({ start, end: start + HAZE_LEN }); cache.set(key, h); }
   return h;
 }
 /* The fog's near and far in three's units (depth from the camera) for a car id. */
-export const lowFog = (id) => fogFor(id, lowCamFor(id));
+export const lowFog = (id, car) => fogFor(id, lowCamFor(id), car);
 /* The same haze seen through another lens (watch.js: the camera risen and pulled back after a crash): the haze stays where it is on the road, so its depths from the camera are measured again. */
-export const fogFor = (id, cam) => { const h = hazeFor(id), p = lowPitch(cam); return { near: fogDepth(h.start, p, cam), far: fogDepth(h.end, p, cam) }; };
+export const fogFor = (id, cam, car) => { const h = hazeFor(id, car), p = lowPitch(cam); return { near: fogDepth(h.start, p, cam), far: fogDepth(h.end, p, cam) }; };
 /* The distance beyond which new traffic is placed (world.shapeSight) with the low camera. */
-export const lowSightFor = (id) => hazeFor(id).end + SIGHT_MARGIN;
+export const lowSightFor = (id, car) => hazeFor(id, car).end + SIGHT_MARGIN;

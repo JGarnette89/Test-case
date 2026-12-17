@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
 import * as TX from "./textures.js";
-import { CAR_IDS, DEFAULT_CAR } from "../cars.js";
+import { CARS, CAR_IDS, DEFAULT_CAR } from "../cars.js";
 
 /* The reference cars the sizes fall back to when a pose carries none (a car is 4.5 by 1.8). */
 const CAR = VEHICLES.car;
@@ -113,6 +113,55 @@ export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return nu
    car, its footprint, its slide and the score never see it. The debris flies, bounces and slides on the road by its own few lines of motion here, and nothing runs into it. */
 const CAR_PARTS = new WeakMap();
 export function setCarParts(tpl, parts) { if (tpl) CAR_PARTS.set(tpl, parts); }
+/* THE UPGRADES ON THE CAR (Jay, 17 December: the player upgrades the car "and can see the change in appearance clearly"; upgrades.js). Each car's model carries one object per slot and
+   level (tools/blender/build_cars.py upgrades(), NAME+engine1 and so on), handed in by carmodels.js. A car with upgrades (`a.ups`, HighwayRun.js and the showcase set it) is drawn as:
+   - ENGINE: its levels' parts, each kept as the next is added (a hood part, then the exhausts, then an air scoop);
+   - BRAKES 1 and 2: an upgraded wheel (an open rim, a disc and yellow calipers; bigger at level 2) in the place of each stock wheel; BRAKES 3 keeps level 2's and adds cooling ducts;
+   - HANDLING 1: the body DROP lower on its wheels; 2 adds a splitter and skirts; 3 a tall rear wing in the place of any stock wing.
+   Where the wheels change or the body drops, the car is drawn from its core and its parts (as a broken car is) in place of the whole model. A crash breaks it back to the stock parts
+   (breakCar), so the upgrades go with the crash. Drawing only: the sim never sees any of it. */
+const CAR_UPS = new WeakMap();
+export function setCarUps(tpl, ups) { if (tpl) CAR_UPS.set(tpl, ups); }
+export const UP_DROP = 0.045;   // m the body sits lower at Handling 1 and up [invented, for Jay: seen from the chase camera, within the tyres' sidewalls]
+const WHEELS = ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"];
+const centreOf = (node) => { const c = new THREE.Vector3(); new THREE.Box3().setFromObject(node).getCenter(c); return c; };
+/* The upgraded look of a car model, or null when the car is stock or its model carries no upgrade parts. */
+function upgradedLook(tpl, ups) {
+  const U = CAR_UPS.get(tpl), P = CAR_PARTS.get(tpl);
+  if (!U || !ups || !(ups.engine || ups.brakes || ups.handling)) return null;
+  const look = new THREE.Group(), body = new THREE.Group();
+  look.add(body);
+  const add = (node, to = body) => { if (node) to.add(node.clone(true)); };
+  const apart = (ups.brakes > 0 || ups.handling > 0) && P;
+  if (apart) {
+    add(P.core);
+    for (const [name, node] of Object.entries(P.parts)) {
+      if (WHEELS.includes(name)) { if (!(ups.brakes > 0)) add(node, look); continue; }
+      if (name === "wing" && ups.handling >= 3) continue;
+      add(node);
+    }
+  } else add(tpl);
+  for (let n = 1; n <= Math.min(3, ups.engine ?? 0); n++) add(U[`engine${n}`]);
+  if (ups.brakes >= 3) add(U.brakes3);
+  if (ups.handling >= 2) add(U.handling2);
+  if (ups.handling >= 3) add(U.handling3);
+  if (ups.brakes > 0 && P) {
+    const w = U[ups.brakes >= 2 ? "brakes2" : "brakes1"];
+    if (w) {
+      w.userData.side ??= Math.sign(centreOf(w).z) || -1;
+      for (const name of WHEELS) {
+        const at = P.parts[name] && (P.parts[name].userData.at ??= centreOf(P.parts[name]));
+        if (!at) continue;
+        const c = w.clone(true);
+        c.position.x = at.x;
+        if (Math.sign(at.z) !== w.userData.side) c.scale.z = -1;
+        look.add(c);
+      }
+    }
+  }
+  if (ups.handling > 0) body.position.y = -UP_DROP;
+  return look;
+}
 export const DAMAGE = Object.freeze({
   /* Jay, 16 December, after the hatch test: "More parts, thrown farther" and "I'm looking for over the top". */
   full: 10,        // m/s of closing speed that sheds the most [invented, for Jay: over the top]
@@ -244,7 +293,7 @@ function dressLook(look, paint, paintParts, lamps) {
 }
 function dressCar(tpl, a, paint, L, W, root, body, paintParts, lamps) {
   const [l0, , w0] = tpl.userData.size ?? [L, 1.5, W];
-  const look = tpl.clone(true);
+  const look = upgradedLook(tpl, a.ups) ?? tpl.clone(true);
   look.scale.set(L / l0, 1, W / w0);
   dressLook(look, paint, paintParts, lamps);
   body.add(look);
@@ -342,6 +391,15 @@ function buildVehicle(a) {
   }
   const pool = new THREE.Mesh(POOL_GEO, sprites().pool); pool.position.set(-L / 2 - LAMP.poolLen * 0.4, 0.03, 0); pool.visible = false; pool.userData.effect = true; pool.renderOrder = 1; root.add(pool); lamps.pool = pool;
   return { root, tilt, body, lamps, L, W, H: carTpl?.userData.size?.[1] ?? H, kind, paintParts, colour: paintOf(a), shape: a.shape ?? null, tier: a.tier ?? 0, model: !!(model ?? carTpl), tpl: model ?? carTpl ?? null, look, broken: false };
+}
+
+/* THE SHOWCASE'S CAR (three/showroom.js): the player's car as the run draws it, with its upgrades (the Blender model's; the boxes, with the models off, show none), alone, with no glows. */
+export function showcaseCar(id, ups, colour) {
+  const c = CARS[id];
+  const a = { id: "showcase", player: true, kind: "car", carId: id, colour, ups, shape: c?.lead ?? null, tier: c?.tier ?? 0, length: CAR.length, width: CAR.width };
+  const e = buildVehicle(a);
+  e.root.traverse((o) => { if (o.isSprite || o.userData.effect || o.material === SHADOW_ONLY) o.visible = false; });
+  return e.root;
 }
 
 /* A person: legs that swing, a hi-vis torso, a head; life size times a lift for the phone [invented, as the 2D look's minimum]. */

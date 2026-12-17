@@ -34,10 +34,11 @@ def lin(hexstr):
 
 
 MATS = {}
-# Paint, Glass, Dark, Tire, Head and Tail are mapped to the game's own materials by name (actors.js); Trim, Stripe and Caliper keep these colours.
+# Paint, Glass, Dark, Tire, Head and Tail are mapped to the game's own materials by name (actors.js); Trim, Stripe, Caliper and CaliperUp (the upgraded brakes' calipers) keep these colours.
 SPEC = {
     "Paint": ("#f4f4f2", 0.25, 0.55), "Glass": ("#1b2632", 0.5, 0.15), "Dark": ("#23262d", 0.2, 0.6), "Tire": ("#141416", 0.0, 0.9),
     "Trim": ("#c9cdd3", 0.3, 0.35), "Stripe": ("#f6f4ee", 0.1, 0.5), "Caliper": ("#d8262c", 0.1, 0.5),
+    "CaliperUp": ("#f2c31b", 0.15, 0.4),
     "Head": ("#fff1cf", 0.0, 0.4, "#ffd9a0", 1.0), "Tail": ("#4a0c0c", 0.0, 0.5, "#ff2a1a", 0.3),
 }
 
@@ -133,14 +134,22 @@ class Part:
         for bm in self.bms.values():
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         # fitted to the sim's car exactly: mirrors, arches, bumpers and lamps stand a centimetre or two proud of the 4.5 by 1.8 m plan, so the whole is scaled back by about 1%
-        allv = [v for bm in self.bms.values() for v in bm.verts]
+        # THE UPGRADE PARTS (groups named "+slotN") are not measured: the car is fitted by its own body, and the parts are moved with it and must then lie inside the same plan
+        allv = [v for g, bm in self.bms.items() if not g.startswith("+") for v in bm.verts]
         xs = [v.co.x for v in allv]
         ys = [v.co.y for v in allv]
         sx, sy = LEN / (max(xs) - min(xs)), WID / (max(ys) - min(ys))
         cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
-        for v in allv:
-            v.co.x = (v.co.x - cx) * sx
-            v.co.y = (v.co.y - cy) * sy
+        for bm in self.bms.values():
+            for v in bm.verts:
+                v.co.x = (v.co.x - cx) * sx
+                v.co.y = (v.co.y - cy) * sy
+        for g, bm in self.bms.items():
+            if g.startswith("+"):
+                for v in bm.verts:
+                    if abs(v.co.x) > LEN / 2 + 1e-4 or abs(v.co.y) > WID / 2 + 1e-4:
+                        OUTSIDE.append(f"{self.name}{g} ({v.co.x:+.3f}, {v.co.y:+.3f})")
+                        break
 
         def as_mesh(nm, bm):
             me = bpy.data.meshes.new(nm)
@@ -151,7 +160,9 @@ class Part:
 
         # the whole car, as every car always was: the core and every part in one mesh
         whole = bmesh.new()
-        for bm in self.bms.values():
+        for g, bm in self.bms.items():
+            if g.startswith("+"):
+                continue
             tmp = bpy.data.meshes.new("tmp")
             bm.to_mesh(tmp)
             whole.from_mesh(tmp)
@@ -159,14 +170,24 @@ class Part:
         me = as_mesh(self.name, whole)
         whole.free()
         ob = bpy.data.objects.new(self.name, me)
-        parts = sorted(g for g in self.bms if g)
+        parts = sorted(g for g in self.bms if g and not g.startswith("+"))
+        ups = sorted(g[1:] for g in self.bms if g.startswith("+"))
         for k, v in extras.items():
             ob[k] = v
         if parts:
             ob["parts"] = parts
+        if ups:
+            ob["ups"] = ups
         bpy.context.scene.collection.objects.link(ob)
+        # each upgrade part as its own object, NAME+slotN, in the car's own frame (origin at the car's centre on the road), for the game to add to the car (three/actors.js)
+        for g in ups:
+            uo = bpy.data.objects.new(f"{self.name}+{g}", as_mesh(f"{self.name}+{g}", self.bms["+" + g]))
+            bpy.context.scene.collection.objects.link(uo)
+            PART_OBS.append(uo)
         if parts:
             for g, bm in self.bms.items():
+                if g.startswith("+"):
+                    continue
                 c = Vector((0, 0, 0))
                 if g:
                     vs = [v.co for v in bm.verts]
@@ -186,6 +207,7 @@ class Part:
 # and "I'm looking for over the top", so every car has them, and more of them: bumpers, hood, boot, roof, doors, mirrors, the wing and all four wheels.
 DAMAGE = "all"
 PART_OBS = []
+OUTSIDE = []   # upgrade parts that would stand outside the sim's car: the build fails on any
 
 
 X = lambda cm: cm / 100 - LEN / 2   # plan centimetres from the tail -> metres from the centre
@@ -429,9 +451,160 @@ def build(name, c):
     height = round(max(cab_top, Z(tail)), 3)
     if c.get("wing"):
         height = round(max(height, Z(c["wing"][1] + c["wing"][3]) + math.tan(math.radians(c["wing"][4])) * Z(c["wing"][2])), 3)
+    if name not in TRAFFIC_ONLY:
+        upgrades(P, c, dict(F=F, B=B, hw=hw, rh=rh, zb=zb, r=r, top=top, hood=hood, a=a, d=d, cab_top=cab_top))
     lamp_head = [F, round(zh + 0.02, 3), 0.6]
     lamp_tail = [B, round(zt, 3), 0.6]
     return P.finish(dict(size=[LEN, height, WID], head=lamp_head, tail=lamp_tail, brand={"hw": "Hartwell", "au": "Aurenheim", "rw": "Rhenwerk"}[brand], sill=round(rh, 3), cabin=[round(X(a), 3), round(X(d), 3), round(zb, 3), round(cab_top, 3)]))
+
+
+# THE UPGRADES THAT SHOW (Jay, 7 December: "they upgrade visually ... so the player can see their progress"; 17 December, approving the showcase plan: three slots, three levels,
+# every level a part you can see, in each make's own style). Each level is its own object, NAME+slotN, in the car's own frame; the game shows a slot's levels up to the one bought
+# (three/actors.js). Handling 1 is the lower stance, which is the game's (it lowers the body on its wheels), so it has no part here. Brakes 1 and 2 are each one left wheel at the car's
+# origin, which the game copies to the four stock wheels' places (mirrored on the right) in place of the stock wheels; Handling 3's wing takes the place of a stock wing. Every part stays inside the 4.5 by 1.8 m plan (finish() fails the build otherwise). [invented, for Jay]
+def zat(prof, x):
+    """The top profile's height at x (metres, the car's frame)."""
+    for (xa, za), (xb, zb) in zip(prof, prof[1:]):
+        if xa <= x <= xb:
+            return za + (zb - za) * ((x - xa) / (xb - xa) if xb > xa else 0)
+    return prof[0][1] if x < prof[0][0] else prof[-1][1]
+
+
+def cylx(P, m, r, length, at, seg=12):
+    """A cylinder along the car's length (an exhaust tip)."""
+    mx = Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+    before = set(P.bm.faces)
+    bmesh.ops.create_cone(P.bm, cap_ends=True, cap_tris=False, segments=seg, radius1=r, radius2=r, depth=length, matrix=mx)
+    i = P.mi(m)
+    for f in set(P.bm.faces) - before:
+        f.material_index = i
+
+
+def onhood(P, m, top, x0, x1, y0, y1, dz0, dz1):
+    """A box that follows the body's top from x0 to x1, from dz0 to dz1 above it."""
+    z0, z1 = zat(top, x0), zat(top, x1)
+    P.hexa(m, [(x0, y0, z0 + dz0), (x1, y0, z1 + dz0), (x1, y1, z1 + dz0), (x0, y1, z0 + dz0),
+               (x0, y0, z0 + dz1), (x1, y0, z1 + dz1), (x1, y1, z1 + dz1), (x0, y1, z0 + dz1)])
+
+
+def flat(P, m, x, zc, s, y0, y1, pts):
+    """A plate standing in the wheel's plane (x, z around the hub at x, zc), from y0 to y1 out from the centre line on side s; pts four (along, up) offsets."""
+    P.hexa(m, [(x + px, s * y0, zc + pz) for px, pz in pts] + [(x + px, s * y1, zc + pz) for px, pz in pts])
+
+
+def wheelset(P, c, r, big):
+    """The upgraded brakes' wheel: the stock tyre, an open spoked rim (bigger at level 2) over a dark disc, a yellow caliper showing through it. ONE wheel, the left front's
+    shape with its hub at x 0, which the game puts in the place of each of the four stock wheels (three/actors.js; the right side's mirrored): four copies here would
+    more than double the file."""
+    brand = c["b"]
+    rimr = r * (0.8 if big else (0.68 if brand == "au" else 0.6))
+    n = 10 if big else 5
+    for x in (0.0,):
+        for s in (1,):
+            # the tyre stops short of the rim's face, so the disc and the caliper show between the spokes
+            P.cyl("Tire", r, 0.185, (x, s * (HW - 0.1325), r), 12)
+            P.cyl("Dark", rimr * 0.97, 0.008, (x, s * (HW - 0.034), r), 16)
+            kc = 1.25 if big else 1.0
+            flat(P, "CaliperUp", x, r, s, HW - 0.03, HW - 0.016, [(-0.11 * kc, rimr * 0.28), (-0.03 * kc, rimr * 0.28), (-0.03 * kc, rimr * 0.78), (-0.11 * kc, rimr * 0.78)])
+            seg = 12
+            for k in range(seg):
+                a0, a1 = 2 * math.pi * k / seg, 2 * math.pi * (k + 1) / seg
+                ri, ro = rimr * 0.84, rimr
+                flat(P, "Trim", x, r, s, HW - 0.014, HW + 0.004, [(ri * math.cos(a0), ri * math.sin(a0)), (ro * math.cos(a0), ro * math.sin(a0)), (ro * math.cos(a1), ro * math.sin(a1)), (ri * math.cos(a1), ri * math.sin(a1))])
+            w = rimr * (0.07 if big else 0.1)
+            for k in range(n):
+                a = 2 * math.pi * k / n + math.pi / 2
+                ca, sa, pa, qa = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
+                r0, r1 = rimr * 0.16, rimr * 0.86
+                flat(P, "Trim", x, r, s, HW - 0.01, HW + 0.002, [(r0 * ca - w * pa, r0 * sa - w * qa), (r1 * ca - w * pa, r1 * sa - w * qa), (r1 * ca + w * pa, r1 * sa + w * qa), (r0 * ca + w * pa, r0 * sa + w * qa)])
+            P.cyl("Trim", rimr * 0.2, 0.014, (x, s * (HW - 0.004), r), 10)
+
+
+def upgrades(P, c, k):
+    brand = c["b"]
+    F, B, hw, rh, zb, r, top, hood = k["F"], k["B"], k["hw"], k["rh"], k["zb"], k["r"], k["top"], k["hood"]
+    cowl, rr, rf, deck = c["cowl"], c["rr"], c["rf"], c["deck"]
+    hx0 = X(cowl[0]) + 0.3
+    # ENGINE 1, ON THE HOOD: Hartwell a supercharger through it (its whine is in sound.js), Aurenheim twin turbo vents, Rhenwerk a carbon hood
+    P.into("+engine1")
+    if brand == "hw":
+        zc = zat(top, hx0 + 0.2)
+        P.box("Trim", hx0, hx0 + 0.4, -0.17, 0.17, zc - 0.05, zc + 0.12)
+        P.box("Dark", hx0 + 0.02, hx0 + 0.38, -0.18, 0.18, zc + 0.03, zc + 0.05)
+        P.box("Dark", hx0 + 0.05, hx0 + 0.35, -0.13, 0.13, zc + 0.12, zc + 0.21)
+        P.box("Trim", hx0 + 0.33, hx0 + 0.36, -0.12, 0.12, zc + 0.13, zc + 0.2)
+    elif brand == "au":
+        for s in (1, -1):
+            onhood(P, "Paint", top, hx0, hx0 + 0.42, s * 0.2, s * 0.46, 0.0, 0.05)
+            onhood(P, "Dark", top, hx0 + 0.36, hx0 + 0.43, s * 0.23, s * 0.43, 0.005, 0.045)
+    else:
+        pts = [p for p in hood if p[0] < F - 0.15]
+        for (xa, za), (xb, zb_) in zip(pts, pts[1:]):
+            P.hexa("Dark", [(xa + 0.04, 0.66, za + 0.016), (xb, 0.66, zb_ + 0.016), (xb, -0.66, zb_ + 0.016), (xa + 0.04, -0.66, za + 0.016),
+                            (xa + 0.04, 0.66, za + 0.024), (xb, 0.66, zb_ + 0.024), (xb, -0.66, zb_ + 0.024), (xa + 0.04, -0.66, za + 0.024)])
+        for s in (1, -1):
+            onhood(P, "Trim", top, hx0, hx0 + 0.3, s * 0.3, s * 0.5, 0.024, 0.045)
+    # ENGINE 2, THE EXHAUST: Hartwell four round tips, Aurenheim two wide ones, Rhenwerk one big centre tip in its black split
+    P.into("+engine2")
+    ze = rh + 0.07
+    if brand == "hw":
+        for y in (0.42, 0.58, -0.42, -0.58):
+            cylx(P, "Trim", 0.045, 0.13, (B + 0.055, y, ze), 12)
+            cylx(P, "Dark", 0.032, 0.012, (B - 0.004, y, ze), 12)
+    elif brand == "au":
+        for s in (1, -1):
+            P.box("Trim", B - 0.01, B + 0.1, s * 0.38, s * 0.62, ze - 0.035, ze + 0.035)
+            P.box("Dark", B - 0.012, B, s * 0.4, s * 0.6, ze - 0.022, ze + 0.022)
+    else:
+        zr = rh + 0.13
+        cylx(P, "Trim", 0.075, 0.13, (B + 0.055, 0, zr), 14)
+        cylx(P, "Dark", 0.058, 0.012, (B - 0.004, 0, zr), 14)
+    # ENGINE 3, AN AIR SCOOP: on the roof, where the chase camera sees it; on the open roadster, an airbox between the hoops behind the seats
+    P.into("+engine3")
+    if c.get("open"):
+        x0, x1 = X(k["a"] + 2), X(k["a"] + 30)
+        P.box("Paint", x0, x1, -0.17, 0.17, zb - 0.02, zb + 0.24)
+        P.box("Dark", x1 - 0.02, x1 + 0.004, -0.13, 0.13, zb + 0.1, zb + 0.22)
+    else:
+        x1 = X(rf[0]) - 0.12
+        x0 = x1 - 0.5
+        za = Z(rr[1]) + (Z(rf[1]) - Z(rr[1])) * (x0 - X(rr[0])) / max(1e-6, X(rf[0]) - X(rr[0])) + 0.04
+        zf = Z(rr[1]) + (Z(rf[1]) - Z(rr[1])) * (x1 - X(rr[0])) / max(1e-6, X(rf[0]) - X(rr[0])) + 0.04
+        P.hexa("Paint", [(x0, 0.17, za - 0.01), (x1, 0.17, zf - 0.01), (x1, -0.17, zf - 0.01), (x0, -0.17, za - 0.01),
+                         (x0, 0.15, za + 0.04), (x1, 0.15, zf + 0.14), (x1, -0.15, zf + 0.14), (x0, -0.15, za + 0.04)])
+        P.box("Dark", x1 - 0.015, x1 + 0.004, -0.12, 0.12, zf + 0.02, zf + 0.12)
+    # BRAKES 1 AND 2: a wheel in place of the stock wheels; BRAKES 3: cooling ducts in the front corners and vents behind the front wheels' arches
+    P.into("+brakes1")
+    wheelset(P, c, r, False)
+    P.into("+brakes2")
+    wheelset(P, c, r, True)
+    P.into("+brakes3")
+    zd = rh + 0.06
+    for s in (1, -1):
+        P.box("Dark", F - 0.03, F + 0.004, s * 0.5, s * 0.78, zd, zd + 0.11)
+        for j in range(3):
+            P.box("Trim", F - 0.004, F + 0.006, s * 0.5, s * 0.78, zd + 0.02 + j * 0.035, zd + 0.03 + j * 0.035)
+        xv = X(c["wb"][1]) + r + 0.06
+        for j in range(3):
+            P.box("Dark", xv + j * 0.06, xv + j * 0.06 + 0.03, s * (hw - 0.004), s * (hw + 0.002), rh + 0.12, rh + 0.26)
+    # HANDLING 2: a front splitter and side skirts, close to the road (the lower stance of Handling 1 takes them closer)
+    P.into("+handling2")
+    P.box("Dark", F - 0.2, F + 0.004, -(HW - 0.06), HW - 0.06, rh - 0.03, rh - 0.005)
+    xs0, xs1 = X(c["wb"][0]) + r + 0.05, X(c["wb"][1]) - r - 0.05
+    P.both("Dark", xs0, xs1, hw - 0.035, hw - 0.002, rh - 0.03, rh + 0.06)
+    # HANDLING 3: a tall rear wing on two struts, with end plates; it takes the place of a stock wing
+    P.into("+handling3")
+    x0, x1 = B + 0.06, B + 0.5
+    base = max(zat(top, x0), zat(top, x1))
+    z0 = base + 0.3
+    span = hw - 0.07
+    P.hexa("Dark", [(x0, span, z0 + 0.04), (x1, span, z0), (x1, -span, z0), (x0, -span, z0 + 0.04),
+                    (x0, span, z0 + 0.085), (x1, span, z0 + 0.045), (x1, -span, z0 + 0.045), (x0, -span, z0 + 0.085)])
+    P.both("Dark", x0 - 0.03, x1 + 0.02, span - 0.02, span + 0.01, z0 - 0.08, z0 + 0.12)
+    xm = (x0 + x1) / 2
+    for s in (1, -1):
+        P.box("Dark", xm - 0.04, xm + 0.04, s * 0.4, s * 0.46, zat(top, xm) - 0.02, z0 + 0.01)
+    P.into("")
 
 
 def main():
@@ -451,6 +624,8 @@ def main():
     for ob in obs + PART_OBS:
         ob.select_set(True)
     print("parts", ", ".join(o.name for o in PART_OBS))
+    if OUTSIDE:
+        raise SystemExit("upgrade parts outside the car's 4.5 by 1.8 m plan: " + ", ".join(OUTSIDE))
     bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
                               export_normals=True, export_materials="EXPORT", export_cameras=False, export_lights=False,
                               export_extras=True)
