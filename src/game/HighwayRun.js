@@ -43,6 +43,8 @@ import { drawRasterHud, drawRasterButton, drawRasterPips } from "./nightraster/h
 import { drawPixelText } from "./nightraster/pixelfont.js";
 import { NR } from "./nightraster/palette.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
+import { throttleOf, soundRect, soundLabel } from "./sound.js";
+import { carSound } from "./audio.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -82,6 +84,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const lowOn = !!(low && stage && endless && car), haze = lowOn ? lowFog(hs0.car) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
   let counter = "";
   const nrOn = lowOn && !!raster;
+  const sound = endless ? carSound(car) : null;   // the make's engine and horn (sound.js, audio.js); the sound button is on the pause screen and M mutes
   const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
   if (stage) { stage.setScene(sc); stage.setTime(time); }
   let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, hotWarn = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
@@ -104,7 +107,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stopped) return;
     const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight };
     /* PAUSED (pause.js): the menu takes the tap; nothing else does. */
-    if (paused) { btnIds.add(q.id); const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
+    if (paused) { btnIds.add(q.id); if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; } const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
     /* THE WATCH (watch.js): AGAIN and SCORE take a tap once armed; anywhere else a finger turns the camera (freelook.js); the look buttons and their toggle are not there. */
     if (watchAt != null) {
       const w = watchRects(size).find((r) => inRect(r, q.x, q.y));
@@ -129,6 +132,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stopped) return;
     if (e.type === "keyup") { held.delete(e.key); if (LOOK_KEYS[e.key]) lookRelease(glance, `key:${e.key}`, performance.now()); return; }
     if (e.repeat) return;
+    if (sound && (e.key === "m" || e.key === "M")) { sound.toggleMute(); e.preventDefault(); return; }
     if (PAUSE_KEYS.includes(e.key) && (paused || canPause(endless, hs.end, watchAt != null))) { if (paused) paused = false; else pauseNow(); e.preventDefault(); return; }   // P and Escape (pause.js); in the watch Escape is SCORE, below
     if (paused) return;
     if (watchAt != null && (e.key === "Enter" || e.key === "Escape")) { if (performance.now() - watchAt >= WATCH.armMs) leave = e.key === "Enter" ? "again" : "score"; e.preventDefault(); return; }   // the watch's buttons on a keyboard
@@ -144,7 +148,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   win?.document?.addEventListener?.("visibilitychange", onHide);
   const stop = () => {
     if (stopped) return;   // the run's end stops the loop and the screen's cleanup calls stop again: the stage is torn down once (code review, 13 December)
-    stopped = true; cancel(handle); stage?.dispose();
+    stopped = true; cancel(handle); stage?.dispose(); sound?.dispose();
     canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
     win?.removeEventListener("keydown", onKey); win?.removeEventListener("keyup", onKey);
     win?.document?.removeEventListener?.("visibilitychange", onHide);
@@ -169,6 +173,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }
     }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
+    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, paused, ended: !!hs.end, dt: raw / 1000 });
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */
@@ -370,6 +375,15 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
         ctx.fillStyle = main ? AMBER : "rgba(20,22,26,0.85)"; ctx.strokeStyle = main ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
         ctx.fillStyle = main ? "#1a1c20" : "#ffffff"; ctx.font = `700 16px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
+      }
+      if (sound) {   // THE SOUND BUTTON (sound.js), where PAUSE stood
+        const r = soundRect(size), label = soundLabel(sound.muted);
+        if (nrOn) drawRasterButton(ctx, r, label, sound.muted ? "off" : "armed");
+        else {
+          ctx.fillStyle = sound.muted ? "rgba(20,22,26,0.85)" : "rgba(242,184,75,0.4)"; ctx.strokeStyle = sound.muted ? "rgba(255,255,255,0.5)" : AMBER; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#ffffff"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
+        }
       }
     }
     handle = schedule(tick);

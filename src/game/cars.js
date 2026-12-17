@@ -17,10 +17,11 @@
 import { resistance, T_MAX } from "../sim/player.js";
 
 const KMH = 3.6, V100 = 100 / KMH;
-/* The tiers: the drag (slice 25's), the base braking and grip (m/s^2), and a colour family of three shades (speed, braking, handling) [invented, for Jay]. */
+/* The tiers: the drag (slice 25's), the base braking and grip (m/s^2), and a colour family of three shades (speed, braking, handling) [invented, for Jay].
+   The second tier is named GT (Jay, 17 December: "Let's go with GT"; a factory performance trim, not a body style); its id stays "sedan" so stored bests and unlocks carry over. */
 export const TIERS = [
   { id: "economy", name: "Economy", drag: 0.0004, brake: 6.5, grip: 5.0, paint: ["#f2d45c", "#d9b52e", "#b38f12"] },
-  { id: "sedan", name: "Sedan", drag: 0.00035, brake: 7.5, grip: 6.0, paint: ["#8fc2ee", "#4f95d8", "#2a64a8"] },
+  { id: "sedan", name: "GT", drag: 0.00035, brake: 7.5, grip: 6.0, paint: ["#8fc2ee", "#4f95d8", "#2a64a8"] },
   { id: "tuner", name: "Tuner", drag: 0.0003, brake: 8.5, grip: 7.0, paint: ["#7fd29a", "#3fae67", "#1f7d46"] },
   { id: "sports", name: "Sports", drag: 0.00025, brake: 9.5, grip: 8.0, paint: ["#f08a8a", "#d63a3a", "#9c1f1f"] },
   { id: "hyper", name: "Hyper", drag: 0.0002, brake: 10.5, grip: 9.0, paint: ["#c9a0ee", "#8a3ad6", "#5a1f9c"] },
