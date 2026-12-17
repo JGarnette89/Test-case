@@ -50,8 +50,10 @@ function edges(file) {
     if (!existsSync(p) || !statSync(p).isFile()) throw new Error(`missing check-input: ${m[1]} in ${rel(file)}`);
     out.push(p);
   }
-  /* Data read by a check (a golden, a saved hash): any quoted *.json under tools/ or src/. */
-  for (const m of src.matchAll(/["'`]([^"'`]*?([\w.-]+\.json))["'`]/g)) {
+  /* Data read by a check (a golden, a saved hash): any quoted *.json under tools/ or src/. Bounded and without the nested group (17 December): the old
+     pattern backtracked quadratically through a long string, and the 2 MB car models file (three/models/cars.glb.js) took minutes a check, so
+     verify-check-runner never finished. Same matches as before on every file in src/ and tools/ (compared that day). */
+  for (const m of src.matchAll(/["'`]([^"'`\s]{0,300}?[\w.-]\.json)["'`]/g)) {
     for (const base of [dirname(file), ROOT, join(ROOT, "tools")]) {
       const p = resolve(base, m[1]);
       if (existsSync(p) && statSync(p).isFile()) { out.push(p); break; }

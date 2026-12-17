@@ -748,8 +748,8 @@ export default function Game() {
     const h = setTimeout(() => {
       const ti = testRef.current;   // a test drive (unlocks.js): held at its tier's gate wave, ended after TEST_S
       const cond = endless ? conditionsFor(endSeed, condLock) : null;   // the run's conditions, read from the clock and the date now (conditions.js)
-      const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, cond }) : null;
-      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, cond })) : newEndless(endSeed, { car, sections: true, cond })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, cond, reckless: true, pace: true }) : null;
+      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, cond, reckless: true, pace: true })) : newEndless(endSeed, { car, sections: true, cond, reckless: true, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");

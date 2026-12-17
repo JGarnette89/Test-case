@@ -193,7 +193,7 @@ export const VEHICLES = {
      the people standing in it. */
   bus: { length: 12.2, width: 2.6, height: 3.2, accel: 1.0, brake: 1.8, most: 6.0, cap: 1.0, lateral: 0.6 },
 };
-/* `dims` (slice 34, sim/rig.js): the player's own body as data -- the rig's tractor, or the trailer's stand-in -- read before the kind, so the traffic sees their size. Never set on the traffic's own arrivals; absent, the old expression. */
+/* `dims` (slice 34, sim/rig.js): the player's own body as data -- the rig's tractor, or the trailer's stand-in -- read before the kind, so the traffic sees their size. Never set on the traffic's own arrivals (a reckless driver, game/hothead.js, is a car given one later); absent, the old expression. */
 export const vehicleOf = (a) => a?.dims ?? VEHICLES[a?.kind] ?? VEHICLES.car;
 export const lenOf = (a) => vehicleOf(a).length;
 export const widthOf = (a) => vehicleOf(a).width;
@@ -231,7 +231,9 @@ export const wantedOnHighway = (roadSpeed, caution, lax = 0) => {
 };
 /* The compliance deficit a driver carries (core/driver.js deficitOf), 0 for something without ratings (a bare vehicle row). */
 const laxOf = (a) => deficitOf(a?.ratings, "compliance").deficit;
-export const wantedFor = (a, roadSpeed, caution, kind = null) => Math.min(kind === "highway" ? wantedOnHighway(roadSpeed, caution, laxOf(a)) : wantedSpeed(roadSpeed, caution), roadSpeed * vehicleOf(a).cap);
+/* A RECKLESS DRIVER (game/hothead.js; Endless only, Jay, 16 December: cars that "drive like assholes amongst regular traffic (high speed)") wants the speed they chose, `a.hot.v`, whatever the road says:
+   the one place a driver's wanted speed is made, so a change of road never puts them back on the limit. No other driver carries `hot`, so every other world is unchanged. */
+export const wantedFor = (a, roadSpeed, caution, kind = null) => a?.hot?.v ?? Math.min(kind === "highway" ? wantedOnHighway(roadSpeed, caution, laxOf(a)) : wantedSpeed(roadSpeed, caution), roadSpeed * vehicleOf(a).cap);
 
 /* =====================================================================
    Setting up

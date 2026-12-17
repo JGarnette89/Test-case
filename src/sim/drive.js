@@ -26,7 +26,7 @@ import { whatStops, poseOf, AT_LINE, entryOf, firstOncomingTouch } from "./cross
 import { arrowAt } from "./signal.js";
 import { REACTION_FLOOR } from "../core/perception.js";
 import { HARSH_AT, wantedGap, stoppingRoom } from "./traffic.js";
-import { poseOnGraph, intentOf, normDeg, curbLegOf, exitRouteInto, exitAlong, exitSAt, approachAlong, approachSAt, interp } from "./graph.js";
+import { poseOnGraph, intentOf, normDeg, curbLegOf, exitRouteInto, exitAlong, exitSAt, approachAlong, approachSAt } from "./graph.js";
 import { poseAt } from "./intersection.js";
 import { CAR, DT } from "./traffic.js";
 import { placeOf, laneIndexOf, approachNeighbours } from "./placement.js";
@@ -36,7 +36,9 @@ import { locate, lanesAt } from "./locate.js";
 import { pavedAt } from "./surface.js";
 import { judgeTurn, yawRateFor, V_MAX, BACK_V, HALF_W } from "./player.js";
 import { stepTrailer, trailerStandIn, overallOf } from "./rig.js";
-import { shoulderAt } from "../map/shoulder.js";
+/* The shoulder beside a car lives in shoulderside.js (lanechange.js and skirt.js read it without importing this file); re-exported here for everybody who reads it from drive.js. */
+import { NO_SHOULDER, shoulderOn } from "./shoulderside.js";
+export { NO_SHOULDER, shoulderOn };
 
 const LANE = 3.6;
 const LAUNCHED = 1.5;        // m/s: moving off, as crossing.js has it
@@ -128,20 +130,10 @@ function geomOf(path, leg, lane = LANE, shoulder = NO_SHOULDER) {
 /* THE ROAD'S EDGES FROM A LANE'S CENTRE, one implementation (geomOf above; the game's endless.js onPaved): the lanes to the right of it and half of this one to the right edge; this half-lane,
    the lanes to the left and the whole oncoming carriageway to the left edge. On a one-way road there is no oncoming carriageway: the left edge is the road's own. A road's SHOULDER (map/shoulder.js,
    paved and outside every lane, in patches either side) moves that side's edge out by its width where the car is (`shoulder`, from shoulderOn); `laneLeft` and `laneRight` keep where the lanes end. */
-export const NO_SHOULDER = Object.freeze({ left: 0, right: 0 });
 export function roadEdges(leg, lane = LANE, shoulder = NO_SHOULDER) {
   const mine = leg?.pos ?? leg?.lane ?? 0, count = leg?.lanes ?? 1, across = leg?.across ?? count;
   const laneRight = (across - mine - 0.5) * lane, laneLeft = -(0.5 + mine + (leg?.oneWay ? 0 : count)) * lane;
   return { left: laneLeft - (shoulder.left ?? 0), right: laneRight + (shoulder.right ?? 0), laneLeft, laneRight };
-}
-
-/* The shoulder beside the car, each side: the patches of the road of the leg it is on, before or after the box, at its place along that road's centreline (graph.js approachAlong, exitAlong). */
-export function shoulderOn(layout, path, s) {
-  const out = s > path.clearAt, leg = layout.legs[out ? path.to : path.from];
-  if (!leg?.shoulder?.length) return NO_SHOULDER;
-  const lane = out ? leg.outLane : leg.inLane;
-  if (!lane?.along) return NO_SHOULDER;
-  return shoulderAt(leg.shoulder, interp(lane.at, lane.along, out ? path.laneOut.at0 + (s - path.clearAt) : path.laneIn.at0 + s));
 }
 
 /* ON THE SHOULDER: the whole body past where the lanes end, on a side with shoulder there, outside an intersection's box. Such a car is in no lane, so the traffic does not find it by its route

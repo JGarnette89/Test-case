@@ -6,16 +6,18 @@
    ===================================================================== */
 import { NR } from "./palette.js";
 import { drawPixelText, pixelWidth } from "./pixelfont.js";
+import { isHotWord } from "../chain.js";
 
 const H = NR.hud;
 
 /* What the HUD says. `run` = { score, km, wave, kmh, mult, links, quiet (0..1 of the chain's quiet stretch left), pop: { word, age } or null, popS, signal ("left", "right" or null), blink, horn: { n, max, honking } }. */
 export function hudOf(run) {
   const pts = String(Math.round(run.score ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: run.pop.word === "CLOSE", alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
+  const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: isHotWord(run.pop.word), alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
   return {
     score: pts, km: `${(run.km ?? 0).toFixed(1)} KM`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
     mult: (run.links ?? 0) > 0 ? `×${(run.mult ?? 1).toFixed(1)}` : null, quiet: Math.max(0, Math.min(1, run.quiet ?? 0)), pop,
+    pace: run.pace ? { word: run.pace, flat: !!run.paceFlat } : null,
   };
 }
 
@@ -47,6 +49,12 @@ export function drawRasterHud(ctx, size, run) {
       drawPixelText(ctx, s.pop.word, xr - pw + 5, top + 48, { px: 2, colour: s.pop.near ? "#ffffff" : H.dark });
       ctx.globalAlpha = 1;
     }
+  }
+  /* POINTS NEED PACE (game/pace.js): under the score, FLAT OUT in amber, or SPEED UP / TOO SLOW in red. */
+  if (s.pace) {
+    const pw = pixelWidth(s.pace.word, 2) + 12, py = top + 90;   // below the last link's word (top + 44 to 66) and the test drive's line (HighwayRun, 140 to 155)
+    box(ctx, (size.w - pw) / 2, py, pw, 22, s.pace.flat ? H.panel : H.red, s.pace.flat ? H.amber : H.dark);
+    drawPixelText(ctx, s.pace.word, size.w / 2, py + 4, { px: 2, colour: s.pace.flat ? H.amber : "#ffffff", align: "center", glow: s.pace.flat ? H.glow : null });
   }
   /* the speed, where the readout was */
   drawPixelText(ctx, s.speed, 10, size.h - 132, { px: 2, colour: H.ink });
