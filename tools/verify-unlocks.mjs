@@ -115,6 +115,13 @@ check(CAR_IDS.filter((id) => CARS[id].tier > 0).concat(RIG_ID).every((id) => car
 const plain = (s) => s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 check(/LOCKED: 2,100 of 3,500 with an Economy car/.test(plain(locked)), "the Sedan row says how far: 2,100 of 3,500 with an Economy car");
 check(/LOCKED: 17,000 with a Sports car/.test(plain(locked)) && /LOCKED: 18 stars on a Hard Learn to drive set/.test(plain(locked)), "the Hyper row gives its mark, the truck its stars");
+/* THE NAMES (Jay, 17 December: each car its own name, carrying the make into the kind of car): fifteen different names, none a tier's (the clash that started it, "Sports GT"
+   beside the GT tier), and every card shows its make and its kind under the name. */
+const names = CAR_IDS.map((id) => CARS[id].name);
+check(names.length === 15 && new Set(names).size === 15, `fifteen different car names (${names.join(", ")})`);
+const tierNames = new Set(CAR_IDS.map((id) => CARS[id].tierName.toLowerCase()));
+check(names.every((n) => !n.toLowerCase().split(/\s+/).some((w) => tierNames.has(w))), "no car name holds a tier's name");
+check(CAR_IDS.every((id) => CARS[id].brand && CARS[id].kind && cardOf(id)?.text.includes(`${CARS[id].brand} ${CARS[id].kind}`)), "every car's card shows its make and its kind, as \"Hartwell V8 hatch\"");
 const free = renderToStaticMarkup(createElement(mod.CarChoice, { bests, last: "fastback", onPick() {}, onBack() {} }));
 check(!/disabled|LOCKED/.test(free), "with no locks given, the choice is as before: nothing disabled, nothing locked");
 
