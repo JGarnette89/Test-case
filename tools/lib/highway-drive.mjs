@@ -11,7 +11,7 @@ import { newHighway, hwTick, laneState, gapOpen, toExit } from "../../src/game/h
 import { mergeOpen } from "../../src/game/merge.js";
 import { LC_TIME } from "../../src/sim/lanechange.js";
 import { sliderFor, yawRateFor } from "../../src/sim/player.js";
-import { inputsOf } from "../../src/game/cars.js";
+import { inputsOf, CARS } from "../../src/game/cars.js";
 import { aheadOf } from "../../src/sim/drive.js";
 import { limitAt } from "../../src/sim/graph.js";
 import { whatStops, DT } from "../../src/sim/crossing.js";
@@ -26,11 +26,11 @@ const WN = 0.7, ZETA = 0.9;   // the lane-keeping law's natural frequency (rad/s
 const EXIT_SIGNAL_M = 400;   // m before the gore the exit's signal goes on [instrument]
 
 /* The speed slider of a sound driver: toward PACE of the limit, following a leader at the room the sim's own following model wants, stopping for what is ahead (autopilot.js's own law). */
-export function speedSlider(me, world, pace = PACE, fixed = null, car = null) {   // `car` (slice 25, a game/cars.js car): the slider for the acceleration WITH that car's power and its own hold band; absent, the old call
+export function speedSlider(me, world, pace = PACE, fixed = null, car = null, headway = 0) {   // `headway` (s, the road test): keep at least this far behind the leader, over the sim's own wanted gap   // `car` (slice 25, a game/cars.js car): the slider for the acceleration WITH that car's power and its own hold band; absent, the old call
   const posted = limitAt(world.course, me) ?? 27.8;
   let aim = fixed ?? posted * pace;   // `fixed` (m/s): a constructed run that holds one speed (slice 23)
   const w = whatStops(me, world), lead = w.leader;
-  if (lead && typeof lead.v === "number" && lead.id !== "ped" && Number.isFinite(w.gap)) aim = Math.min(aim, Math.max(0, lead.v + 0.6 * (w.gap - wantedGap(me, lead))));
+  if (lead && typeof lead.v === "number" && lead.id !== "ped" && Number.isFinite(w.gap)) aim = Math.min(aim, Math.max(0, lead.v + 0.6 * (w.gap - Math.max(wantedGap(me, lead), headway * me.v))));
   let slider = sliderFor(Math.max(-1.5, Math.min(1.2, (aim - me.v) * 0.6)), me.v, me.grade ?? 0, car ? inputsOf(car, me.v).power : 1, car ? car.drag : undefined);
   const stop = aheadOf(me, world.course, world).stop;
   if (stop) slider = Math.min(slider, stop.at);
@@ -38,7 +38,11 @@ export function speedSlider(me, world, pace = PACE, fixed = null, car = null) { 
 }
 
 /* `takeGap(hs, dir, lane)` (slice 23, for a constructed run): true or false in place of the sim's own gap test, undefined to ask it as always. `fixed`: hold this speed (m/s) instead of PACE of the limit. */
-export function oracle({ pace = PACE, takeGap = null, fixed = null } = {}) {
+/* `looks` (the road test, roadtest.js): the oracle's look before a move, and before the exit, is sent as the input `look` toward that side, held LOOK_HOLD s. Absent, nothing is sent and the drive is as it was. */
+const LOOK_HOLD = 0.4;   // s [instrument]
+const EXIT_LOOK_M = 100;   // m before the gore the oracle looks for the exit [instrument]
+export function oracle({ pace = PACE, takeGap = null, fixed = null, looks = false, headway = 0 } = {}) {
+  let exitLook = null;
   let plan = null;        // { dir, t0, sigAt, looked, pos0, moving }
   return (hs) => {
     const { me, world } = hs, t = world.t, lane = laneState(me, world);
@@ -63,12 +67,13 @@ export function oracle({ pace = PACE, takeGap = null, fixed = null } = {}) {
         const sm = smooth((t - plan.t0) / LC_TIME), rebased = lane.pos !== plan.pos0 || lane.accel !== plan.accel0;
         lateral = plan.dir * LANE * (sm - (rebased ? 1 : 0));
       }
-    } else if (exitSoon) signal = "right";
+    } else if (exitSoon) { signal = "right"; if (exitLook == null && toExit(me, world, hs.ex) < EXIT_LOOK_M) exitLook = t; }
     /* THE LANE-KEEPING LAW at highway speed: the autopilot's gains (0.25, 2.5) are for a city street and weave at 27 m/s (an underdamped 1 m); here the gains are derived from the car's own
        yaw authority at this speed (player.js yawRateFor) for a natural frequency of WN rad/s and a damping of ZETA [instrument]. */
     const wmax = Math.max(0.02, yawRateFor(1, Math.max(me.v, 5))), kd = (2 * ZETA * WN) / wmax, kp = (WN * WN) / (wmax * Math.max(me.v, 5));
     const steer = Math.max(-1, Math.min(1, -((me.off ?? 0) - lateral) * kp - (me.psi ?? 0) * kd));
-    return { steer, slider: speedSlider(me, world, pace, fixed), signal };
+    const look = !looks ? undefined : plan && plan.looked != null && t - plan.looked < LOOK_HOLD ? (plan.dir < 0 ? "left" : "right") : exitLook != null && t - exitLook < LOOK_HOLD ? "right" : null;
+    return { steer, slider: speedSlider(me, world, pace, fixed, hs.car ? CARS[hs.car] : null, headway), signal, ...(looks ? { look } : {}) };   // a car of its own (the road test) is driven with its own power
   };
 }
 

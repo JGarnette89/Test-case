@@ -83,7 +83,8 @@ console.log("5. SHOWN AND ASKED FOR");
   check(h.pace?.word === "FLAT OUT ×1.5" && h.pace.flat === true && h0.pace === null, "the Night Raster HUD carries the word, and none without it");
   const run = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8"), game = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
   check(/drawRasterHud\(ctx, size, \{ pace: paceWord\(hs\.paceNow\), paceFlat: !!hs\.paceNow\?\.flat,/.test(run) && /const pw = paceWord\(hs\.paceNow\);/.test(run), "HighwayRun hands paceWord to both HUDs");
-  check((game.match(/newEndless\(endSeed, \{[^}]*pace: true \}\)/g) ?? []).length === 3 && !/newEndless\(endSeed, \{(?![^}]*pace: true)[^}]*\}\)/.test(game), "Game.jsx asks every Endless run for pace");
+  /* two: the run with the low camera and without (the 90-second test drive, a third, left the screen for the road test on 17 December, roadtest.js) */
+  check((game.match(/newEndless\(endSeed, \{[^}]*pace: true \}\)/g) ?? []).length === 2 && !/newEndless\(endSeed, \{(?![^}]*pace: true)[^}]*\}\)/.test(game), "Game.jsx asks every Endless run for pace");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall held");

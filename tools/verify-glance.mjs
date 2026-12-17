@@ -92,9 +92,13 @@ console.log("5. THE SCREEN (source text)");
 {
   const src = fs.readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
   check(/heading: UP_HEADING - chase\.rot \+ gl8\.yaw/.test(src) && /lens: glanceLens\(lens0, gl8\.back\)/.test(src), "the glance turns the low camera only: the heading and the lens the low frame is given");
-  /* REVISED 16 December (reckless drivers; Jay: back on the default screen, the sides behind the toggle): the buttons shown are shownLooks's. */
-  check(/const lk = lowOn \? shownLooks\(size, looksOn\)/.test(src) && /if \(lk\) \{ btnIds\.add\(q\.id\); lookPress\(glance, q\.id, lk\.kind, performance\.now\(\)\); return; \}/.test(src), "a look button's press is taken before the steering, and only with the low camera");
-  check(/if \(lowOn && LOOK_KEYS\[e\.key\]\)/.test(src) && /if \(lowOn && watchAt == null\) \{\s*for \(const r of shownLooks\(size, looksOn\)\)/.test(src), "the keys Z, X and C and the drawn buttons are the low camera's only (the sides also only while their toggle is on, and none in the watch: verify-freelook)");
+  /* REVISED 16 December (reckless drivers; Jay: back on the default screen, the sides behind the toggle): the buttons shown are shownLooks's.
+     REVISED 17 December (the road test, roadtest.js; Jay: "Build it"): in the road test the examiner marks the looks, so all three buttons and the keys work there with or without the low camera;
+     everywhere else they are the low camera's only, as before. */
+  check(/const looksHere = lowOn \|\| rt;/.test(src) && /const looksShown = \(size\) => \(rt \? lookRects\(size\) : shownLooks\(size, looksOn\)\);/.test(src) && /const lk = looksHere \? looksShown\(size\)/.test(src) && /if \(lk\) \{ btnIds\.add\(q\.id\); lookPress\(glance, q\.id, lk\.kind, performance\.now\(\)\); return; \}/.test(src), "a look button's press is taken before the steering, and only with the low camera or in the road test");
+  check(/if \(looksHere && LOOK_KEYS\[e\.key\]\)/.test(src) && /if \(looksHere && watchAt == null\) \{[^]*?for \(const r of looksShown\(size\)\)/.test(src) && /if \(lowOn && !rt && inRect\(lookToggleRect\(\)/.test(src), "the keys Z, X and C and the drawn buttons are the low camera's only, or the road test's (the sides also only while their toggle is on outside the road test, and none in the watch: verify-freelook)");
+  /* the road test's tick is told where the driver looks (glance.js wanted), and nothing of the camera's turn */
+  check(/rt \? \{ look: lookWanted\(glance, performance\.now\(\)\) \}/.test(src) && !/Tick[^\n]*gl8/.test(src), "the road test's tick hears where the driver looks, never the camera's turn");
   check(!/enTick\([^)]*glance/.test(src) && !/hwTick\([^)]*glance/.test(src), "nothing of the glance goes into the sim's tick");
 }
 

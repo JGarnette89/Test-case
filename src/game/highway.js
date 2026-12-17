@@ -33,6 +33,8 @@ import { worldFor } from "../sim/scene.js";
 import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 import { RAN_OUT_SEVERITY, MERGE_WATCH } from "./merge.js";
 import { faultWords } from "./words.js";
+import { CARS, inputsOf, isRig } from "./cars.js";
+import { withRig } from "../sim/rig.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
 
@@ -73,6 +75,8 @@ export const MERGE_TIME_CAP = 60;
 /* The drive is over this far (m) down the exit ramp past its gore [invented], and at this time cap (s) [invented]. */
 export const EXIT_PAST = 40;
 export const TIME_CAP = 180;
+/* THE ROAD TEST (roadtest.js; Jay, 17 December: "Build it") is the merge and the drive in one: it starts at the top of the on-ramp as the merge round does and goes on to the exit as the drive does, so it is given longer [invented, for Jay]. */
+export const TEST_TIME_CAP = 300;
 /* SPEEDING: more than this over the limit (m/s, 10 km/h) for more than this long (s) [invented, the spec's]. */
 export const SPEED_OVER = 10 / 3.6;
 export const SPEED_FOR = 3;
@@ -204,20 +208,29 @@ export const SAY = [
   () => "Return to the right lane.",
   () => `Take exit ${EXIT_NO}.`,
 ];
+/* THE ROAD TEST'S EXAMINER (roadtest.js): the same four steps, said as a calm examiner says them [invented, for Jay: the plan's "When it's safe, move into the left lane"]. */
+export const SAY_TEST = [
+  () => "When it's safe, merge onto the highway.",
+  () => "When it's safe, move into the left lane.",
+  () => "When it's safe, return to the right lane.",
+  () => `Take the next exit, exit ${EXIT_NO}.`,
+];
+const sayOf = (def) => (def?.mode === "test" ? SAY_TEST : SAY);
 
 /* The world and the player, built as round.js roundWorld builds them (one call, worldFor, with the options a round passes), with this drive's own pre-roll, and the level's skill dial as the sim's own field.
    The MERGE round (slice 23) holds the car at MERGE_START_V while the world fills (the sim's pre-roll would carry it up the ramp at 95% of the limit). */
 export function highwayWorld(def) {
-  const merge = def.mode === "merge";
+  const merge = def.mode === "merge" || def.mode === "test";   // the road test starts where the merge round does
   let r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: merge ? 0 : HIGHWAY_PREROLL });
   if (merge) {
     let { me, world } = r;
+    if (def.car && isRig(def.car)) me = withRig(me, world.course);   // the truck's road test: the rig's body (sim/rig.js), as Endless gives it before its pre-roll
     me = { ...me, v: MERGE_START_V };
     for (let i = 0, n = Math.round(MERGE_PREROLL / DT); i < n; i++) {
       let slider = sliderFor(Math.max(-1.5, Math.min(1.2, (MERGE_START_V - me.v) * 0.6)), me.v, me.grade ?? 0);
       const ahead = aheadOf(me, world.course, world);
       if (ahead.stop) slider = Math.min(slider, ahead.stop.at);
-      me = stepDriver(me, { steer: -(me.off ?? 0) * 0.25 - (me.psi ?? 0) * 2.5, slider, assist: 0 }, world, DT);
+      me = stepDriver(me, { steer: -(me.off ?? 0) * 0.25 - (me.psi ?? 0) * 2.5, slider, assist: 0, ...(def.car ? inputsOf(CARS[def.car], me.v) : {}) }, world, DT);
       world = step(withDriver(world, me));
     }
     r = { ...r, me, world };
@@ -229,9 +242,9 @@ export function highwayWorld(def) {
 
 export function newHighway(def) {
   const { world, me } = highwayWorld(def);
-  const merge = def.mode === "merge", ex = merge ? null : exitOf(world.course);
+  const merge = def.mode === "merge", fromRamp = merge || def.mode === "test", ex = merge ? null : exitOf(world.course);
   return {
-    def, world, me, ex, t0: world.t, end: null, events: [], said: merge ? [{ n: 0, text: SAY[0](), t: world.t }] : [], n: 0, sigLast: { left: -1e9, right: -1e9 },
+    def, world, me, ex, t0: world.t, end: null, events: [], said: fromRamp ? [{ n: 0, text: sayOf(def)[0](), t: world.t }] : [], n: 0, sigLast: { left: -1e9, right: -1e9 }, car: def.car ?? null,
     leftAt: null, rightSince: null, reached: [false, false, false], laneMiss: false, mv: null, settling: false, react: null, watchUntil: -1, speedSince: null, speeded: false,
     lanes: laneState(me, world).id, ranOut: 0, exited: false, tape: null,
   };
@@ -242,7 +255,7 @@ const event = (hs, id, severity, extra = {}) => ({ id, t: hs.world.t, severity, 
 /* ONE TICK. `inp` is { steer, slider, signal }: the player's two controls and the stalk. Returns the new state; `hs.me.signal` is the stalk as the sim left it (a lane change cancels it, as a car's does). */
 export function hwTick(hs, inp) {
   const prev = { me: hs.me, world: hs.world };
-  let me = stepDriver({ ...hs.me, signal: inp.signal ?? null }, { steer: inp.steer ?? 0, slider: inp.slider ?? 0, assist: ASSIST_LOW }, hs.world, DT);
+  let me = stepDriver({ ...hs.me, signal: inp.signal ?? null }, { steer: inp.steer ?? 0, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(hs.car ? inputsOf(CARS[hs.car], hs.me.v ?? 0) : {}) }, hs.world, DT);   // `car`: the road test's car pulls as itself (cars.js), absent the old call
   const w = step(withDriver(hs.world, me));
   const c = playerContact(w, me);
   let world = c.world;
@@ -258,12 +271,16 @@ export function hwTick(hs, inp) {
   /* A MOVE BEGINS when the car is BEGIN_OFF off its lane's centre. THE RULE [Jay, 3 December: "forgiving about the player changing lanes as long as they indicate at all and don't cause anyone to take
      defensive action"]: it is a noSignal only if no indicator toward that side was on at any moment from SIGNAL_LEAD s before the move began to the move's end; judged when the move ends. A late
      indicator is not a fault here (lateSignal is dropped on the highway). */
-  if (!mv && !settling && Math.abs(me.off ?? 0) > BEGIN_OFF && !c.fresh?.length) {
+  /* A ONE-LANE ROAD HAS NO LANE TO MOVE INTO (the road test, 17 December): on the ramp before its acceleration lane, the truck's long body swings more than BEGIN_OFF off the line where the ramp bends into the lane,
+     and that was read as a lane change with no signal. A car stays within BEGIN_OFF there, so the merge round and the drive are as they were. */
+  if (!mv && !settling && Math.abs(me.off ?? 0) > BEGIN_OFF && !c.fresh?.length && (was.accel || was.lanes > 1) && (lane.accel || lane.lanes > 1)) {
     const dir = me.off < 0 ? "left" : "right";
     mv = { t, dir, from: hs.lanes, sigOk: sigLast[dir] >= t - SIGNAL_LEAD - 1e-6 };
   }
   if (mv && !mv.sigOk && inp.signal === mv.dir) mv = { ...mv, sigOk: true };
   /* The move is done when the sim has re-based the car into the next lane; the stalk cancels as a car's does, and the cars level with or behind it are watched for a reaction. */
+  /* ...nor is leaving onto a one-lane ramp a lane change: the exit has its own signal rule, below. The truck's body swings off the line at the gore; a car does not reach BEGIN_OFF there. */
+  if (mv && !lane.accel && lane.lanes === 1 && lane.pos !== was.pos) mv = null;
   if (mv && (lane.pos !== was.pos || lane.accel !== was.accel)) {
     if (!mv.sigOk) events.push(event(hs, "noSignal", TRIGGERS.noSignal.severity, { words: faultWords("noSignalMerge") }));
     me = { ...me, signal: null };
@@ -287,7 +304,7 @@ export function hwTick(hs, inp) {
 
   /* THE EXAMINER'S VOICE: each step as soon as it is clear, in order. */
   const dist = toExit(me, world, hs.ex), right = !lane.accel && lane.pos === lane.lanes - 1, onThrough = !lane.accel && lane.road !== "on-3";
-  const say = (i) => { n = i; said = [...said, { n: i, text: SAY[i](), t }]; };
+  const say = (i) => { n = i; said = [...said, { n: i, text: sayOf(hs.def)[i](), t }]; };
   const merge = hs.def?.mode === "merge";
   let exited = hs.exited, end = null;
   if (merge) {
@@ -321,7 +338,7 @@ export function hwTick(hs, inp) {
   } else if (hs.ex && (me.k ?? 0) > hs.ex.k) { end = { why: "missedExit" }; events.push(event(hs, "missedExit", MISSED_EXIT)); }
   if (!end && c.fresh?.some((f) => f.kind === "person" || f.atFault)) { end = { why: "contact" }; events.push(event(hs, "collision", TRIGGERS.collision.severity)); }
   if (!end && me.atEdge) end = { why: "edge" };
-  if (!end && t - hs.t0 > (merge ? MERGE_TIME_CAP : TIME_CAP)) end = { why: "time" };
+  if (!end && t - hs.t0 > (merge ? MERGE_TIME_CAP : hs.def?.mode === "test" ? TEST_TIME_CAP : TIME_CAP)) end = { why: "time" };
   me = afterContact(me, c, world).me;
   world = withDriver(world, me);
   return { ...hs, me, world, sigLast, events: [...hs.events, ...events], laneMiss, mv, settling, react, watchUntil, speedSince, speeded, n, leftAt, rightSince, reached, said, exited, lanes: lane.id, end };
