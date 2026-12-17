@@ -53,6 +53,7 @@ import { stepPeds, heldAhead, strikes, strikePed, pedPose, crosswalksOf } from "
 import { seedWalkers, stepWalkers } from "./walkers.js";
 import { BUS_SHARE, stopsOf, nextStop, atStop, ridersFor, pullOf, inBay, mayPullOut, laneAt } from "./buses.js";
 import { planPass, passOffset, passerAhead } from "./passing.js";
+import { planSkirt, skirtStep, skirtOffset, skirtOut, skirtIgnores, skirtMeets, skirtHold, skirtYields } from "./skirt.js";
 import { rng } from "../core/rng.js";
 import { shape, windowOf, admits } from "./shaping.js";
 import { townOf } from "./towns.js";
@@ -247,7 +248,7 @@ function relevanceOf(world, list) {
    lane by following alone -- not the player (who can straddle a line), not
    passing a bus, not changing lane (in two lanes at once), not a bus (which
    a bay can take out of every lane). */
-const isPlain = (a) => !a.player && !a.pass && !a.lc && a.kind !== "bus";
+const isPlain = (a) => !a.player && !a.pass && !a.lc && !a.skirt && a.kind !== "bus";   // a skirter (skirt.js) is out of its lane for a while, like a passer
 /* The first place in `xs` (sorted by `key`) whose key is above `v`. */
 /* A bucket sorted by its key, the first time anybody walks it. */
 function sortedBy(idx, xs, key) {
@@ -1384,6 +1385,14 @@ export function whatStops(me, world) {
   for (const them of visit) {
     if (them.id === me.id) continue;
     /* A car on no lane is not where its route says (DECISIONS 10.68): it is seen where its body is, through its stand-ins -- which are nobody's own obstacle to the car they stand for. */
+    /* SKIRTING THE SHOULDER (skirt.js; a reckless driver, Endless only): away from my lane, its cars are not in front of me, but the player on
+       that shoulder, or over the line into it, is; and wholly out on the shoulder, I am in nobody's lane. */
+    if (me.skirt) {
+      const L = layoutOf(world, me);
+      if (skirtIgnores(me, them, L)) continue;
+      if (skirtMeets(me, them, L)) { if (them.s > me.s) consider(clearBetween(them.s - me.s, me, them), them); continue; }
+    }
+    if (them.skirt && skirtOut(them) && !skirtYields(me, them, layoutOf(world, me))) continue;   // ...unless they wait at its end to get in, and I let them
     if (them.offLane || them.shadowOf === me.id) continue;
     /* GOING ROUND A STOPPED BUS (passing.js): out in the oncoming lane, the
        bus being passed is not in front of me -- and somebody passing
@@ -1950,6 +1959,16 @@ export function step(world) {
         pass = planPass(world, me, view.leader, pathOf(world, me));
         if (pass) { me = { ...me, pass }; view = whatStops(me, world); }
       }
+      /* SKIRTING THE SHOULDER (skirt.js): a reckless driver stuck behind a wall of traffic, decided once, then driven; the view re-read
+         without the cars of their lane in it, and held short of the shoulder's end while no gap lets them back in. */
+      let skirt = raw.skirt ? skirtStep(world, me, layoutOf(world, me)) : null;
+      if (!skirt && raw.hot?.skirt && world.course.graph) skirt = planSkirt(world, me, view, layoutOf(world, me), pathOf(world, me));
+      if (skirt || raw.skirt) {
+        me = { ...me, skirt };
+        view = whatStops(me, world);
+        const hold = skirtHold(me);
+        if (hold != null && hold < view.gap) view = { ...view, leader: { id: "shoulder-end", v: 0 }, gap: Math.max(0, hold) };
+      }
       /* THE EXAMINER'S HAND (exam.js), on the one car that carries it.
          `ease` is being TOLD to slow: the candidate wants less speed and
          sheds it at their OWN braking rate (`brake`, the braking axis) --
@@ -2060,7 +2079,7 @@ export function step(world) {
       /* ...and from the first look of a lane change being prepared (checks.js): mirror, signal, shoulder, move. */
       const prepping = !changing && raw.lcPrep && world.t < raw.lcPrep.ready + 1.0;
       const blinker = turning ? mine.intent : changing ? (raw.lc.L0 < 0 ? "right" : "left") : prepping ? (raw.lcPrep.dir > 0 ? "right" : "left") : null;
-      const at = { ...raw, v, s, stoppedAt, going, accepted, ...(amberGo ? { amberGo } : {}), pass: pass && s <= pass.s3 ? pass : null, brakeLamp, brakeLampAt: brakeLampAt ?? null, blinker };
+      const at = { ...raw, v, s, stoppedAt, going, accepted, ...(amberGo ? { amberGo } : {}), pass: pass && s <= pass.s3 ? pass : null, ...(skirt || raw.skirt ? { skirt: skirt && !(skirt.s3 != null && s > skirt.s3) ? skirt : null } : {}), brakeLamp, brakeLampAt: brakeLampAt ?? null, blinker };
       const sitting = stoppedAt != null && !going;
       /* How long the opening in front of them has been there this time,
          and -- latched -- when the first one they could have acted on
@@ -2211,7 +2230,7 @@ export function step(world) {
          lane, so every course the sim had before is untouched. Decided
          from `raw` for who they are -- the ratings, the caution -- and
          from the tick's own view for what is in front of them. */
-      let stepped = world.course.graph && world.laneChanges !== false ? laneStep(world, { ...raw, v: me.v }, world.hornYield && raw.hornAt != null ? { ...out, hornWant: hornWanted(world, raw) } : out, view) : out;
+      let stepped = world.course.graph && world.laneChanges !== false && !out.skirt ? laneStep(world, { ...raw, v: me.v }, world.hornYield && raw.hornAt != null ? { ...out, hornWant: hornWanted(world, raw) } : out, view) : out;
       /* WHAT THE EYES ARE ON NOW, after the lane change has decided this
          tick -- a look it begins is drawn the tick it begins (read before it,
          a prepared change's first look showed a tick late, and the picture was
@@ -2299,6 +2318,7 @@ export function step(world) {
         /* The next stop a bus makes on the way through (buses.js). */
         ...(me.kind === "bus" ? { busStop: nextStop(world.course, me, world.course.at[on.k].layout.paths[on.route], 0, Math.max(15, stoppingRoom(me.v))), dwellFrom: null, wantsOut: null, bay: null } : {}),
         pass: null,   // a pass ends before the seam (passing.js `planPass`)
+        ...(me.skirt ? { skirt: null } : {}),   // and so does a skirt (skirt.js)
         ...(posted == null ? {} : { v0: wantedFor(me, posted, me.caution, kindAt(world.course, on.k, on.route)) }),
         /* How many intersections they have been through, which is what a
            plan is indexed by and what a section of a drive is counted
@@ -3293,7 +3313,8 @@ export function poseOf(world, actor) {
      instead, a 12 m bus pulling out of a bay swung its nose 1.5 m into the
      oncoming lane and met the bus coming the other way (1 October). */
   const sideOf = actor.kind === "bus" && (actor.bay || actor.busStop?.bay) ? (q) => pullOf(actor, q)
-    : actor.pass ? (q) => -passOffset({ ...actor, s: q }) : null;
+    : actor.pass ? (q) => -passOffset({ ...actor, s: q })
+    : actor.skirt ? (q) => skirtOffset(actor.skirt, q) : null;
   const halfL = vehicleOf(actor).length / 2;
   const front = sideOf ? sideOf(actor.s + halfL) : 0, back = sideOf ? sideOf(actor.s - halfL) : 0;
   const pull = sideOf ? (front + back) / 2 : 0;

@@ -6,7 +6,7 @@
    (the score is metres x the chain multiplier, chain.js, so signalling well and threading near misses reach it sooner). Jay's 4 December ruling: "reaching a certain distance will unlock the next tier of car,
    as the higher tiers will travel further distances faster so the unlock rate will stay consistent", so the mark grows with the speed of the tier below.
 
-   THE MARK of tier t (t = 1..4) = GATE_MIN[t] x PACE x (top of the speed car of tier t-1 / the Hatch's top), rounded to ROUND_TO:
+   THE MARK of tier t (t = 1..4) = SCALE x GATE_MIN[t] x PACE x (top of the speed car of tier t-1 / the Hatch's top), rounded to ROUND_TO:
    - PACE [M, tools/measure/unlock-marks.mjs, 16 December]: the swimmer keeping with the traffic scored 1,790 to 2,200 points in its first minute in each tier's speed car, seeds 1-4, AIM 0.8 (it follows the
      traffic, so about 105 km/h in every car). 1,850 is that minute's middle.
    - GATE_MIN [invented, for Jay: the plan's run lengths, 2 to 5 minutes, rising]: so the Sedans ask a 2-minute run at the traffic's pace, and the Hypercars a 5-minute one at a pace scaled up to the GT's top.
@@ -25,14 +25,17 @@ import { waveAt } from "./endless.js";
 export const PACE = 1850;                     // points a minute at the traffic's pace [M: see above]
 export const GATE_MIN = [0, 2, 3, 4, 5];      // minutes of run each tier's mark stands for, at the pace scaled to the tier below [invented, for Jay]
 export const ROUND_TO = 500;                  // [invented]
+/* Jay, 17 December, having played it ("I was able to unlock sedans and tuners sequentially, within just a few minutes without having to try especially hard"), picking
+   "Mix, option 3": the marks about three times higher, and the test drive's chain x3 for x2. SCALE multiplies the marks only: the test drive's wave stays GATE_MIN's. */
+export const SCALE = 3;                       // [Jay]
 const SPEED_CAR = TIERS.map((_, ti) => CAR_IDS.find((id) => CARS[id].tier === ti && CARS[id].lead === "speed"));
 const REF_TOP = CARS[SPEED_CAR[0]].topKmh;
 /* The mark of each tier, by index (Economy's is 0: open from the start). */
-export const MARKS = TIERS.map((_, ti) => (ti === 0 ? 0 : Math.round((GATE_MIN[ti] * PACE * CARS[SPEED_CAR[ti - 1]].topKmh / REF_TOP) / ROUND_TO) * ROUND_TO));
+export const MARKS = TIERS.map((_, ti) => (ti === 0 ? 0 : Math.round((SCALE * GATE_MIN[ti] * PACE * CARS[SPEED_CAR[ti - 1]].topKmh / REF_TOP) / ROUND_TO) * ROUND_TO));
 /* The wave a tier's test drive is held at: the wave its gate's run length reaches. */
 export const testWaveOf = (ti) => waveAt(GATE_MIN[ti] * 60);
 export const TEST_S = 90;                     // s [invented, for Jay: the plan's]
-export const TEST_MULT = 2.0;                 // the chain to reach at least once [invented, for Jay: the plan's]
+export const TEST_MULT = 3.0;                 // the chain to reach at least once [Jay, 17 December: "Mix, option 3"; was 2.0, the plan's]
 export const TRUCK_LEVEL = "hard", TRUCK_STARS = 18;   // of 21 (rounds.js SET_SIZE 7 x 3) [invented, for Jay: the plan's]
 
 export const UNLOCKS_KEY = "yourturn.unlocks";   // { tier: highest tier opened by a test drive, truck: bool, all: bool }, through src/storage.js
