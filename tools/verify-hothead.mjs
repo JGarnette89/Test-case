@@ -29,9 +29,21 @@
         button, on the default screen since that day, was drawn over it): the warning's box (glance.js warnRect) is on screen and clear of
         every button and the slider's track at phone sizes, the car anywhere across; HighwayRun draws it there; and from wave 1, the Hatch
         held at 120 km/h, a warning comes on before wave 3 on most runs (measured 4 of 4 [M]; held at 3).
+     8. WIDE MOVES (Jay, 17 December: reckless drivers should look "beyond changing lanes just once (or even multiple lanes in one move)"):
+        over seeds 1-6 at wave 3, hotheads change two lanes in one move (measured 11 of 40 changes [M]; held at 6), and no other car ever does.
+     9. THE SHOULDER (the same message: "They should even be willing to skirt the shoulder if they get really stuck"): a hothead is stuck,
+        and the shoulder open to it, only after STUCK_S slow and not changing lane; in a jam made beside a shoulder patch it pulls out, gets
+        past the car holding it up and back in without a crash (measured 4 of 5 [M]; held at 4), never under the player's nose; a lane
+        car behind it lets it in when it waits at the end, the player never has to, and the player behind gets PLAYER_S at their speed.
+   Sabotaged once each (17 December): WIDE off failed 8 (0 of 42); stuck counted mid lane change failed 9's first; planSkirt never
+   planning and skirtYields never yielding failed 9's jams and its yield check; the player's PLAYER_S dropped failed 9's last.
    Usage: node tools/verify-hothead.mjs
    ===================================================================== */
-import { HOT, HOT_PAINT, hotMax, hotTick, hotBehind, relOf } from "../src/game/hothead.js";
+import { HOT, HOT_PAINT, hotMax, hotTick, hotBehind, relOf, asHot, hotSpeed } from "../src/game/hothead.js";
+import { SKIRT, shoulderSide, skirtOut, skirtYields, skirtStep } from "../src/sim/skirt.js";
+import { whatStops } from "../src/sim/crossing.js";
+import { clearBetween, lenOf } from "../src/sim/traffic.js";
+import { LANE } from "../src/map/format.js";
 import { newEndless, enTick } from "../src/game/endless.js";
 import { CHAIN, chainObserve, dodgeTrackStep, newDodgeTrack } from "../src/game/chain.js";
 import { swimmer, runEndless } from "./lib/endless-drive.mjs";
@@ -218,6 +230,96 @@ console.log("7. THE WARNING CAN BE SEEN, AND COMES IN WAVE 2");
   }
   console.log("   " + notes.join(" | "));
   check(warnedBy3 >= 3, `at 120 km/h from wave 1, a warning before wave 3 on ${warnedBy3} of 4 runs`);
+}
+
+console.log("8. WIDE MOVES, PLAIN CARS NEVER");
+{
+  /* Jay, 17 December: "looking beyond changing lanes just once (or even multiple lanes in one move)". A change is wide when the old lane's
+     offset is more than one and a half lanes. Over seeds 1-6 at wave 3, the swimmer driving, 90 s: measured 18 wide changes by hotheads [M]
+     (17 December, 2 to 7 a run over 240 s at waves 3 and 5); held at 6. No other car ever makes one. */
+  let hotWide = 0, plainWide = 0, hotLc = 0;
+  const seen = new Set();
+  for (const seed of SEEDS) {
+    runEndless(newEndless(seed, { wave: 3, sections: true, reckless: true }), swimmer({}), { maxS: 90, hook: (es) => {
+      for (const a of es.world.actors) {
+        if (!a.lc || a.player) continue;
+        const k = `${seed}|${a.id}|${a.lc.t0}`; if (seen.has(k)) continue; seen.add(k);
+        const wide = Math.abs(a.lc.L0 ?? 0) > 1.5 * LANE;
+        if (a.hot) { hotLc++; if (wide) hotWide++; } else if (wide) plainWide++;
+      }
+    } });
+  }
+  check(hotWide >= 6, `hotheads change two lanes in one move ${hotWide} times of ${hotLc} changes`);
+  check(plainWide === 0, `no other car ever does (${plainWide})`);
+}
+
+console.log("9. THE SHOULDER");
+{
+  /* Jay, 17 December: they "should even be willing to skirt the shoulder if they get really stuck".
+     The rule, on hotTick's own code: stuck counts only while slow and not changing lane, and the shoulder is open to them only after STUCK_S. */
+  const es = newEndless(3, { wave: 6, sections: true, reckless: true });
+  const pl = es.world.actors.find((a) => a.player);
+  const lane = es.world.actors.find((a) => !a.player && a.route && relOf(es.world, pl, a).along > 60);
+  const hot0 = asHot(es.world, lane, 40);
+  const tick = (a, t) => hotTick({ ...es, hotAt: 1e9, hotN: 0 }, { ...es.world, t, actors: es.world.actors.map((x) => (x.id === a.id ? a : x)) }, 6, false).world.actors.find((x) => x.id === a.id);
+  let slow = { ...hot0, v: 5 }, quick = { ...hot0, v: 38 }, mid = { ...hot0, v: 5, lc: { t0: 0, T: 3, L0: 3.6 } };
+  for (let i = 0; i * DT < HOT.STUCK_S + 0.2; i++) { slow = tick(slow, es.world.t + i * DT); quick = tick(quick, es.world.t + i * DT); mid = tick({ ...mid, lc: { t0: 0, T: 3, L0: 3.6 } }, es.world.t + i * DT); }
+  check(slow.hot.skirt && !quick.hot.skirt && !mid.hot.skirt, `stuck after STUCK_S (${HOT.STUCK_S} s) below STUCK_SHARE of their speed: slow ${slow.hot.skirt}, at speed ${quick.hot.skirt}, changing lane ${mid.hot.skirt}`);
+
+  /* A jam, made: a hothead ready to skirt in the lane beside a shoulder patch, held behind its lane slowed to a crawl for 250 m.
+     Seeds where the case arises with the swimmer driving; measured 5 of 5 planned, out, past at least one car and back in, no contact [M]. */
+  const posOf = (w, a) => { const L = w.course.at[a.k ?? 0].layout, p = L.paths[a.route]; if (!p) return -1; const leg = L.legs[a.s > p.clearAt ? p.to : p.from]; return leg?.pos ?? leg?.lane; };
+  const jam = (seed) => {
+    const r = { made: false, planned: false, out: false, back: false, passed: new Set(), hit: false, underPlayer: 0 };
+    let id = null, startS = null;
+    const look = (es, set) => {
+      const w = es.world, pl = w.actors.find((a) => a.player);
+      if (!id && w.t > 3) {
+        for (const a of w.actors) {
+          if (a.player || a.hot || a.crash || a.lc || (a.kind ?? "car") !== "car" || a.route == null || posOf(w, a) !== 0) continue;
+          const L = w.course.at[a.k ?? 0].layout, p = L.paths[a.route], along = relOf(w, pl, a).along;
+          if (along < 80 || along > 300 || shoulderSide(L, p, a, 10) !== -1 || shoulderSide(L, p, a, 100) !== -1) continue;
+          const v = whatStops(a, w); if (!(v.gap < 40) || !v.leader || v.leader.id === "line") continue;
+          id = a.id; r.made = true;
+          set({ ...es, world: { ...w, actors: w.actors.map((x) => {
+            if (x.id === id) { const h = asHot(w, x, hotSpeed("hatch", limitAt(w.course, x) ?? 27.8)); return { ...h, hot: { ...h.hot, stuck: HOT.STUCK_S, skirt: true } }; }
+            const d = x.player || x.route == null ? -1 : relOf(w, pl, x).along - along;
+            return d > 5 && d < 250 && posOf(w, x) === 0 ? { ...x, v0: 4 } : x;
+          }) } });
+          return;
+        }
+        return;
+      }
+      const h = w.actors.find((a) => a.id === id); if (!h) return;
+      /* passed: a car of its lane in front of it when it pulled out, behind it since */
+      const ahead = (a) => relOf(w, pl, a).along - relOf(w, pl, h).along;
+      if (h.skirt) { r.planned = true; if (!startS) startS = new Set(w.actors.filter((a) => a.id !== h.id && !a.player && a.route != null && posOf(w, a) === 0 && ahead(a) > 0 && ahead(a) < 80).map((a) => a.id)); if (skirtOut(h)) r.out = true; }
+      if (startS) for (const a of w.actors) if (startS.has(a.id) && ahead(a) < -lenOf(a)) r.passed.add(a.id);
+      else if (r.planned && !r.back) r.back = true;
+      if (h.crash && (r.planned && !r.back)) r.hit = true;
+      /* coming back in: never under the player's nose */
+      if (h.skirt?.s2 != null && h.skirt.s2 === h.s) { const b = w.actors.find((a) => a.player && posOf(w, a) === 0 && a.s < h.s && h.s - a.s < 60); if (b && clearBetween(h.s - b.s, b, h) < SKIRT.PLAYER_S * b.v) r.underPlayer++; }
+    };
+    /* runEndless's loop, with the jam made in it once */
+    const pol = swimmer({ car: CARS.hatch, aimOfTop: 0.8 });
+    let es = newEndless(seed, { car: "hatch", sections: true, reckless: true, pace: true }), put = null;
+    for (let i = 0; i < 40 / DT && !es.end; i++) { look(es, (x) => { put = x; }); if (put) { es = put; put = null; } es = enTick(es, pol(es)); }
+    return r;
+  };
+  const runs = [4, 8, 26, 28, 29].map((seed) => ({ seed, ...jam(seed) }));
+  console.log("   " + runs.map((r) => `${r.seed}: ${r.made ? `${r.planned ? "skirted" : "never skirted"}, ${r.out ? "out" : "never out"}, ${r.passed.size} passed, ${r.back ? "back in" : "still out"}${r.hit ? ", CRASHED" : ""}` : "no case"}`).join(" | "));
+  const good = runs.filter((r) => r.planned && r.out && r.back && r.passed.size > 0 && !r.hit).length;
+  check(good >= 4, `out on the shoulder, past the crawling lane and back in, without a crash, on ${good} of ${runs.length} jams`);
+  check(runs.every((r) => r.underPlayer === 0), `never back in under the player's nose (${runs.reduce((s, r) => s + r.underPlayer, 0)} times)`);
+  /* ...and its rules for getting back in, on skirt.js's own code: the player behind is given PLAYER_S at their speed; a lane car
+     right behind a skirter waiting at the end lets it in; the player, or a car already beside it, does not. */
+  const L = es.world.course.at[lane.k ?? 0].layout, me = { ...lane, v: 0, skirt: { side: -1, off: 4, s0: lane.s - 40, s1: lane.s - 30, end: lane.s + 14, s2: null, s3: null, wait: true } };
+  const behind = (d, extra) => ({ ...lane, id: "b", s: lane.s - d, v: 0, ...extra });
+  check(skirtYields(behind(10), me, L) && !skirtYields(behind(10, { player: true }), me, L) && !skirtYields(behind(2), me, L) && !skirtYields(behind(10), { ...me, skirt: { ...me.skirt, wait: false } }, L), "a lane car 10 m back lets a waiting skirter in; the player, a car beside it, or a skirter not waiting: no");
+  const stepWith = (b, m = me) => skirtStep({ ...es.world, actors: [m, b] }, m, L);
+  const rolling = { ...me, v: 10, skirt: { ...me.skirt, wait: false } };
+  check(stepWith(behind(9))?.s2 != null && stepWith(behind(9, { player: true, v: 25 }))?.s2 == null, "with a stopped lane car 9 m back it goes in; with the player there at 25 m/s it does not");
+  check(stepWith(behind(9, { v: 10 }), rolling)?.s2 != null && stepWith(behind(9, { player: true, v: 10 }), rolling)?.s2 == null, "rolling at 10 m/s, a lane car 9 m back at the same speed: in; the player there: not (PLAYER_S at their speed)");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall held");

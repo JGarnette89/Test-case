@@ -64,6 +64,13 @@ export const HOT = Object.freeze({
   HOLD: 2,
   /* Never in a section of this many lanes or fewer (sections.js) [Jay: the plan's "keep them out of 2-lane sections"]. */
   NARROW: 2,
+  /* MORE AGGRESSIVE (Jay, 17 December: "Reckless drivers should be a little more aggressive even, looking beyond changing lanes just once (or
+     even multiple lanes in one move) to around a wall of traffic. They should even be willing to skirt the shoulder if they get really stuck").
+     WIDE: they weigh the lane two over too, and take it in one move (sim/lanechange.js wideOf). STUCK_SHARE, STUCK_S: below this share of the
+     speed they want for this long, not changing lane, they are stuck, and from then on skirt the shoulder where there is one (sim/skirt.js)
+     [invented, for Jay]. */
+  WIDE: true,
+  STUCK_SHARE: 0.65, STUCK_S: 2.5,
 });
 
 /* THEIR PAINT: a hot magenta, brighter than any of the traffic's (three/actors.js TRAFFIC_PALETTE) and far from the player's near-white and a wreck's orange flash [invented, for Jay]. Set on
@@ -94,7 +101,7 @@ export function asHot(world, a, v, cfg = HOT) {
   const who = driver(driverRoad(world, a), world.seed, a.n, cfg.RATINGS, null, "car", 0);
   const out = { ...a };
   for (const k of PERSONAL) out[k] = who[k];
-  return { ...out, v0: v, colour: HOT_PAINT, hot: { v, base: v, reads: 1, look: cfg.LOOK, settle: cfg.SETTLE, edge: cfg.EDGE, lunge: false, zoneT: 0, wait: waitFor(world, a, 0, cfg) }, dims: { ...VEHICLES.car, accel: cfg.ACCEL, lateral: cfg.LATERAL } };
+  return { ...out, v0: v, colour: HOT_PAINT, hot: { v, base: v, reads: 1, look: cfg.LOOK, settle: cfg.SETTLE, edge: cfg.EDGE, wide: cfg.WIDE, lunge: false, zoneT: 0, wait: waitFor(world, a, 0, cfg), stuck: 0, skirt: false }, dims: { ...VEHICLES.car, accel: cfg.ACCEL, lateral: cfg.LATERAL } };
 }
 
 /* ONE TICK, after the sim's: `es` the run before it, `world` after it, `wave` the wave now, `narrow` whether the player is in a narrow section. Returns { world, hotAt, hotN } (hotAt: when the next may
@@ -116,7 +123,9 @@ export function hotTick(es, world, wave, narrow, cfg = HOT) {
     const lunge = inLunge && zoneT >= wait;
     /* The chase: behind the player, at least their speed plus CHASE; level with them or ahead, its own. */
     const base = a.hot.base ?? a.hot.v, v = r.along < 0 ? Math.max(base, vMe + cfg.CHASE) : base;
-    const hot = { ...a.hot, v, reads: want, zoneT, wait, lunges, lunge };
+    /* Stuck: held well under the speed they want, not changing lane and not already on the shoulder, long enough to skirt it. */
+    const stuck = !a.lc && !a.skirt && (a.v ?? 0) < cfg.STUCK_SHARE * v ? (a.hot.stuck ?? 0) + DT : 0;
+    const hot = { ...a.hot, v, reads: want, zoneT, wait, lunges, lunge, stuck, skirt: stuck >= cfg.STUCK_S };
     changed = true;
     return { ...a, v0: v, hot };
   });

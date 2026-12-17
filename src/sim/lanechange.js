@@ -55,6 +55,7 @@ import { atNode, whatStops, asNoticed, poseOf } from "./crossing.js";
 import { exitRouteInto, exitAlong, approachAlong } from "./graph.js";
 import { fits } from "./corner.js";
 import { lcChecks } from "./checks.js";
+import { shoulderSide } from "./skirt.js";
 
 /* THE LANE BESIDE, by place across the approach (graph.js `legAt`):
    `d` = -1 toward the centre line, +1 toward the curb. A turn bay sits
@@ -145,6 +146,51 @@ const thereOf = (out, gapThere, gapHere, vThere, here, want, look) => {
   if (out.hot && gapThere > gapHere + (out.hot.edge ?? Infinity)) return want;
   return gapThere < look ? Math.min(want, vThere ?? 0) : want;
 };
+/* ACROSS TWO LANES IN ONE MOVE (Jay, 17 December 2026: reckless drivers "should be a little more aggressive even, looking beyond changing lanes
+   just once (or even multiple lanes in one move) to around a wall of traffic"). A reckless driver with `hot.wide` also weighs the lane two over
+   (`option(dir, 2)`), and takes it in one blend when it is worth LC_GAIN more than the best lane beside (or the lane beside is worth nothing),
+   and the lane between is clear where they cross it: its car ahead and its car behind each by this driver's own gap acceptance (gapFor, so
+   misjudged as a hothead misjudges every gap). Nobody else carries `hot`, so for everybody else this is `best` unchanged. */
+const wideOf = (out, option, gapHere, here, want, look, best) => {
+  if (!out.hot?.wide) return best;
+  const kappa = kappaOf(out);
+  let wide = null;
+  for (const dir of [-1, 1]) {
+    const mid = option(dir), o = mid && option(dir, 2);
+    if (!o) continue;
+    const gain = thereOf(out, o.nb.ahead ? clearBetween(o.nb.da, out, o.nb.ahead) : Infinity, gapHere, o.nb.ahead?.v ?? 0, here, want, look) - here;
+    if (gain < LC_GAIN * Math.max(0.2, out.caution ?? 1) || (best && gain < best.gain + LC_GAIN)) continue;
+    const between = gapFor(out, mid.nb, kappa);
+    if (!between.leadOk || !between.lagOk) continue;
+    if (!wide || gain > wide.gain) wide = { ...o, gain };
+  }
+  return wide ?? best;
+};
+/* TOWARD THE SHOULDER (skirt.js): a reckless driver stuck long enough to skirt it (`hot.skirt`, hothead.js) with a shoulder wide enough beside
+   the road ahead, and not yet in the lane next to it, changes lane toward it, held back by nothing but this driver's own gap acceptance
+   (`attempt`): wanting it is the motive, as a lane a turn needs is. Null when there is no such change to try. Nobody else carries `hot`. */
+const shoulderward = (world, out, path, leg, option, T0) => {
+  if (!out.hot?.skirt || out.skirt) return null;
+  const layout = world.course.at[out.k ?? 0].layout;
+  let side = 0;
+  for (const from of LOOK_SHOULDER) if ((side = shoulderSide(layout, path, out, from))) break;
+  if (!side) return null;
+  const across = leg.across ?? leg.lanes ?? 1, pos = leg.pos ?? leg.lane ?? 0, left = side > 0 ? across - 1 - pos : pos;
+  if (left <= 0) return null;
+  /* Two lanes at once where there are two to cross and the lane between is clear (wideOf's test), else the lane beside. */
+  const mid = option(side), two = left >= 2 && mid && option(side, 2);
+  const clearMid = two && (() => { const g = gapFor(out, mid.nb, kappaOf(out)); return g.leadOk && g.lagOk; })();
+  for (const o of clearMid ? [two, mid] : [mid]) {
+    if (!o) continue;
+    const moved = attempt(world, out, path, o, blendFor(T0, o));
+    if (moved.route !== out.route || moved.lcPrep !== out.lcPrep) return moved;
+  }
+  return null;
+};
+/* Where ahead the shoulder is looked for, m: from about two lane changes at a crawl out to the length of a patch [invented]. */
+const LOOK_SHOULDER = [30, 80, 150];
+/* The blend for a move of `sep` m across, at the pace `T0` is for one lane: changeTime's own scaling with the distance (core/motion.js). */
+const blendFor = (T0, best) => (best.k > 1 ? (T0 * changeTime(best.sep)) / LC_TIME : T0);
 
 /* KEEP RIGHT: THE KNOWLEDGE AXIS, ON THE LINK. The maintainer's ruling
    (SIMULATOR.md 1.1.17): "that would be a measure of law adherence,
@@ -457,8 +503,10 @@ export function laneStep(world, me, out, view) {
   if (settling) return out;
 
   /* The lane beside, either way: where the change would land and who is there. */
-  const option = (dir) => {
-    const toLeg = beside(layout, leg, dir);
+  const option = (dir, k = 1) => {
+    /* `k` lanes over (wideOf, above: a reckless driver's move across two), through lanes that are all there and none a bay. */
+    let toLeg = beside(layout, leg, dir);
+    for (let i = 1; i < k && toLeg && layout.legs[toLeg] && !layout.legs[toLeg].bay; i++) toLeg = beside(layout, layout.legs[toLeg], dir);
     if (!toLeg || !layout.legs[toLeg]) return null;
     /* A turn bay is for the turn, never for getting past somebody. */
     if (layout.legs[toLeg].bay) return null;
@@ -468,10 +516,12 @@ export function laneStep(world, me, out, view) {
     if (!route) return null;
     const target = layout.paths[route];
     const s2 = out.s * (target.stopAt / path.stopAt);
-    return { dir, to, toLeg, route, s2, nb: neighbours(world, out, toLeg, s2, route) };
+    return { dir, to, toLeg, route, s2, nb: neighbours(world, out, toLeg, s2, route), ...(k > 1 ? { k, sep: k * LANE } : {}) };
   };
   const lunged = lungeStep(world, out, path, option, T0);
   if (lunged) return lunged;
+  const shouldered = shoulderward(world, out, path, leg, option, T0);
+  if (shouldered) return shouldered;
 
   /* THE MOTIVE: held back by a slower car in this lane. */
   const leader = view?.leader;
@@ -498,8 +548,9 @@ export function laneStep(world, me, out, view) {
     if (gain < LC_GAIN * Math.max(0.2, caution)) continue;
     if (!best || gain > best.gain) best = { ...o, gain };
   }
+  best = wideOf(out, option, view.gap, here, want, look, best);
   if (!best) return out;
-  return attempt(world, out, path, best, T0);
+  return attempt(world, out, path, best, blendFor(T0, best));
 }
 export { reasonToStayOut };
 
@@ -852,11 +903,13 @@ function gapTarget(world, out, layout, path, outLeg) {
   return best;
 }
 /* A LANE BESIDE ON THE EXIT STRETCH, `dir` across: the route into it, where the car is beside it, and who is there (exitStep; aroundWreck). */
-function exitOption(world, out, layout, path, dir) {
+function exitOption(world, out, layout, path, dir, k = 1) {
   const outLeg = layout.legs[path.to];
   if (!outLeg || !layout.legAt) return null;
   const pos = outLeg.pos ?? outLeg.lane, rem = path.length - out.s;
-  const toLeg = layout.legAt(outLeg.base, pos + dir);
+  /* `k` lanes over (wideOf: a reckless driver's move across two), through lanes that are all there, none a bay or an acceleration lane. */
+  for (let i = 1; i < k; i++) { const via = layout.legAt(outLeg.base, pos + dir * i); if (!via || !layout.legs[via] || layout.legs[via].bay || layout.legs[via].accel) return null; }
+  const toLeg = layout.legAt(outLeg.base, pos + dir * k);
   if (!toLeg || !layout.legs[toLeg] || layout.legs[toLeg].bay || layout.legs[toLeg].accel) return null;
   const route = exitRouteInto(layout, toLeg, path.intent, layout.legs[path.from]?.base, true);
   if (!route) return null;
@@ -871,8 +924,8 @@ function exitOption(world, out, layout, path, dir) {
      10 m out of a 45-degree turn at a five-way began a change from
      nearly two lanes across and blended over the centre line into a car
      waiting at the light. */
-  if (turn > BESIDE_TURN || Math.abs(sep - LANE) > BESIDE_SEP) return null;
-  return { dir, to: pos + dir, toLeg, route, s2, sep, nb: exitNeighbours(world, out, layout, toLeg, target.length - s2, route, s2) };
+  if (turn > BESIDE_TURN || Math.abs(sep - k * LANE) > BESIDE_SEP) return null;
+  return { dir, to: pos + dir * k, toLeg, route, s2, sep, nb: exitNeighbours(world, out, layout, toLeg, target.length - s2, route, s2), ...(k > 1 ? { k } : {}) };
 }
 function exitStep(world, out, layout, path, view) {
   const t = world.t;
@@ -886,9 +939,11 @@ function exitStep(world, out, layout, path, view) {
   if (rem < paceOf(out) * ownT * 1.2 + 15) return out;
   if (out.lcDone != null && t - out.lcDone < settleOf(out)) return out;
   const want = out.v0 ?? out.v, look = lookOf(out, want);
-  const option = (dir) => exitOption(world, out, layout, path, dir);
+  const option = (dir, k = 1) => exitOption(world, out, layout, path, dir, k);
   const lunged = lungeStep(world, out, path, (dir) => { const o = option(dir); return o && { ...o, exit: true }; }, T0);
   if (lunged) return lunged;
+  const shouldered = shoulderward(world, out, path, outLeg, (dir) => { const o = option(dir); return o && { ...o, exit: true }; }, T0);
+  if (shouldered) return shouldered;
   /* THE PLAYER'S HORN, as on the approach (above): right if there is a lane, else left, through `attempt` and nothing else. */
   if (out.hornWant) {
     const o = option(1) ?? option(-1);
@@ -912,7 +967,8 @@ function exitStep(world, out, layout, path, view) {
       if (gain < LC_GAIN * Math.max(0.2, out.caution ?? 1)) continue;
       if (!best || gain > best.gain) best = { ...o, gain };
     }
-    return best ? attempt(world, out, path, { ...best, exit: true }, T0) : out;
+    best = wideOf(out, option, view.gap, here, want, look, best);
+    return best ? attempt(world, out, path, { ...best, exit: true }, blendFor(T0, best)) : out;
   }
   /* KEEP RIGHT, here too: a driver who knows the rule, settled, back toward
      the curb into a lane with nobody slower just ahead. */
