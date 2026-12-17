@@ -2,7 +2,7 @@
    THE MAKES' OWN SOUND (Jay, 16 December: "one thing that I want is for each car brand to have a signature sound", and "Start the test build" on the plan: each make's engine and horn built in code, the Economy cars first).
    Pure data and arithmetic, no Web Audio and no React: audio.js plays what this file describes, and a check reads it here where Node has no AudioContext.
 
-   ONE VOICE A MAKE (cars.js BRANDS), carried by the make's cars so that it can grow from Economy to Hyper later; for now only the Economy tier is voiced (VOICED_TIERS), so the three makes can be heard side by side first:
+   ONE VOICE A MAKE (cars.js BRANDS), carried by the make's cars so that it can grow from Economy to Hyper later; every tier is voiced, each adding a layer (TIER_SOUND below); the voices here are the Economy's:
    - HARTWELL (speed): a cross-plane V8, deep and lumpy at low revs (its eight pulses uneven in strength and spacing, so the engine's cycle itself is heard), opening into a roar at the top.
    - AURENHEIM (braking): a turbo straight six, even and muffled, with the turbo's whistle building as boost rises and a hiss of the blow-off valve when the throttle is let go under boost.
    - RHENWERK (handling): a high-revving four, raspy, that screams near its redline.
@@ -19,8 +19,8 @@
 import { NEUTRAL } from "../sim/player.js";
 import { PAUSE_BUTTON } from "./pause.js";
 
-/* The tiers that make a sound in this test build (the coordinator's plan Jay said to start: "the three engines and horns in the Economy cars"). The rest stay silent until Jay has heard these. */
-export const VOICED_TIERS = Object.freeze(["economy"]);
+/* The tiers that make a sound (17 December, Jay: "Use the plan" on the sound plan by tier: every tier now, each make's engine growing one layer a tier; the rig stays silent). */
+export const VOICED_TIERS = Object.freeze(["economy", "sedan", "tuner", "sports", "hyper"]);
 /* The reference revs the engine's cycle is drawn at (audio.js plays it faster or slower by revs / REF_RPM). */
 export const REF_RPM = 1200;
 
@@ -59,8 +59,56 @@ export const VOICES = Object.freeze({
   }),
 });
 
-/* The voice of a car of cars.js, or null where it has none yet (another tier, the rig). */
-export const voiceOf = (car) => (car && !car.rig && VOICED_TIERS.includes(car.tierId) ? VOICES[car.lead] ?? null : null);
+/* THE TIERS (17 December, Jay: "Use the plan"): each make keeps its own engine, and each tier adds one layer over the one below it [invented, for Jay]:
+   - ECONOMY: a stock car, the voices above as they are: a soft exhaust, a faint whine, relaxed shifts.
+   - SEDAN: a fuller, louder exhaust, the induction clearly heard, quicker shifts.
+   - TUNER: the aftermarket: the turbo flutters on a lift (a chatter of the blow-off), bigger pops, short sharp shifts.
+   - SPORTS: higher revs and a sharper note, one more gear, a bang on every hard upshift (Aurenheim's too), and Aurenheim's turbo goes twin.
+   - HYPER: the loudest and highest-revving, near-instant shifts, and a hybrid's electric motor whining under the engine at low speed.
+   `loud` scales the engine's level, `bright` its filter, `rev` the redline, `gears` adds gears, `shift` scales the shift's lift (the drop and the blip less), `induct` the whine, whistle and air, `pops` the pops' loudness
+   (their rate by its square root); the signature band (roar, scream, cam) grows 12% a tier. The whine and whistle keep their pitch ceilings at every tier (Jay: "too high pitched at full throttle"). */
+export const TIER_SOUND = Object.freeze([
+  Object.freeze({ id: "economy", loud: 1, bright: 1, rev: 1, gears: 0, shift: 1, induct: 1, pops: 1 }),
+  Object.freeze({ id: "sedan", loud: 1.1, bright: 1.12, rev: 1.03, gears: 0, shift: 0.8, induct: 1.7, pops: 1.25 }),
+  Object.freeze({ id: "tuner", loud: 1.18, bright: 1.25, rev: 1.07, gears: 0, shift: 0.6, induct: 2.1, pops: 1.7, flutter: true }),
+  Object.freeze({ id: "sports", loud: 1.26, bright: 1.4, rev: 1.12, gears: 1, shift: 0.45, induct: 2.4, pops: 2, flutter: true, upBang: true, twin: true }),
+  Object.freeze({ id: "hyper", loud: 1.34, bright: 1.55, rev: 1.18, gears: 1, shift: 0.3, induct: 2.6, pops: 2.2, flutter: true, upBang: true, twin: true, hybrid: true }),
+]);
+/* The Economy car's top (km/h) for each make, so the first gear grows with the car (cars.js ROWS: Hatch 170, Wagon 140, City car 140). */
+const ECONOMY_TOP = Object.freeze({ speed: 170, braking: 140, handling: 140 });
+/* Aurenheim's bang from Sports up: a short, mid-pitched thud on a hard upshift and a few on a lift (it has no pops below). */
+const SIX_BANG = Object.freeze({ hz: 420, q: 1.2, dur: 0.07, rate: 3, len: 0.6, gain: 0.1, bark: 1 });
+/* The hybrid's motor: its whine's pitch (Hz at rest, Hz per m/s), its loudness, and the speed (km/h) by which it has faded under the engine. */
+const MOTOR = Object.freeze({ hz: 140, perMs: 50, gain: 0.03, fadeKmh: 70 });
+
+/* A make's voice at a tier, for a car whose top is `topKmh`. */
+export function tierVoice(lead, tier, topKmh) {
+  const base = VOICES[lead], L = TIER_SOUND[tier];
+  if (!base || !L) return null;
+  const grow = 1 + 0.12 * tier, band = (b) => b && Object.freeze({ ...b, gain: b.gain * grow });
+  const pops = base.pops ? { ...base.pops, gain: Math.min(0.4, base.pops.gain * L.pops), rate: base.pops.rate * Math.sqrt(L.pops), bark: L.upBang ? 1 : base.pops.bark } : L.upBang ? { ...SIX_BANG, gain: SIX_BANG.gain * L.pops / 2 } : null;
+  const T = base.turbo;
+  return Object.freeze({
+    ...base, tier: L.id,
+    redline: Math.round(base.redline * L.rev), gears: base.gears + L.gears,
+    firstKmh: base.firstKmh * ((topKmh ?? ECONOMY_TOP[lead]) / ECONOMY_TOP[lead]) * (L.gears ? 0.9 : 1),
+    lp: base.lp.map((x) => Math.round(x * L.bright)), level: base.level.map((x) => x * L.loud),
+    shift: Object.freeze({ cut: base.shift.cut * L.shift, drop: base.shift.drop * Math.max(L.shift, 0.5), blip: base.shift.blip * Math.max(L.shift, 0.6) }),
+    roar: band(base.roar), scream: band(base.scream), cam: band(base.cam),
+    pops: pops && Object.freeze(pops),
+    supercharger: base.supercharger && Object.freeze({ ...base.supercharger, gain: base.supercharger.gain * L.induct }),
+    turbo: T && Object.freeze({ ...T, whistle: T.whistle * L.induct, whoosh: T.whoosh * L.induct, hiss: Math.min(0.3, T.hiss * Math.sqrt(L.induct)), shiftHiss: Math.min(0.2, T.shiftHiss * Math.sqrt(L.induct)),
+      spool: T.spool * (L.twin ? 0.7 : 1), flutter: !!L.flutter, twin: !!L.twin }),
+    hybrid: L.hybrid ? MOTOR : null,
+  });
+}
+/* The voice of a car of cars.js, or null where it has none (the rig). One per car, made once. */
+const voices = new Map();
+export function voiceOf(car) {
+  if (!car || car.rig || !VOICED_TIERS.includes(car.tierId) || !VOICES[car.lead]) return null;
+  if (!voices.has(car.id)) voices.set(car.id, tierVoice(car.lead, VOICED_TIERS.indexOf(car.tierId), car.topKmh));
+  return voices.get(car.id);
+}
 
 /* The throttle the player holds, 0 to 1, from the slider (sim/player.js: throttle above the coasting band, the brake below it). */
 export const throttleOf = (slider) => Math.max(0, Math.min(1, ((slider ?? 0) - NEUTRAL) / (1 - NEUTRAL)));
@@ -132,7 +180,7 @@ export const soundLabel = (muted) => (muted ? "SOUND OFF" : "SOUND ON");
 export const MUTE_KEY = "yourturn.sound.muted";
 
 /* THE ENGINE AS HEARD (17 December). One step: the gearbox, then what a listener hears of it. `rpm` is the revs heard (they hang through an upshift's lift and then fall to the new gear, flare on a downshift's blip),
-   `load` the throttle heard (nothing through the lift, a stab on the blip), `boost` the turbo's, `cam` Rhenwerk's second cam, and `events` the one-shots this step: { kind: "up" | "down" | "pop" | "hiss", size }. */
+   `load` the throttle heard (nothing through the lift, a stab on the blip), `boost` the turbo's, `cam` Rhenwerk's second cam, and `motor` the hybrid's whine ({ hz, level }, or null), and `events` the one-shots this step: { kind: "up" | "down" | "pop" | "hiss", size, flutter }. */
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 export function newEngine(seed = 11) { return { box: newBox(), aud: null, load: 0, shift: null, boost: 0, highAt: -1e9, clock: 0, over: 0, burst: 0, cam: false, rnd: mulberry(seed) }; }
 export function engineStep(e, voice, speeds, v, throttle, dt) {
@@ -150,14 +198,15 @@ export function engineStep(e, voice, speeds, v, throttle, dt) {
     else { tau = S.drop; if (t > S.cut + 5 * S.drop) e.shift = null; }   // the clutch bites: the revs fall to the new gear
     if (t >= S.cut && t - dt < S.cut && e.shift?.loaded) {   // the bark as the throttle comes back
       if (P) { ev.push({ kind: "pop", size: P.bark >= 1 ? 1 : 0.6 }); if (P.bark < 1) e.burst = P.bark; }
-      if (T && e.boost > 0.3) { ev.push({ kind: "hiss", size: T.shiftHiss * e.boost }); e.boost *= 0.6; }
+      if (T && e.boost > 0.3) { ev.push({ kind: "hiss", size: T.shiftHiss * e.boost, flutter: T.flutter }); e.boost *= 0.6; }
     }
   } else if (e.shift?.kind === "down") {
     const t = (e.shift.t += dt);
     if (t < S.blip) { want = Math.max(want, 0.75); aim = R * 1.08; tau = 0.03; } else e.shift = null;   // the blip that matches the revs
   }
   e.aud += (aim - e.aud) * clamp01(dt / tau);
-  e.load += (want - e.load) * clamp01(dt / (e.shift?.kind === "up" ? 0.022 : 0.05));
+  if (e.shift?.kind === "up" && want === 0) e.load = 0;   // the ignition cut is instant
+  else e.load += (want - e.load) * clamp01(dt / 0.05);
   const u = clamp01((e.aud - voice.idle) / span);
   /* THE LIFT: the throttle shut from a stab at speed */
   const lift = throttle < 0.15 && e.clock - e.highAt < 0.5;
@@ -173,8 +222,10 @@ export function engineStep(e, voice, speeds, v, throttle, dt) {
   if (T) {
     const aimB = throttle * clamp01((u - 0.12) / 0.45);
     e.boost += (aimB - e.boost) * clamp01(dt / (aimB > e.boost ? T.spool : T.unspool));
-    if (lift && e.boost > 0.35) { ev.push({ kind: "hiss", size: T.hiss * e.boost }); e.boost *= 0.3; }
+    if (lift && e.boost > 0.35) { ev.push({ kind: "hiss", size: T.hiss * e.boost, flutter: T.flutter }); e.boost *= 0.3; }
   }
   if (voice.cam) e.cam = e.cam ? u > voice.cam.at - 0.05 : u > voice.cam.at;
-  return { rpm: e.aud, load: e.load, gear: e.box.gear, boost: e.boost, cam: e.cam, u, events: ev };
+  /* the hybrid's motor: its whine rises with the road speed and fades under the engine by MOTOR.fadeKmh */
+  const H = voice.hybrid, motor = H ? { hz: H.hz + H.perMs * v, level: H.gain * (0.3 + 0.7 * throttle) * clamp01(1 - (v * 3.6) / H.fadeKmh) } : null;
+  return { rpm: e.aud, load: e.load, gear: e.box.gear, boost: e.boost, cam: e.cam, u, motor, events: ev };
 }
