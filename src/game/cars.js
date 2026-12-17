@@ -29,12 +29,13 @@ export const TIERS = [
 /* The fifteen [invented, for Jay]: the stated 0-100 s, top km/h, brake and grip (m/s^2), and the card's line under the name (the make's engine and the body).
    THE NAMES (Jay, 17 December: "Each car should have it's own name, bringing the brand identity to the description of the type of vehicle ... I want a player to eventually find their
    favorite car and brand"; "Great names" on the plan): one name family per make that climbs with the tier, so a car's rank reads from its name. Hartwell, storms that grow;
-   Aurenheim, Alpine passes, each one higher; Rhenwerk, falcons from smallest to largest [invented, for Jay]. Ids stay as they were, so stored bests and unlocks carry over. */
+   Aurenheim, Alpine passes, each one higher; Rhenwerk, falcons from smallest to largest [invented, for Jay]. Ids stay as they were, so stored bests and unlocks carry over.
+   The engine in the line follows sound.js ENGINE_LADDER (Jay: no V8 at 170 km/h; the V8 arrives at Tuner). */
 const ROWS = [
-  ["hatch", 0, "speed", "Gust", 11.5, 170, 6.25, 4.75, "V8 hatch"],
-  ["wagon", 0, "braking", "Grimsel", 15.0, 140, 7.0, 4.75, "turbo-six wagon"],
+  ["hatch", 0, "speed", "Gust", 11.5, 170, 6.25, 4.75, "inline-four hatch"],
+  ["wagon", 0, "braking", "Grimsel", 15.0, 140, 7.0, 4.75, "turbo-four wagon"],
   ["citycar", 0, "handling", "Kestrel", 15.0, 140, 6.25, 5.5, "city car"],
-  ["fastback", 1, "speed", "Squall", 7.8, 210, 7.25, 5.75, "V8 fastback"],
+  ["fastback", 1, "speed", "Squall", 7.8, 210, 7.25, 5.75, "inline-six fastback"],
   ["estate", 1, "braking", "Julier", 9.6, 180, 8.0, 5.75, "turbo-six estate"],
   ["sportsedan", 1, "handling", "Merlin", 9.6, 180, 7.25, 6.5, "sport sedan"],
   ["wingedhatch", 2, "speed", "Gale", 5.5, 255, 8.25, 6.75, "winged V8 hatch"],
