@@ -16,6 +16,7 @@
      6. THE HOOKS (source text): HighwayRun.js feeds a frame, disposes at the stop, and takes the button and M.
    Sabotaged when written (16 December): the V8's pulses made even (section 2's lumpy line caught it), and the honk check made to forget the last honk (section 5's "once" line caught it).
    Sabotaged again (17 December): the pops' rate set to nothing (the lift lines in 3b and the crackle line in 5 caught it), and the kickdown as first written never fired for the six or the four (3b's kickdown line caught it).
+   And (17 December, later): the old shrill pitches put back (whine 0.6 Hz per rpm, whistle to 6.4 kHz); both pitch lines caught it.
    Usage: node tools/verify-sound.mjs
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -162,7 +163,8 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
 
   let o = count("osc");
   const whine = made.find((n) => n.kind === "osc" && n.type === "triangle");
-  check(!!whine && whine.frequency.target > 1000, `the supercharger whines with the revs (${whine ? Math.round(whine.frequency.target) : "no"} Hz)`);
+  check(!!whine && whine.frequency.target > 500 && VOICES.speed.supercharger.ratio * VOICES.speed.redline < 2000, `the supercharger whines with the revs, never shrill (${whine ? Math.round(whine.frequency.target) : "no"} Hz now, ${Math.round(VOICES.speed.supercharger.ratio * VOICES.speed.redline)} Hz at the redline; Jay 17 December: "too high pitched at full throttle")`);
+  check(VOICES.braking.turbo.whistleHi < 3000, `the Aurenheim's turbo whistle tops out at ${VOICES.braking.turbo.whistleHi} Hz, under 3 kHz`);
   o = count("osc");
   s.frame(st({ honkAt: 5 }));
   check(count("osc", 0) - o === VOICES.speed.horn.tones.length * VOICES.speed.horn.toots.length, `a honk sounds the Hartwell horn (${VOICES.speed.horn.tones.join(" and ")} Hz)`);

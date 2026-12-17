@@ -162,10 +162,10 @@ export function carSound(car) {
       shaper.connect(f); f.connect(extra); extra.connect(engine);
       g.extra = extra;
     }
-    if (voice.supercharger) {   // the blower's whine: two close tones, pitch with the revs
+    if (voice.supercharger) {   // the blower's whine: two tones a few cents apart, pitch with the revs (no octave above: 17 December, too shrill)
       const whine = c.createOscillator(), whine2 = c.createOscillator(), bp = c.createBiquadFilter(), whineGain = c.createGain();
-      whine.type = "triangle"; whine2.type = "sine"; whine2.detune.value = 1200 + 8;
-      bp.type = "bandpass"; bp.frequency.value = 2400; bp.Q.value = 0.6; whineGain.gain.value = 0;
+      whine.type = "triangle"; whine2.type = "sine"; whine2.detune.value = 8;
+      bp.type = "bandpass"; bp.frequency.value = 1200; bp.Q.value = 0.7; whineGain.gain.value = 0;
       whine.connect(bp); whine2.connect(bp); bp.connect(whineGain); whineGain.connect(master);
       whine.start(); whine2.start();
       g.whine = { frequency: { setTargetAtTime: (v, t, k) => { whine.frequency.setTargetAtTime(v, t, k); whine2.frequency.setTargetAtTime(v, t, k); } } };

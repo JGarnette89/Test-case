@@ -33,17 +33,17 @@ export const VOICES = Object.freeze({
     brand: "Hartwell", engine: "V8", cyl: 8, idle: 720, redline: 6200, gears: 5, firstKmh: 58,
     amps: [1.0, 0.42, 0.86, 0.55, 0.97, 0.38, 0.8, 0.6], offsets: [0, 0.09, -0.05, 0.11, 0, -0.08, 0.06, -0.1],
     ring: 1.6, decay: 0.42, grit: 0.28, drive: [1.6, 3.4], lp: [420, 900, 1700], level: [0.11, 0.1, 0.07],
-    roar: { hz: 620, q: 1.1, gain: 0.55 },
+    roar: { hz: 620, q: 1.1, gain: 0.4 },
     shift: { cut: 0.2, drop: 0.07, blip: 0.14 },   // a lazy manual: a long lift, the revs sag slowly
-    pops: { hz: 240, q: 1.4, dur: 0.11, rate: 6, len: 1.4, gain: 0.3, bark: 1 },   // big low bangs on the overrun, one on a hard upshift
-    supercharger: { ratio: 0.6, gain: 0.03 },   // the blower's whine, Hz per rpm
+    pops: { hz: 240, q: 1.4, dur: 0.11, rate: 5, len: 1.2, gain: 0.2, bark: 1 },   // low bangs on the overrun, one on a hard upshift (toned down for the Economy, 17 December)
+    supercharger: { ratio: 0.22, gain: 0.02 },   // the blower's whine, Hz per rpm: about 1.4 kHz at the redline (17 December, Jay: "too high pitched at full throttle")
     horn: { tones: [262, 330], wave: "sawtooth", lp: 1900, gain: 0.16, toots: [[0, 0.55]] },
   }),
   braking: Object.freeze({
     brand: "Aurenheim", engine: "turbo six", cyl: 6, idle: 780, redline: 6800, gears: 6, firstKmh: 50,
     amps: [1, 1, 1, 1, 1, 1], offsets: [0, 0, 0, 0, 0, 0],
     ring: 2.4, decay: 0.3, grit: 0.06, drive: [1.1, 1.8], lp: [520, 700, 1300], level: [0.1, 0.08, 0.07],
-    turbo: { whistleLo: 2200, whistleHi: 6400, whistle: 0.06, whoosh: 0.05, spool: 0.7, unspool: 0.35, hiss: 0.18, shiftHiss: 0.1 },
+    turbo: { whistleLo: 1100, whistleHi: 2400, whistle: 0.035, whoosh: 0.04, spool: 0.7, unspool: 0.35, hiss: 0.13, shiftHiss: 0.07 },
     shift: { cut: 0.07, drop: 0.03, blip: 0.1 },   // quick and smooth, a hiss of the blow-off valve on each shift under boost
     horn: { tones: [435, 548], wave: "square", lp: 2600, gain: 0.11, toots: [[0, 0.45]] },
   }),
@@ -51,10 +51,10 @@ export const VOICES = Object.freeze({
     brand: "Rhenwerk", engine: "four", cyl: 4, idle: 950, redline: 8800, gears: 5, firstKmh: 52,
     amps: [1, 0.94, 1, 0.94], offsets: [0, 0.02, 0, -0.02],
     ring: 3.6, decay: 0.24, grit: 0.45, drive: [2.2, 4.5], lp: [900, 1200, 3200], level: [0.085, 0.08, 0.08],
-    scream: { hz: 2100, from: 0.62, gain: 0.7 },
-    cam: { at: 0.6, lp: 1400, gain: 0.25 },   // the second cam profile: above this share of the rev range the note hardens at once
+    scream: { hz: 2100, from: 0.62, gain: 0.5 },
+    cam: { at: 0.6, lp: 1400, gain: 0.18 },   // the second cam profile: above this share of the rev range the note hardens at once
     shift: { cut: 0.11, drop: 0.035, blip: 0.1 },   // snappy, with a crackle on a hard upshift
-    pops: { hz: 1500, q: 0.9, dur: 0.04, rate: 13, len: 1.0, gain: 0.17, bark: 0.25 },   // sharp, fast crackles on the overrun
+    pops: { hz: 1500, q: 0.9, dur: 0.04, rate: 11, len: 0.9, gain: 0.12, bark: 0.25 },   // sharp, fast crackles on the overrun (toned down for the Economy)
     horn: { tones: [588], wave: "square", lp: 3200, gain: 0.12, toots: [[0, 0.11], [0.17, 0.2]] },
   }),
 });
