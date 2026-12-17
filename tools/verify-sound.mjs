@@ -1,6 +1,6 @@
 /* =====================================================================
    THE MAKES' OWN SOUND (sound.js, audio.js; Jay, 16 December: "each car brand to have a signature sound", the Economy cars first). What is held:
-     1. THE VOICES: the three Economy cars carry their make's voice (the Hatch Hartwell's V8, the Wagon Aurenheim's turbo six, the City car Rhenwerk's four); every other car and the rig none yet;
+     1. THE VOICES: the three Economy cars carry their make's voice (since 17 December the Gust an inline four and the Grimsel a turbo four, sound.js ENGINE_LADDER; the Kestrel Rhenwerk's four); the rig none;
         the three differ in cylinders, redline (Rhenwerk's the highest, Hartwell's the lowest) and horn.
      2. THE CYCLE: the V8's is lumpy and the six's even, MEASURED: the share of the cycle's energy at the orders that are not the firing rate's (a DFT over the drawn loop) is several times the six's;
         the loop has no seam.
@@ -26,7 +26,7 @@
 // check-input: ../src/game/HighwayRun.js
 import { readFileSync } from "node:fs";
 import { CARS, CHOICE_IDS, RIG_ID } from "../src/game/cars.js";
-import { VOICES, TIER_SOUND, voiceOf, engineCycle, gearSpeeds, newBox, boxStep, newEngine, engineStep, rpmIn, throttleOf, soundRect, REF_RPM, MUTE_KEY } from "../src/game/sound.js";
+import { VOICES, TIER_SOUND, ENGINE_LADDER, engineAt, voiceOf, engineCycle, gearSpeeds, newBox, boxStep, newEngine, engineStep, rpmIn, throttleOf, soundRect, REF_RPM, MUTE_KEY } from "../src/game/sound.js";
 import { pauseMenuRects } from "../src/game/pause.js";
 
 let failed = 0;
@@ -38,19 +38,27 @@ const want = { hatch: "Hartwell", wagon: "Aurenheim", citycar: "Rhenwerk" };
 for (const [id, brand] of Object.entries(want)) check(voiceOf(CARS[id])?.brand === brand && CARS[id].brand === brand, `the ${CARS[id].name} (${CARS[id].brand}) sounds as ${voiceOf(CARS[id])?.brand} (${voiceOf(CARS[id])?.engine})`);
 const voiced = CHOICE_IDS.filter((id) => voiceOf(CARS[id]));
 check(voiced.length === 15 && voiced.every((id) => voiceOf(CARS[id]).brand === CARS[id].brand && voiceOf(CARS[id]).tier === CARS[id].tierId) && voiceOf(CARS[RIG_ID]) === null, `all ${voiced.length} cars carry their make's voice at their own tier; the rig has none`);
-for (const id of Object.keys(want)) check(["redline", "gears", "firstKmh"].every((k) => voiceOf(CARS[id])[k] === VOICES[CARS[id].lead][k]) && voiceOf(CARS[id]).level.every((x, i) => x === VOICES[CARS[id].lead].level[i]), `the ${CARS[id].name} is the Economy voice as it was (test 3)`);
+for (const id of Object.keys(want)) check(["redline", "gears", "firstKmh", "cyl", "engine"].every((k) => voiceOf(CARS[id])[k] === engineAt(CARS[id].lead, 0)[k]) && voiceOf(CARS[id]).level.every((x, i) => x === VOICES[CARS[id].lead].level[i]), `the ${CARS[id].name} is its make's Economy engine (${voiceOf(CARS[id]).engine}) with no tier layer`);
 console.log("1b. THE TIERS (17 December, Jay: \"Use the plan\")");
 for (const lead of ["speed", "braking", "handling"]) {
   const row = TIER_SOUND.map((_, t) => voiceOf(Object.values(CARS).find((c) => c.lead === lead && c.tier === t)));
   const up = (f) => row.every((v, t) => t === 0 || f(v) > f(row[t - 1])), down = (f) => row.every((v, t) => t === 0 || f(v) < f(row[t - 1]));
   check(up((v) => v.level[0]) && up((v) => v.lp[0]) && up((v) => v.redline) && down((v) => v.shift.cut), `${row[0].brand}: each tier louder, brighter, revving higher and shifting quicker (redline ${row.map((v) => v.redline).join(", ")}; lift ${row.map((v) => Math.round(v.shift.cut * 1000)).join(", ")} ms)`);
-  check(row.every((v) => v.cyl === row[0].cyl && v.engine === row[0].engine && v.horn === row[0].horn), `${row[0].brand}: the same ${row[0].engine} and horn at every tier`);
+  check(row.every((v, t) => v.horn === row[0].horn && v.engine === engineAt(lead, t).engine && v.cyl === engineAt(lead, t).cyl), `${row[0].brand}: the same horn at every tier, and the engine of its ladder (${row.map((v) => v.engine).join(", ")})`);
   check(row.every((v) => v.level.reduce((a, b) => a + b, 0) < 0.45), `${row[0].brand}: the engine's loudest stays under 0.45 at every tier (Hyper ${row[4].level.reduce((a, b) => a + b, 0).toFixed(2)})`);
   check(row.every((v, t) => t < 3 || v.pops?.bark >= 1), `${row[0].brand}: a bang on a hard upshift from Sports up`);
   check(row.every((v, t) => !!v.hybrid === (t === 4)), `${row[0].brand}: the hybrid's motor only at Hyper`);
   if (lead === "speed") check(up((v) => v.supercharger.gain) && row.every((v) => v.supercharger.ratio * v.redline < 2000), `the whine grows each tier and never passes 2 kHz (Hyper ${Math.round(row[4].supercharger.ratio * row[4].redline)} Hz at its redline)`);
   if (lead === "braking") check(up((v) => v.turbo.whistle) && row.every((v, t) => v.turbo.whistleHi < 3000 && v.turbo.flutter === (t >= 2) && v.turbo.twin === (t >= 3)), "the turbo grows each tier, flutters from Tuner, goes twin from Sports, its whistle always under 3 kHz");
 }
+/* THE ENGINE LADDER (Jay, 17 December: "I hesitate to label the first as a V8 hatch with a top speed of 170kmh ... maybe an inline 4 and 6 for the first two tiers until the V8 unlocks later"). */
+const cylsOf = (lead) => TIER_SOUND.map((_, t) => voiceOf(Object.values(CARS).find((c) => c.lead === lead && c.tier === t)).cyl).join(",");
+check(cylsOf("speed") === "4,6,8,8,8", `Hartwell: an inline four, an inline six, then the V8 from Tuner (${cylsOf("speed")} cylinders)`);
+check(cylsOf("braking") === "4,6,6,6,6" && cylsOf("handling") === "4,4,4,4,4", `Aurenheim a turbo four, then its six from GT (${cylsOf("braking")}); Rhenwerk a four throughout (${cylsOf("handling")})`);
+const ENGINE_WORDS = [["v8", 8], ["four", 4], ["six", 6]];
+const named = CHOICE_IDS.filter((id) => ENGINE_WORDS.some(([w]) => (CARS[id].kind ?? "").toLowerCase().includes(w)));
+check(named.length === 7 && named.every((id) => ENGINE_WORDS.filter(([w]) => (CARS[id].kind ?? "").toLowerCase().includes(w)).every(([, n]) => n === voiceOf(CARS[id]).cyl)), `every card that names an engine names the one it sounds (${named.length} cards: ${named.map((id) => `${CARS[id].name} "${CARS[id].kind}"`).slice(0, 4).join(", ")}, ...)`);
+check(/const key = `\$\{voice\.brand\} \$\{voice\.engine\}@/.test(readFileSync("src/game/audio.js", "utf8")), "audio.js draws one loop per engine, not one per make");
 const V = Object.values(VOICES);
 check(new Set(V.map((v) => v.cyl)).size === 3, `three engines: ${V.map((v) => `${v.brand} ${v.cyl} cyl`).join(", ")}`);
 check(VOICES.handling.redline > VOICES.braking.redline && VOICES.braking.redline > VOICES.speed.redline, `redlines: Rhenwerk ${VOICES.handling.redline}, Aurenheim ${VOICES.braking.redline}, Hartwell ${VOICES.speed.redline}`);
@@ -75,6 +83,9 @@ const L = Object.fromEntries(V.map((v) => [v.brand, lumpiness(v)]));
 for (const [b, l] of Object.entries(L)) console.log(`     ${b}: ${(l.share * 100).toFixed(1)}% of the cycle's energy off the firing orders [M, DFT], seam ${l.seam.toFixed(4)}`);
 check(L.Hartwell.share > 4 * L.Aurenheim.share && L.Hartwell.share > 0.15, "the V8 is lumpy: its off-firing share is over four times the six's and over 15%");
 check(L.Aurenheim.share < 0.08, "the six is even: under 8% off its firing orders");
+const LS = Object.fromEntries(["i4", "i6", "t4"].map((k, i) => [k, lumpiness(engineAt(["speed", "speed", "braking"][i], k === "i6" ? 1 : 0))]));
+for (const [k, l] of Object.entries(LS)) console.log(`     ${k}: ${(l.share * 100).toFixed(1)}% off the firing orders [M, DFT]`);
+check(Object.values(LS).every((l) => l.share * 4 < L.Hartwell.share && l.finite && l.seam < 0.05), "the inline four and six and the turbo four are even beside the V8 (each under a quarter of its off-firing share)");
 check(Object.values(L).every((l) => l.finite && Math.abs(l.peak - 0.9) < 1e-6 && l.seam < 0.05), "every loop is finite, normalised and has no seam");
 
 console.log("3. THE GEARBOX (every car)");

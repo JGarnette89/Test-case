@@ -575,7 +575,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open
     return (
       <button key={id} disabled={shut} style={{ ...(id === last && !shut ? S.btn : S.btnGhost), ...(shut ? { opacity: 0.4 } : {}), minHeight: 96, minWidth: 0, padding: "6px 6px", flexDirection: "column", justifyContent: "flex-start", alignItems: "stretch", gap: 2, textAlign: "left", fontSize: 12 }} onClick={() => { if (!shut) onPick(id); }} aria-pressed={id === last && !shut}>
         <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}><span style={{ width: 9, height: 9, borderRadius: 2, flex: "none", background: c.colour, border: "1px solid rgba(0,0,0,0.5)" }} />{c.name}{shut ? " · locked" : ""}</span>
-        {c.brand && <span style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.1, opacity: 0.75 }}>{c.brand}</span>}
+        {c.brand && <span style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.1, opacity: 0.75 }}>{c.brand}{c.kind ? ` ${c.kind}` : ""}</span>}
         <span style={{ fontSize: 11, fontWeight: 400, lineHeight: 1.2 }}>{Math.round(c.top * 3.6)} km/h<br />0-100 in {c.t100.toFixed(1)} s</span>
         {BARS.map(([key, tag]) => (
           <span key={key} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 9, fontWeight: 700, opacity: key === c.lead ? 1 : 0.7 }}>
@@ -829,7 +829,7 @@ export default function Game() {
 
       {phase === "endresult" && endRes && (
         <div style={S.card}>
-          <div style={S.dim}>{endRes.test ? "Test drive" : "Endless"} · {CARS[endRes.test?.car ?? car].tierName} {CARS[endRes.test?.car ?? car].name}</div>
+          <div style={S.dim}>{endRes.test ? "Test drive" : "Endless"} · {CARS[endRes.test?.car ?? car].brand ?? CARS[endRes.test?.car ?? car].tierName} {CARS[endRes.test?.car ?? car].name}</div>
           <div style={S.big}>{pointsText(endRes.score)}</div>
           <div style={S.sub}>{kmOf(endRes.m).toFixed(1)} km · best multiplier {multText(endRes.bestMult)}</div>
           <div style={S.fault}>{ENDLESS_END[endRes.why] ?? endRes.why}</div>
