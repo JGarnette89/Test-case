@@ -30,7 +30,8 @@ import { LANE } from "../map/format.js";
 import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 import { zoomFor, LEAD_MAX } from "../iso/chase.js";
 import { groundAt, CENTRE_Y } from "../iso/freecam.js";
-import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf, isRig } from "./cars.js";
+import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf, isRig, carIn } from "./cars.js";
+import { weatherOf } from "./conditions.js";
 import { withRig } from "../sim/rig.js";
 import { newChainState, chainObserve } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
@@ -189,16 +190,19 @@ export function sectionNow(world, me) {
 /* `limit` (s, or null): THE TEST DRIVE (unlocks.js): the run ends on its own after that much driving, with why "time". Absent, the run is exactly as before. */
 /* `pace` (pace.js; Jay, 16 December): points need pace, and flat out pays more. Absent, a metre is a metre, as before. */
 /* `reckless` (hothead.js; Jay, 16 December): reckless drivers from wave 2, and every wreck slides and spins while the run is on (sim/wreck.js), not only after it ends. Absent, the run is exactly as before. */
-export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false, reckless = false, pace = false } = {}) {
+/* `cond` (conditions.js conditionsFor, or null): THE RUN'S CONDITIONS, { time, season, weather } (Jay, 17 December: the road follows the real date and time). The weather reaches the traffic (world.weather, sim/traffic.js
+   inWeather, from before the pre-roll) and the player's car (enTick, cars.js carIn); the time and season are the picture's (HighwayRun.js). Absent, the run is exactly as before. */
+export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false, reckless = false, pace = false, cond = null } = {}) {
   const def = { ...endlessType({ sections }), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
   const L = levelOf(wave, sections ? lanesOfSection(START_SECTION) : BASE_LANES);
-  let world = { ...r.world, hornYield: true, aroundWrecks: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT };
+  const W = cond ? weatherOf(cond.weather) : null, wx = W && (W.pace !== 1 || W.gap !== 1) ? { pace: W.pace, gap: W.gap } : null;
+  let world = { ...r.world, hornYield: true, aroundWrecks: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT, ...(wx ? { weather: wx } : {}) };
   let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   world = { ...placePlayer(world, me), shapeSight: sightFor(car), shapeBehind: behindFor(sightFor(car)) };
-  return { def, world, me, car, horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), ...(reckless ? { reckless: true } : {}), ...(pace ? { pace: true } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION } : {}) };
+  return { def, world, me, car, ...(cond ? { cond } : {}), horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), ...(reckless ? { reckless: true } : {}), ...(pace ? { pace: true } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION } : {}) };
 }
 
 /* THE WINDOW BEHIND FOLLOWS THE SIGHT (code review, 13 December). Shaping places a car behind the player only between the sight (world.shapeSight) and the window's back edge (world.shapeBehind; sim/shaping.js),
@@ -212,7 +216,7 @@ export const behindFor = (sight) => Math.max(WINDOW_BEHIND, sight + BEHIND_PAST_
    Applied once, after newEndless, which sets the sight last. */
 export const withLowCam = (es) => {
   if (!es.car) return es;
-  const sight = lowSightFor(es.car);
+  const sight = lowSightFor(es.car, es.cond?.weather ?? null);
   return { ...es, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) } };
 };
 
@@ -249,8 +253,9 @@ const asWreck = (me, world) => {
 
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
-  const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(CARS[es.car], es.me.v ?? 0, shaped), DT) : 0;
-  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(CARS[es.car], es.me.v ?? 0) : {}), ...(es.car ? { strafe } : {}) }, es.world, DT);
+  const myCar = es.car ? carIn(CARS[es.car], es.cond?.weather ?? null) : null;   // the car as the run's weather lets it grip and brake (cars.js carIn): clear, the car itself
+  const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(myCar, es.me.v ?? 0, shaped), DT) : 0;
+  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(myCar, es.me.v ?? 0) : {}), ...(es.car ? { strafe } : {}) }, es.world, DT);
   /* THE HORN: the target is asked of the world as it stands before the tick, as the sim's own playerHonk is. */
   const tgt = inp.horn ? hornTargetOf(es.world, me) : null, ht = hornTick(es.horn ?? { n: HORN_MAX, acc: 0 }, DT, !!inp.horn, tgt);
   if (ht.honk) me = { ...me, honkAt: es.world.t, honkTo: tgt ? tgt.id : null };

@@ -15,6 +15,7 @@
    THE 0-100 is then A0's: A0 is SOLVED by bisection on a fine Euler integration of dv/dt = drive - resistance for the stated time (never under resistance(vtop), or the top is not reached).
    ===================================================================== */
 import { resistance, T_MAX } from "../sim/player.js";
+import { weatherOf } from "./conditions.js";
 
 const KMH = 3.6, V100 = 100 / KMH;
 /* The tiers: the drag (slice 25's), the base braking and grip (m/s^2), and a colour family of three shades (speed, braking, handling) [invented, for Jay].
@@ -107,6 +108,11 @@ export const dropOldBests = (store) => Promise.all(OLD_BEST_KEYS.map((k) => stor
    that brakes must not paper over. The sim's `input.brake` is unchanged. */
 export const V_REF = 11.8;
 export const brakeAt = (car, v) => car.brake * Math.max(1, v / V_REF);
+/* THE CAR IN THE RUN'S WEATHER (conditions.js WEATHER; Jay, 17 December): its grip and braking as the road lets it have them. Clear weather, or none given, is the car itself. */
+export const carIn = (car, weather = null) => {
+  const W = weatherOf(weather);
+  return W.grip === 1 && W.brake === 1 ? car : { ...car, grip: car.grip * W.grip, brake: car.brake * W.brake };
+};
 /* What the game sends the sim each tick for this car at speed v. */
 export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX, vmax: car.top, drag: car.drag, brake: brakeAt(car, v), grip: car.grip });
 /* A car's bars, each scaled across all fifteen: 0.12 for the lowest, 1 for the highest. */
