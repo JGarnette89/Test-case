@@ -757,9 +757,9 @@ export default function Game() {
         /* The run's path goes with its best (runghost.js): held at once, so AGAIN races it straight away, and stored only where the score is, so the stored ghost is always the stored best's. */
         if (nb !== best) {
           setBests((b) => ({ ...b, [car]: nb }));
-          const path = run?.ghost ?? null, ghostCar = car, g = path ? unpackGhost(path, car) : null;
+          const path = run?.ghost ?? null, g = path ? unpackGhost(path, car) : null;
           if (g) ghostsRef.current[car] = g;
-          readJSON(scoreKeyOf(car), null).then((was) => (Number.isFinite(was) && was >= nb ? null : Promise.all([writeJSON(scoreKeyOf(ghostCar), nb), g ? writeJSON(ghostKeyOf(ghostCar), path) : null]))).catch(() => {});
+          readJSON(scoreKeyOf(car), null).then((was) => (Number.isFinite(was) && was >= nb ? null : writeJSON(scoreKeyOf(car), nb))).then((kept) => (kept === null || !g ? null : writeJSON(ghostKeyOf(car), path))).catch(() => {});   // null: a stored best as high stood, so its own ghost stays
         }
         /* AGAIN from the watch after a crash (watch.js): the best is kept as above, and a fresh run starts at once, with no end card. */
         if (opened.length) v = { ...v, again: false };   // a run that opened a tier shows its card first
