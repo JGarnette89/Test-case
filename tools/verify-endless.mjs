@@ -416,7 +416,8 @@ if (on(9)) {
   check(files.every((f) => readFileSync(new URL(f, dir), "utf8").length > 500), `the case arose: ${files.length} files were read, each over 500 characters`);
   check(hits.length === 0, `none of ${files.join(", ")} mentions vmax, grip:, brake:, inputsOf or shapeSteer (found in: ${hits.join(", ") || "none"})`);
   const ends = readFileSync(new URL("endless.js", dir), "utf8");
-  check(/es\.car \? inputsOf\(CARS\[es\.car\]/.test(ends) && /es\.car \? shapeSteer\(/.test(ends), "Endless passes a car's inputs, and shapes the steering, only where the run has a car (es.car)");
+  /* REVISED 17 December 2026 (the showcase, verify-upgrades): the inputs are the run's upgraded car where it has one (es.spec), else the car's row, still only where the run has a car. */
+  check(/es\.car \? inputsOf\(es\.spec \?\? CARS\[es\.car\]/.test(ends) && /es\.car \? shapeSteer\(/.test(ends), "Endless passes a car's inputs (as upgraded, where it is), and shapes the steering, only where the run has a car (es.car)");
   const { runHighway, oracle } = await import("./lib/highway-drive.mjs");
   const { highwayType } = await import("../src/game/highway.js");
   const hw = runHighway({ ...highwayType("easy"), seed: 1 }, oracle(), { maxS: 60 });
