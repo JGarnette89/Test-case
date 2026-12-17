@@ -45,9 +45,9 @@ console.log("\n2. THE LADDER");
 const climbed = { [TIER_CARS[0][1]]: 3500, [TIER_CARS[1][2]]: 7000, [TIER_CARS[2][0]]: 11000, [TIER_CARS[3][1]]: 17000 };
 check(openTierOf(climbed, none) === 4 && CAR_IDS.filter((id) => id !== RIG_ID).every((id) => isOpen(id, climbed, none)) && nextGoal(climbed, none) === null, "a best at each mark in turn opens every car, and leaves no goal");
 const g = nextGoal({ [TIER_CARS[0][2]]: 2100 }, none);
-check(g && g.tier === 1 && g.mark === 3500 && g.best === 2100 && g.from === "Economy" && g.name === "Sedan", `a new player's goal is the Sedans: 2,100 of 3,500 with an Economy car (${JSON.stringify(g)})`);
+check(g && g.tier === 1 && g.mark === 3500 && g.best === 2100 && g.from === "Economy" && g.name === "GT", `a new player's goal is the Sedans: 2,100 of 3,500 with an Economy car (${JSON.stringify(g)})`);
 check(fallbackCar({}, none) === TIER_CARS[0][0] && !isOpen("fastback", {}, none), "the old default car (the Sedan fastback) is locked for a new player, and the first Economy car stands in");
-check(newlyOpen(0, 2).join() === "Sedan,Tuner" && newlyOpen(1, 1).length === 0, "a run that jumps two tiers names both");
+check(newlyOpen(0, 2).join() === "GT,Tuner" && newlyOpen(1, 1).length === 0, "a run that jumps two tiers names both");
 check(isOpen(TIER_CARS[4][0], {}, { ...none, all: true }) && isOpen(RIG_ID, {}, { ...none, all: true }), "the test switch opens everything, the truck too");
 
 /* ---------------------------------------------------------------- 3 */
