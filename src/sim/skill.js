@@ -27,12 +27,16 @@ const townFor = (world, a) => {
   return z ? townOf(z.character ?? "ordinary") : null;
 };
 
-export function redrawn(world, a, level = world.skill ?? 0) {
-  if (a.player || a.candidate || a.rival || a.n == null) return a;
+/* The road a driver on the map is drawn for: the world's, at the speed posted where they are. Also game/hothead.js's, which draws a reckless driver the same way. */
+export function driverRoad(world, a) {
   const base = world.road.perceive?.who === "all" ? world.road : { ...world.road, perceive: null };
   const posted = world.road.posted && world.course?.graph ? postedAt(world.course, a.k ?? 0, a.route) : null;
-  const road = posted == null ? base : { ...base, speed: posted, kmh: Math.round(posted * 3.6), kind: kindAt(world.course, a.k ?? 0, a.route) };
-  const who = driver(road, world.seed, a.n, null, townFor(world, a), a.kind ?? "car", level);
+  return posted == null ? base : { ...base, speed: posted, kmh: Math.round(posted * 3.6), kind: kindAt(world.course, a.k ?? 0, a.route) };
+}
+
+export function redrawn(world, a, level = world.skill ?? 0) {
+  if (a.player || a.candidate || a.rival || a.hot || a.n == null) return a;   // a reckless driver (game/hothead.js) keeps who they were made
+  const who = driver(driverRoad(world, a), world.seed, a.n, null, townFor(world, a), a.kind ?? "car", level);
   const out = { ...a };
   for (const k of PERSONAL) out[k] = who[k];
   return out;

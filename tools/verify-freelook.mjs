@@ -5,11 +5,13 @@
         letting go keeps the view; the lens never goes below upMin, and is the watch's own until the camera has been lifted.
      2. THE TOGGLE'S PLACE: in the top left, at least 44 px each way, above the score (74 px down), clear of the look buttons, the signals, the horn, AGAIN and SCORE and the slider's track, on a 360 and a 412 px phone.
      3. THE GAME'S OWN LOOP (src/game/HighwayRun.js bundled by vite, run in Node with a stand-in canvas and renderer, as slice 35's check does), on a car and the truck:
-        a. the look buttons are not drawn and do not take a press while the toggle is off, the start for every vehicle;
-        b. a press on the toggle shows them, tells the screen (onLooks), and they then turn the camera; a second press hides them again;
+        a. while the toggle is off, the start for every vehicle, BACK alone is drawn and turns the camera, and the two sides are not drawn and do not take a press (REVISED 16 December, Jay, with
+           reckless drivers: "Return the look back button to the default screen, but not the left and right");
+        b. a press on the toggle shows the sides, tells the screen (onLooks), and they then turn the camera; a second press hides them again, BACK staying;
         c. after a crash, neither the toggle nor the look buttons are drawn, a press where they were turns nothing, and a finger dragged on the road turns the camera and lifts it, by the drag's own amounts.
      4. THE SCREEN (source text): Game.jsx keeps the choice through src/storage.js, off unless a stored true, in a ref (never React state from the loop), and hands it to the run.
-   Sabotaged when written (16 December): the look buttons drawn in the watch, the drag's sign flipped, and the buttons shown from the start; each was caught (8, 8 and 10 lines).
+   Sabotaged when written (16 December): the look buttons drawn in the watch, the drag's sign flipped, and the buttons shown from the start; each was caught (8, 8 and 10 lines). Revised the same day for BACK
+   on the default screen: glance.js shownLooks showing nothing with the toggle off was caught (6 lines).
    Usage: node tools/verify-freelook.mjs
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -117,6 +119,9 @@ async function play(hs0, looks) {
 }
 const lookLabels = lookRects({ w: W, h: H }).map((r) => r.label);
 const showsLooks = (text) => lookLabels.some((l) => text.includes(l));
+const sideLabels = lookRects({ w: W, h: H }).filter((r) => r.kind !== "back").map((r) => r.label);
+const showsSides = (text) => sideLabels.some((l) => text.includes(l));
+const showsBack = (text) => text.includes(lookRects({ w: W, h: H }).find((r) => r.kind === "back").label);
 const showsToggle = (text) => text.includes(lookToggleRect().label);
 const turn = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;   // degrees from heading a to b; the low camera's heading is in degrees (glance.js YAW is added to it)
 
@@ -126,23 +131,27 @@ for (const [name, car] of [["car", DEFAULT_CAR], ["truck", RIG_ID]]) {
   for (seed = 1; seed <= 12 && !hs0; seed++) hs0 = beforeCrash(seed, car, 3);
   check(hs0 != null, `${name}: the case arose, a crash 3 s on in seed ${seed - 1}`);
   if (!hs0) continue;
-  const run = await play(hs0, false), size = { w: W, h: H }, back = lookRects(size).find((r) => r.kind === "back"), tg = lookToggleRect();
-  /* a. off at the start */
+  const run = await play(hs0, false), size = { w: W, h: H }, back = lookRects(size).find((r) => r.kind === "back"), left = lookRects(size).find((r) => r.kind === "left"), tg = lookToggleRect();
+  /* a. off at the start: BACK alone */
   let f = run.frame(); f = run.frame();
-  check(showsToggle(f.text) && !showsLooks(f.text), `${name}: at the start the toggle is drawn and the look buttons are not`);
+  check(showsToggle(f.text) && showsBack(f.text) && !showsSides(f.text), `${name}: at the start the toggle and BACK are drawn and the sides are not`);
   const h0 = f.low.heading;
+  run.ptr("pointerdown", 4, centre(left)); for (let i = 0; i < 8; i++) f = run.frame();
+  check(Math.abs(turn(h0, f.low.heading)) < 20, `${name}: a press where LOOK left would be turns nothing while the sides are hidden (${turn(h0, f.low.heading).toFixed(0)} degrees)`);
+  run.ptr("pointerup", 4, centre(left)); for (let i = 0; i < 12; i++) f = run.frame();
+  const h0b = f.low.heading;
   run.ptr("pointerdown", 5, centre(back)); for (let i = 0; i < 8; i++) f = run.frame();
-  check(Math.abs(turn(h0, f.low.heading)) < 20, `${name}: a press where BACK would be turns nothing while they are hidden (${turn(h0, f.low.heading).toFixed(0)} degrees)`);
-  run.ptr("pointerup", 5, centre(back)); f = run.frame();
+  check(Math.abs(turn(h0b, f.low.heading)) > 150, `${name}: BACK turns the camera with the toggle off (${turn(h0b, f.low.heading).toFixed(0)} degrees)`);
+  run.ptr("pointerup", 5, centre(back)); for (let i = 0; i < 12; i++) f = run.frame();
   /* b. the toggle */
   run.ptr("pointerdown", 6, centre(tg)); run.ptr("pointerup", 6, centre(tg)); f = run.frame();
-  check(showsLooks(f.text) && run.told.join() === "true", `${name}: a press on the toggle shows them and tells the screen (${run.told.join()})`);
+  check(showsSides(f.text) && run.told.join() === "true", `${name}: a press on the toggle shows the sides and tells the screen (${run.told.join()})`);
   const h1 = f.low.heading;
   run.ptr("pointerdown", 7, centre(back)); for (let i = 0; i < 8; i++) f = run.frame();
   check(Math.abs(turn(h1, f.low.heading)) > 150, `${name}: shown, BACK turns the camera (${turn(h1, f.low.heading).toFixed(0)} degrees)`);
   run.ptr("pointerup", 7, centre(back));
   run.ptr("pointerdown", 8, centre(tg)); run.ptr("pointerup", 8, centre(tg)); f = run.frame();
-  check(!showsLooks(f.text) && run.told.join() === "true,false", "a second press hides them again");
+  check(!showsSides(f.text) && showsBack(f.text) && run.told.join() === "true,false", "a second press hides the sides again, BACK staying");
   run.ptr("pointerdown", 9, centre(tg)); run.ptr("pointerup", 9, centre(tg));
   /* c. the watch */
   let watching = false;

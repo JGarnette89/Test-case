@@ -10,6 +10,7 @@
    Pure, no three, no React: HighwayRun.js holds one glance, presses and lets go from its buttons and keys, steps it each frame, and hands `yaw` and `back` to the low camera. A check reads it where the screen cannot be imported.
    Every number [invented, for Jay].
    ===================================================================== */
+import { SLIDER_W } from "../iso/controls.js";
 export const YAW = Object.freeze({ left: -75, right: 75, back: 180 });   // degrees from the car's heading
 export const TAU = 0.1;           // s: the turn's time constant (95% of the way in 0.3 s)
 export const TAP_MS = 300;        // ms: a press shorter than this is a tap
@@ -18,15 +19,29 @@ export const SIDE_BACK = 10;      // m: the camera's distance from the car at mo
 
 /* THE BUTTONS: one row above the signal buttons (signalbuttons.js), clear of the speed readout between them, at the same left margin. At 360 px wide the row ends at 272 px; the throttle slider's track starts at 296. */
 export const LOOK_BUTTON = Object.freeze({ w: 80, h: 48, gap: 8, margin: 16, bottom: 186 });   // px; `bottom`: the row's top this far above the canvas's foot
+/* THE FAST-CAR WARNING'S PLACE (hothead.js hotBehind; drawn in HighwayRun): just above the look row, never on it. Since BACK came onto the default screen (16 December) it sat where the warning
+   was drawn, 200 px up, and covered it: Jay, the same day, "Drove at 120kmh into wave 3 and never got the warning" [M: the warning came on in wave 2 on 20 of 24 test drives at 120 km/h, seeds 1-8,
+   the Wagon, the Hatch and the rig]. Pushed toward the side the car is on, `across` m (+ to the right), at most WARN_SHIFT of the width, and kept clear of the throttle slider. The box holds the two chevrons and the words under them. */
+export const WARN_BOX = Object.freeze({ w: 110, h: 50, gap: 12 });   // px [invented]
+export const WARN_SHIFT = 0.22;
+export const warnRect = (size, across) => {
+  const want = size.w / 2 + Math.max(-1, Math.min(1, across / 7)) * size.w * WARN_SHIFT, y = size.h - LOOK_BUTTON.bottom - WARN_BOX.gap - WARN_BOX.h;
+  /* ...and never onto the throttle slider's track at the right edge (iso/controls.js SLIDER_W) or off the left. */
+  const cx = Math.max(WARN_BOX.gap + WARN_BOX.w / 2, Math.min(size.w - SLIDER_W - WARN_BOX.gap - WARN_BOX.w / 2, want));
+  return { kind: "warn", x: cx - WARN_BOX.w / 2, y, w: WARN_BOX.w, h: WARN_BOX.h, cx };
+};
 export const lookRects = (size) => [["left", "◀ LOOK"], ["back", "BACK"], ["right", "LOOK ▶"]].map(([kind, label], i) => ({
   kind, label, x: LOOK_BUTTON.margin + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y: size.h - LOOK_BUTTON.bottom, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h,
 }));
 export const LOOK_KEYS = Object.freeze({ z: "left", x: "back", c: "right" });
 
 /* THE TOGGLE (Jay, 15 December: "hide them behind a toggle that's somewhere in the top left corner for all vehicles by default"): a LOOK button in the top left, lit while the three buttons are shown. They start hidden, for
-   every vehicle; the choice is kept between runs through src/storage.js (Game.jsx LOOKS_KEY). The keys Z, X and C look whether the buttons are shown or not. In the watch after a crash (watch.js) neither the toggle nor
+   every vehicle, BACK apart since 16 December (shownLooks, below); the choice is kept between runs through src/storage.js (Game.jsx LOOKS_KEY). The keys Z, X and C look whether the buttons are shown or not. In the watch after a crash (watch.js) neither the toggle nor
    the buttons are drawn: a finger turns the camera instead (freelook.js). 76 by 44 px, on the 44 px floor; the score's top is 74 px down and the frame counter sits under the toggle. */
 export const LOOK_TOGGLE = Object.freeze({ x: 12, y: 8, w: 76, h: 44 });
+/* BACK STAYS OUT (Jay, 16 December, with reckless drivers: "Return the look back button to the default screen, but not the left and right. So I can spot the car approaching easier"): with the toggle off,
+   BACK alone is shown and taken, where it always sits; the toggle adds the two sides. */
+export const shownLooks = (size, looksOn) => (looksOn ? lookRects(size) : lookRects(size).filter((r) => r.kind === "back"));
 export const lookToggleRect = () => ({ kind: "toggle", label: "LOOK", ...LOOK_TOGGLE });
 
 export const newGlance = () => ({ yaw: 0, back: null, holds: new Map(), tap: null });
