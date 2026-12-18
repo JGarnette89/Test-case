@@ -9,6 +9,8 @@
         fully upgraded, stays inside the sim's 4.5 by 1.8 m car.
      5. THE SCREENS: the showcase renders its numbers and three slots with Buy buttons of 44 px or more, disabled when the purse is short; the car choice shows a car as upgraded.
    SABOTAGE (run 17 December): GAIN at 0.4 in upgrades.js FAILED the ceiling check of section 1 on ten cars; at 0.15, all ok.
+   REVISED 18 December (Jay: upgrades too small): the ceiling is the car's own make in the tier above, and a new line holds a maxed car at least 80% of the way there.
+   SABOTAGE (run 18 December): TOP_GAP at 30 km/h (the Hatch to 180) FAILED the 80% line on twelve cars; at 5, all ok.
    Run: node tools/verify-upgrades.mjs
    ===================================================================== */
 // check-input: ../src/game/upgrades.js
@@ -34,12 +36,19 @@ let failed = 0;
 const check = (ok, what) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
 const MAX = { engine: U.LEVELS, brakes: U.LEVELS, handling: U.LEVELS };
 const of = (tier, lead) => CARS[CAR_IDS.find((id) => CARS[id].tier === tier && CARS[id].lead === lead)];
-/* THE CEILING: under the next tier's base in every slot (its braking car's top and 0-100, and the tier's base brake and grip); the Hypercars, under the camera's 370 km/h. */
+/* THE CEILING (Jay, 18 December: "The car needs to be closer to the tier above when fully upgraded"): just under its own make's car in the tier above in every slot, and at least
+   CLOSE of the way there (so an upgrade is never again a 170 to 178 km/h); the Hypercars, under the camera's 370 km/h. */
+const CLOSE = 0.8;
 function underNext(c) {
-  const t = c.tier;
-  if (t === TIERS.length - 1) return c.topKmh <= 370 && c.brake < 12 && c.grip < 10.5;
-  const nb = of(t + 1, "braking");
-  return c.topKmh < nb.topKmh && c.t100 > nb.t100 && c.brake < TIERS[t + 1].brake && c.grip < TIERS[t + 1].grip;
+  const n = U.nextOf(c.id);
+  if (!n) return c.topKmh <= U.MAX_TOP;
+  return c.topKmh < n.topKmh && c.t100 > n.t100 && c.brake < n.brake && c.grip < n.grip;
+}
+function closeToNext(c) {
+  const n = U.nextOf(c.id), s = CARS[c.id];
+  if (!n) return true;
+  const way = (x, x0, x1) => (x - x0) / (x1 - x0);
+  return way(c.topKmh, s.topKmh, n.topKmh) >= CLOSE && way(c.t100, s.t100, n.t100) >= CLOSE && way(c.brake, s.brake, n.brake) >= CLOSE && way(c.grip, s.grip, n.grip) >= CLOSE;
 }
 
 console.log("1. the numbers");
@@ -52,15 +61,13 @@ for (const id of CAR_IDS) for (const slot of U.SLOTS) for (let n = 0; n < U.LEVE
 }
 check(better, "every level of every slot makes the car better in that slot (an engine level: a quicker 0-100, and a faster top below the Hyper tier)");
 const maxed = CAR_IDS.map((id) => U.tunedCar(id, MAX));
-check(maxed.every(underNext), `fully upgraded, every car stays under the next tier's base in every slot (${maxed.filter((c) => !underNext(c)).map((c) => c.id).join(", ") || "all fifteen"})`);
+check(maxed.every(underNext), `fully upgraded, every car stays under its make's car in the tier above in every slot (${maxed.filter((c) => !underNext(c)).map((c) => c.id).join(", ") || "all fifteen"})`);
+check(maxed.every(closeToNext), `and gets at least ${CLOSE * 100}% of the way there in every slot (the Hatch: ${CARS.hatch.topKmh} to ${Math.round(maxed[0].topKmh)} km/h against the Fastback's ${CARS.fastback.topKmh}; short: ${maxed.filter((c) => !closeToNext(c)).map((c) => c.id).join(", ") || "none"})`);
 check(TIERS.every((_, t) => ["speed", "braking", "handling"].every((lead) => {
   const m = U.tunedCar(of(t, lead).id, MAX), others = CAR_IDS.filter((id) => CARS[id].tier === t && CARS[id].lead !== lead).map((id) => U.tunedCar(id, MAX));
   return others.every((o) => (lead === "speed" ? m.topKmh > o.topKmh : lead === "braking" ? m.brake > o.brake : m.grip > o.grip));
 })), "fully upgraded alike, each tier's specialist keeps its lead");
-check(CAR_IDS.filter((id) => CARS[id].tier === 4).every((id) => U.tunedCar(id, MAX).topKmh === CARS[id].topKmh), "a Hyper engine adds launch only: the top speed stays where the camera is measured");
-const sab = { ...maxed[1], brake: maxed[1].brake + U.GAIN };
-const sabOk = underNext(sab);
-check(!sabOk === true, `SABOTAGE: a fourth brakes level on the ${sab.name} (${sab.brake.toFixed(2)} m/s^2) is caught by the ceiling check`);
+check(CAR_IDS.filter((id) => CARS[id].tier === 4).every((id) => { const m = U.tunedCar(id, MAX); return m.topKmh <= U.MAX_TOP && m.t100 < CARS[id].t100 && m.brake > CARS[id].brake; }) && U.tunedCar("longtail", MAX).topKmh === U.MAX_TOP, `a Hyper engine never passes the ${U.MAX_TOP} km/h the camera is measured to (the Longtail's top stays; its launch quickens)`);
 check(maxed.every((c) => c.exact !== undefined && Number.isFinite(c.A0) && Number.isFinite(c.P)), "an upgraded engine is derived again (cars.js deriveCar)");
 
 console.log("2. the purse");
@@ -85,7 +92,7 @@ const tuned = U.tunedCar("hatch", { engine: 3, brakes: 0, handling: 0 }), up = n
 const dp = drive(plain, 5), du = drive(up, 5), vs = dp.me.v, vu = du.me.v;
 check(up.spec === tuned && !dp.end && !du.end && vu > vs + 0.5, `an upgraded engine is driven: after 5 s flat out, ${(vu * 3.6).toFixed(0)} km/h against ${(vs * 3.6).toFixed(0)}`);
 check(inputsOf(U.tunedCar("hatch", { engine: 0, brakes: 3, handling: 0 }), 20).brake > inputsOf(CARS.hatch, 20).brake, "upgraded brakes reach the sim");
-check(lowSightFor("longtail", U.tunedCar("longtail", MAX)) < lowSightFor("longtail") && sightFor("gt", U.tunedCar("gt", MAX)) > sightFor("gt"), `the sight follows the upgraded car: the Longtail's low camera haze comes in with its shorter stop (${lowSightFor("longtail")} to ${lowSightFor("longtail", U.tunedCar("longtail", MAX))} m), the GT's run looks further at its higher top`);
+check(lowSightFor("longtail", null, U.tunedCar("longtail", MAX)) < lowSightFor("longtail") && sightFor("gt", U.tunedCar("gt", MAX)) > sightFor("gt"), `the sight follows the upgraded car: the Longtail's low camera haze comes in with its shorter stop (${lowSightFor("longtail")} to ${lowSightFor("longtail", null, U.tunedCar("longtail", MAX))} m), the GT's run looks further at its higher top`);
 
 console.log("4. on the car");
 const models = await loadCarModels();
@@ -139,7 +146,7 @@ const buyPoor = btns(poor).filter((b) => /^Buy/.test(b.text)), buyRich = btns(ri
 check(buyPoor.length === 2 && buyPoor.every((b) => b.off) && /Fully upgraded/.test(poor), "two slots to buy and one full; with 100 credits, both Buy buttons are off");
 check(buyRich.length === 2 && buyRich.every((b) => !b.off && b.h >= 44) && btns(rich).some((b) => b.text === "Drive" && b.h >= 44), `with 5,000, both are on, 44 px or more, beside Drive (${buyRich.map((b) => b.text).join(", ")})`);
 const choice = renderToStaticMarkup(createElement(mod.CarChoice, { bests: {}, last: "hatch", upgrades: { hatch: { engine: 3, brakes: 0, handling: 0 } }, credits: 1234, onPick() {}, onBack() {} }));
-const card = btns(choice).find((b) => b.text.startsWith("Hatch "));
+const card = btns(choice).find((b) => b.text.startsWith(`${CARS.hatch.name} `));
 check(!!card && card.text.includes(`${Math.round(U.tunedCar("hatch", { engine: 3, brakes: 0, handling: 0 }).topKmh)} km/h`) && /Upgraded 3 of 9/.test(card.text) && /Credits: 1,234/.test(choice), "the car choice shows a car as upgraded, and the purse");
 rmSync(tmp, { recursive: true, force: true });
 

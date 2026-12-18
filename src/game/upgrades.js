@@ -6,13 +6,12 @@
    THE SLOTS are the three categories of Jay's 6 December ruling (SCOPE-endless-vehicles.md): ENGINE (top speed and 0-100), BRAKES and HANDLING (grip). LEVELS per slot: 3 [invented, for Jay,
    7 December's planner: "three levels per slot, so nine per car"]. Every level shows a part on the car (three/actors.js, built in Blender: tools/blender/build_cars.py upgrades()).
 
-   THE CEILING [Jay, 6 December: "a car upgraded in one category stays below the next tier's rating in that category"]: a slot's three levels end just under the next tier's BASE, the
-   tier's two cars that do not lead in it. So a specialist never reaches the next tier, and a higher tier is always better overall. The gain per level is the same for the tier's three cars,
-   so each keeps its own strength:
-   - brakes and grip: +GAIN m/s^2 a level, 0.45 in all, under the next tier's base (the tiers are 1.0 apart, cars.js TIERS) by 0.05 or more.
-   - engine: the top speed rises a third of the way a level to TOP_GAP km/h under the next tier's slower cars (its braking car's top), and the 0-100 falls a third of the way a level to
-     T100_GAP s over theirs. The Hyper tier has no tier above it: its engine adds launch only, HYPER_T100 s off the 0-100 in all, and no top speed, because the camera and the haze are
-     measured to the Longtail's 370 km/h (lowcam.js) [invented, for Jay].
+   THE CEILING [Jay, 6 December: "a car upgraded in one category stays below the next tier's rating in that category"; 18 December, on the first test build: "Upgrades are lackluster,
+   increasing top speed from 170kmh to 178 won't excite anyone. The car needs to be closer to the tier above when fully upgraded"]: a car fully upgraded in a slot ends just under its own
+   make's car in the tier above (the same lead: a Hartwell under the next Hartwell), TOP_GAP km/h under its top, a T100_GAP share over its 0-100, and BRAKE_GAP and GRIP_GAP m/s^2 under its brake
+   and grip; each level is a third of the way. So the Hatch's engine runs 170 to 205 km/h, and a car never matches the tier above, which the score gates open (unlocks.js), not credits.
+   Each tier's specialist keeps its lead, because each car climbs towards its own make's next car. The Hyper tier has no tier above it: its levels add what one more step would,
+   HYPER_TOP km/h (never past the Longtail's 370 km/h, to which the camera and the haze are measured: lowcam.js), HYPER_T100 s off the 0-100, and HYPER_GAIN m/s^2 of brake and grip [invented, for Jay].
    The car the sim gets is re-derived from the new top and 0-100 by cars.js deriveCar, as the fifteen are.
 
    THE PRICES [invented, for Jay]: PRICE credits for levels 1, 2 and 3, times the tier's factor. THE CREDITS [invented, for Jay]: one for every CREDIT_PER points of a run's score
@@ -26,10 +25,14 @@ import { CARS, CAR_IDS, TIERS, deriveCar, t100Of } from "./cars.js";
 export const SLOTS = ["engine", "brakes", "handling"];
 export const SLOT_NAMES = { engine: "Engine", brakes: "Brakes", handling: "Handling" };
 export const LEVELS = 3;
-export const GAIN = 0.15;              // m/s^2 of brake or grip a level [invented, for Jay: 0.45 in all, under the next tier's base]
-export const TOP_GAP = 2;              // km/h a maxed engine stays under the next tier's slower cars [invented]
-export const T100_GAP = 0.2;           // s a maxed engine's 0-100 stays over theirs [invented]
+export const TOP_GAP = 5;              // km/h a maxed engine stays under its make's next car [invented, for Jay]
+export const T100_GAP = 0.05;          // a maxed engine's 0-100 stays this share of its make's next car's over it, and 0.1 s at least [invented, for Jay]
+export const BRAKE_GAP = 0.1;          // m/s^2 maxed brakes stay under its make's next car's [invented, for Jay]
+export const GRIP_GAP = 0.1;           // m/s^2 maxed handling stays under its make's next car's grip [invented, for Jay]
+export const HYPER_TOP = 25;           // km/h a maxed Hyper engine adds, up to MAX_TOP [invented, for Jay]
+export const MAX_TOP = 370;            // km/h: the Longtail's, to which the low camera and the haze are measured (lowcam.js)
 export const HYPER_T100 = 0.3;         // s a maxed Hyper engine takes off the 0-100 [invented, for Jay]
+export const HYPER_GAIN = 0.9;         // m/s^2 of brake or grip maxed Hyper brakes or handling add, as a tier's step less the gap [invented, for Jay]
 export const PRICE = [150, 300, 450];  // credits for levels 1, 2, 3 in the Economy tier [invented, for Jay]
 export const TIER_PRICE = [1, 1.5, 2, 3, 4];   // [invented, for Jay]
 export const CREDIT_PER = 10;          // points of score for one credit [invented, for Jay]
@@ -38,12 +41,15 @@ export const UPGRADES_KEY = "yourturn.upgrades";   // { [car id]: { engine, brak
 export const CREDITS_KEY = "yourturn.credits";     // a whole number, through src/storage.js
 
 const carOf = (tier, lead) => CARS[CAR_IDS.find((id) => CARS[id].tier === tier && CARS[id].lead === lead)];
-/* A tier's engine steps: km/h and seconds a level. */
-export function engineStep(tier) {
-  if (tier >= TIERS.length - 1) return { top: 0, t100: HYPER_T100 / LEVELS };
-  const fast = carOf(tier, "speed"), next = carOf(tier + 1, "braking");
-  return { top: (next.topKmh - TOP_GAP - fast.topKmh) / LEVELS, t100: (fast.stated - (next.stated + T100_GAP)) / LEVELS };
+/* A car fully upgraded in every slot: its make's next car less the gaps, or for a Hypercar, one more step. */
+export function ceilingOf(id) {
+  const base = CARS[id];
+  if (base.tier >= TIERS.length - 1) return { topKmh: Math.min(MAX_TOP, base.topKmh + HYPER_TOP), stated: base.stated - HYPER_T100, brake: base.brake + HYPER_GAIN, grip: base.grip + HYPER_GAIN };
+  const next = carOf(base.tier + 1, base.lead);
+  return { topKmh: next.topKmh - TOP_GAP, stated: next.stated + Math.max(0.1, T100_GAP * next.stated), brake: next.brake - BRAKE_GAP, grip: next.grip - GRIP_GAP };
 }
+/* The car's next-tier counterpart, or null for a Hypercar (the check holds a maxed car under it). */
+export const nextOf = (id) => (CARS[id].tier >= TIERS.length - 1 ? null : carOf(CARS[id].tier + 1, CARS[id].lead));
 
 export const upgradable = (id) => CAR_IDS.includes(id);
 export const noUps = () => ({ engine: 0, brakes: 0, handling: 0 });
@@ -73,10 +79,10 @@ export function tunedCar(id, u) {
   const e = level(u.engine), b = level(u.brakes), h = level(u.handling), key = `${id}:${e}${b}${h}`;
   let car = memo.get(key);
   if (car) return car;
-  const step = engineStep(base.tier);
-  const topKmh = base.topKmh + step.top * e, stated = base.stated - step.t100 * e, top = topKmh / 3.6;
+  const m = ceilingOf(id), at = (x0, x1, n) => x0 + ((x1 - x0) * n) / LEVELS;
+  const topKmh = at(base.topKmh, m.topKmh, e), stated = at(base.stated, m.stated, e), top = topKmh / 3.6;
   const d = e ? deriveCar(top, stated, base.drag) : { A0: base.A0, P: base.P, exact: base.exact };
-  car = Object.freeze({ ...base, topKmh, stated, top, A0: d.A0, P: d.P, exact: d.exact, t100: e ? Math.round(t100Of(d.A0, d.P, base.drag) * 10) / 10 : base.t100, brake: base.brake + GAIN * b, grip: base.grip + GAIN * h, ups: Object.freeze({ engine: e, brakes: b, handling: h }) });
+  car = Object.freeze({ ...base, topKmh, stated, top, A0: d.A0, P: d.P, exact: d.exact, t100: e ? Math.round(t100Of(d.A0, d.P, base.drag) * 10) / 10 : base.t100, brake: at(base.brake, m.brake, b), grip: at(base.grip, m.grip, h), ups: Object.freeze({ engine: e, brakes: b, handling: h }) });
   memo.set(key, car);
   return car;
 }
