@@ -60,6 +60,13 @@ export const SHOULDERS = [
   ["right", 14300, 14650],
   ["left", 14900, 15250],
 ];
+/* WHERE ADDED LANES BECOME LANES (Jay, 18 December: the new right lanes "force you to full stop almost instantly, and even force you over to the left as if you're out of bounds. Eventually the
+   lanes work"). A lane exists for a driver only on a path, and a join's paths run from the middle of the road before it to the middle of the road after it (sim/graph.js), lane to lane; an added lane
+   has no lane feeding it, so it had no path until the middle of the road after the join, up to 1.45 km on. On that stretch the player's route was still the curb lane's, whose road edge
+   (drive.js geomOf, the road before the join) is the old curb: steered right, the car was off the road (a quarter of its top speed, about 53 km/h) and could not change lane, until that road's middle.
+   So every add is followed OPEN_RUN m on by a plain join that changes nothing: from that short road's middle the new lanes have paths, and the player and the traffic change lane into them as anywhere.
+   [invented: 80 m; the add's own box ends 14 to 25 m past the join (measured: tools/verify-sections.mjs section 8), inside the short road's first half] */
+export const OPEN_RUN = 80;
 /* The most lanes added at one join: the two ends are then 3 lanes / 2 apart, 2.7 m each from the node half way, inside map/load.js's SNAP (one lane, 3.6 m). */
 export const MAX_ADD = 3;
 
@@ -90,7 +97,7 @@ export function junctions() {
   const along = (u) => base + wrap(u - base);   // unwrapped from the first section's start
   SECTIONS.forEach((s, i) => {
     const prev = SECTIONS[(i + SECTIONS.length - 1) % SECTIONS.length].lanes, at = along(s.at);
-    if (s.lanes > prev) out.push({ u: at, kind: "add", lanes: s.lanes, section: i });
+    if (s.lanes > prev) out.push({ u: at, kind: "add", lanes: s.lanes, section: i }, { u: at + OPEN_RUN, kind: "split" });
     else for (let k = 0; k < prev - s.lanes; k++) out.push({ u: at + k * DROP_ROAD, kind: "drop", lanes: prev - k - 1, section: i });
   });
   INTERCHANGES.forEach((x, j) => { out.push({ u: along(x), kind: "exit", ramp: `off-${j}` }, { u: along(x + EXIT_TO_ENTRANCE), kind: "entrance", ramp: `on-${j}` }); });

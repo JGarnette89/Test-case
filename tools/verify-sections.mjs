@@ -11,16 +11,20 @@
      5. THE START: the first wave is long enough to be a wave.
      6. THE OLD LOOP: Endless without sections is the old loop, on the clock.
      7. THE GAME: the Endless screen asks for sections.
+     8. WHERE LANES OPEN (Jay, 18 December: the new right lanes "force you to full stop almost instantly, and even force you over to the left as if you're out of bounds"): at every join that adds
+        lanes, a driver in the old curb lane steers right lane by lane into the new curb lane, at speed, and keeps its speed: the new lanes are lanes from just past the join.
    Usage: node tools/verify-sections.mjs [sections, e.g. 2 3]
    ===================================================================== */
 import { sectionsLoop, sectionOfRoad, lanesOfSection, SECTIONS } from "../src/game/sections.js";
-import { newEndless, sectionNow } from "../src/game/endless.js";
+import { newEndless, sectionNow, enTick } from "../src/game/endless.js";
 import { swimmer, runEndless } from "./lib/endless-drive.mjs";
 import { CARS as CAR_SPECS, DEFAULT_CAR } from "../src/game/cars.js";
 import { loadMap } from "../src/map/load.js";
 import { seedGraph, DT } from "../src/sim/crossing.js";
 // BARE WORLD: only the road graph's lane paths across the joins are read (section 2); no car moves in that world, so who is in it cannot change the answer. The runs use newEndless, the game's own world.
 import { readFileSync } from "node:fs";
+import { yawRateFor } from "../src/sim/player.js";
+import { poseOnGraph } from "../src/sim/graph.js";
 
 let failed = 0;
 const check = (ok, msg) => { console.log(`${ok ? " ok " : "FAIL"} ${msg}`); if (!ok) failed++; };
@@ -196,6 +200,58 @@ if (on(7)) {
   const calls = src.match(/newEndless\(endSeed, \{[^}]*\}\)/g) ?? [];   // the whole options object, which may hold a call of its own (the test drive's wave)
   console.log(`     case arose: ${calls.length} Endless starts in the game`);
   check(calls.length > 0 && calls.every((c) => /sections:\s*true/.test(c)), "every Endless start in the game asks for sections");
+}
+
+/* ---------------------------------------------------------------- 8. WHERE LANES OPEN */
+if (on(8)) {
+  console.log("8. WHERE LANES OPEN");
+  const KEEP = 0.95;          // of its speed at the join, the least it may hold after it [instrument: a car at a steady 70% throttle only gains here]
+  const AFTER_M = 200;        // m driven in the new curb lane before the run is read [instrument]
+  const LC_S = 3;             // s, the test driver's lane change [instrument, as highway-drive.mjs's LC_TIME order]
+  const BOX_ROOM = 40;        // m: half the 80 m road after an add, which its box must end inside [restated: sections.js OPEN_RUN / 2]
+  const main = map.roads.filter((r) => /^lanes-/.test(r.id));
+  const adds = main.map((b, i) => [main[(i + main.length - 1) % main.length], b]).filter(([a, b]) => b.lanes > a.lanes);
+  let entered = 0;
+  for (const [A, B] of adds) {
+    const es0 = newEndless(1, { sections: true });
+    const C = es0.world.course;
+    const k = C.at.findIndex((x) => Object.values(x.layout?.paths ?? {}).some((p) => String(x.layout.legs[p.from]?.road) === A.id && String(x.layout.legs[p.to]?.road) === B.id));
+    const Lk = C.at[k]?.layout;
+    const route = Lk && Object.keys(Lk.paths).find((r) => Lk.legs[Lk.paths[r].from]?.road === A.id && Lk.legs[Lk.paths[r].from]?.lane === A.lanes - 1);
+    if (!route) { check(false, `${A.lanes} to ${B.lanes} lanes: a path out of ${A.id}'s curb lane`); continue; }
+    const p0 = Lk.paths[route];
+    /* where the join itself is along the path: the from-road's half (the path starts at its middle) */
+    const half = (A.points.length - 1) * 4 / 2;
+    console.log(`     ${A.lanes} to ${B.lanes} lanes: the join's box ends ${(p0.clearAt - half).toFixed(0)} m past it`);
+    check(p0.clearAt - half > 0 && p0.clearAt - half < BOX_ROOM, `${A.lanes} to ${B.lanes} lanes: the join's box ends inside the short road after it`);
+    let es = { ...es0, me: { ...es0.me, k, route, s: p0.stopAt - 150, off: 0, v: 30, psi: 0, signal: null }, world: { ...es0.world, target: 0, actors: es0.world.actors.filter((a) => a.player) } };
+    const laneOf = (e) => { const P = e.world.course.at[e.me.k].layout, p = P.paths[e.me.route]; const leg = P.legs[e.me.s > p.clearAt ? p.to : p.from]; return { lane: leg?.lane ?? -1, road: leg?.road }; };
+    let plan = null, past = false, vSeam = null, minV = Infinity, reached = null, lanes = new Set(), why = null;
+    for (let i = 0; i < 40 / DT; i++) {
+      const P = es.world.course.at[es.me.k].layout, p = P.paths[es.me.route];
+      const here = laneOf(es);
+      if (!past && (es.me.s > p.clearAt || P.legs[p.from]?.road !== A.id)) { past = true; vSeam = es.me.v; }
+      if (past && here.lane >= A.lanes) lanes.add(here.lane);
+      if (past && !plan && here.lane < B.lanes - 1) plan = { t0: es.world.t, from: here.lane };
+      let lateral = 0;
+      if (plan) { const q = Math.min(1, (es.world.t - plan.t0) / LC_S), sm = q * q * (3 - 2 * q); lateral = LANE_W * (sm - (here.lane !== plan.from ? 1 : 0)); if (q >= 1 && here.lane !== plan.from) plan = null; }
+      const v = Math.max(es.me.v, 5), wmax = Math.max(0.02, yawRateFor(1, v)), kd = (2 * 0.9 * 0.7) / wmax, kp = (0.7 * 0.7) / (wmax * v);
+      const h0 = poseOnGraph(C, es.me.k ?? 0, es.me.route, es.me.s).rot ?? 0, h1 = poseOnGraph(C, es.me.k ?? 0, es.me.route, es.me.s + 15).rot ?? h0;
+      const kappa = (((((h1 - h0 + 180) % 360) + 360) % 360) - 180) * Math.PI / 180 / 15;
+      const steer = Math.max(-1, Math.min(1, (kappa * v) / wmax - ((es.me.off ?? 0) - lateral) * kp - (es.me.psi ?? 0) * kd));
+      es = enTick(es, { steer, slider: 0.7, signal: plan ? "right" : null });
+      if (past) minV = Math.min(minV, es.me.v);
+      if (es.end) { why = es.end.why; break; }
+      if (reached == null && laneOf(es).lane === B.lanes - 1 && !plan) reached = es.dist;
+      if (reached != null && es.dist - reached > AFTER_M) break;
+    }
+    entered += lanes.size;
+    console.log(`     case arose: ${A.lanes} to ${B.lanes} lanes, the driver entered new lanes ${[...lanes].sort().join(", ")} at ${(vSeam * 3.6).toFixed(0)} km/h`);
+    check(reached != null && !why && lanes.size === B.lanes - A.lanes, `${A.lanes} to ${B.lanes} lanes: the driver reaches the new curb lane on the road${why ? ` (the run ended: ${why})` : ""}`);
+    check(minV >= KEEP * vSeam, `${A.lanes} to ${B.lanes} lanes: it keeps its speed into the new lanes (least ${(minV * 3.6).toFixed(0)} km/h against ${(vSeam * 3.6).toFixed(0)} at the join)`);
+  }
+  console.log(`     case arose: ${adds.length} joins add lanes, ${entered} new lanes driven into`);
+  check(adds.length >= 3 && entered >= 7, "every added lane was driven into");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
