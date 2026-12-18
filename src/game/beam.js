@@ -43,10 +43,11 @@ export function beamsOf(world, poses) {
     const a = byId.get(p.id), v = a && a.v > 0 ? a.v : 0, reach = reachOf(v);
     const hd = ((p.heading ?? 0) * Math.PI) / 180, nose = { x: p.x + (Math.cos(hd) * (p.length ?? 4.5)) / 2, y: p.y + (Math.sin(hd) * (p.length ?? 4.5)) / 2, z: p.z ?? 0 };
     const q = a && a.route != null ? world.course?.at[a.k ?? 0]?.layout.paths[a.route] : null;
-    let beam = null;
+    let beam = null, along = null;   // along: the road's height ahead along the route, for a beam that leaves its line
     if (q) {
       const from = Math.min(q.length, a.s + lenOf(a) / 2), P0 = poseOnGraph(world.course, a.k ?? 0, a.route, from), h0 = ((P0.heading ?? 0) * Math.PI) / 180;
       const side = Math.abs(-(nose.x - P0.x) * Math.sin(h0) + (nose.y - P0.y) * Math.cos(h0)), dh = Math.abs((((p.heading ?? 0) - (P0.heading ?? 0) + 540) % 360) - 180);
+      along = { from, cos: Math.cos((dh * Math.PI) / 180) };
       if (side <= OFF_ROUTE_M && dh <= OFF_ROUTE_DEG) {
         const legs = legsAhead(world, a, from, reach), run = legs.reduce((t, L) => t + L.s1 - L.s0, 0), n = Math.max(1, Math.ceil(run / STEP_M)), pts = [];
         for (let i = 0; i <= n; i++) { const r = alongLegs(world.course, legs, (run * i) / n); pts.push({ x: r.x, y: r.y, z: r.z ?? 0, h: ((r.heading ?? 0) * Math.PI) / 180 }); }
@@ -54,8 +55,12 @@ export function beamsOf(world, poses) {
       }
     }
     if (!beam) {
+      /* ON THE HILLS (Jay, 18 December: "The headlights seem to be cutting out when between lanes"): a beam off its route's line (changing lanes) ran straight on at the nose's own height, so where the road climbed
+         ahead it went under the road and the light vanished. It now takes the road's height from the route it is leaving, at the same distance on, and the nose's height only where there is no route. */
+      const legs = along ? legsAhead(world, a, along.from, reach) : null, run = legs ? legs.reduce((t, L) => t + L.s1 - L.s0, 0) : 0;
+      const zAt = (d) => (legs && run > 0 ? alongLegs(world.course, legs, Math.min(run, d * along.cos)).z ?? nose.z : nose.z);
       const n = Math.max(1, Math.ceil(reach / STEP_M)), pts = [];
-      for (let i = 0; i <= n; i++) pts.push({ x: nose.x + Math.cos(hd) * ((reach * i) / n), y: nose.y + Math.sin(hd) * ((reach * i) / n), z: nose.z, h: hd });
+      for (let i = 0; i <= n; i++) pts.push({ x: nose.x + Math.cos(hd) * ((reach * i) / n), y: nose.y + Math.sin(hd) * ((reach * i) / n), z: zAt((reach * i) / n), h: hd });
       beam = { mode: "heading", k: a?.k ?? null, route: a?.route ?? null, from: null, end: null, nose, pts };
     }
     out.push({ id: p.id, v, reach, ...beam });

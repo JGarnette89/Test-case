@@ -15,6 +15,8 @@
      7. THE CARS: a car pitches with the road under it; a wreck rides the land; on a flat map nothing pitches.
      8. THE ROADSIDE (Jay, 18 December, on the second test build: "buildings along the road are underground", and "dots moving across the terrain"): no building stands lower than the drawn land
         anywhere under its footprint, and a lot's yard lies on the land, drawn in front of it by the depth test's offset rather than lifted into a step the post pass outlines in crawling dots.
+     9. THE HEADLIGHTS (Jay, 18 December: "The headlights seem to be cutting out when between lanes"): a beam that leaves its route's line, as the player's does changing lanes, lies on the road surface up a climb,
+        not on a level line at the nose's height that runs under the road.
    Usage: node tools/verify-hills.mjs [sections, e.g. 3 5]
    ===================================================================== */
 import * as THREE from "three";
@@ -30,6 +32,10 @@ import { buildWorld } from "../src/game/three/world.js";
 import { applyLowView } from "../src/game/three/view.js";
 import { newActors, updateActors } from "../src/game/three/actors.js";
 import { testLoop } from "../src/map/samples.js";
+import { beamsOf } from "../src/game/beam.js";
+import { withLowCam, enTick } from "../src/game/endless.js";
+import { driverPose, carriedPlayer } from "../src/sim/drive.js";
+import { swimmer } from "./lib/endless-drive.mjs";
 
 /* A loaded road's centreline at s m: x, y, z and heading in degrees (the loaded road's own points, linearly, as the sim's paths take them). */
 function poseAt(r, s) {
@@ -56,7 +62,9 @@ const OBJECT = 1.0;             // m: the height of a stopped car that must show
 const WEATHERS = [null, "rain", "snow", "fog"];   // [restated: conditions.js]
 const LAND_UNDER = 0.3;         // m the land must stay under the road surface, at least [instrument: rendered, at 8 cm the grass showed through the road in a dip 100 to 200 m ahead]
 const YARD_STEP = 0.08;         // m a yard may stand off the drawn land [instrument: at 15 cm its edge was outlined in dots; the land's triangles and the yard's 5 m squares part by a few cm]
-const PITCH_TOL = 0.004;        // rad [instrument: the land's grid is 20 m, the road's points 4 m]
+const PITCH_TOL = 0.004;
+const TURN_OFF = 12;            // degrees: a lane change's nose off its lane, past beam.js OFF_ROUTE_DEG 8 [restated]
+const BEAM_TOL = 0.1;           // m [instrument: the road's points are 4 m apart]        // rad [instrument: the land's grid is 20 m, the road's points 4 m]
 
 const map = sectionsLoop();
 const L = loadMap(map);
@@ -262,6 +270,24 @@ if (on(8)) {
   console.log(`     case arose: ${yards.length} yard meshes drawn by the depth test's offset; ${n} of their points read against the land`);
   check(yards.length > 0 && yards.every((m) => m.material.polygonOffsetFactor < 0 && m.material.polygonOffsetUnits < 0), "the yards are drawn in front of the land by the depth test's offset");
   check(n > 1000 && far <= YARD_STEP, `a yard's ground-level points lie within ${YARD_STEP} m of the drawn land (furthest ${far.toFixed(3)} m)`);
+}
+
+/* ---------------------------------------------------------------- 9. THE HEADLIGHTS */
+if (on(9)) {
+  console.log("\n9. THE HEADLIGHTS");
+  /* the road surface's height under (x, y): the nearest loaded centreline, between its points */
+  const segs = loopRoads.flatMap((r) => r.pts.slice(1).map((b, i) => [r.pts[i], b]));
+  const roadZ = (x, y) => { let best = Infinity, z = 0; for (const [a, b] of segs) { const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2)), d = Math.hypot(x - a.x - dx * t, y - a.y - dy * t); if (d < best) { best = d; z = (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * t; } } return z; };
+  /* the player 9 s into a run, on the first climb, its nose turned off its lane as in a lane change */
+  let es = withLowCam(newEndless(2, { car: "gt", sections: true })); const drive = swimmer();
+  for (let i = 0; i < 9 / DT; i++) es = enTick(es, drive(es));
+  const w = es.world, me = w.actors.find((a) => a.player), pose = { id: me.id, ...driverPose(carriedPlayer(me, 0), w.course), player: true };
+  const b = beamsOf(w, [{ ...pose, heading: (pose.heading ?? 0) + TURN_OFF }])[0];
+  let worst = 0, level = 0;
+  for (const q of b.pts) { const z = roadZ(q.x, q.y); worst = Math.max(worst, Math.abs(q.z - z)); level = Math.max(level, Math.abs(b.pts[0].z - z)); }
+  console.log(`     case arose: the beam of a car turned ${TURN_OFF} degrees off its lane is drawn ${b.mode === "heading" ? "off its route" : "on its route"}, ${b.pts.length} points; along it the road rises ${level.toFixed(2)} m over the nose`);
+  check(b.mode === "heading" && level > 1, "the beam leaves its route on a climb");
+  check(worst <= BEAM_TOL, `every point of it lies on the road surface (furthest ${worst.toFixed(3)} m off it)`);
 }
 
 console.log(`\n${failed ? `FAILED: ${failed}` : "ALL PASSED"}`);
