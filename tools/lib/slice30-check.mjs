@@ -152,7 +152,7 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   check(allOf(wide.ahead), `and 20 m ahead, 9.2 m either side is on the screen and 9.8 m is not, on every frame (it was 7.0 m)  [M, this run; the planned 9.5 m]`);
   check(allOf(wide.back), `SLICE 32, MORE BEHIND: the ground 5.5 m behind the car's centre is on the screen and 5.9 m is not, on every frame (it was 3.5 m)  [M, this run; the planned 5.7 m]`);
   const gm32 = read("src/game/Game.jsx");
-  check(/const \[lowCam, setLowCam\] = useState\(true\)/.test(gm32) && /readJSON\(LOWCAM_KEY, true\)\.then\(\(v\) => \{ if \(!off && v === false\) setLowCam\(false\)/.test(gm32) && /const useLow = endless && lowCam && glOk === true/.test(gm32), "SLICE 32, THE DEFAULT: the low cam starts on, a stored false (a player who turned it off) is kept, and without WebGL the run is the usual one  [source text]");
+  check(/const \[lowCam, setLowCam\] = useState\(true\)/.test(gm32) && /readJSON\(LOWCAM_KEY, true\)\.then\(\(v\) => \{ if \(!off && v === false\) setLowCam\(false\)/.test(gm32) && /const useLow = \(endless \|\| !!roadTest\) && lowCam && glOk === true/.test(gm32), "SLICE 32, THE DEFAULT: the low cam starts on, a stored false (a player who turned it off) is kept, and without WebGL the run is the usual one  [source text]");
 
   check(horizon.length > 0 && horizon.every((y) => y > 0.05 && y < 0.5), `THE HORIZON SHOWS: the horizon line lands above the screen's centre and inside the picture on every frame (NDC y ${Math.min(...horizon).toFixed(3)} to ${Math.max(...horizon).toFixed(3)}; 0 is the middle, 1 the top)  [M, this run]`);
   check(worstHead < 8, `the camera follows the car's heading, eased as the chase camera is (within ${worstHead.toFixed(2)} degrees of the car's drawn heading over the run, on the loop's gentle road; the bar 8 degrees [invented])  [M, this run]`);
@@ -209,7 +209,8 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   check(hw.rec.renders.every((r) => r.ortho && !r.persp) && hw.rec.params.every((p) => !p.low), "a highway round run through the same loop, even with `low` asked for, never builds a perspective camera: every frame is orthographic and carries no low parameters  [M, this run]");
   const rnd = read("src/game/Game.jsx");
   /* REVISED 16 December 2026: the run also asks for reckless drivers (verify-hothead) and pace (verify-pace). */
-  check(/useLow = endless && lowCam && glOk === true/.test(rnd) && /\(useLow \? withLowCam\(newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true \}\)\) : newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true \}\)\)/.test(rnd), "in Game.jsx the low camera is Endless only and 3D only: `useLow = endless && lowCam && glOk`  [source text]");
+  /* REVISED 17 December: the road test (roadtest.js) also drives with the low camera; every other round stays top-down */
+  check(/useLow = \(endless \|\| !!roadTest\) && lowCam && glOk === true/.test(rnd) && /\(useLow \? withLowCam\(newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true \}\)\) : newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true \}\)\)/.test(rnd), "in Game.jsx the low camera is Endless only and 3D only: `useLow = endless && lowCam && glOk`  [source text]");
 
   /* ---- 18.5 placement beyond the haze ---- */
   console.log("  18.5 PLACEMENT: with the low camera on, no car is placed nearer than the haze's end, at 90% of the top, 120 s, the Fastback and the Longtail");

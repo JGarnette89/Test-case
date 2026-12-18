@@ -5,9 +5,9 @@
      1. THE MARKS: Economy is open from the start; each later tier's mark is the restated number, and a run's best with any car of the tier below opens it.
      2. THE LADDER: tiers open in order, the next goal names the tier, its mark and the best so far, and every vehicle is open once the ladder is climbed.
      3. THE TEST DRIVE: Endless with a time limit ends with "time" when the time is up, and a run with no limit is the same run, tick for tick, as before; a pass needs the whole time and a chain of x3.0 (Jay, 17 December: "Mix, option 3"; it was x2.0).
-     4. THE TRUCK: a finished Hard set with 18 or more of 21 stars opens it, nothing else does.
+     4. THE TRUCK: unlocks.js's own rule, a finished Hard set with 18 or more of 21 stars, still says so, but the screen no longer uses it: the truck's road test opens the truck (verify-roadtest.mjs).
      5. WHAT IS STORED: an unreadable stored value counts as nothing earned; ?cars=all and ?cars=locked on the address.
-     6. THE SCREEN: the car choice shows locked cars disabled with the mark to reach, and no locks when none are given; the test drive keeps no best.
+     6. THE SCREEN: the car choice shows locked cars disabled with the mark to reach, and no locks when none are given; a road test keeps no best (it replaced the test drive on the screen, 17 December).
    Usage: node tools/verify-unlocks.mjs
    ===================================================================== */
 import { MARKS, TEST_S, TEST_MULT, emptyUnlocks, cleanUnlocks, openTierOf, isOpen, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, testWaveOf } from "../src/game/unlocks.js";
@@ -94,8 +94,8 @@ check(allFromSearch("?cars=all") === true && allFromSearch("?x=1&cars=locked") =
 /* ---------------------------------------------------------------- 6 */
 console.log("\n6. THE SCREEN");
 const src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
-const testBranch = /const test = testRef\.current;[\s\S]*?return;\s*\}/.exec(src)?.[0] ?? "";
-check(testBranch.length > 0 && !/betterBest|scoreKeyOf/.test(testBranch) && src.indexOf(testBranch) < src.indexOf("const nb = betterBest(best, v.score);"), "a test drive returns before the best is touched: it keeps no best");
+const testBranch = /if \(frozen\.current\.def\?\.roadTest\) \{[\s\S]*?\} \}\);\s*\}/.exec(src)?.[0] ?? "";
+check(testBranch.length > 0 && /saveUnlocks\(/.test(testBranch) && !/betterBest|scoreKeyOf/.test(testBranch), "a road test stores what it opens and keeps no best");
 check(/UNLOCKS_KEY/.test(src) && /writeJSON\(UNLOCKS_KEY/.test(src) && !/localStorage/.test(src), "what is earned is written through storage.js");
 const { build } = await import("vite");
 const { createElement } = await import("react");
@@ -114,7 +114,7 @@ check(TIER_CARS[0].every((id) => cardOf(id) && !/disabled/.test(cardOf(id).attrs
 check(CAR_IDS.filter((id) => CARS[id].tier > 0).concat(RIG_ID).every((id) => cardOf(id) && /disabled/.test(cardOf(id).attrs)), "every other card, and the truck, is disabled");
 const plain = (s) => s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 check(/LOCKED: 2,100 of 11,000 with an Economy car/.test(plain(locked)), "the Sedan row says how far: 2,100 of 11,000 with an Economy car");
-check(/LOCKED: 50,500 with a Sports car/.test(plain(locked)) && /LOCKED: 18 stars on a Hard Learn to drive set/.test(plain(locked)), "the Hyper row gives its mark, the truck its stars");
+check(/LOCKED: 50,500 with a Sports car/.test(plain(locked)) && /LOCKED: pass the truck road test/.test(plain(locked)), "the Hyper row gives its mark, the truck its road test");
 /* THE NAMES (Jay, 17 December: each car its own name, carrying the make into the kind of car): fifteen different names, none a tier's (the clash that started it, "Sports GT"
    beside the GT tier), and every card shows its make and its kind under the name. */
 const names = CAR_IDS.map((id) => CARS[id].name);

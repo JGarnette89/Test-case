@@ -413,9 +413,13 @@ if (on(9)) {
   console.log("\n9. TODAY'S CAR IS UNTOUCHED: the rounds' and the highway drive's player steps pass no vmax, grip or brake, and no steering curve (slice 26)");
   const dir = new URL("../src/game/", import.meta.url);
   const files = ["round.js", "rounds.js", "highway.js", "autopilot.js", "merge.js", "HighwayRun.js", "boost.js"];
-  const hits = files.filter((f) => /vmax|\bgrip\s*:|\bbrake\s*:|inputsOf|shapeSteer/i.test(readFileSync(new URL(f, dir), "utf8")));
+  /* REVISED 17 December (the road test, roadtest.js): highway.js passes a car's inputs for the road test's own car, and only there: every inputsOf in it stands behind `def.car ?` or `hs.car ?`,
+     so a drive with no car (every Learn to drive round) steps as before; the run below holds that. */
+  const unguarded = (src) => src.replace(/\b(def|hs)\.car \? inputsOf\(CARS\[\1\.car\]/g, "").replace(/import \{[^}]*\binputsOf\b[^}]*\} from "\.\/cars\.js";/g, "");
+  check(/def\.car \? inputsOf\(CARS\[def\.car\]/.test(readFileSync(new URL("highway.js", dir), "utf8")) && /hs\.car \? inputsOf\(CARS\[hs\.car\]/.test(readFileSync(new URL("highway.js", dir), "utf8")), "the case arose: highway.js passes the road test's car's inputs");
+  const hits = files.filter((f) => /vmax|\bgrip\s*:|\bbrake\s*:|inputsOf|shapeSteer/i.test(unguarded(readFileSync(new URL(f, dir), "utf8"))));
   check(files.every((f) => readFileSync(new URL(f, dir), "utf8").length > 500), `the case arose: ${files.length} files were read, each over 500 characters`);
-  check(hits.length === 0, `none of ${files.join(", ")} mentions vmax, grip:, brake:, inputsOf or shapeSteer (found in: ${hits.join(", ") || "none"})`);
+  check(hits.length === 0, `none of ${files.join(", ")} mentions vmax, grip:, brake:, inputsOf or shapeSteer, but for the road test's car (found in: ${hits.join(", ") || "none"})`);
   const ends = readFileSync(new URL("endless.js", dir), "utf8");
   check(/es\.car \? inputsOf\(myCar,/.test(ends) && /const myCar = es\.car \? carIn\(CARS\[es\.car\], es\.cond\?\.weather/.test(ends) && /es\.car \? shapeSteer\(/.test(ends), "Endless passes a car's inputs, and shapes the steering, only where the run has a car (es.car)");
   const { runHighway, oracle } = await import("./lib/highway-drive.mjs");
