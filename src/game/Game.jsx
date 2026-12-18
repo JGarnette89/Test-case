@@ -34,7 +34,7 @@ import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { conditionsFor, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS } from "./conditions.js";
 import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig } from "./cars.js";
-import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanUpgrades, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, priceOf, buy, creditsFor, creditsFromSearch, BAR_OF, G, upgradable } from "./upgrades.js";
+import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanUpgrades, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, priceOf, buy, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { pointsText, multText } from "./chain.js";
 import { UNLOCKS_KEY, cleanUnlocks, emptyUnlocks, isOpen, openTierOf, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, MARKS, TEST_S, TEST_MULT, TRUCK_STARS, testWaveOf } from "./unlocks.js";
@@ -662,9 +662,30 @@ function nextWords(slot, now, next) {
   if (slot === "brakes") return `stops from 100 in ${b.stop.toFixed(1)} m, not ${a.stop.toFixed(1)}`;
   return `grip ${a.grip.toFixed(2)} to ${b.grip.toFixed(2)} g`;
 }
+/* A SLOT'S BAR (upgrades.js gainOf): from the car's stock number at the left edge, three chunks, one a level (bought in amber, the next to buy fainter, the last fainter
+   still), and a white line where its make's next car stands, the next tier's ground shaded beyond it, named under the line. */
+function GainBar({ g, n, words }) {
+  const pct = (x) => `${(x * 100).toFixed(1)}%`;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <span style={{ height: 12, borderRadius: 4, background: "rgba(128,128,128,0.25)", position: "relative", overflow: "hidden" }} aria-label={`${n} of ${UP_LEVELS} levels`}>
+        {g.next != null && <span style={{ position: "absolute", left: pct(g.next), right: 0, top: 0, bottom: 0, background: "rgba(255,255,255,0.14)" }} />}
+        {g.steps.map((to, k) => {
+          const from = k ? g.steps[k - 1] : 0;
+          return <span key={k} data-chunk={k < n ? "bought" : "open"} style={{ position: "absolute", top: 0, bottom: 0, left: `calc(${pct(from)} + ${k ? 2 : 0}px)`, width: `calc(${pct(to - from)} - ${k ? 2 : 0}px)`, background: k < n ? AMBER : k === n ? "rgba(242,184,75,0.4)" : "rgba(242,184,75,0.16)" }} />;
+        })}
+        {g.next != null && <span data-next="" style={{ position: "absolute", left: `calc(${pct(g.next)} - 1px)`, width: 2, top: 0, bottom: 0, background: TEXT }} />}
+      </span>
+      <span style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: DIM, lineHeight: 1.1 }}>
+        <span>stock</span>
+        <span style={g.next != null ? { marginRight: `calc(${pct(1 - g.next)} + 3px)` } : {}}>{words}</span>
+      </span>
+    </div>
+  );
+}
 const PIP = { width: 12, height: 12, borderRadius: 3, border: `1px solid ${AMBER}` };
 export function Showcase({ id, ups = null, credits = 0, onBuy, onDrive, onBack, gl = false, carLook = true }) {
-  const base = CARS[id], u = upsOf(ups ? { [id]: ups } : {}, id), car = tunedCar(id, u), st = statsOf(car), bars = tunedBars(car);
+  const base = CARS[id], u = upsOf(ups ? { [id]: ups } : {}, id), car = tunedCar(id, u), st = statsOf(car);
   const canvasRef = useRef(null), roomRef = useRef(null);
   /* the turntable: started once, given the car again whenever its upgrades change */
   useEffect(() => {
@@ -689,7 +710,7 @@ export function Showcase({ id, ups = null, credits = 0, onBuy, onDrive, onBack, 
         ))}
       </div>
       {upgradable(id) && SLOTS.map((slot) => {
-        const n = u[slot], price = priceOf(id, u, slot), next = n < UP_LEVELS ? tunedCar(id, { ...u, [slot]: n + 1 }) : null, nb = next ? tunedBars(next)[BAR_OF[slot]] : null, bar = bars[BAR_OF[slot]];
+        const n = u[slot], price = priceOf(id, u, slot), next = n < UP_LEVELS ? tunedCar(id, { ...u, [slot]: n + 1 }) : null, g = gainOf(id, slot);
         const can = price != null && credits >= price;
         return (
           <div key={slot} style={{ display: "flex", flexDirection: "column", gap: 4, textAlign: "left", padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)" }}>
@@ -697,10 +718,7 @@ export function Showcase({ id, ups = null, credits = 0, onBuy, onDrive, onBack, 
               <span style={{ fontSize: 15, fontWeight: 700, color: TEXT, flex: 1 }}>{SLOT_NAMES[slot]}{base.lead === BAR_OF[slot] ? " (its strength)" : ""}</span>
               <span style={{ display: "flex", gap: 3 }} aria-label={`level ${n} of ${UP_LEVELS}`}>{Array.from({ length: UP_LEVELS }, (_, i) => <span key={i} style={{ ...PIP, background: i < n ? AMBER : "transparent" }} />)}</span>
             </div>
-            <span style={{ height: 6, borderRadius: 3, background: "rgba(128,128,128,0.35)", position: "relative", overflow: "hidden" }}>
-              {nb != null && <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.round(nb * 100)}%`, background: "rgba(242,184,75,0.4)" }} />}
-              <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.round(bar * 100)}%`, background: AMBER }} />
-            </span>
+            <GainBar g={g} n={n} words={g.nextCar ? `next tier: ${g.nextCar.name}` : "top tier"} />
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 12, color: DIM, flex: 1, lineHeight: 1.3 }}>{next ? `Level ${n + 1}: ${nextWords(slot, car, next)}` : "Fully upgraded"}</span>
               {price != null && <button style={{ ...(can ? S.btn : S.btnGhost), minHeight: 44, padding: "0 12px", fontSize: 14, ...(can ? {} : { opacity: 0.5 }) }} disabled={!can} onClick={() => onBuy?.(slot)}>Buy · {price.toLocaleString("en-US")}</button>}
@@ -708,7 +726,7 @@ export function Showcase({ id, ups = null, credits = 0, onBuy, onDrive, onBack, 
           </div>
         );
       })}
-      {upgradable(id) && <div style={{ ...S.dim, fontSize: 12 }}>Credits: <b style={{ color: TEXT }}>{credits.toLocaleString("en-US")}</b>. You earn 1 for every {CREDIT_PER} points in a run. A fully upgraded car still stays below the next tier.</div>}
+      {upgradable(id) && <div style={{ ...S.dim, fontSize: 12 }}>Credits: <b style={{ color: TEXT }}>{credits.toLocaleString("en-US")}</b>. You earn 1 for every {CREDIT_PER} points in a run. Each bar starts at this car as it came. The white line is the next tier's car, and a fully upgraded car stops just short of it.</div>}
       <div style={S.row}>
         <button style={S.btnGhost} onClick={onBack}><ChevronLeft size={18} /> Cars</button>
         <button style={S.btn} onClick={onDrive}><Play size={18} /> Drive</button>

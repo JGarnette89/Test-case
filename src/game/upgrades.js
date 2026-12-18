@@ -117,3 +117,20 @@ const scaled = (x, [lo, hi]) => 0.12 + (0.88 * (x - lo)) / (hi - lo);
 export const tunedBars = (c) => ({ speed: scaled(c.topKmh, RANGE.speed), braking: scaled(c.brake, RANGE.braking), handling: scaled(c.grip, RANGE.handling) });
 /* The bar each slot moves. */
 export const BAR_OF = { engine: "speed", brakes: "braking", handling: "handling" };
+
+/* THE SHOWCASE'S UPGRADE BARS (Jay, 18 December: "I want it to show how much it improves relatively to its stock self as the bar fills, with a visable indicator showing where the
+   next tier starts", in "three visable chunks"). Each slot's bar starts at the car's own stock number and runs to its make's next car, which stands at NEXT_AT of the bar's length, so
+   the line that marks it sits inside the bar with the next tier's ground beyond it. A Hypercar has no next car: its bar runs from stock to fully upgraded. The engine's bar is top
+   speed, or 0-100 where a maxed engine adds no speed (the Longtail, held at MAX_TOP). steps[k] is where level k+1 ends, from the car as tunedCar makes it, so every chunk is true to the
+   numbers the run drives. */
+export const NEXT_AT = 0.9;   // share of the bar at which the next car stands [invented, for Jay]
+const QUANTITY = { engine: (c) => c.topKmh, brakes: (c) => c.brake, handling: (c) => c.grip };
+export function gainOf(id, slot) {
+  const base = CARS[id], next = nextOf(id), at = (n) => tunedCar(id, { ...noUps(), [slot]: n });
+  const top = slot === "engine" && at(LEVELS).topKmh - base.topKmh < 0.5;
+  const q = top ? (c) => -c.t100 : QUANTITY[slot];
+  const q0 = q(base), end = next ? q0 + (q(next) - q0) / NEXT_AT : q(at(LEVELS));
+  const f = (c) => (q(c) - q0) / (end - q0);
+  return { steps: Array.from({ length: LEVELS }, (_, k) => f(at(k + 1))), next: next ? f(next) : null, nextCar: next, measure: top ? "t100" : QUANTITY_NAME[slot] };
+}
+const QUANTITY_NAME = { engine: "top", brakes: "brake", handling: "grip" };

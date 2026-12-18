@@ -148,6 +148,15 @@ check(buyRich.length === 2 && buyRich.every((b) => !b.off && b.h >= 44) && btns(
 const choice = renderToStaticMarkup(createElement(mod.CarChoice, { bests: {}, last: "hatch", upgrades: { hatch: { engine: 3, brakes: 0, handling: 0 } }, credits: 1234, onPick() {}, onBack() {} }));
 const card = btns(choice).find((b) => b.text.startsWith(`${CARS.hatch.name} `));
 check(!!card && card.text.includes(`${Math.round(U.tunedCar("hatch", { engine: 3, brakes: 0, handling: 0 }).topKmh)} km/h`) && /Upgraded 3 of 9/.test(card.text) && /Credits: 1,234/.test(choice), "the car choice shows a car as upgraded, and the purse");
+/* 18 December (Jay: the bar should "show how much it improves relatively to its stock self as the bar fills, with a visable indicator showing where the next tier starts", in "three visable chunks"). */
+const gains = CAR_IDS.flatMap((id) => U.SLOTS.map((slot) => ({ id, slot, g: U.gainOf(id, slot) })));
+check(gains.length === 45 && gains.every(({ g }) => g.steps.length === U.LEVELS && g.steps.every((x, k) => x - (k ? g.steps[k - 1] : 0) >= 0.2)), `every slot's bar starts at the car's stock number and fills in three chunks of a fifth of the bar or more (smallest ${Math.min(...gains.flatMap(({ g }) => g.steps.map((x, k) => x - (k ? g.steps[k - 1] : 0)))).toFixed(2)}, ${gains.length} bars)`);
+const below = gains.filter(({ g }) => g.next != null), top = gains.filter(({ g }) => g.next == null);
+check(below.length === 36 && below.every(({ id, g }) => Math.abs(g.next - U.NEXT_AT) < 1e-9 && g.steps[2] < g.next && g.nextCar === U.nextOf(id)), `below the Hyper tier, the next tier's car stands at ${U.NEXT_AT} of every bar and a fully upgraded car stops short of it (closest ${Math.max(...below.map(({ g }) => g.steps[2])).toFixed(2)})`);
+check(top.length === 9 && top.every(({ g }) => Math.abs(g.steps[2] - 1) < 1e-9), "on a Hypercar, with no tier above, fully upgraded fills the bar");
+const chunks = (html) => [...html.matchAll(/data-chunk="(\w+)"/g)].map((x) => x[1]);
+const ch = chunks(poor);
+check(ch.length === 9 && ch.filter((x) => x === "bought").length === 4 && (poor.match(/data-next=""/g) ?? []).length === 3 && poor.includes(`next tier: ${U.nextOf("hatch").name}`), `the showcase draws three chunks a slot, ${ch.filter((x) => x === "bought").length} of them bought for engine 1 and handling 3, and the next tier's line on each bar, named`);
 rmSync(tmp, { recursive: true, force: true });
 
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
