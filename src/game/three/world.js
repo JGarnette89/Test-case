@@ -58,6 +58,43 @@ const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 
 export const LENS_ON = { red: 0xff3b2b, amber: 0xffb21c, green: 0x2fff8a }, LENS_OFF = 0.04;
 export const SIGNAL_LINE = { red: 0xff3b30, amber: 0xffa600, green: 0x2fd468 };   // a signal's stop line, in its light (draw.js LINE_LIT)
 
+/* THE LAND UNDER A ROAD THAT RISES AND DIPS (the hills, Jay 18 December 2026). A map with every road level keeps the one flat plane it always had (null here). Otherwise the land is
+   map/load.js groundFor's (the scene's `ground`: the smoothest surface that meets every road's centreline), with a ROAD BED stamped over it: flat at the road's own height across the
+   road and BED_EDGE m past its edge, then easing to the land over VERGE m, so the land never shows through a lane on a dip (groundFor pins only the nodes nearest the centreline, and on a
+   dip the nodes beside the road would sit above the road's outer lanes) and a road on a crest stands on an embankment, not in the air. [invented: every number here, for the look.]
+   Returns { at(x, y), x0, y0, cell, nx, ny, h } over the box `b`, the grid's corners on the scene's own 20 m grid when it has one. */
+export const LAND_CELL = 20, VERGE = 40, BED_EDGE = 2, LAND_DROP = 0.08;
+export function landOf(sc, roads, b) {
+  if (!roads.some((r) => (r.pts ?? []).some((q) => Math.abs(q.z ?? 0) > 0.05))) return null;
+  const cell = LAND_CELL, base = typeof sc.ground === "function" ? sc.ground : () => 0;
+  const x0 = Math.floor(b.x0 / cell) * cell, y0 = Math.floor(b.y0 / cell) * cell;
+  const nx = Math.ceil((b.x1 - x0) / cell) + 1, ny = Math.ceil((b.y1 - y0) / cell) + 1;
+  const h = new Float64Array(nx * ny), wt = new Float64Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = base(x0 + i * cell, y0 + j * cell);
+  const bed = new Float64Array(nx * ny), near = new Float64Array(nx * ny).fill(Infinity);
+  for (const r of roads) {
+    const pts = r.pts ?? [];
+    pts.forEach((c, k) => {
+      const l = r.left?.[k], rr = r.right?.[k], half = Math.max(l ? Math.hypot(l.x - c.x, l.y - c.y) : 3.6, rr ? Math.hypot(rr.x - c.x, rr.y - c.y) : 3.6);
+      const reach = half + BED_EDGE + VERGE, i0 = Math.max(0, Math.floor((c.x - reach - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((c.x + reach - x0) / cell));
+      const j0 = Math.max(0, Math.floor((c.y - reach - y0) / cell)), j1 = Math.min(ny - 1, Math.ceil((c.y + reach - y0) / cell));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(x0 + i * cell - c.x, y0 + j * cell - c.y), over = d - half - BED_EDGE;
+        const w = over <= 0 ? 1 : over >= VERGE ? 0 : 1 - (over / VERGE) ** 2 * (3 - 2 * over / VERGE);   // smoothstep down over the verge
+        const v = j * nx + i;
+        if (w > wt[v] || (w === wt[v] && d < near[v])) { wt[v] = w; bed[v] = c.z ?? 0; near[v] = d; }   // the nearest centreline point's height (points 4 m apart: within 6 cm on a 3% grade)
+      }
+    });
+  }
+  for (let v = 0; v < h.length; v++) if (wt[v] > 0) h[v] += (bed[v] - h[v]) * wt[v];
+  const node = (i, j) => h[Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
+  const at = (x, y) => {
+    const u = (x - x0) / cell, v = (y - y0) / cell, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j;
+    return (node(i, j) * (1 - fx) + node(i + 1, j) * fx) * (1 - fy) + (node(i, j + 1) * (1 - fx) + node(i + 1, j + 1) * fx) * fy;
+  };
+  return { at, x0, y0, cell, nx, ny, h };
+}
+
 export function buildWorld(sc, opts = {}) {
   const group = new THREE.Group(), world = { group, roads: [], junctions: [], heads: [], sigLines: [], sidewalks: [], props: [], trees: [], signs: [], stats: {} };
   const texAsphalt = TX.asphalt(), texConcrete = TX.concrete(), texGrass = TX.grass();
@@ -84,7 +121,17 @@ export function buildWorld(sc, opts = {}) {
   for (const r of roads) for (const q of [...r.left, ...r.right]) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; zLow = Math.min(zLow, q.z ?? 0); }
   if (!isFinite(x0)) { x0 = y0 = -50; x1 = y1 = 50; }
   const MARGIN = 400;
-  { const g = new THREE.PlaneGeometry(x1 - x0 + 2 * MARGIN, y1 - y0 + 2 * MARGIN); g.rotateX(-Math.PI / 2);
+  const land = landOf(sc, roads, { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN });
+  world.groundAt = land ? land.at : () => zLow; world.land = !!land;
+  if (land) {
+    /* THE LAND FOLLOWS THE ROAD (the hills, Jay 18 December): a ground mesh with a corner on every node of landOf's grid, LAND_DROP under its height so the road stays on top */
+    const { nx, ny, cell, h } = land, W = (nx - 1) * cell, D = (ny - 1) * cell, g = new THREE.PlaneGeometry(W, D, nx - 1, ny - 1); g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position, u = g.attributes.uv;
+    /* PlaneGeometry's vertices run row by row from its -z (the sim's -y) edge after the turn, x from -W/2: vertex (i, j) is node (i, j) */
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = j * nx + i; pos.setY(v, h[v] - LAND_DROP); u.setXY(v, (i * cell) / 4, ((ny - 1 - j) * cell) / 4); }
+    g.computeVertexNormals();
+    const m = add(mesh(g, mat.ground, { kind: "ground" })); m.position.set(land.x0 + W / 2, 0, land.y0 + D / 2);
+  } else { const g = new THREE.PlaneGeometry(x1 - x0 + 2 * MARGIN, y1 - y0 + 2 * MARGIN); g.rotateX(-Math.PI / 2);
     const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * (x1 - x0 + 2 * MARGIN) / 4, u.getY(i) * (y1 - y0 + 2 * MARGIN) / 4);
     const m = add(mesh(g, mat.ground, { kind: "ground" })); m.position.set((x0 + x1) / 2, zLow - 0.05, (y0 + y1) / 2); }
   /* the textures tile by world metres: asphalt every 9 m, concrete every 3, grass every 4 */

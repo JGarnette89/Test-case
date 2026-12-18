@@ -62,12 +62,15 @@ export function screenOf(camera, size, x, y, z, out = [0, 0]) {
    in the sim's frame (forward is (cos, sin) in x, y); `car` is { x, y, z }. Only the Endless screen with the switch on builds one: nothing else constructs a perspective camera. */
 export const newLowCamera = () => new PerspectiveCamera(LOW_CAM.fov, 1, 0.5, 1000);
 /* `lens` (slice 34): lowcam.js's own numbers for a car, RIG_CAM for the truck; LOW_CAM when absent. */
-export function applyLowView(camera, { car, heading, size, far = 1000, lens = LOW_CAM }) {
+/* `ground` (the hills, Jay 18 December; three/world.js world.groundAt): the land's height at (x, y). With it the camera looks at the ROAD'S height LOOK m ahead, so it tilts up a climb and down
+   over a crest as a driver's eyes do, and it stands `up` m over whichever is higher, the car or the land under the camera, so a sag behind never puts it under the road. Absent, as before. */
+export function applyLowView(camera, { car, heading, size, far = 1000, lens = LOW_CAM, ground = null }) {
   const a = (heading * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), z = car.z ?? 0;
+  const bx = car.x - c * lens.back, by = car.y - s * lens.back, lx = car.x + c * lens.look, ly = car.y + s * lens.look;
   camera.fov = lens.fov; camera.aspect = size.w / size.h; camera.near = 0.5; camera.far = far;
-  camera.position.set(car.x - c * lens.back, z + lens.up, car.y - s * lens.back);
+  camera.position.set(bx, (ground ? Math.max(z, ground(bx, by)) : z) + lens.up, by);
   camera.up.set(0, 1, 0);
-  camera.lookAt(car.x + c * lens.look, z, car.y + s * lens.look);
+  camera.lookAt(lx, ground ? ground(lx, ly) : z, ly);
   camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
   return camera;
 }

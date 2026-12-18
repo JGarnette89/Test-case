@@ -130,7 +130,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       if (trails) trails.mesh.visible = far.points.visible = nr && raster.ok;
       if (low) {
         lowCamera ??= newLowCamera();
-        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size, far: low.fogFar + 100, ...(low.lens ? { lens: low.lens } : {}) });
+        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size, far: low.fogFar + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}) });
         scene.fog.near = nr && raster.ok ? 1e6 : low.fogNear; scene.fog.far = nr && raster.ok ? 1e6 + 1 : low.fogFar;
       } else {
         applyView(camera, { k: p.k, cam: p.cam, rot: p.rot, size, offset: p.offset });
@@ -142,7 +142,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       sun.target.updateMatrixWorld();
       /* SLICE 35: the cues turn with the camera (its right, in three's frame) and the lamps read the time of day */
       const e = (low ? lowCamera : camera).matrixWorld.elements;
-      actors.time = time; actors.right = [e[0], e[1], e[2]];
+      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.groundAt : null;
       updateActors(actors, p.actors, p.t);
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null); else updateBeams(beams, null, [], 0, p.cam);
