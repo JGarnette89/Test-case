@@ -42,8 +42,11 @@ import { DRAW_M } from "./three/beams.js";
 import { timeOf, BEAM_STRENGTH, HAZE } from "./daynight.js";
 import { drawRasterHud, drawRasterButton, drawRasterPips } from "./nightraster/hud.js";
 import { drawPixelText } from "./nightraster/pixelfont.js";
-import { NR } from "./nightraster/palette.js";
+import { NR, RASTER } from "./nightraster/palette.js";
+import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
+import { throttleOf, soundRect, soundLabel } from "./sound.js";
+import { carSound } from "./audio.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -80,11 +83,14 @@ export function exitSigns(world, ex) {
 export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, looks = false, onLooks = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, rt = !!def.roadTest, car = endless || rt ? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict; THE ROAD TEST (roadtest.js) is the highway drive in the chosen car, with its own tick and verdict
   const stage = gl ? makeStage(gl) : null, over = overlayContext(ctx);
-  const lowOn = !!(low && stage && (endless || rt) && car), haze = lowOn ? lowFog(hs0.car) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
+  const cond = endless ? hs0.cond ?? null : null, wx = cond ? cond.weather : null;   // THE RUN'S CONDITIONS (conditions.js, endless.js newEndless): the real clock's and date's, or the player's lock; absent, the seed's own time as before
+  const lowOn = !!(low && stage && (endless || rt) && car), haze = lowOn ? lowFog(hs0.car, wx) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
   let counter = "";
   const nrOn = lowOn && !!raster;
-  const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
-  if (stage) { stage.setScene(sc); stage.setTime(time); }
+  const sound = endless ? carSound(car) : null;   // the make's engine and horn (sound.js, audio.js); the sound button is on the pause screen and M mutes
+  const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
+  if (stage) { stage.setScene(sc); stage.setTime(cond ?? time); }
+  const fx = cond ? newWeatherFx(cond.weather, def.seed) : null;   // falling snow or rain over the picture (weatherfx.js); none in clear weather or fog
   let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, hotWarn = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
   /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
@@ -107,7 +113,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stopped) return;
     const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight };
     /* PAUSED (pause.js): the menu takes the tap; nothing else does. */
-    if (paused) { btnIds.add(q.id); const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
+    if (paused) { btnIds.add(q.id); if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; } const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
     /* THE WATCH (watch.js): AGAIN and SCORE take a tap once armed; anywhere else a finger turns the camera (freelook.js); the look buttons and their toggle are not there. */
     if (watchAt != null) {
       const w = watchRects(size).find((r) => inRect(r, q.x, q.y));
@@ -132,6 +138,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stopped) return;
     if (e.type === "keyup") { held.delete(e.key); if (LOOK_KEYS[e.key]) lookRelease(glance, `key:${e.key}`, performance.now()); return; }
     if (e.repeat) return;
+    if (sound && (e.key === "m" || e.key === "M")) { sound.toggleMute(); e.preventDefault(); return; }
     if (PAUSE_KEYS.includes(e.key) && (paused || canPause(endless, hs.end, watchAt != null))) { if (paused) paused = false; else pauseNow(); e.preventDefault(); return; }   // P and Escape (pause.js); in the watch Escape is SCORE, below
     if (paused) return;
     if (watchAt != null && (e.key === "Enter" || e.key === "Escape")) { if (performance.now() - watchAt >= WATCH.armMs) leave = e.key === "Enter" ? "again" : "score"; e.preventDefault(); return; }   // the watch's buttons on a keyboard
@@ -147,7 +154,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   win?.document?.addEventListener?.("visibilitychange", onHide);
   const stop = () => {
     if (stopped) return;   // the run's end stops the loop and the screen's cleanup calls stop again: the stage is torn down once (code review, 13 December)
-    stopped = true; cancel(handle); stage?.dispose();
+    stopped = true; cancel(handle); stage?.dispose(); sound?.dispose();
     canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
     win?.removeEventListener("keydown", onKey); win?.removeEventListener("keyup", onKey);
     win?.document?.removeEventListener?.("visibilitychange", onHide);
@@ -172,6 +179,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }
     }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
+    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, paused, ended: !!hs.end, dt: raw / 1000 });
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : rt ? rtVerdict(hs) : highwayVerdict(hs), { tape: null, def }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */
@@ -191,7 +199,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
     const lens0 = lowOn && watchAt != null ? freeLens(watchLens(lowCamFor(hs0.car), (now - watchAt) / 1000), free) : lowCamFor(hs0.car), gl8 = lowOn ? stepGlance(glance, dt, now, lens0) : null;   // a glance turns the low camera round the car (glance.js): the picture only; in the watch it also rises and pulls back (watch.js)
-    const fogNow = lowOn && watchAt != null ? fogFor(hs0.car, glanceLens(lens0, gl8.back)) : haze;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
+    const fogNow = lowOn && watchAt != null ? fogFor(hs0.car, glanceLens(lens0, gl8.back), wx) : haze;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
     if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, lens: glanceLens(lens0, gl8.back) } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) } }); drawOverlays(over, size, frameScene); }
     else {
@@ -237,6 +245,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.setLineDash([6, 4]); ctx.strokeStyle = `rgba(255,255,255,${(0.9 * g.alpha).toFixed(3)})`; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
     }
 
+    /* THE WEATHER (weatherfx.js): over the picture, under the HUD; in Night Raster on the look's own pixel grid. */
+    if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0, v: me.v ?? 0 }); }
     /* THE HUD, on the canvas. */
     if (lowOn && counter) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
     ctx.textAlign = "center"; ctx.textBaseline = "top";
@@ -374,6 +384,15 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
         ctx.fillStyle = main ? AMBER : "rgba(20,22,26,0.85)"; ctx.strokeStyle = main ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
         ctx.fillStyle = main ? "#1a1c20" : "#ffffff"; ctx.font = `700 16px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
+      }
+      if (sound) {   // THE SOUND BUTTON (sound.js), where PAUSE stood
+        const r = soundRect(size), label = soundLabel(sound.muted);
+        if (nrOn) drawRasterButton(ctx, r, label, sound.muted ? "off" : "armed");
+        else {
+          ctx.fillStyle = sound.muted ? "rgba(20,22,26,0.85)" : "rgba(242,184,75,0.4)"; ctx.strokeStyle = sound.muted ? "rgba(255,255,255,0.5)" : AMBER; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#ffffff"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
+        }
       }
     }
     handle = schedule(tick);

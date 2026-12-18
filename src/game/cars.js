@@ -15,39 +15,45 @@
    THE 0-100 is then A0's: A0 is SOLVED by bisection on a fine Euler integration of dv/dt = drive - resistance for the stated time (never under resistance(vtop), or the top is not reached).
    ===================================================================== */
 import { resistance, T_MAX } from "../sim/player.js";
+import { weatherOf } from "./conditions.js";
 
 const KMH = 3.6, V100 = 100 / KMH;
-/* The tiers: the drag (slice 25's), the base braking and grip (m/s^2), and a colour family of three shades (speed, braking, handling) [invented, for Jay]. */
+/* The tiers: the drag (slice 25's), the base braking and grip (m/s^2), and a colour family of three shades (speed, braking, handling) [invented, for Jay].
+   The second tier is named GT (Jay, 17 December: "Let's go with GT"; a factory performance trim, not a body style); its id stays "sedan" so stored bests and unlocks carry over. */
 export const TIERS = [
   { id: "economy", name: "Economy", drag: 0.0004, brake: 6.5, grip: 5.0, paint: ["#f2d45c", "#d9b52e", "#b38f12"] },
-  { id: "sedan", name: "Sedan", drag: 0.00035, brake: 7.5, grip: 6.0, paint: ["#8fc2ee", "#4f95d8", "#2a64a8"] },
+  { id: "sedan", name: "GT", drag: 0.00035, brake: 7.5, grip: 6.0, paint: ["#8fc2ee", "#4f95d8", "#2a64a8"] },
   { id: "tuner", name: "Tuner", drag: 0.0003, brake: 8.5, grip: 7.0, paint: ["#7fd29a", "#3fae67", "#1f7d46"] },
   { id: "sports", name: "Sports", drag: 0.00025, brake: 9.5, grip: 8.0, paint: ["#f08a8a", "#d63a3a", "#9c1f1f"] },
   { id: "hyper", name: "Hyper", drag: 0.0002, brake: 10.5, grip: 9.0, paint: ["#c9a0ee", "#8a3ad6", "#5a1f9c"] },
 ];
-/* The fifteen [invented, for Jay]: the stated 0-100 s, top km/h, brake and grip (m/s^2). Names are placeholders. */
+/* The fifteen [invented, for Jay]: the stated 0-100 s, top km/h, brake and grip (m/s^2), and the card's line under the name (the make's engine and the body).
+   THE NAMES (Jay, 17 December: "Each car should have it's own name, bringing the brand identity to the description of the type of vehicle ... I want a player to eventually find their
+   favorite car and brand"; "Great names" on the plan): one name family per make that climbs with the tier, so a car's rank reads from its name. Hartwell, storms that grow;
+   Aurenheim, Alpine passes, each one higher; Rhenwerk, falcons from smallest to largest [invented, for Jay]. Ids stay as they were, so stored bests and unlocks carry over.
+   The engine in the line follows sound.js ENGINE_LADDER (Jay: no V8 at 170 km/h; the V8 arrives at Tuner). */
 const ROWS = [
-  ["hatch", 0, "speed", "Hatch", 11.5, 170, 6.25, 4.75],
-  ["wagon", 0, "braking", "Wagon", 15.0, 140, 7.0, 4.75],
-  ["citycar", 0, "handling", "City car", 15.0, 140, 6.25, 5.5],
-  ["fastback", 1, "speed", "Fastback", 7.8, 210, 7.25, 5.75],
-  ["estate", 1, "braking", "Estate", 9.6, 180, 8.0, 5.75],
-  ["sportsedan", 1, "handling", "Sport sedan", 9.6, 180, 7.25, 6.5],
-  ["wingedhatch", 2, "speed", "Winged hatch", 5.5, 255, 8.25, 6.75],
-  ["bigbrake", 2, "braking", "Big-brake coupe", 7.0, 220, 9.0, 6.75],
-  ["widebody", 2, "handling", "Widebody", 7.0, 220, 8.25, 7.5],
-  ["gt", 3, "speed", "GT", 3.7, 310, 9.25, 7.75],
-  ["midengine", 3, "braking", "Mid-engine", 4.9, 265, 10.0, 7.75],
-  ["roadster", 3, "handling", "Roadster", 4.9, 265, 9.25, 8.5],
-  ["longtail", 4, "speed", "Longtail", 2.4, 370, 10.25, 8.75],
-  ["airbrake", 4, "braking", "Air-brake", 3.0, 325, 11.0, 8.75],
-  ["aero", 4, "handling", "Aero", 3.0, 325, 10.25, 9.5],
+  ["hatch", 0, "speed", "Gust", 11.5, 170, 6.25, 4.75, "inline-four hatch"],
+  ["wagon", 0, "braking", "Grimsel", 15.0, 140, 7.0, 4.75, "turbo-four wagon"],
+  ["citycar", 0, "handling", "Kestrel", 15.0, 140, 6.25, 5.5, "city car"],
+  ["fastback", 1, "speed", "Squall", 7.8, 210, 7.25, 5.75, "inline-six fastback"],
+  ["estate", 1, "braking", "Julier", 9.6, 180, 8.0, 5.75, "turbo-six estate"],
+  ["sportsedan", 1, "handling", "Merlin", 9.6, 180, 7.25, 6.5, "sport sedan"],
+  ["wingedhatch", 2, "speed", "Gale", 5.5, 255, 8.25, 6.75, "winged V8 hatch"],
+  ["bigbrake", 2, "braking", "Albula", 7.0, 220, 9.0, 6.75, "big-brake coupe"],
+  ["widebody", 2, "handling", "Lanner", 7.0, 220, 8.25, 7.5, "widebody"],
+  ["gt", 3, "speed", "Thunderhead", 3.7, 310, 9.25, 7.75, "V8 grand tourer"],
+  ["midengine", 3, "braking", "Furka", 4.9, 265, 10.0, 7.75, "twin-turbo mid-engine"],
+  ["roadster", 3, "handling", "Peregrine", 4.9, 265, 9.25, 8.5, "roadster"],
+  ["longtail", 4, "speed", "Supercell", 2.4, 370, 10.25, 8.75, "hybrid V8 longtail"],
+  ["airbrake", 4, "braking", "Iseran", 3.0, 325, 11.0, 8.75, "hybrid air-brake hyper"],
+  ["aero", 4, "handling", "Gyrfalcon", 3.0, 325, 10.25, 9.5, "hybrid aero hyper"],
 ];
 const LEADS = ["speed", "braking", "handling"];
 /* THE THREE MAKES (Jay, 14 December: "a few brands ... that carry a distinctive look and personality through the tiers"; the brand plan he approved): one make per lead, so a make's five
    cars run Economy to Hyper. The names are invented; each make's look is built in tools/blender/build_cars.py [invented, for Jay]. */
 export const BRANDS = { speed: "Hartwell", braking: "Aurenheim", handling: "Rhenwerk" };
-const SPEC = ROWS.map(([id, tier, lead, name, stated, topKmh, brake, grip]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, brand: BRANDS[lead], name, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: TIERS[tier].paint[LEADS.indexOf(lead)] }));
+const SPEC = ROWS.map(([id, tier, lead, name, stated, topKmh, brake, grip, kind]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, brand: BRANDS[lead], name, kind, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: TIERS[tier].paint[LEADS.indexOf(lead)] }));
 
 /* The drive per unit mass at speed v, m/s^2. */
 export const driveAt = (A0, P, v) => Math.min(A0, P / Math.max(v, 1e-6));
@@ -102,6 +108,11 @@ export const dropOldBests = (store) => Promise.all(OLD_BEST_KEYS.map((k) => stor
    that brakes must not paper over. The sim's `input.brake` is unchanged. */
 export const V_REF = 11.8;
 export const brakeAt = (car, v) => car.brake * Math.max(1, v / V_REF);
+/* THE CAR IN THE RUN'S WEATHER (conditions.js WEATHER; Jay, 17 December): its grip and braking as the road lets it have them. Clear weather, or none given, is the car itself. */
+export const carIn = (car, weather = null) => {
+  const W = weatherOf(weather);
+  return W.grip === 1 && W.brake === 1 ? car : { ...car, grip: car.grip * W.grip, brake: car.brake * W.brake };
+};
 /* What the game sends the sim each tick for this car at speed v. */
 export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX, vmax: car.top, drag: car.drag, brake: brakeAt(car, v), grip: car.grip });
 /* A car's bars, each scaled across all fifteen: 0.12 for the lowest, 1 for the highest. */

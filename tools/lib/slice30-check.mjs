@@ -210,7 +210,7 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   const rnd = read("src/game/Game.jsx");
   /* REVISED 16 December 2026: the run also asks for reckless drivers (verify-hothead) and pace (verify-pace). */
   /* REVISED 17 December: the road test (roadtest.js) also drives with the low camera; every other round stays top-down */
-  check(/useLow = \(endless \|\| !!roadTest\) && lowCam && glOk === true/.test(rnd) && /\(useLow \? withLowCam\(newEndless\(endSeed, \{ car, sections: true, reckless: true, pace: true \}\)\) : newEndless\(endSeed, \{ car, sections: true, reckless: true, pace: true \}\)\)/.test(rnd), "in Game.jsx the low camera is Endless's and the road test's only, and 3D only: `useLow = (endless || !!roadTest) && lowCam && glOk`  [source text]");
+  check(/useLow = \(endless \|\| !!roadTest\) && lowCam && glOk === true/.test(rnd) && /\(useLow \? withLowCam\(newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true \}\)\) : newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true \}\)\)/.test(rnd), "in Game.jsx the low camera is Endless only and 3D only: `useLow = endless && lowCam && glOk`  [source text]");
 
   /* ---- 18.5 placement beyond the haze ---- */
   console.log("  18.5 PLACEMENT: with the low camera on, no car is placed nearer than the haze's end, at 90% of the top, 120 s, the Fastback and the Longtail");

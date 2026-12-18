@@ -45,9 +45,9 @@ console.log("\n2. THE LADDER");
 const climbed = { [TIER_CARS[0][1]]: 11000, [TIER_CARS[1][2]]: 20500, [TIER_CARS[2][0]]: 33500, [TIER_CARS[3][1]]: 50500 };
 check(openTierOf(climbed, none) === 4 && CAR_IDS.filter((id) => id !== RIG_ID).every((id) => isOpen(id, climbed, none)) && nextGoal(climbed, none) === null, "a best at each mark in turn opens every car, and leaves no goal");
 const g = nextGoal({ [TIER_CARS[0][2]]: 2100 }, none);
-check(g && g.tier === 1 && g.mark === 11000 && g.best === 2100 && g.from === "Economy" && g.name === "Sedan", `a new player's goal is the Sedans: 2,100 of 11,000 with an Economy car (${JSON.stringify(g)})`);
+check(g && g.tier === 1 && g.mark === 11000 && g.best === 2100 && g.from === "Economy" && g.name === "GT", `a new player's goal is the GTs: 2,100 of 11,000 with an Economy car (${JSON.stringify(g)})`);
 check(fallbackCar({}, none) === TIER_CARS[0][0] && !isOpen("fastback", {}, none), "the old default car (the Sedan fastback) is locked for a new player, and the first Economy car stands in");
-check(newlyOpen(0, 2).join() === "Sedan,Tuner" && newlyOpen(1, 1).length === 0, "a run that jumps two tiers names both");
+check(newlyOpen(0, 2).join() === "GT,Tuner" && newlyOpen(1, 1).length === 0, "a run that jumps two tiers names both");
 check(isOpen(TIER_CARS[4][0], {}, { ...none, all: true }) && isOpen(RIG_ID, {}, { ...none, all: true }), "the test switch opens everything, the truck too");
 
 /* ---------------------------------------------------------------- 3 */
@@ -115,6 +115,13 @@ check(CAR_IDS.filter((id) => CARS[id].tier > 0).concat(RIG_ID).every((id) => car
 const plain = (s) => s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 check(/LOCKED: 2,100 of 11,000 with an Economy car/.test(plain(locked)), "the Sedan row says how far: 2,100 of 11,000 with an Economy car");
 check(/LOCKED: 50,500 with a Sports car/.test(plain(locked)) && /LOCKED: pass the truck road test/.test(plain(locked)), "the Hyper row gives its mark, the truck its road test");
+/* THE NAMES (Jay, 17 December: each car its own name, carrying the make into the kind of car): fifteen different names, none a tier's (the clash that started it, "Sports GT"
+   beside the GT tier), and every card shows its make and its kind under the name. */
+const names = CAR_IDS.map((id) => CARS[id].name);
+check(names.length === 15 && new Set(names).size === 15, `fifteen different car names (${names.join(", ")})`);
+const tierNames = new Set(CAR_IDS.map((id) => CARS[id].tierName.toLowerCase()));
+check(names.every((n) => !n.toLowerCase().split(/\s+/).some((w) => tierNames.has(w))), "no car name holds a tier's name");
+check(CAR_IDS.every((id) => CARS[id].brand && CARS[id].kind && cardOf(id)?.text.includes(`${CARS[id].brand} ${CARS[id].kind}`)), "every car's card shows its make and its kind, as \"Hartwell inline-four hatch\"");
 const free = renderToStaticMarkup(createElement(mod.CarChoice, { bests, last: "fastback", onPick() {}, onBack() {} }));
 check(!/disabled|LOCKED/.test(free), "with no locks given, the choice is as before: nothing disabled, nothing locked");
 

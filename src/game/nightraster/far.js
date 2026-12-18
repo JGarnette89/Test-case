@@ -7,7 +7,7 @@
    The sums the shader does are here in JS as well (widthPx, standInSize, standInCell), so the check reads them. Drawing only; the poses are actorsOf's.
    ===================================================================== */
 import * as THREE from "three";
-import { RASTER, timeLook } from "./palette.js";
+import { RASTER, timeLook, baseTime } from "./palette.js";
 import { paintOf } from "../three/actors.js";
 
 const MAX = 120;              // vehicles drawn at most [instrument: the busiest wave is 60 cars]
@@ -93,7 +93,7 @@ export function newFarCars(scene) {
     points,
     /* One frame: `poses` actorsOf's, `camera` the low camera, `time` day, dusk or night. Every other vehicle gets a stand-in; the shader draws only those far enough to need one. */
     update(poses, camera, time = "night") {
-      const tail = lamps[time] ?? lamps.day, cx = camera.position.x, cz = camera.position.z;
+      const tail = lamps[baseTime(time)] ?? lamps.day, cx = camera.position.x, cz = camera.position.z;
       let n = 0;
       for (const a of poses) {
         if (n >= MAX) break;

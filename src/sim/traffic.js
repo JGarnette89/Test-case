@@ -648,6 +648,10 @@ export const weaveAt = (me, s) => {
   return f * (me.weave ?? 0) * Math.sin(((s + (me.weavePhase ?? 0)) / WEAVE_OVER) * 2 * Math.PI) + (1 - f) * parkOffsetOf(me);
 };
 
+/* THE WEATHER (game/conditions.js WEATHER; Endless only, Jay 17 December): `world.weather` = { pace, gap }, the wanted speed's share and the time gap's multiple. Applied where a driver is read each
+   tick (crossing.js, after underLoad), decided from and never written back, so the actor keeps its own self. A world with no weather is untouched. */
+export const inWeather = (me, wx) => (wx && (wx.pace !== 1 || wx.gap !== 1) ? { ...me, v0: me.v0 * wx.pace, headway: (me.headway ?? HEADWAY) * wx.gap } : me);
+
 export function wantedGap(me, leader) {
   const closing = me.v - leader.v;
   /* THIS DRIVER'S OWN HEADWAY, not the road's. A tailgater's desired gap

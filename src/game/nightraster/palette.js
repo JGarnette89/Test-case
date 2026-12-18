@@ -53,7 +53,44 @@ export const TIMES = Object.freeze({
   }),
 });
 /* `time` as the stage spells it, any other value read as day, as three/stage.js setTime does. */
-export const timeLook = (time) => TIMES[time === "night" || time === "dusk" ? time : "day"];
+export const baseTime = (time) => { const t = typeof time === "string" ? time.split("|")[0] : "day"; return t === "night" || t === "dusk" ? t : "day"; };
+
+/* THE SEASONS AND THE WEATHER in the raster look (conditions.js; Jay, 17 December: the road follows the real date and time) [invented, for Jay]. Summer is TIMES as it was.
+   LAND: the ground's colour in each season at each time: spring a fresher green, fall brown and orange, winter snow (bluish by night, as snow under a dark sky is).
+   OVERCAST (rain, snow, fog): the sky's bands, the haze and the backdrop's town are mixed toward the time's grey by `sky` (fog the most), and there is no sun, moon or star.
+   WET (rain): the road darker and its lines duller; SLUSH (snow): the road a step lighter and the lines half buried. */
+export const LAND = Object.freeze({
+  spring: Object.freeze({ day: "#5c8f3f", dusk: "#2d2a2f", night: "#0e141b" }),
+  fall: Object.freeze({ day: "#8a6a32", dusk: "#3a2a26", night: "#16130f" }),
+  winter: Object.freeze({ day: "#dfe5ec", dusk: "#7a6a86", night: "#323b52" }),
+});
+export const GREY = Object.freeze({ day: "#8e98a6", dusk: "#4a3f52", night: "#14171f" });
+export const OVERCAST = Object.freeze({ rain: 0.6, snow: 0.55, fog: 0.8 });
+export const WET = 0.35, SLUSH = 0.18;
+
+const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+export const mix = (a, b, t) => { const x = hex(a), y = hex(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
+
+const looks = new Map();
+/* A time ("day", "dusk", "night") gives TIMES's own look, exactly as before; a key "time|season|weather" (conditions.js lookKey) gives that time's look in that season and weather. */
+export const timeLook = (time) => {
+  const t = baseTime(time);
+  if (typeof time !== "string" || !time.includes("|")) return TIMES[t];
+  let L = looks.get(time);
+  if (L) return L;
+  const [, season, weather] = time.split("|"), B = TIMES[t], g = GREY[t], o = OVERCAST[weather] ?? 0;
+  const land = LAND[season]?.[t] ?? B.land;
+  L = { ...B, time: t, season, weather, land };
+  if (o > 0) Object.assign(L, {
+    sky: B.sky.map((c) => mix(c, g, o)), haze: mix(B.haze, g, o), star: null, disc: null, discShade: null, clouds: null,
+    skylineFar: mix(B.skylineFar, g, o), skyline: mix(B.skyline, g, o * 0.7),
+  });
+  if (weather === "rain") Object.assign(L, { asphalt: mix(B.asphalt, "#000000", WET), specks: B.specks.map((c) => mix(c, "#000000", WET)), line: mix(B.line, B.asphalt, 0.3) });
+  if (weather === "snow" || season === "winter" && weather !== "rain") Object.assign(L, { asphalt: mix(L.asphalt, land, SLUSH), specks: L.specks.map((c) => mix(c, land, SLUSH * 2)), line: mix(L.line, land, 0.25) });
+  L = Object.freeze(L);
+  looks.set(time, L);
+  return L;
+};
 
 export const RASTER = Object.freeze({
   shortSide: 240,     // px: the internal picture's short side, about a Super NES screen's 224 to 256; the screen is a whole multiple of it in device px, at least 2. Was 130 until Jay played it (14 December): far cars and road were muddled
