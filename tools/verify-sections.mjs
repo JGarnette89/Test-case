@@ -12,7 +12,8 @@
      6. THE OLD LOOP: Endless without sections is the old loop, on the clock.
      7. THE GAME: the Endless screen asks for sections.
      8. WHERE LANES OPEN (Jay, 18 December: the new right lanes "force you to full stop almost instantly, and even force you over to the left as if you're out of bounds"): at every join that adds
-        lanes, a driver in the old curb lane steers right lane by lane into the new curb lane, at speed, and keeps its speed: the new lanes are lanes from just past the join.
+        lanes, a driver in the old curb lane steers right from the join's own line (its box), lane by lane into the new curb lane, at speed, and keeps its speed: the new lanes are road at once
+        (drive.js widened) and lanes from just past the join (sections.js OPEN_RUN).
    Usage: node tools/verify-sections.mjs [sections, e.g. 2 3]
    ===================================================================== */
 import { sectionsLoop, sectionOfRoad, lanesOfSection, SECTIONS } from "../src/game/sections.js";
@@ -207,7 +208,9 @@ if (on(8)) {
   console.log("8. WHERE LANES OPEN");
   const KEEP = 0.95;          // of its speed at the join, the least it may hold after it [instrument: a car at a steady 70% throttle only gains here]
   const AFTER_M = 200;        // m driven in the new curb lane before the run is read [instrument]
-  const LC_S = 3;             // s, the test driver's lane change [instrument, as highway-drive.mjs's LC_TIME order]
+  const LC_S = 2;             // s, the test driver's lane change: a quick one, so the first crosses the old curb inside the join's box [instrument]
+  const SWERVE_S = 0.8;        // s of full wheel each way [instrument: at 125 km/h it puts the car a lane right inside the box]
+  const KEEP_SWERVE = 0.9;     // of its speed: a full-lock swerve scrubs some, the grass took 60% [instrument: measured 0.93 to 0.95 with the widening, 0.38 without]
   const BOX_ROOM = 40;        // m: half the 80 m road after an add, which its box must end inside [restated: sections.js OPEN_RUN / 2]
   const main = map.roads.filter((r) => /^lanes-/.test(r.id));
   const adds = main.map((b, i) => [main[(i + main.length - 1) % main.length], b]).filter(([a, b]) => b.lanes > a.lanes);
@@ -230,7 +233,7 @@ if (on(8)) {
     for (let i = 0; i < 40 / DT; i++) {
       const P = es.world.course.at[es.me.k].layout, p = P.paths[es.me.route];
       const here = laneOf(es);
-      if (!past && (es.me.s > p.clearAt || P.legs[p.from]?.road !== A.id)) { past = true; vSeam = es.me.v; }
+      if (!past && (es.me.s >= p.stopAt - 10 || P.legs[p.from]?.road !== A.id)) { past = true; vSeam = es.me.v; }   // from the join's line on: Jay, 18 December, "if I go into the new lane close to when it opens"
       if (past && here.lane >= A.lanes) lanes.add(here.lane);
       if (past && !plan && here.lane < B.lanes - 1) plan = { t0: es.world.t, from: here.lane };
       let lateral = 0;
@@ -246,6 +249,23 @@ if (on(8)) {
       if (reached != null && es.dist - reached > AFTER_M) break;
     }
     entered += lanes.size;
+    /* THE SWERVE AT THE JOIN (Jay, 18 December, on the first fix: "Still being slowed down abruptly if I go into the new lane close to when it opens"): from 10 m before the join's line, the wheel
+       hard right for SWERVE_S, then hard left as long, the car crossing the old curb inside the join's box, where no lane change can be made. */
+    {
+      let e = { ...es0, me: { ...es0.me, k, route, s: p0.stopAt - 100, off: 0, v: 33, psi: 0, signal: null }, world: { ...es0.world, target: 0, actors: es0.world.actors.filter((a) => a.player) } };
+      let tS = null, v0 = null, least = Infinity, overInBox = 0, why2 = null;
+      for (let i = 0; i < 6 / DT; i++) {
+        if (tS == null && e.me.route === route && e.me.s >= p0.stopAt - 10) { tS = e.world.t; v0 = e.me.v; }
+        const dt = tS == null ? -1 : e.world.t - tS;
+        const steer = dt < 0 ? 0 : dt < SWERVE_S ? 1 : dt < 2 * SWERVE_S ? -1 : 0;
+        e = enTick(e, { steer, slider: 0.7 });
+        if (tS != null) least = Math.min(least, e.me.v);
+        if (e.me.route === route && e.me.s >= p0.stopAt && e.me.s <= p0.clearAt && (e.me.off ?? 0) > LANE_W / 2 + 0.5) overInBox++;
+        if (e.end) { why2 = e.end.why; break; }
+      }
+      console.log(`     case arose: ${A.lanes} to ${B.lanes} lanes, the swerve had the car past the old curb inside the join's box on ${overInBox} ticks`);
+      check(overInBox > 0 && !why2 && least >= KEEP_SWERVE * v0, `${A.lanes} to ${B.lanes} lanes: a hard swerve into the new lanes at the join keeps its speed (least ${(least * 3.6).toFixed(0)} km/h against ${(v0 * 3.6).toFixed(0)})${why2 ? `; the run ended: ${why2}` : ""}`);
+    }
     console.log(`     case arose: ${A.lanes} to ${B.lanes} lanes, the driver entered new lanes ${[...lanes].sort().join(", ")} at ${(vSeam * 3.6).toFixed(0)} km/h`);
     check(reached != null && !why && lanes.size === B.lanes - A.lanes, `${A.lanes} to ${B.lanes} lanes: the driver reaches the new curb lane on the road${why ? ` (the run ended: ${why})` : ""}`);
     check(minV >= KEEP * vSeam, `${A.lanes} to ${B.lanes} lanes: it keeps its speed into the new lanes (least ${(minV * 3.6).toFixed(0)} km/h against ${(vSeam * 3.6).toFixed(0)} at the join)`);

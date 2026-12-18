@@ -136,6 +136,18 @@ export function roadEdges(leg, lane = LANE, shoulder = NO_SHOULDER) {
   return { left: laneLeft - (shoulder.left ?? 0), right: laneRight + (shoulder.right ?? 0), laneLeft, laneRight };
 }
 
+/* WHERE THE ROAD WIDENS (Jay, 18 December, the Endless lane sections: steered into lanes that open at a join, "these lanes on the right force you to full stop almost instantly"). The edges the car is held to
+   are its approach lane's road's (geomOf), and a path keeps them through the join and out the other side. Where the road it goes on to has more lanes than the one it came from, the lanes added
+   lie past the approach road's curb: a car steered into them there was off the road (a quarter of its top speed) until its next path. So from the line on (the box and the way out), on a path whose
+   out lane's road is wider, each edge is the farther of the two roads' edges, measured from this path's lane. Nowhere else does anything change. */
+function widened(geom, layout, path, s, lane = LANE) {
+  const a = layout.legs[path.from], b = layout.legs[path.to];
+  if (!a || !b || s < path.stopAt || (b.across ?? b.lanes ?? 1) <= (a.across ?? a.lanes ?? 1)) return geom;
+  const eb = roadEdges(b, lane), ea = geom.edges;
+  geom.edges = { left: Math.min(ea.left, eb.left), right: Math.max(ea.right, eb.right), laneLeft: Math.min(ea.laneLeft, eb.laneLeft), laneRight: Math.max(ea.laneRight, eb.laneRight) };
+  return geom;
+}
+
 /* ON THE SHOULDER: the whole body past where the lanes end, on a side with shoulder there, outside an intersection's box. Such a car is in no lane, so the traffic does not find it by its route
    (withDriver flags it `offLane`, as a car on no lane is): nobody follows it, brakes for it beside them or yields to it there. With part of the body over the line it is in its lane as before. */
 export function onShoulder(course, me) {
@@ -314,7 +326,7 @@ function stepOnRoute(me, input, world, dt = DT) {
   /* DAMAGE (player.js): the car pulls, and past the limit will not drive. */
   const d = me.damage ?? 0;
   const driven = d > 0 ? { ...input, pull: (me.pull ?? 1) * PULL * d, slider: d >= INOPERABLE ? Math.min(input.slider, -0.4) : input.slider } : input;
-  const geom = geomOf(path, layout.legs[path.from], world.road?.lane ?? LANE, shoulderOn(layout, path, me.s));
+  const geom = widened(geomOf(path, layout.legs[path.from], world.road?.lane ?? LANE, shoulderOn(layout, path, me.s)), layout, path, me.s, world.road?.lane ?? LANE);
   /* THE GRASS, with the real position on (DECISIONS 10.67): on the route's own road as it always
      was, OR on any road's drawn surface -- pavement far from the route no longer drags. Not the
      drawn surface alone: it does not cover every committed arc (29 of 2132 points in test map 1's
@@ -328,7 +340,7 @@ function stepOnRoute(me, input, world, dt = DT) {
   /* REVERSE (player.js): a fresh pull to the bottom from a standstill. A car that will not go goes neither way. */
   const revFrom = reversePull(me, input.slider, world.t);
   const reversing = revFrom != null && world.t - revFrom >= REV_DWELL && (me.v ?? 0) <= 0.1 && d < INOPERABLE;
-  next = reversing ? { ...next, ...stepReverse(me, input, geomOf(path, layout.legs[path.from], world.road?.lane ?? LANE, shoulderOn(layout, path, me.s)), dt), revFrom } : { ...next, revFrom, backing: false };
+  next = reversing ? { ...next, ...stepReverse(me, input, widened(geomOf(path, layout.legs[path.from], world.road?.lane ?? LANE, shoulderOn(layout, path, me.s)), layout, path, me.s, world.road?.lane ?? LANE), dt), revFrom } : { ...next, revFrom, backing: false };
   next = { ...next, k, route };
   /* Across into the next lane: the route becomes that lane's. */
   const wasRoute = route;
