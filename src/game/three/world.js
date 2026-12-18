@@ -63,7 +63,7 @@ export const SIGNAL_LINE = { red: 0xff3b30, amber: 0xffa600, green: 0x2fd468 }; 
    road and BED_EDGE m past its edge, then easing to the land over VERGE m, so the land never shows through a lane on a dip (groundFor pins only the nodes nearest the centreline, and on a
    dip the nodes beside the road would sit above the road's outer lanes) and a road on a crest stands on an embankment, not in the air. [invented: every number here, for the look.]
    Returns { at(x, y), x0, y0, cell, nx, ny, h } over the box `b`, the grid's corners on the scene's own 20 m grid when it has one. */
-export const LAND_CELL = 20, VERGE = 40, BED_EDGE = 2, LAND_DROP = 0.08;
+export const LAND_CELL = 20, VERGE = 40, BED_EDGE = 2, LAND_DROP = 0.6;   // [instrument: rendering the 8% dips, 18 December] at 8 cm the grass showed through the road in a tight dip (the land's 20 m grid cut across it stood 15 cm over the outer lanes); at 60 cm it stays 37 cm under (verify-hills section 5)
 export function landOf(sc, roads, b) {
   if (!roads.some((r) => (r.pts ?? []).some((q) => Math.abs(q.z ?? 0) > 0.05))) return null;
   const cell = LAND_CELL, base = typeof sc.ground === "function" ? sc.ground : () => 0;

@@ -3,18 +3,21 @@
    I was driving today and that was a huge part of the experience").
    Expectations are restated here in the check, not read from the modules' constants. Every negative assertion has its case-arose line directly above it.
 
-     1. THE MAP: the lane sections' loop loads with no slope flattened, its straights carry crests and dips of several metres, and the loaded road follows the hills.
-     2. LEVEL JUNCTIONS: every join, lane drop, exit and entrance, and the road LEVEL m either side of it, is level (map/highway.js: every junction on level ground).
+     1. THE MAP: the lane sections' loop loads with no slope flattened, it climbs and descends at real highway grades by tens of metres (Jay, 18 December, on the first test build:
+        "Didn't see a single rise or dip in a few minutes of play"), a run meets several of them in its first three minutes, and the loaded road follows the hills.
+     2. LEVEL JUNCTIONS: every join, lane drop, exit and entrance, and the road LEVEL m either side of it, is level (map/highway.js: every junction on level ground): no grade there,
+        though a junction may stand on a plateau above or below the start's level; the interchange, its ramps and the bends stay at the start's level.
      3. NEVER A BLIND CREST: from the low camera, a stopped car's roof shows over every crest at least as far ahead as the haze starts for the slowest-stopping car in the worst weather
         (lowcam.js hazeFor), so the haze's promise holds on the hills. The case arises: the crests do hide the road beyond that.
-     4. YOUR CAR FEELS IT: the player's grade (sim/player.js stepPlayer's gradeAt) climbs to about pi rise / length on a hill and is zero on the level, and holding the pedal it slows up a climb.
-     5. THE LAND: the 3D ground follows the land, never shows through any lane of the road, and a flat map keeps its one flat plane.
+     4. YOUR CAR FEELS IT: the player's grade (sim/player.js stepPlayer's gradeAt) on the steepest climb is that ramp's own grade and is zero on the level, and holding the pedal it slows up a climb.
+     5. THE LAND: the 3D ground follows the land, stays far enough under every lane of the road that it never shows through it, and a flat map keeps its one flat plane.
      6. THE CAMERA: the low camera looks up a climb and down over a crest, and never stands lower than LOW_UP over the land under it.
      7. THE CARS: a car pitches with the road under it; a wreck rides the land; on a flat map nothing pitches.
    Usage: node tools/verify-hills.mjs [sections, e.g. 3 5]
    ===================================================================== */
 import * as THREE from "three";
-import { sectionsLoop, junctions, heightAt, HILLS, LAP } from "../src/game/sections.js";
+import { sectionsLoop, junctions, heightAt, hillsOf, gradeOf as rampGrade, LAP } from "../src/game/sections.js";
+import { newEndless } from "../src/game/endless.js";
 import { endlessMap } from "../src/game/endless.js";
 import { hazeFor } from "../src/game/lowcam.js";
 import { CARS } from "../src/game/cars.js";
@@ -41,30 +44,49 @@ const on = (n) => want.length === 0 || want.includes(n);
 
 const LEVEL = 150;              // m kept level either side of a junction [restated: sections.js LEVEL]
 const LEVEL_TOL = 0.01;         // m [instrument]
-const MIN_RISE = 4;             // m: a hill worth the name, crest or dip [invented, for Jay: "rise and dip"]
+const MIN_RISE = 30;            // m: a climb or a descent worth the name [invented, for Jay: the first test build's 4 to 9 m went unseen]
+const MIN_GRADE = 0.06;         // the steepest climb at least this [invented, for Jay: a real highway's steep grade is 5 to 7%; the first build's 3% went unseen]
+const MAX_GRADE = 0.09;         // and no ramp steeper [invented: past 8 to 9% a freeway grade is a mountain road's]
+const EARLY_M = 5000;           // m: what a run covers in its first three minutes at 100 km/h [D: 3 x 60 x 27.8]
+const EARLY_N = 3;              // hills a run meets in that stretch, at least [invented, for Jay: "a few minutes of play"]
 const LOW_UP = 3, LOW_BACK = 9; // the low camera [restated: lowcam.js LOW_CAM]
 const OBJECT = 1.0;             // m: the height of a stopped car that must show [restated: sections.js SIGHT_OBJECT]
 const WEATHERS = [null, "rain", "snow", "fog"];   // [restated: conditions.js]
-const LAND_UNDER = 0.02;        // m the land must stay under the road surface, at least [instrument: z-fighting]
+const LAND_UNDER = 0.3;         // m the land must stay under the road surface, at least [instrument: rendered, at 8 cm the grass showed through the road in a dip 100 to 200 m ahead]
 const PITCH_TOL = 0.004;        // rad [instrument: the land's grid is 20 m, the road's points 4 m]
 
 const map = sectionsLoop();
 const L = loadMap(map);
 const wrap = (u) => ((u % LAP) + LAP) % LAP;
 const loopRoads = L.roads.filter((r) => /^lanes-/.test(r.id));
-/* The loaded road the tallest crest is on (the raw map's roads run in the junctions' order), and where on it the crest's top is. */
-const TOP = HILLS.reduce((a, b) => (b.rise > a.rise ? b : a));
-const crestRoad = (() => { const J = junctions(), u = TOP.at + TOP.length / 2; const i = J.findIndex((j, n) => j.u <= u && u < (n + 1 < J.length ? J[n + 1].u : J[0].u + LAP)); return { road: L.roads.find((r) => r.id === map.roads[i].id), s: u - J[i].u }; })();
+const RAMPS = hillsOf();
+/* The loaded road a place on the loop is on (the raw map's roads run in the junctions' order), and how far along it. */
+const roadAt = (u0) => { const J = junctions(), u = wrap(u0 - J[0].u) + J[0].u; const i = J.findIndex((j, n) => j.u <= u && u < (n + 1 < J.length ? J[n + 1].u : J[0].u + LAP)); return { road: L.roads.find((r) => r.id === map.roads[i].id), s: u - J[i].u }; };
+/* The steepest climb and the steepest descent, and the roads their middles are on. */
+const signed = (h) => Math.sign(h.rise) * rampGrade(h);   // sections.js gradeOf gives the grade's size
+const TOP = RAMPS.reduce((a, b) => (signed(b) > signed(a) ? b : a));
+const DOWN = RAMPS.reduce((a, b) => (signed(b) < signed(a) ? b : a));
+const crestRoad = roadAt(TOP.at + TOP.length / 2), downRoad = roadAt(DOWN.at + DOWN.length / 2);
 
 /* ---------------------------------------------------------------- 1. THE MAP */
 if (on(1)) {
   console.log("1. THE MAP");
   check(L.ok !== false && !L.error, `the sections map loads (${map.roads.length} roads)`);
   const warns = JSON.stringify(L.warnings ?? []);
-  const crests = HILLS.filter((h) => h.rise >= MIN_RISE).length, dips = HILLS.filter((h) => h.rise <= -MIN_RISE).length;
+  const crests = RAMPS.filter((h) => h.rise >= MIN_RISE).length, dips = RAMPS.filter((h) => h.rise <= -MIN_RISE).length;
   const zs = loopRoads.flatMap((r) => r.pts.map((p) => p.z));
-  console.log(`     case arose: ${crests} crests and ${dips} dips of ${MIN_RISE} m or more; the loaded loop runs from ${Math.min(...zs).toFixed(1)} m to ${Math.max(...zs).toFixed(1)} m`);
-  check(crests >= 3 && dips >= 3, "the loop has at least three crests and three dips");
+  console.log(`     case arose: ${crests} climbs and ${dips} descents of ${MIN_RISE} m or more; the loaded loop runs from ${Math.min(...zs).toFixed(1)} m to ${Math.max(...zs).toFixed(1)} m`);
+  check(crests >= 3 && dips >= 3, `the loop has at least three climbs and three descents of ${MIN_RISE} m or more`);
+  const grades = RAMPS.map(signed), steep = Math.max(...grades.map(Math.abs));
+  console.log(`     the ramps' grades: ${grades.map((g) => (g * 100).toFixed(1) + "%").join(", ")}`);
+  check(grades.every((g) => Number.isFinite(g)) && steep >= MIN_GRADE, `the steepest ramp is a real highway's steep grade (${(steep * 100).toFixed(1)}%, at least ${MIN_GRADE * 100}%)`);
+  check(steep <= MAX_GRADE, `no ramp is steeper than ${MAX_GRADE * 100}%`);
+  /* where a run starts (every seed starts at the same place on the loop), and the hills it meets in its first EARLY_M m */
+  const hs = newEndless(2, { car: "gt", sections: true }), startRoad = String(hs.me.route).split("|")[0];
+  const u0 = junctions()[map.roads.findIndex((r) => r.id === startRoad)].u + hs.me.s;
+  const early = RAMPS.filter((h) => { const d = wrap(h.at - u0); return d < EARLY_M && Math.abs(h.rise) >= MIN_RISE; });
+  console.log(`     case arose: a run starts at u ${u0.toFixed(0)} (road ${startRoad}); in its first ${EARLY_M} m it meets ${early.length} hills of ${MIN_RISE} m or more (${early.map((h) => (h.rise > 0 ? "+" : "") + h.rise).join(", ")} m)`);
+  check(early.length >= EARLY_N, `a run meets at least ${EARLY_N} hills in its first three minutes`);
   check(!/grade-clamped/.test(warns), "no slope was flattened by the loader (every grade under its cap)");
   check(Math.min(...zs) <= -MIN_RISE && Math.max(...zs) >= MIN_RISE, "the loaded road goes below and above the level by a hill's height");
   /* the loaded points sit at heightAt of their own u: find u from the first point of each road by its junction */
@@ -82,13 +104,17 @@ if (on(2)) {
   console.log("\n2. LEVEL JUNCTIONS");
   const J = junctions();
   let worst = 0, n = 0;
-  for (const j of J) for (let d = -LEVEL; d <= LEVEL; d += 5) { const u = j.u + d; n++; worst = Math.max(worst, Math.abs(heightAt(u)) * (onStraight(u) ? 1 : 0)); }
-  console.log(`     case arose: ${J.length} junctions, ${n} points within ${LEVEL} m of them; the hills reach ${Math.max(...HILLS.map((h) => Math.abs(h.rise)))} m elsewhere`);
-  check(worst <= LEVEL_TOL, `every junction and ${LEVEL} m either side of it is level (worst ${worst.toFixed(4)} m)`);
-  const nodes = (map.nodes ?? []).map((q) => Math.abs(q.at.z));
-  check(nodes.length > 0 && Math.max(...nodes) <= LEVEL_TOL, `every explicit join node is level (${nodes.length} nodes)`);
+  for (const j of J) for (let d = -LEVEL; d <= LEVEL; d += 5) { const u = j.u + d; n++; worst = Math.max(worst, Math.abs(heightAt(u) - heightAt(j.u)) * (onStraight(u) ? 1 : 0)); }
+  const heights = [...new Set(J.map((j) => heightAt(j.u).toFixed(1)))];
+  console.log(`     case arose: ${J.length} junctions, ${n} points within ${LEVEL} m of them; the junctions stand at ${heights.join(", ")} m`);
+  check(heights.length >= 3, "the junctions stand at several heights (the level ground between hills is not all one level)");
+  check(worst <= LEVEL_TOL, `every junction and ${LEVEL} m either side of it is level (worst ${worst.toFixed(4)} m off the junction's own height)`);
+  /* every explicit join node at the height of the loaded road under it */
+  const nodeOff = (map.nodes ?? []).map((q) => { let best = Infinity, z = 0; for (const r of L.roads) for (const p of r.pts) { const d = Math.hypot(p.x - q.at.x, p.y - q.at.y); if (d < best) { best = d; z = p.z ?? 0; } } return Math.abs(q.at.z - z); });
+  check(nodeOff.length > 0 && Math.max(...nodeOff) <= LEVEL_TOL, `every explicit join node is at its road's height (${nodeOff.length} nodes)`);
   const ramps = map.roads.filter((r) => /^(off|on)-/.test(r.id)).flatMap((r) => r.points.map((p) => Math.abs(p.z)));
-  check(ramps.length > 0 && Math.max(...ramps) <= LEVEL_TOL, `the ramps are level (${ramps.length} points)`);
+  const ends = [3300, 4000, 0, 7000, 7000 + Math.PI * 600, 14000 + Math.PI * 600].map((u) => Math.abs(heightAt(u)));   // [restated: sections.js the exit, the entrance, and the bends' ends]
+  check(ramps.length > 0 && Math.max(...ramps, ...ends) <= LEVEL_TOL, `the interchange, its ramps (${ramps.length} points) and the bends' ends are at the start's level`);
 }
 function onStraight(u) { u = wrap(u); return u < 7000 || (u >= 7000 + Math.PI * 600 && u < 14000 + Math.PI * 600); }   // [restated: sections.js STRAIGHT 7000, BEND_R 600]
 
@@ -118,13 +144,13 @@ if (on(3)) {
 if (on(4)) {
   console.log("\n4. YOUR CAR FEELS IT");
   /* the loaded road with the tallest crest on it, and a level one */
-  const top = TOP, hilly = crestRoad.road;
+  const top = TOP, hilly = crestRoad.road;   // the steepest climb's road
   const zMax = (r) => Math.max(...r.pts.map((p) => p.z));
   const gradeOf = (r, s) => { const zAt = (q) => poseAt(r, Math.max(0, Math.min(r.length, q))).z ?? 0; return (zAt(s + 2) - zAt(s - 2)) / 4; };
   let gmax = 0; for (let s = 0; s < hilly.length; s += 5) gmax = Math.max(gmax, Math.abs(gradeOf(hilly, s)));
-  const expect = (Math.PI * top.rise) / top.length;
+  const expect = rampGrade(top);
   console.log(`     case arose: road ${hilly.id} climbs to ${zMax(hilly).toFixed(1)} m; its steepest grade ${(gmax * 100).toFixed(2)}%, the crest's own ${(expect * 100).toFixed(2)}%`);
-  check(Math.abs(gmax - expect) < 0.003, "the player's grade on the tallest crest is the hill's own");
+  check(Math.abs(gmax - expect) < 0.003, "the player's grade on the steepest climb is the ramp's own");
   const flat = loopRoads.find((r) => Math.max(...r.pts.map((p) => Math.abs(p.z))) < 0.01);
   let fmax = 0; for (let s = 0; s < (flat?.length ?? 0); s += 5) fmax = Math.max(fmax, Math.abs(gradeOf(flat, s)));
   check(flat && fmax < 1e-6, `on a level road the grade is zero (${flat?.id})`);
@@ -161,12 +187,13 @@ if (on(5)) {
   const zs = L.roads.flatMap((r) => r.pts.map((q) => q.z));
   console.log(`     case arose: ${n} points across the lanes, a road from ${Math.min(...zs).toFixed(1)} to ${Math.max(...zs).toFixed(1)} m; the mesh read under every 7th`);
   check(worst >= LAND_UNDER, `the land never shows through the road (closest ${worst.toFixed(3)} m under it${offAt ? `, road ${offAt.road} at ${offAt.s} m, ${offAt.o.toFixed(1)} m across` : ""})`);
-  /* the land rises and falls with the road: 30 m off the curb on the tallest crest it is near the crest's height, not the flat's */
-  const uTop = TOP.at + TOP.length / 2, cr = crestRoad.road, peak = poseAt(cr, crestRoad.s);
+  /* the land rises and falls with the road: 10 m past the edge, halfway along the hilltop the tallest climb ends on, it is near the road's height, not the start's level */
+  const i = RAMPS.reduce((a, b, n) => (b.to > RAMPS[a].to ? n : a), 0), TALL = RAMPS[i], next = RAMPS[(i + 1) % RAMPS.length];
+  const uTop = (TALL.at + TALL.length + next.at) / 2, top = roadAt(uTop), cr = top.road, peak = poseAt(cr, top.s);
   const hd = (peak.heading * Math.PI) / 180, side = cr.width / 2 + 10;
   const beside = W.groundAt(peak.x - Math.sin(hd) * side, peak.y + Math.cos(hd) * side);
-  console.log(`     the crest at u ${uTop}: road ${peak.z.toFixed(2)} m, the land 10 m past its edge ${beside.toFixed(2)} m`);
-  check(Math.abs(beside - peak.z) < 0.5, "the land beside a crest stands at the crest's height (an embankment, not a road in the air)");
+  console.log(`     the top of the tallest climb at u ${uTop.toFixed(0)}: road ${peak.z.toFixed(2)} m, the land 10 m past its edge ${beside.toFixed(2)} m`);
+  check(peak.z > MIN_RISE && Math.abs(beside - peak.z) < 0.5, "the land beside a hilltop stands at the road's height (an embankment, not a road in the air)");
   /* a level map keeps the old plane */
   const flatRaw = { ...testLoop(), roads: testLoop().roads.map((r) => ({ ...r, points: r.points.map((p) => ({ ...p, z: 0 })) })), nodes: (testLoop().nodes ?? []).map((nd) => ({ ...nd, at: { ...nd.at, z: 0 } })) };
   const F = buildWorld(sceneOf(flatRaw)), fg = F.group.children.find((o) => o.userData?.kind === "ground");
@@ -177,14 +204,13 @@ if (on(5)) {
 if (on(6)) {
   console.log("\n6. THE CAMERA");
   const W = hillWorld, cam = new THREE.PerspectiveCamera(72, 1, 0.5, 1000), size = { w: 412, h: 915 };
-  /* along the tallest crest's road: the camera's forward y (up is +) on the climb, at the top, on the way down, and on the level */
-  const top = TOP, road = crestRoad.road, peakS = crestRoad.s;
-  const look = (s, ground) => { const p = poseAt(road, s); applyLowView(cam, { car: p, heading: p.heading, size, ...(ground ? { ground: W.groundAt } : {}) }); const f = new THREE.Vector3(); cam.getWorldDirection(f); return { f: f.y, camY: cam.position.y, under: W.groundAt(cam.position.x, cam.position.z) }; };
-  const up = look(peakS - top.length / 4, true), down = look(peakS + top.length / 4, true), flatLook = look(peakS - top.length / 4, false);
+  /* the camera's forward y (up is +) halfway up the steepest climb and halfway down the steepest descent, with the land and without it */
+  const look = (at, s, ground) => { const p = poseAt(at, s); applyLowView(cam, { car: p, heading: p.heading, size, ...(ground ? { ground: W.groundAt } : {}) }); const f = new THREE.Vector3(); cam.getWorldDirection(f); return { f: f.y, camY: cam.position.y, under: W.groundAt(cam.position.x, cam.position.z) }; };
+  const up = look(crestRoad.road, crestRoad.s, true), down = look(downRoad.road, downRoad.s, true), flatLook = look(crestRoad.road, crestRoad.s, false);
   console.log(`     the camera's forward (up +): climbing ${up.f.toFixed(4)}, descending ${down.f.toFixed(4)}; without the land ${flatLook.f.toFixed(4)}`);
   check(up.f > flatLook.f + 0.01, "on a climb the camera looks up the road");
-  check(down.f < flatLook.f - 0.01, "over the crest the camera looks down the road");
-  let low = Infinity; for (let s = 0; s < road.length; s += 5) { const c = look(s, true); low = Math.min(low, c.camY - c.under); }
+  check(down.f < flatLook.f - 0.01, "going down the camera looks down the road");
+  let low = Infinity; for (const { road } of [crestRoad, downRoad]) for (let s = 0; s < road.length; s += 5) { const c = look(road, s, true); low = Math.min(low, c.camY - c.under); }
   check(low >= LOW_UP - 0.1, `the camera never stands lower than ${LOW_UP} m over the land under it (lowest ${low.toFixed(2)} m)`);
 }
 
