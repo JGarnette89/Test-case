@@ -68,6 +68,9 @@ class Part:
         # groups (bumpers, hood, wing, wheels); "" is the rest, the core. The car itself is exported whole as before; the core and each part are exported as well
         # (NAME~core, NAME~part), each part with its origin at its own centre, for the game to throw on a crash (three/actors.js).
         self.bms, self.group = {"": bmesh.new()}, ""
+        # faces that are seen from one side only (a rim's face, a well's wall, a lip's visible faces): built facing out and left out of the normals' recalculation,
+        # which can only orient a closed piece; they keep the car under its triangle budget (tools/verify-carmodels.mjs)
+        self.fixed = set()
 
     @property
     def bm(self):
@@ -99,6 +102,22 @@ class Part:
         self.box(m, x0, x1, y0, y1, z0, z1)
         self.box(m, x0, x1, -y1, -y0, z0, z1)
 
+    def face(self, m, pts, out):
+        """One face, seen from the side `out` points to only."""
+        bm, i = self.bm, self.mi(m)
+        v = [bm.verts.new(p) for p in pts]
+        f = bm.faces.new(v)
+        f.normal_update()
+        if f.normal.dot(Vector(out)) < 0:
+            f.normal_flip()
+        f.material_index = i
+        self.fixed.add(f)
+
+    def disc(self, m, r, at, s, seg=10):
+        """A flat disc standing in the xz plane at `at`, facing out to side s (a wheel's rim)."""
+        x, y, z = at
+        self.face(m, [(x + r * math.cos(2 * math.pi * k / seg), y, z + r * math.sin(2 * math.pi * k / seg)) for k in range(seg)], (0, s, 0))
+
     def cyl(self, m, r, depth, at, seg=12):
         mx = Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.pi / 2, 4, "X")
         before = set(self.bm.faces)
@@ -107,14 +126,40 @@ class Part:
         for f in set(self.bm.faces) - before:
             f.material_index = i
 
-    def loft(self, m, slices, z0, hw, ch):
-        """The lower body: a run of cross-sections along x (x, top z, width factor), each a hexagon with its upper corners chamfered by ch, from the sill z0 up."""
+    def loft(self, m, slices, z0, hw, ch, arches=()):
+        """The lower body: a run of cross-sections along x (x, top z, width factor), each a hexagon with its upper corners chamfered by ch, from the sill z0 up.
+        `arches` (hub x, hub z, radius) cut a wheel arch into the sill at each axle, across the body's width: four more sections an axle, at the arch's corners.
+        Where a hood is too low over an arch (ARCH_ROOF; the hypercars' front wheels) the arch is not cut: between its feet the body narrows to just inside the tyres,
+        and build() stands a fender there (fender()). Returns those arches and the top's height along x."""
         bm, i = self.bm, self.mi(m)
+
+        def lerp(x, k):
+            for (xa, *va), (xb, *vb) in zip(slices, slices[1:]):
+                if xa <= x <= xb:
+                    t = 0.0 if xb == xa else (x - xa) / (xb - xa)
+                    return va[k] + (vb[k] - va[k]) * t
+            return slices[0][1 + k] if x < slices[0][0] else slices[-1][1 + k]
+        pods = set()
+        for k, a in enumerate(arches):
+            f0, _, _, f1 = arch_xs(a, z0)
+            if any(lerp(x, 0) - arch_z(a, z0, x) < ARCH_ROOF for x in (f0 + (f1 - f0) * j / 40 for j in range(1, 40))):
+                pods.add(k)
+        xs = {x for x, _, _ in slices}
+        for k, a in enumerate(arches):
+            f0, h0, h1, f1 = arch_xs(a, z0)
+            xs |= {f0, f0 + 1e-4, f1 - 1e-4, f1} if k in pods else {f0, h0, h1, f1}
+        xs = sorted(x for x in xs if slices[0][0] <= x <= slices[-1][0])
+        narrow = [(arch_xs(arches[k], z0)[0], arch_xs(arches[k], z0)[3]) for k in pods]
         rings = []
-        for x, z, wf in slices:
-            w = hw * wf
-            c = min(ch, (z - z0) * 0.4)
-            pts = [(x, w, z0), (x, w, z - c), (x, w - c, z), (x, -(w - c), z), (x, -w, z - c), (x, -w, z0)]
+        for x in xs:
+            z, wf = lerp(x, 0), lerp(x, 1)
+            if any(f0 < x < f1 for f0, f1 in narrow):
+                zs, w, c = z0, HW - POD + 0.005, 0.01
+            else:
+                zs = max([z0] + [arch_z(a, z0, x) for k, a in enumerate(arches) if k not in pods])
+                w = hw * wf
+                c = min(ch, (z - zs) * 0.4)
+            pts = [(x, w, zs), (x, w, z - c), (x, w - c, z), (x, -(w - c), z), (x, -w, z - c), (x, -w, zs)]
             rings.append([bm.verts.new(p) for p in pts])
         for a, b in zip(rings, rings[1:]):
             for k in range(6):
@@ -122,6 +167,40 @@ class Part:
                 bm.faces.new([a[k], b[k], b[k1], a[k1]]).material_index = i
         bm.faces.new(rings[0]).material_index = i
         bm.faces.new(list(reversed(rings[-1]))).material_index = i
+        return pods, (lambda x: lerp(x, 0)), [x for x, _, _ in slices]
+
+    def fender(self, m, a, sill, t, y0, y1, top, stations):
+        """A fender over an arch the hood is too low for: a block from the arch up to the hood's height, or a band t thick over the arch where that is higher,
+        from y0 to y1 out from the centre line, its ends a few millimetres into the body either side."""
+        f0, h0, h1, f1 = arch_xs(a, sill)
+        b = (a[0], a[1], a[2] + t)
+        e0, e1 = f0 - 0.005, f1 + 0.005
+        xs = sorted({e0, e1} | {x for x in stations if e0 < x < e1} | {x for x in arch_xs(b, sill) if e0 < x < e1})
+        upper = [(x, max(top(x), arch_z(b, sill, x) if arch_xs(b, sill)[0] < x < arch_xs(b, sill)[3] else 0.0)) for x in reversed(xs)]
+        ring = [(e0, sill), (h0, arch_z(a, sill, h0)), (h1, arch_z(a, sill, h1)), (e1, sill)] + upper
+        bm, i = self.bm, self.mi(m)
+        v0 = [bm.verts.new((x, y0, z)) for x, z in ring]
+        v1 = [bm.verts.new((x, y1, z)) for x, z in ring]
+        bm.faces.new(v0).material_index = i
+        bm.faces.new(list(reversed(v1))).material_index = i
+        n = len(ring)
+        for k in range(n):
+            k1 = (k + 1) % n
+            bm.faces.new([v0[k], v0[k1], v1[k1], v1[k]]).material_index = i
+
+    def lip(self, m, a, sill, t, y0, y1):
+        """A flared arch's lip: a band t wide round the arch `a`, from y0 to y1 out from the centre line (y1 the outer face). It shows its outer face, its underside
+        and its top edge; the faces against the body are left out."""
+        inner = [(x, arch_z(a, sill, x) if k in (1, 2) else sill) for k, x in enumerate(arch_xs(a, sill))]
+        b = (a[0], a[1], a[2] + t)
+        outer = [(x, arch_z(b, sill, x) if k in (1, 2) else sill) for k, x in enumerate(arch_xs(b, sill))]
+        s = 1 if y1 > y0 else -1
+        self.face(m, [(x, y1, z) for x, z in inner + list(reversed(outer))], (0, s, 0))
+        hx, hz = a[0], a[1]
+        for line, sign in ((inner, -1), (outer, 1)):
+            for (xa, za), (xb, zb) in zip(line, line[1:]):
+                mx, mz = (xa + xb) / 2, (za + zb) / 2
+                self.face(m, [(xa, y0, za), (xb, y0, zb), (xb, y1, zb), (xa, y1, za)], (sign * (mx - hx), 0, sign * (mz - hz)))
 
     def strip(self, m, path, y0, y1, lift=0.012, side=None):
         """A thin band lying on a top profile (x, z points), from y0 to y1, mirrored unless one side is named."""
@@ -132,7 +211,7 @@ class Part:
 
     def finish(self, extras):
         for bm in self.bms.values():
-            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces if f not in self.fixed])
         # fitted to the sim's car exactly: mirrors, arches, bumpers and lamps stand a centimetre or two proud of the 4.5 by 1.8 m plan, so the whole is scaled back by about 1%
         # THE UPGRADE PARTS (groups named "+slotN") are not measured: the car is fitted by its own body, and the parts are moved with it and must then lie inside the same plan
         allv = [v for g, bm in self.bms.items() if not g.startswith("+") for v in bm.verts]
@@ -221,6 +300,46 @@ def at_z(a, b, z):
     return a[0] + (b[0] - a[0]) * t
 
 
+# THE WHEEL ARCHES (Jay, 18 December, after the showcase's close view: "you can see the wheels through the rest of the car"). The body used to run down to the sill over
+# the wheels, so a wheel sat inside the paint and showed through it as a disc. Each axle now has an arch cut through the body, a half hexagon round the tyre (the low-poly
+# look of the rest), its sides running down to the sill, and a dark well behind the tyres. GAP is the air between tyre and arch [invented, for Jay].
+GAP = 0.025
+ARCH_ROOF = 0.08    # the least body over an arch; less (the hypercars' low noses), and the arch gets a fender instead (loft()) [invented]
+POD = 0.26          # such a fender's width, from just inside the tyre to the car's side [D: the tyre is 0.22 wide, 0.005 in from the side, so 0.26 clears it]
+TAN60 = math.tan(math.radians(60))
+
+
+def arch_xs(a, sill):
+    """The arch's four corners along x: the foot at the sill, the top's two ends, the other foot."""
+    xw, zc, rho = a
+    h = rho * math.tan(math.radians(30))
+    foot = rho / math.cos(math.radians(30)) + max(0.0, zc - sill) / TAN60
+    return (xw - foot, xw - h, xw + h, xw + foot)
+
+
+def arch_ext(a, sill, z):
+    """How far either side of the hub the arch reaches at height z (0 above its top)."""
+    xw, zc, rho = a
+    f0, h0, h1, f1 = arch_xs(a, sill)
+    top = zc + rho
+    if z >= top:
+        return 0.0
+    return min(f1 - xw, (h1 - xw) + (top - z) / TAN60)
+
+
+def arch_z(a, sill, x):
+    """The arch's height over x (the sill outside it): a half hexagon about the hub that circumscribes a circle of radius rho, its slanted sides carried down to the sill."""
+    xw, zc, rho = a
+    f0, h0, h1, f1 = arch_xs(a, sill)
+    dx = abs(x - xw)
+    if dx >= f1 - xw:
+        return sill
+    top = zc + rho
+    if dx <= h1 - xw:
+        return top
+    return top - (dx - (h1 - xw)) * TAN60
+
+
 # brand, tier, then the side profile (cm): rh the sill, tail, deck, rr / rf the roof's back and front, cowl the windscreen's foot, nose, bump the front's top edge,
 # wb the axles, wr the wheel radius; extras: wing [x, z, length, thickness, tilt deg], scoop, intakes, louvre, fin, open (a roadster), and the traffic bodies' own kinds.
 CARS = {
@@ -250,6 +369,22 @@ CARS = {
 TRAFFIC_ONLY = ("pickup", "van", "crossover")
 
 
+def intake_x(c, arches, sill):
+    """A mid-engined car's side intake starts just behind the rear arch, at the intake's foot."""
+    return X(c["wb"][0]) + arch_ext(arches[0], sill, sill + 0.12) + 0.03
+
+
+def vents_behind(c, arches, sill):
+    """Brakes 3's three vents go just ahead of the front arch, or behind it where the nose is too short for them."""
+    return X(c["wb"][1]) + arch_ext(arches[1], sill, sill + 0.12) + 0.03 + 0.15 > LEN / 2 - 0.12
+
+
+def vent_x(c, arches, sill):
+    e = arch_ext(arches[1], sill, sill + 0.12)
+    xw = X(c["wb"][1])
+    return arch_xs(arches[1], sill)[0] - 0.03 - 0.15 if vents_behind(c, arches, sill) else xw + e + 0.03
+
+
 def build(name, c):
     P = Part(name)
     dmg = DAMAGE == "all" or name in DAMAGE
@@ -275,7 +410,9 @@ def build(name, c):
     prof = [p for k, p in enumerate(prof) if k == 0 or p[0] > prof[k - 1][0] + 0.5]
     n = len(prof)
     slices = [(X(x), Z(z), 0.9 if k == 0 else 0.88 if k == n - 1 else 0.97 if k in (1, n - 2) else 1.0) for k, (x, z) in enumerate(prof)]
-    P.loft("Paint", slices, rh, hw, 0.09)
+    r = Z(c["wr"])
+    arches = [(X(wx), r, r + GAP) for wx in c["wb"]]
+    pods, top_at, stations = P.loft("Paint", slices, rh, hw, 0.09, arches)
     zb = Z(belt)
     if c.get("bed"):
         # the pickup: an open bed behind the cab, its floor dark
@@ -311,20 +448,27 @@ def build(name, c):
             P.hexa("Paint", [(xm - 0.05, yb, zb), (xm + 0.05, yb, zb), (xm + 0.05, yb - s * 0.02, zb), (xm - 0.05, yb - s * 0.02, zb),
                              (xm - 0.05, yt, zm), (xm + 0.05, yt, zm), (xm + 0.05, yt - s * 0.02, zm), (xm - 0.05, yt - s * 0.02, zm)])
         cab_top = max(Z(rr[1]), Z(rf[1])) + 0.04
-    # the wheels: tyre and rim; Aurenheim's rims are larger and from Tuner up carry a red caliper; Rhenwerk's arches flare from Tuner up
+    # the wheels: tyre and rim, each in its arch; Aurenheim's rims are larger; Rhenwerk's arches flare from Tuner up. (Aurenheim's red calipers from Tuner up sat inside the
+    # tyre behind a solid rim and never showed, so they are gone; the upgraded brakes' open rims show their own.) An arch with too little body over it gets a fender (loft()).
     r = Z(c["wr"])
-    for wx in c["wb"]:
+    for k, wx in enumerate(c["wb"]):
         x = X(wx)
+        arch = arches[k]
         for s in (1, -1):
             P.into(f"wheel_{'f' if wx == c['wb'][1] else 'r'}{'l' if s == 1 else 'r'}", dmg)   # Blender's +y is the car's left
             P.cyl("Tire", r, 0.22, (x, s * (HW - 0.115), r), 12)
             rim = r * (0.68 if brand == "au" else 0.58)
-            P.cyl("Trim", rim, 0.02, (x, s * (HW - 0.004), r), 10)
-            if brand == "au" and tier >= 2 and name not in TRAFFIC_ONLY:
-                P.box("Caliper", x - 0.07, x + 0.07, s * (HW - 0.03), s * (HW - 0.012), r + rim * 0.15, r + rim * 0.75)
+            P.disc("Trim", rim, (x, s * (HW + 0.004), r), s, 10)
             P.into("")
-            if flare:
-                P.both("Paint", x - r - 0.08, x + r + 0.08, hw - 0.01, HW, rh + 0.02, r * 2 + 0.06)
+            if k in pods:
+                P.fender("Paint", arch, rh, 0.07, s * (HW - POD), s * (HW + 0.008), top_at, stations)
+            elif flare:
+                P.lip("Paint", arch, rh, 0.07, s * (hw - 0.01), s * HW)
+        # the well behind the axle's tyres: a dark wall each side just inside them, so the arch shows a dark well and not the road through the car
+        f0, _, _, f1 = arch_xs(arch, rh)
+        for s in (1, -1):
+            yw = s * (HW - 0.235)
+            P.face("Dark", [(f0, yw, rh), (f1, yw, rh), (f1, yw, r + r + GAP), (f0, yw, r + r + GAP)], (0, s, 0))
     F, B = LEN / 2, -LEN / 2
     zt = Z(tail) - 0.14   # the tail lamps' height
     zh = Z(bump + (nose[1] - bump) * 0.45)   # the head lamps' height
@@ -362,7 +506,17 @@ def build(name, c):
         zw = min(zw, Z(tail) - 0.03, Z(bump) - 0.02)
         P.box("Trim", F - 0.004, F + 0.014, -(HW - 0.08), HW - 0.08, zw - 0.015, zw + 0.015)
         P.box("Trim", B - 0.014, B + 0.004, -(HW - 0.08), HW - 0.08, zw - 0.015, zw + 0.015)
-        P.both("Trim", B + 0.08, F - 0.08, HW - 0.006, HW + 0.004, zw - 0.015, zw + 0.015)
+        cuts = sorted((a_[0] - arch_ext(a_, rh, zw - 0.015) - 0.02, a_[0] + arch_ext(a_, rh, zw - 0.015) + 0.02) for a_ in arches if arch_ext(a_, rh, zw - 0.015) > 0)
+        x0_ = B + 0.08
+        for c0, c1 in cuts + [(F - 0.08, F)]:
+            if c0 - x0_ > 0.05:
+                for s in (1, -1):
+                    # its face, top and underside only: it stands 4 mm proud, so its ends and its back show nothing
+                    yi, yo = s * (HW - 0.006), s * (HW + 0.004)
+                    P.face("Trim", [(x0_, yo, zw - 0.015), (c0, yo, zw - 0.015), (c0, yo, zw + 0.015), (x0_, yo, zw + 0.015)], (0, s, 0))
+                    for zz, up in ((zw + 0.015, 1), (zw - 0.015, -1)):
+                        P.face("Trim", [(x0_, yi, zz), (c0, yi, zz), (c0, yo, zz), (x0_, yo, zz)], (0, 0, up))
+            x0_ = max(x0_, c1)
     else:
         # RHENWERK'S SIGNATURES: the "split", a black band down the car's centre line over hood, roof and deck; thin lamp bars that stop short of the middle,
         # front and back, so the split shows there too; flared arches from Tuner up [invented, for Jay]
@@ -382,10 +536,11 @@ def build(name, c):
         P.box("Paint", B - 0.02, B + 0.10, -(HW - 0.04), HW - 0.04, rh + 0.03, min(zt - 0.12, Z(tail) - 0.28))
         if len(hood) >= 3:
             P.into("hood")
+            hood_w = HW - POD if 1 in pods else 0.7   # inside the front fenders, where there are fenders
             pts = hood[:-1]
             for (xa, za), (xb, zb_) in zip(pts, pts[1:]):
-                P.hexa("Paint", [(xa, 0.7, za + 0.004), (xb, 0.7, zb_ + 0.004), (xb, -0.7, zb_ + 0.004), (xa, -0.7, za + 0.004),
-                                 (xa, 0.7, za + 0.014), (xb, 0.7, zb_ + 0.014), (xb, -0.7, zb_ + 0.014), (xa, -0.7, za + 0.014)])
+                P.hexa("Paint", [(xa, hood_w, za + 0.004), (xb, hood_w, zb_ + 0.004), (xb, -hood_w, zb_ + 0.004), (xa, -hood_w, za + 0.004),
+                                 (xa, hood_w, za + 0.014), (xb, hood_w, zb_ + 0.014), (xb, -hood_w, zb_ + 0.014), (xa, -hood_w, za + 0.014)])
         # the boot lid, lying on the deck as the hood panel lies on the hood; the pickup's is its tailgate, between the tail lamps
         P.into("boot")
         if c.get("bed"):
@@ -396,11 +551,13 @@ def build(name, c):
                 P.hexa("Paint", [(xa + 0.02, 0.7, za + 0.004), (xb, 0.7, zb_ + 0.004), (xb, -0.7, zb_ + 0.004), (xa + 0.02, -0.7, za + 0.004),
                                  (xa + 0.02, 0.7, za + 0.014), (xb, 0.7, zb_ + 0.014), (xb, -0.7, zb_ + 0.014), (xa + 0.02, -0.7, za + 0.014)])
         # a door on each side between the wheels, standing a few millimetres proud; behind it, on the core, a dark opening that shows once it has gone
-        dx0 = max(X(c["wb"][0]) + r + 0.08, X(a) - 0.1)
-        if c.get("intakes"):
-            dx0 = max(dx0, X(c["wb"][0]) + r + 0.6)
-        dx1 = min(X(c["wb"][1]) - r - 0.08, X(d) + 0.1)
         dz0, dz1 = rh + 0.05, zb - 0.08
+        dx0 = max(X(c["wb"][0]) + arch_ext(arches[0], rh, dz0) + 0.04, X(a) - 0.1)
+        if c.get("intakes"):
+            dx0 = max(dx0, intake_x(c, arches, rh) + 0.48)
+        dx1 = min(X(c["wb"][1]) - arch_ext(arches[1], rh, dz0) - 0.04, X(d) + 0.1)
+        if vents_behind(c, arches, rh):
+            dx1 = min(dx1, vent_x(c, arches, rh) - 0.03)
         if dx1 - dx0 > 0.5 and dz1 - dz0 > 0.2:
             for s, sd in ((1, "l"), (-1, "r")):
                 P.into(f"door_{sd}")
@@ -435,7 +592,7 @@ def build(name, c):
         P.into("")
     if c.get("intakes"):
         # a side intake just ahead of the rear wheel, where a mid-mounted engine breathes
-        ix = X(c["wb"][0]) + r + 0.12
+        ix = intake_x(c, arches, rh)
         P.both("Dark", ix, ix + 0.45, hw - 0.004, hw + 0.002, rh + 0.12, min(zb, Z(deck[1])) - 0.1)
     if c.get("louvre"):
         P.into("boot", dmg)
@@ -452,7 +609,7 @@ def build(name, c):
     if c.get("wing"):
         height = round(max(height, Z(c["wing"][1] + c["wing"][3]) + math.tan(math.radians(c["wing"][4])) * Z(c["wing"][2])), 3)
     if name not in TRAFFIC_ONLY:
-        upgrades(P, c, dict(F=F, B=B, hw=hw, rh=rh, zb=zb, r=r, top=top, hood=hood, a=a, d=d, cab_top=cab_top))
+        upgrades(P, c, dict(F=F, B=B, hw=hw, rh=rh, zb=zb, r=r, top=top, hood=hood, a=a, d=d, cab_top=cab_top, arches=arches, pods=pods))
     lamp_head = [F, round(zh + 0.02, 3), 0.6]
     lamp_tail = [B, round(zt, 3), 0.6]
     return P.finish(dict(size=[LEN, height, WID], head=lamp_head, tail=lamp_tail, brand={"hw": "Hartwell", "au": "Aurenheim", "rw": "Rhenwerk"}[brand], sill=round(rh, 3), cabin=[round(X(a), 3), round(X(d), 3), round(zb, 3), round(cab_top, 3)]))
@@ -539,9 +696,10 @@ def upgrades(P, c, k):
             onhood(P, "Dark", top, hx0 + 0.36, hx0 + 0.43, s * 0.23, s * 0.43, 0.005, 0.045)
     else:
         pts = [p for p in hood if p[0] < F - 0.15]
+        carbon_w = HW - POD - 0.005 if 1 in k["pods"] else 0.66
         for (xa, za), (xb, zb_) in zip(pts, pts[1:]):
-            P.hexa("Dark", [(xa + 0.04, 0.66, za + 0.016), (xb, 0.66, zb_ + 0.016), (xb, -0.66, zb_ + 0.016), (xa + 0.04, -0.66, za + 0.016),
-                            (xa + 0.04, 0.66, za + 0.024), (xb, 0.66, zb_ + 0.024), (xb, -0.66, zb_ + 0.024), (xa + 0.04, -0.66, za + 0.024)])
+            P.hexa("Dark", [(xa + 0.04, carbon_w, za + 0.016), (xb, carbon_w, zb_ + 0.016), (xb, -carbon_w, zb_ + 0.016), (xa + 0.04, -carbon_w, za + 0.016),
+                            (xa + 0.04, carbon_w, za + 0.024), (xb, carbon_w, zb_ + 0.024), (xb, -carbon_w, zb_ + 0.024), (xa + 0.04, -carbon_w, za + 0.024)])
         for s in (1, -1):
             onhood(P, "Trim", top, hx0, hx0 + 0.3, s * 0.3, s * 0.5, 0.024, 0.045)
     # ENGINE 2, THE EXHAUST: Hartwell four round tips, Aurenheim two wide ones, Rhenwerk one big centre tip in its black split
@@ -584,13 +742,13 @@ def upgrades(P, c, k):
         P.box("Dark", F - 0.03, F + 0.004, s * 0.5, s * 0.78, zd, zd + 0.11)
         for j in range(3):
             P.box("Trim", F - 0.004, F + 0.006, s * 0.5, s * 0.78, zd + 0.02 + j * 0.035, zd + 0.03 + j * 0.035)
-        xv = X(c["wb"][1]) + r + 0.06
+        xv = vent_x(c, k["arches"], rh)
         for j in range(3):
             P.box("Dark", xv + j * 0.06, xv + j * 0.06 + 0.03, s * (hw - 0.004), s * (hw + 0.002), rh + 0.12, rh + 0.26)
     # HANDLING 2: a front splitter and side skirts, close to the road (the lower stance of Handling 1 takes them closer)
     P.into("+handling2")
     P.box("Dark", F - 0.2, F + 0.004, -(HW - 0.06), HW - 0.06, rh - 0.03, rh - 0.005)
-    xs0, xs1 = X(c["wb"][0]) + r + 0.05, X(c["wb"][1]) - r - 0.05
+    xs0, xs1 = X(c["wb"][0]) + arch_ext(k["arches"][0], rh, rh + 0.06) + 0.02, X(c["wb"][1]) - arch_ext(k["arches"][1], rh, rh + 0.06) - 0.02
     P.both("Dark", xs0, xs1, hw - 0.035, hw - 0.002, rh - 0.03, rh + 0.06)
     # HANDLING 3: a tall rear wing on two struts, with end plates; it takes the place of a stock wing
     P.into("+handling3")
