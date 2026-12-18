@@ -18,6 +18,8 @@ import { newRaster } from "../nightraster/post.js";
 import { newTrails } from "../nightraster/trails.js";
 import { dressWorld, undress } from "../nightraster/dress.js";
 import { newFarCars } from "../nightraster/far.js";
+import { OVERCAST } from "../nightraster/palette.js";
+import { lookKey } from "../conditions.js";
 
 export function hasWebGL() {
   try {
@@ -36,6 +38,12 @@ export const LOOKS = {
   dusk: { sky: 0x8a6a86, hemiSky: 0xa88aa0, hemiGround: 0x3a2f35, hemi: 1.7, sun: 0xff9a5c, sunI: 4.4, at: new THREE.Vector3(-0.75, 0.3, -0.5).normalize(), exposure: 1.0, windows: 1 },
   night: { sky: 0x080c18, hemiSky: 0x3a4a7e, hemiGround: 0x0b0d14, hemi: 1.3, sun: 0x9db6ff, sunI: 2.2, at: new THREE.Vector3(-0.55, 0.62, -0.42).normalize(), exposure: 1.0, windows: 1 },
 };
+/* THE SEASONS AND THE WEATHER in the smooth 3D look (conditions.js; Jay, 17 December) [invented, for Jay]: the grass texture is tinted by the season (winter is snow, no grass); under rain, snow or fog the sky goes toward the
+   time's grey by palette.js OVERCAST and the sun dims and softens (DIM_SUN of it taken away at full overcast); rain makes the road darker and glossy. Summer and clear weather are the look as it was. */
+export const GROUND_TINT = { spring: 0xe6ffd6, summer: 0xffffff, fall: 0xe0a060, winter: null };
+export const SNOW_GROUND = 0xe6ecf3;
+export const GREY_SKY = { day: 0x9aa3ae, dusk: 0x55485e, night: 0x0d1018 };
+export const DIM_SUN = 0.6, WET_ROAD = { color: 0x8a8d95, roughness: 0.35 };
 const SHADOW_REACH = 70;   // m about the point the camera looks at [instrument: the frame is a few tens of metres across at the game's zoom]
 
 export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) {   // `renderer`: a stand-in for a check in Node, which has no GPU (slice 30); the game never passes one
@@ -63,7 +71,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
   Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 400 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
-  let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", w = 0, h = 0;
+  let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
   const sunAt = L0.at.clone();
   const size = { w: 0, h: 0 };
@@ -73,15 +81,25 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
     get actors() { return actors; },
     get beams() { return beams; },
     get time() { return time; },
+    get key() { return key; },
     /* THE TIME OF DAY, once a round: the sky and fog, the two lights, the exposure, the facades' lit windows and the lamps (built the first time it is night). */
+    /* `t` is a time ("day", "dusk", "night"), or an Endless run's conditions { time, season, weather } (conditions.js), which also tint the land, the sky and the road. */
     setTime(t) {
-      time = t === "night" || t === "dusk" ? t : "day";
+      cond = t && typeof t === "object" ? t : null;
+      const t0 = cond ? cond.time : t;
+      time = t0 === "night" || t0 === "dusk" ? t0 : "day";
+      key = cond ? lookKey({ ...cond, time }) : time;
       if (actors) actors.time = time;
-      const L = LOOKS[time];
-      scene.background.set(L.sky); scene.fog.color.set(L.sky);
+      const L = LOOKS[time], o = cond ? OVERCAST[cond.weather] ?? 0 : 0;
+      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background);
       hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGround); hemi.intensity = L.hemi;
-      sun.color.set(L.sun); sun.intensity = L.sunI; sunAt.copy(L.at);
+      sun.color.set(L.sun); sun.intensity = L.sunI * (1 - DIM_SUN * o); sunAt.copy(L.at);
       renderer.toneMappingExposure = L.exposure;
+      if (world && cond) {
+        const M = world.materials ?? {};
+        if (M.ground) { M.ground.userData.map0 ??= M.ground.map; const tint = GROUND_TINT[cond.season]; M.ground.map = tint == null ? null : M.ground.userData.map0; M.ground.color.set(tint == null ? SNOW_GROUND : M.ground.userData.map0 ? tint : 0x56743a); M.ground.needsUpdate = true; }
+        if (M.asphalt && cond.weather === "rain") { M.asphalt.color.set(WET_ROAD.color); M.asphalt.roughness = WET_ROAD.roughness; }
+      }
       if (world) {
         world.group.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.emissiveMap) { m.userData.emi0 ??= m.emissiveIntensity; m.emissiveIntensity = L.windows ? m.userData.emi0 : 0; } });
         if (time !== "day" && !lamps && scn) { lamps = buildLamps(scn); world.group.add(lamps); }
@@ -108,7 +126,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       const low = p.low ?? null;
       const nr = !!(low && low.raster);
       if (nr && !raster) { raster = newRaster(renderer); trails = newTrails(scene); far = newFarCars(scene); }
-      if (nr && (dressed !== world || dressGroup?.userData.time !== time)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, time); dressed = world; }   // dressed again for another time of day
+      if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key); dressed = world; }   // dressed again for another time of day
       if (trails) trails.mesh.visible = far.points.visible = nr && raster.ok;
       if (low) {
         lowCamera ??= newLowCamera();
@@ -129,7 +147,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null); else updateBeams(beams, null, [], 0, p.cam);
       setLights(world, p.t, p.lights);
-      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, time); far.update(p.actors, lowCamera, time); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, time }); }
+      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, time: key }); }
       else renderer.render(scene, low ? lowCamera : camera);
     },
     dispose() { raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },

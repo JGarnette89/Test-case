@@ -11,7 +11,8 @@
    ===================================================================== */
 import { newPlayer, stepPlayerOn } from "../sim/player.js";
 import { DT } from "../sim/crossing.js";
-import { CARS, inputsOf, isRig } from "./cars.js";
+import { CARS, inputsOf, isRig, carIn } from "./cars.js";
+import { weatherOf } from "./conditions.js";
 import { RIG } from "../sim/rig.js";
 
 /* SLICE 32 (Jay, 9 December: "Low cam as default, need a FoV change to let the user see slightly more to the left, right and behind"; "go with the planned numbers"): 60, 2.5, 7 became 72, 3, 9. On a 412 x 915 phone held upright that is
@@ -45,16 +46,19 @@ export function stopDistance(car, v0 = car.top) {
 }
 
 const cache = new Map();
-/* Where the haze starts and ends, metres ahead of the car, for a car id. */
-export function hazeFor(id) {
-  let h = cache.get(id);
+/* Where the haze starts and ends, metres ahead of the car, for a car id.
+   IN THE RUN'S WEATHER (conditions.js, Jay 17 December; absent or clear, exactly as before): the start is the same bar with the car braking as the weather lets it (cars.js carIn), so the haze never hides
+   a car the player must brake for, in snow either; the haze's length is HAZE_LEN times the weather's `haze`, so rain, snow and fog close in sooner beyond it. */
+export function hazeFor(id, weather = null) {
+  const W = weatherOf(weather), ck = `${id}|${weather ?? "clear"}`;
+  let h = cache.get(ck);
   /* the rig (slice 34): its cab's nose is 3.25 m ahead of its centre, not the car's 2.25, so the haze starts that much further out */
-  if (!h) { const start = Math.ceil((stopDistance(CARS[id]) + HALF_LEN + (isRig(id) ? RIG.tractor.length / 2 - HALF_LEN : 0)) / 5) * 5; h = Object.freeze({ start, end: start + HAZE_LEN }); cache.set(id, h); }
+  if (!h) { const start = Math.ceil((stopDistance(carIn(CARS[id], weather)) + HALF_LEN + (isRig(id) ? RIG.tractor.length / 2 - HALF_LEN : 0)) / 5) * 5; h = Object.freeze({ start, end: start + Math.round(HAZE_LEN * W.haze) }); cache.set(ck, h); }
   return h;
 }
 /* The fog's near and far in three's units (depth from the camera) for a car id. */
-export const lowFog = (id) => fogFor(id, lowCamFor(id));
+export const lowFog = (id, weather = null) => fogFor(id, lowCamFor(id), weather);
 /* The same haze seen through another lens (watch.js: the camera risen and pulled back after a crash): the haze stays where it is on the road, so its depths from the camera are measured again. */
-export const fogFor = (id, cam) => { const h = hazeFor(id), p = lowPitch(cam); return { near: fogDepth(h.start, p, cam), far: fogDepth(h.end, p, cam) }; };
+export const fogFor = (id, cam, weather = null) => { const h = hazeFor(id, weather), p = lowPitch(cam); return { near: fogDepth(h.start, p, cam), far: fogDepth(h.end, p, cam) }; };
 /* The distance beyond which new traffic is placed (world.shapeSight) with the low camera. */
-export const lowSightFor = (id) => hazeFor(id).end + SIGHT_MARGIN;
+export const lowSightFor = (id, weather = null) => hazeFor(id, weather).end + SIGHT_MARGIN;

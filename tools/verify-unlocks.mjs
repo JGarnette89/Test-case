@@ -4,7 +4,7 @@
 
      1. THE MARKS: Economy is open from the start; each later tier's mark is the restated number, and a run's best with any car of the tier below opens it.
      2. THE LADDER: tiers open in order, the next goal names the tier, its mark and the best so far, and every vehicle is open once the ladder is climbed.
-     3. THE TEST DRIVE: Endless with a time limit ends with "time" when the time is up, and a run with no limit is the same run, tick for tick, as before; a pass needs the whole time and a chain of x2.0.
+     3. THE TEST DRIVE: Endless with a time limit ends with "time" when the time is up, and a run with no limit is the same run, tick for tick, as before; a pass needs the whole time and a chain of x3.0 (Jay, 17 December: "Mix, option 3"; it was x2.0).
      4. THE TRUCK: a finished Hard set with 18 or more of 21 stars opens it, nothing else does.
      5. WHAT IS STORED: an unreadable stored value counts as nothing earned; ?cars=all and ?cars=locked on the address.
      6. THE SCREEN: the car choice shows locked cars disabled with the mark to reach, and no locks when none are given; the test drive keeps no best.
@@ -27,7 +27,7 @@ let failed = 0;
 const check = (ok, msg) => { console.log(`${ok ? " ok " : "FAIL"} ${msg}`); if (!ok) failed++; };
 
 const TIER_CARS = [0, 1, 2, 3, 4].map((t) => CAR_IDS.filter((id) => CARS[id].tier === t));
-const WANT_MARKS = [0, 3500, 7000, 11000, 17000];   // restated from the plan (16 December): 2, 3, 4 and 5 minutes at 1,850 a minute [M], scaled by the tier below's top speed, to 500
+const WANT_MARKS = [0, 11000, 20500, 33500, 50500];   // restated: the plan's 2, 3, 4 and 5 minutes at 1,850 a minute [M], scaled by the tier below's top speed, times three (Jay, 17 December: "Mix, option 3"), to 500
 const none = emptyUnlocks();
 
 /* ---------------------------------------------------------------- 1 */
@@ -36,23 +36,23 @@ check(WANT_MARKS.every((m, i) => MARKS[i] === m), `the marks are ${WANT_MARKS.jo
 check(TIER_CARS[0].every((id) => isOpen(id, {}, none)) && CAR_IDS.filter((id) => CARS[id].tier > 0).every((id) => !isOpen(id, {}, none)), "a new player has the three Economy cars and nothing else");
 /* the case arose: one point short of the Sedan mark keeps the Sedans locked, the mark itself opens them, with any Economy car */
 for (const id of TIER_CARS[0]) {
-  check(!isOpen(TIER_CARS[1][0], { [id]: 3499 }, none) && TIER_CARS[1].every((s) => isOpen(s, { [id]: 3500 }, none)), `3,499 with the ${CARS[id].name} keeps the Sedans locked; 3,500 opens all three`);
+  check(!isOpen(TIER_CARS[1][0], { [id]: 10999 }, none) && TIER_CARS[1].every((s) => isOpen(s, { [id]: 11000 }, none)), `10,999 with the ${CARS[id].name} keeps the Sedans locked; 11,000 opens all three`);
 }
 check(!isOpen(TIER_CARS[2][0], { [TIER_CARS[0][0]]: 99999 }, none), "a huge Economy best opens the Sedans only, not the tier above them");
 
 /* ---------------------------------------------------------------- 2 */
 console.log("\n2. THE LADDER");
-const climbed = { [TIER_CARS[0][1]]: 3500, [TIER_CARS[1][2]]: 7000, [TIER_CARS[2][0]]: 11000, [TIER_CARS[3][1]]: 17000 };
+const climbed = { [TIER_CARS[0][1]]: 11000, [TIER_CARS[1][2]]: 20500, [TIER_CARS[2][0]]: 33500, [TIER_CARS[3][1]]: 50500 };
 check(openTierOf(climbed, none) === 4 && CAR_IDS.filter((id) => id !== RIG_ID).every((id) => isOpen(id, climbed, none)) && nextGoal(climbed, none) === null, "a best at each mark in turn opens every car, and leaves no goal");
 const g = nextGoal({ [TIER_CARS[0][2]]: 2100 }, none);
-check(g && g.tier === 1 && g.mark === 3500 && g.best === 2100 && g.from === "Economy" && g.name === "GT", `a new player's goal is the Sedans: 2,100 of 3,500 with an Economy car (${JSON.stringify(g)})`);
+check(g && g.tier === 1 && g.mark === 11000 && g.best === 2100 && g.from === "Economy" && g.name === "GT", `a new player's goal is the GTs: 2,100 of 11,000 with an Economy car (${JSON.stringify(g)})`);
 check(fallbackCar({}, none) === TIER_CARS[0][0] && !isOpen("fastback", {}, none), "the old default car (the Sedan fastback) is locked for a new player, and the first Economy car stands in");
 check(newlyOpen(0, 2).join() === "GT,Tuner" && newlyOpen(1, 1).length === 0, "a run that jumps two tiers names both");
 check(isOpen(TIER_CARS[4][0], {}, { ...none, all: true }) && isOpen(RIG_ID, {}, { ...none, all: true }), "the test switch opens everything, the truck too");
 
 /* ---------------------------------------------------------------- 3 */
 console.log("\n3. THE TEST DRIVE");
-check(TEST_S === 90 && TEST_MULT === 2, `90 seconds, a chain of x2.0 (${TEST_S}, ${TEST_MULT})`);
+check(TEST_S === 90 && TEST_MULT === 3, `90 seconds, a chain of x3.0 (${TEST_S}, ${TEST_MULT})`);
 check([1, 2, 3, 4].map(testWaveOf).join() === "5,7,9,11", `each test drive is held at its mark's wave: ${[1, 2, 3, 4].map(testWaveOf).join(", ")}`);
 /* a 3-second limit, so the swimmer is sure to last: the end comes on the tick the time is up, and says so */
 let timed = 0;
@@ -72,9 +72,9 @@ check(typeof END_WORDS.time === "string" && END_WORDS.time.length > 0, `the end 
   for (let i = 0; i < 20 / DT && !a.end && !b.end; i++) { a = enTick(a, pa(a)); b = enTick(b, pb(b)); if (a.me.x !== b.me.x || a.me.y !== b.me.y || a.dist !== b.dist) { same = false; break; } }
   check(same && (a.end?.why ?? null) === (b.end?.why ?? null), "with no limit, and with one never reached, the run is the same tick for tick");
 }
-check(testPassed({ why: "time", bestMult: 2.0 }) && testPassed({ why: "time", bestMult: 3.4 }), "the whole time and a chain of x2.0 or more passes");
+check(testPassed({ why: "time", bestMult: 3.0 }) && testPassed({ why: "time", bestMult: 3.4 }), "the whole time and a chain of x3.0 or more passes");
 /* the case arose: lasting the time with a short chain, and a chain of x5 ended early by contact, both fail */
-check(!testPassed({ why: "time", bestMult: 1.9 }) && !testPassed({ why: "contact", bestMult: 5 }) && !testPassed({ why: "road", bestMult: 5 }) && !testPassed({ why: "quit", bestMult: 5 }), "x1.9 over the whole time fails, and so does any run that ended early");
+check(!testPassed({ why: "time", bestMult: 2.9 }) && !testPassed({ why: "contact", bestMult: 5 }) && !testPassed({ why: "road", bestMult: 5 }) && !testPassed({ why: "quit", bestMult: 5 }), "x2.9 over the whole time fails (x2.0 passed before 17 December), and so does any run that ended early");
 check(withTestTier(none, 2).tier === 2 && withTestTier({ ...none, tier: 3 }, 1).tier === 3, "a passed test drive opens its tier and never closes a higher one");
 check(TIER_CARS[2].every((id) => isOpen(id, {}, { ...none, tier: 2 })) && TIER_CARS[1].every((id) => isOpen(id, {}, { ...none, tier: 2 })) && !isOpen(TIER_CARS[3][0], {}, { ...none, tier: 2 }), "a test drive's tier opens it and everything below it, nothing above");
 
@@ -113,8 +113,15 @@ const cardOf = (id) => lb.find((b) => b.text.startsWith(CARS[id].name + " "));
 check(TIER_CARS[0].every((id) => cardOf(id) && !/disabled/.test(cardOf(id).attrs)), "the Economy cards can be pressed");
 check(CAR_IDS.filter((id) => CARS[id].tier > 0).concat(RIG_ID).every((id) => cardOf(id) && /disabled/.test(cardOf(id).attrs)), "every other card, and the truck, is disabled");
 const plain = (s) => s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-check(/LOCKED: 2,100 of 3,500 with an Economy car/.test(plain(locked)), "the Sedan row says how far: 2,100 of 3,500 with an Economy car");
-check(/LOCKED: 17,000 with a Sports car/.test(plain(locked)) && /LOCKED: 18 stars on a Hard Learn to drive set/.test(plain(locked)), "the Hyper row gives its mark, the truck its stars");
+check(/LOCKED: 2,100 of 11,000 with an Economy car/.test(plain(locked)), "the Sedan row says how far: 2,100 of 11,000 with an Economy car");
+check(/LOCKED: 50,500 with a Sports car/.test(plain(locked)) && /LOCKED: 18 stars on a Hard Learn to drive set/.test(plain(locked)), "the Hyper row gives its mark, the truck its stars");
+/* THE NAMES (Jay, 17 December: each car its own name, carrying the make into the kind of car): fifteen different names, none a tier's (the clash that started it, "Sports GT"
+   beside the GT tier), and every card shows its make and its kind under the name. */
+const names = CAR_IDS.map((id) => CARS[id].name);
+check(names.length === 15 && new Set(names).size === 15, `fifteen different car names (${names.join(", ")})`);
+const tierNames = new Set(CAR_IDS.map((id) => CARS[id].tierName.toLowerCase()));
+check(names.every((n) => !n.toLowerCase().split(/\s+/).some((w) => tierNames.has(w))), "no car name holds a tier's name");
+check(CAR_IDS.every((id) => CARS[id].brand && CARS[id].kind && cardOf(id)?.text.includes(`${CARS[id].brand} ${CARS[id].kind}`)), "every car's card shows its make and its kind, as \"Hartwell inline-four hatch\"");
 const free = renderToStaticMarkup(createElement(mod.CarChoice, { bests, last: "fastback", onPick() {}, onBack() {} }));
 check(!/disabled|LOCKED/.test(free), "with no locks given, the choice is as before: nothing disabled, nothing locked");
 
