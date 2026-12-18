@@ -290,7 +290,7 @@ if (on(7)) {
   /* REVISED 16 December 2026 (reckless drivers, verify-hothead): and for reckless drivers. */
   /* REVISED 16 December 2026 (points need pace, verify-pace): and for pace. */
   /* REVISED 17 December 2026 (the showcase, verify-upgrades): a car's button opens its showcase, whose Drive starts the run, and the run is handed the car as upgraded (spec). */
-  check(/setPhase\("carchoice"\)/.test(src) && /newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true, spec \}\)/.test(src) && /onPick=\{showcase\}/.test(src) && /onDrive=\{\(\) => playEndless\(car\)\}/.test(src), "the title's Endless button opens the car choice, a car opens its showcase, and Drive starts a run through newEndless with the car");
+  check(/setPhase\("carchoice"\)/.test(src) && /newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, spec, pace: true \}\)/.test(src) && /onPick=\{showcase\}/.test(src) && /onDrive=\{\(\) => playEndless\(car\)\}/.test(src), "the title's Endless button opens the car choice, a car opens its showcase, and Drive starts a run through newEndless with the car");
   const { build } = await import("vite");
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
