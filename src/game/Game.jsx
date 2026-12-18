@@ -19,7 +19,7 @@
    by round.js toDecision, replaces it.
    ===================================================================== */
 import React, { useEffect, useRef, useState } from "react";
-import { Play, RotateCcw, ChevronRight, ChevronLeft, Eye, GraduationCap, Infinity as InfinityIcon } from "lucide-react";
+import { Play, RotateCcw, ChevronRight, ChevronLeft, Eye, GraduationCap, Infinity as InfinityIcon, Wrench } from "lucide-react";
 import { readJSON, writeJSON, Storage } from "../storage.js";
 import { drawReasoning } from "./reason.js";
 import { drawBeams, nightLayer } from "./beam.js";
@@ -33,7 +33,9 @@ import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { conditionsFor, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS } from "./conditions.js";
-import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf } from "./cars.js";
+import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig } from "./cars.js";
+import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanUpgrades, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, priceOf, buy, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
+import { stopDistance, T_REACT } from "./lowcam.js";
 import { pointsText, multText } from "./chain.js";
 import { UNLOCKS_KEY, cleanUnlocks, emptyUnlocks, isOpen, openTierOf, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, MARKS, TEST_S, TEST_MULT, TRUCK_STARS, testWaveOf } from "./unlocks.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
@@ -593,14 +595,17 @@ export function ConditionsPicker({ lock = LOCK0, onLock, open = false, onOpen = 
   );
 }
 
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open = null, goal = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {} }) {
-  /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). */
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open = null, goal = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
+  /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). With upgrades (upgrades.js; Jay, 7 December: "Having one fully upgraded car sitting beside a base
+     looking one will encourage them to play both") the card shows the car as upgraded: its numbers and bars, its levels bought, and its picture (three/showroom.js thumbsOf) where there is one. */
   const cardOf = (id) => {
-    const c = CARS[id], b = bests[id] ?? 0, bars = barsOf(c), shut = open ? !open(id) : false;   // `open` (unlocks.js): absent, every car is open
+    const ups = upsOf(upgrades, id), tuned = !isStock(ups), c = tuned ? tunedCar(id, ups) : CARS[id], b = bests[id] ?? 0, bars = tuned ? tunedBars(c) : barsOf(c), shut = open ? !open(id) : false;   // `open` (unlocks.js): absent, every car is open
     return (
       <button key={id} disabled={shut} style={{ ...(id === last && !shut ? S.btn : S.btnGhost), ...(shut ? { opacity: 0.4 } : {}), minHeight: 96, minWidth: 0, padding: "6px 6px", flexDirection: "column", justifyContent: "flex-start", alignItems: "stretch", gap: 2, textAlign: "left", fontSize: 12 }} onClick={() => { if (!shut) onPick(id); }} aria-pressed={id === last && !shut}>
         <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}><span style={{ width: 9, height: 9, borderRadius: 2, flex: "none", background: c.colour, border: "1px solid rgba(0,0,0,0.5)" }} />{c.name}{shut ? " · locked" : ""}</span>
         {c.brand && <span style={{ fontSize: 10, fontWeight: 600, lineHeight: 1.1, opacity: 0.75 }}>{c.brand}{c.kind ? ` ${c.kind}` : ""}</span>}
+        {thumbs[id] && <img src={thumbs[id]} alt="" style={{ width: "100%", aspectRatio: "240 / 132", objectFit: "contain", margin: "2px 0" }} />}
+        {upgradable(id) && levelsOf(ups) > 0 && <span style={{ fontSize: 10, fontWeight: 700, lineHeight: 1.1 }}>Upgraded {levelsOf(ups)} of {UP_LEVELS * SLOTS.length}</span>}
         <span style={{ fontSize: 11, fontWeight: 400, lineHeight: 1.2 }}>{Math.round(c.top * 3.6)} km/h<br />0-100 in {c.t100.toFixed(1)} s</span>
         {BARS.map(([key, tag]) => (
           <span key={key} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 9, fontWeight: 700, opacity: key === c.lead ? 1 : 0.7 }}>
@@ -615,7 +620,8 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open
   return (
     <div style={{ ...S.card, maxWidth: 460, gap: 8 }}>
       <div style={{ ...S.big, fontSize: 28 }}>Choose your car</div>
-      <div style={{ ...S.dim, fontSize: 13 }}>Every tier has a speed, a braking and a handling car. Each car keeps its own best.</div>
+      <div style={{ ...S.dim, fontSize: 13 }}>Every tier has a speed, a braking and a handling car. Each car keeps its own best. Pick one to see it and upgrade it.</div>
+      {credits != null && <div style={{ ...S.sub, fontSize: 14 }}>Credits: {credits.toLocaleString("en-US")}</div>}
       {open && goal && <div style={{ ...S.hint, fontSize: 13 }}>Score {pointsText(goal.mark)} in one run with {/^[AEIOU]/.test(goal.from) ? "an" : "a"} {goal.from} car to open the {goal.name}s. After any run you can also try a {TEST_S}-second test drive to open them sooner.</div>}
       {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
       {onLowCam && lowCam && onRaster && <button style={raster ? S.btn : S.btnGhost} onClick={() => onRaster(!raster)} aria-pressed={raster}>Look: {raster ? "Night Raster" : "smooth 3D"}</button>}
@@ -641,10 +647,98 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open
   );
 }
 
+/* THE SHOWCASE (Jay, 17 December: "I'd also like to see the vehicle the player chooses expand and show stats before the game itself starts. This could be where the user spends
+   points/currency to upgrade their car at the current tier and can see the change in appearance clearly"). Opened by picking a car: the car turning in 3D (three/showroom.js, where
+   the device has WebGL), its numbers as the run will drive it, and its three upgrade slots (upgrades.js), each with its levels, what the next one changes and its price in credits.
+   Pure props apart from the turntable's own effect, so a check renders it. */
+const stopCache = new Map();
+/* Metres from 100 km/h to a stop at full brake (lowcam.js stopDistance, less its reaction run) [D: the stepped sim]. */
+export const stopFrom100 = (car) => { const k = `${car.id}:${car.brake}`; let d = stopCache.get(k); if (d == null) { d = stopDistance(car, 100 / 3.6) - (100 / 3.6) * T_REACT; stopCache.set(k, d); } return d; };
+const statsOf = (c) => ({ top: Math.round(c.topKmh), t100: c.t100, stop: stopFrom100(c), grip: c.grip / G });
+/* What a slot's next level changes, in words. */
+function nextWords(slot, now, next) {
+  const a = statsOf(now), b = statsOf(next);
+  if (slot === "engine") return b.top > a.top ? `${a.top} to ${b.top} km/h, 0-100 ${a.t100.toFixed(1)} to ${b.t100.toFixed(1)} s` : `0-100 ${a.t100.toFixed(1)} to ${b.t100.toFixed(1)} s`;
+  if (slot === "brakes") return `stops from 100 in ${b.stop.toFixed(1)} m, not ${a.stop.toFixed(1)}`;
+  return `grip ${a.grip.toFixed(2)} to ${b.grip.toFixed(2)} g`;
+}
+/* A SLOT'S BAR (upgrades.js gainOf): from the car's stock number at the left edge, three chunks, one a level (bought in amber, the next to buy fainter, the last fainter
+   still), and a white line where its make's next car stands, the next tier's ground shaded beyond it, named under the line. */
+function GainBar({ g, n, words }) {
+  const pct = (x) => `${(x * 100).toFixed(1)}%`;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <span style={{ height: 12, borderRadius: 4, background: "rgba(128,128,128,0.25)", position: "relative", overflow: "hidden" }} aria-label={`${n} of ${UP_LEVELS} levels`}>
+        {g.next != null && <span style={{ position: "absolute", left: pct(g.next), right: 0, top: 0, bottom: 0, background: "rgba(255,255,255,0.14)" }} />}
+        {g.steps.map((to, k) => {
+          const from = k ? g.steps[k - 1] : 0;
+          return <span key={k} data-chunk={k < n ? "bought" : "open"} style={{ position: "absolute", top: 0, bottom: 0, left: `calc(${pct(from)} + ${k ? 2 : 0}px)`, width: `calc(${pct(to - from)} - ${k ? 2 : 0}px)`, background: k < n ? AMBER : k === n ? "rgba(242,184,75,0.4)" : "rgba(242,184,75,0.16)" }} />;
+        })}
+        {g.next != null && <span data-next="" style={{ position: "absolute", left: `calc(${pct(g.next)} - 1px)`, width: 2, top: 0, bottom: 0, background: TEXT }} />}
+      </span>
+      <span style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: DIM, lineHeight: 1.1 }}>
+        <span>stock</span>
+        <span style={g.next != null ? { marginRight: `calc(${pct(1 - g.next)} + 3px)` } : {}}>{words}</span>
+      </span>
+    </div>
+  );
+}
+const PIP = { width: 12, height: 12, borderRadius: 3, border: `1px solid ${AMBER}` };
+export function Showcase({ id, ups = null, credits = 0, onBuy, onDrive, onBack, gl = false, carLook = true }) {
+  const base = CARS[id], u = upsOf(ups ? { [id]: ups } : {}, id), car = tunedCar(id, u), st = statsOf(car);
+  const canvasRef = useRef(null), roomRef = useRef(null);
+  /* the turntable: started once, given the car again whenever its upgrades change */
+  useEffect(() => {
+    if (!gl || !canvasRef.current) return undefined;
+    let off = false;
+    import("./three/showroom.js").then((m) => { if (off || !canvasRef.current) return; roomRef.current = m.newShowroom(canvasRef.current, carLook); roomRef.current?.show(id, u, base.colour); }).catch(() => {});
+    return () => { off = true; roomRef.current?.stop(); roomRef.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gl, carLook, id]);
+  const key = `${u.engine}${u.brakes}${u.handling}`;
+  useEffect(() => { roomRef.current?.show(id, u, base.colour); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
+  return (
+    <div style={{ ...S.card, maxWidth: 460, gap: 10 }}>
+      <div style={S.dim}>{base.tierName} · {base.brand}</div>
+      <div style={{ ...S.big, fontSize: 30, marginTop: -6 }}>{base.name}</div>
+      {gl && <canvas ref={canvasRef} style={{ width: "100%", height: 220, display: "block", touchAction: "pan-y", borderRadius: 12, background: "radial-gradient(ellipse at 50% 65%, #3a404c 0%, #1f2228 70%)" }} aria-label={`${base.name}, turning`} />}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6 }}>
+        {[["Top speed", `${st.top} km/h`], ["0-100", `${st.t100.toFixed(1)} s`], ["Stop from 100", `${st.stop.toFixed(1)} m`], ["Grip", `${st.grip.toFixed(2)} g`]].map(([k, v]) => (
+          <div key={k} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "6px 4px", borderRadius: 8, background: "rgba(255,255,255,0.06)" }}>
+            <span style={{ fontSize: 10, color: DIM }}>{k}</span><span style={{ fontSize: 15, fontWeight: 700, color: TEXT }}>{v}</span>
+          </div>
+        ))}
+      </div>
+      {upgradable(id) && SLOTS.map((slot) => {
+        const n = u[slot], price = priceOf(id, u, slot), next = n < UP_LEVELS ? tunedCar(id, { ...u, [slot]: n + 1 }) : null, g = gainOf(id, slot);
+        const can = price != null && credits >= price;
+        return (
+          <div key={slot} style={{ display: "flex", flexDirection: "column", gap: 4, textAlign: "left", padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 15, fontWeight: 700, color: TEXT, flex: 1 }}>{SLOT_NAMES[slot]}{base.lead === BAR_OF[slot] ? " (its strength)" : ""}</span>
+              <span style={{ display: "flex", gap: 3 }} aria-label={`level ${n} of ${UP_LEVELS}`}>{Array.from({ length: UP_LEVELS }, (_, i) => <span key={i} style={{ ...PIP, background: i < n ? AMBER : "transparent" }} />)}</span>
+            </div>
+            <GainBar g={g} n={n} words={g.nextCar ? `next tier: ${g.nextCar.name}` : "top tier"} />
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 12, color: DIM, flex: 1, lineHeight: 1.3 }}>{next ? `Level ${n + 1}: ${nextWords(slot, car, next)}` : "Fully upgraded"}</span>
+              {price != null && <button style={{ ...(can ? S.btn : S.btnGhost), minHeight: 44, padding: "0 12px", fontSize: 14, ...(can ? {} : { opacity: 0.5 }) }} disabled={!can} onClick={() => onBuy?.(slot)}>Buy · {price.toLocaleString("en-US")}</button>}
+            </div>
+          </div>
+        );
+      })}
+      {upgradable(id) && <div style={{ ...S.dim, fontSize: 12 }}>Credits: <b style={{ color: TEXT }}>{credits.toLocaleString("en-US")}</b>. You earn 1 for every {CREDIT_PER} points in a run. Each bar starts at this car as it came. The white line is the next tier's car, and a fully upgraded car stops just short of it.</div>}
+      <div style={S.row}>
+        <button style={S.btnGhost} onClick={onBack}><ChevronLeft size={18} /> Cars</button>
+        <button style={S.btn} onClick={onDrive}><Play size={18} /> Drive</button>
+      </div>
+    </div>
+  );
+}
+
 export default function Game() {
   const canvasRef = useRef(null);
   const frozen = useRef(null);                      // the frozen round the loop starts from
-  const [phase, setPhase] = useState("title");      // title | learnmenu | carchoice | building | round | result | replay | summary | endresult
+  const [phase, setPhase] = useState("title");      // title | learnmenu | carchoice | showcase | building | round | result | replay | summary | endresult
   /* THE "LEARN" SWITCH (slice 13), labelled "Reasoning" since 14 December: draws the game's reasoning live. Stored through src/storage.js, read once on mount, changed on the Learn to drive menu only. */
   const [learn, setLearn] = useState(false);
   /* THE LOOK (slice 16): 3D or Classic, chosen on the title screen and remembered through src/storage.js, 3D by default. `glOk` is whether the device can make a WebGL context (null until asked, once, on mount); where it cannot, the game is Classic and the title says so. */
@@ -721,9 +815,50 @@ export default function Game() {
     }).catch(() => { if (!off) setUnlocksOk(true); });
     return () => { off = true; };
   }, []);
+  /* THE UPGRADES AND THE CREDITS (upgrades.js), through src/storage.js. Both are read again from storage before each change is written, so a read that failed on mount never
+     costs the player what they had: the stored value is the one the change is made to. */
+  const [upgrades, setUpgrades] = useState({});
+  const [credits, setCredits] = useState(0);
+  useEffect(() => {
+    let off = false;
+    readJSON(UPGRADES_KEY, null).then((v) => { if (!off) setUpgrades(cleanUpgrades(v)); }).catch(() => {});
+    readJSON(CREDITS_KEY, 0).then((v) => {
+      if (off) return;
+      const had = cleanCredits(v), top = creditsFromSearch(typeof window !== "undefined" ? window.location?.search : "");   // ?credits=N tops the purse up for testing
+      if (top != null && top > had) { setCredits(top); writeJSON(CREDITS_KEY, top).catch(() => {}); } else setCredits(had);
+    }).catch(() => {});
+    return () => { off = true; };
+  }, []);
+  /* A run's credits, banked when it ends. */
+  const bank = (score) => {
+    const n = creditsFor(score);
+    if (n <= 0) return;
+    setCredits((c) => c + n);
+    readJSON(CREDITS_KEY, 0).then((was) => { const now = cleanCredits(was) + n; setCredits(now); return writeJSON(CREDITS_KEY, now); }).catch(() => {});
+  };
+  /* Buying the next level of a slot on car `id`. */
+  const buyUp = (id, slot) => {
+    Promise.all([readJSON(UPGRADES_KEY, null), readJSON(CREDITS_KEY, 0)]).then(([u, c]) => {
+      const r = buy(cleanUpgrades(u), cleanCredits(c), id, slot);
+      if (!r) { setUpgrades(cleanUpgrades(u)); setCredits(cleanCredits(c)); return null; }
+      setUpgrades(r.upgrades); setCredits(r.credits);
+      return Promise.all([writeJSON(UPGRADES_KEY, r.upgrades), writeJSON(CREDITS_KEY, r.credits)]);
+    }).catch(() => {});
+  };
+  /* THE CAR CHOICE'S PICTURES (three/showroom.js thumbsOf): each car drawn as upgraded, when the choice opens and the 3D cars are on. */
+  const [thumbs, setThumbs] = useState({});
+  useEffect(() => {
+    if (phase !== "carchoice" || glOk !== true || !carModels) return undefined;
+    let off = false;
+    const h = setTimeout(() => {
+      import("./three/showroom.js").then((m) => m.thumbsOf(CAR_IDS.map((id) => ({ id, ups: upsOf(upgrades, id), colour: CARS[id].colour })), carModels)).then((t) => { if (!off) setThumbs(t); }).catch(() => {});
+    }, 50);
+    return () => { off = true; clearTimeout(h); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, glOk, carModels, JSON.stringify(upgrades)]);
   const openFn = unlocksOk ? (id) => isOpen(id, bests, unlocks) : null;
   /* A stored last car that is still locked (a new player's default, or ?cars=locked after ?cars=all) gives way to the first open one. */
-  useEffect(() => { if (unlocksOk && (phase === "title" || phase === "carchoice") && !isOpen(car, bests, unlocks)) setCar(fallbackCar(bests, unlocks)); }, [unlocksOk, phase, car, bests, unlocks]);
+  useEffect(() => { if (unlocksOk && (phase === "title" || phase === "carchoice" || phase === "showcase") && !isOpen(car, bests, unlocks)) setCar(fallbackCar(bests, unlocks)); }, [unlocksOk, phase, car, bests, unlocks]);
   useEffect(() => {
     let off = false;
     readJSON(LAST_CAR_KEY, DEFAULT_CAR).then((v) => { if (!off && CARS[v]) setCar(v); }).catch(() => {});
@@ -748,8 +883,9 @@ export default function Game() {
     const h = setTimeout(() => {
       const ti = testRef.current;   // a test drive (unlocks.js): held at its tier's gate wave, ended after TEST_S
       const cond = endless ? conditionsFor(endSeed, condLock) : null;   // the run's conditions, read from the clock and the date now (conditions.js)
-      const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, cond, reckless: true, pace: true }) : null;
-      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, cond, reckless: true, pace: true })) : newEndless(endSeed, { car, sections: true, cond, reckless: true, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      const spec = tunedCar(car, upsOf(upgrades, car));   // the car as upgraded (upgrades.js); a stock car is cars.js's own and the run is as it was
+      const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, cond, reckless: true, spec, pace: true }) : null;
+      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, cond, reckless: true, spec, pace: true })) : newEndless(endSeed, { car, sections: true, cond, reckless: true, spec, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");
@@ -762,6 +898,10 @@ export default function Game() {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
       return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, looks: looksRef.current, onLooks: pickLooks, onEnd: (v) => {
+        /* THE RUN'S CREDITS (upgrades.js): every run's score earns them, a test drive's too. */
+        const earned = creditsFor(v.score);
+        bank(v.score);
+        v = { ...v, credits: earned };
         /* A TEST DRIVE (unlocks.js) keeps no best and is one try: AGAIN from its watch goes to the result card instead. */
         const test = testRef.current;
         if (test != null) {
@@ -804,6 +944,8 @@ export default function Game() {
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
   const playEndless = (id = car) => { testRef.current = null; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
   /* THE TEST DRIVE of tier `ti` in car `id` (unlocks.js): the run is held at the tier's gate wave and ends after TEST_S; the last car stays the one the player chose. */
+  /* PICKING A CAR opens its showcase (the truck, which has no upgrades, goes straight to its run). */
+  const showcase = (id) => { if (isRig(id)) { playEndless(id); return; } testRef.current = null; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setPhase("showcase"); };
   const testDrive = (ti, id) => { testRef.current = ti; prevCarRef.current = car; setTestReady(false); setCar(id); setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
   const play = () => { setEndless(false); const p = drawLevelSet((Math.random() * 2 ** 31) >>> 0, level); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "learnmenu"); };
 
@@ -849,7 +991,9 @@ export default function Game() {
         </div>
       )}
 
-      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} goal={openFn ? nextGoal(bests, unlocks) : null} last={car} onPick={playEndless} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} />}
+      {phase === "showcase" && CARS[car] && <Showcase id={car} ups={upsOf(upgrades, car)} credits={credits} onBuy={(slot) => buyUp(car, slot)} onDrive={() => playEndless(car)} onBack={() => setPhase("carchoice")} gl={glOk === true} carLook={carModels} />}
+
+      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} goal={openFn ? nextGoal(bests, unlocks) : null} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
@@ -866,6 +1010,7 @@ export default function Game() {
           <div style={S.fault}>{ENDLESS_END[endRes.why] ?? endRes.why}</div>
           {!endRes.test && <div style={S.sub}>Wave {endRes.wave}. {CARS[car].name} best {pointsText(best)}{endRes.newBest ? " (a new best)" : ""}.</div>}
           {endRes.test && <div style={endRes.test.passed ? S.praise : S.sub}>{endRes.test.passed ? `Test drive passed.` : `Test drive: ${endRes.why === "time" ? `the chain reached ${multText(endRes.bestMult)}, short of ${multText(TEST_MULT)}` : "the run ended before the 90 seconds"}. Try again after your next run.`}</div>}
+          {endRes.credits > 0 && <div style={S.sub}>+{endRes.credits.toLocaleString("en-US")} credits · {credits.toLocaleString("en-US")} to spend</div>}
           {endRes.opened?.map((n) => <div key={n} style={{ ...S.praise, fontSize: 20, fontWeight: 700 }}>The {n}s are open.</div>)}
           {(() => {
             /* PROGRESS AND THE TEST DRIVE OFFER (unlocks.js): how far this tier's best is from the next mark, and one 90-second try at it after each regular run. */
@@ -880,6 +1025,7 @@ export default function Game() {
           })()}
           <div style={S.row}>
             <button style={S.btnGhost} onClick={() => setPhase("carchoice")}>Change car</button>
+            {upgradable(car) && isOpen(car, bests, unlocks) && <button style={S.btnGhost} onClick={() => showcase(car)}><Wrench size={18} /> Upgrade</button>}
             <button style={S.btn} onClick={() => playEndless(car)}><RotateCcw size={18} /> {endRes.test && !endRes.test.passed ? `Drive the ${CARS[car].name}` : "Again"}</button>
           </div>
         </div>

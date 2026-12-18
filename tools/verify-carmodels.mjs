@@ -6,7 +6,11 @@
         and each car carrying its make (cars.js BRANDS by its lead).
      2. IN THE GAME: with the models handed to actors.js, the player's car is built from its own model at the pose's size and in its paint, with tail lamps that light; a traffic car is
         built from one of the everyday bodies and keeps it; switched off, or with no models loaded, every car is the boxes again; trucks, buses and walkers never use them.
-   SABOTAGE: the models handed in at the wrong scale (their recorded size doubled) must FAIL the size check of section 2.
+     3. THE WHEELS SHOW (Jay, 18 December, after the showcase's close view: "you can see the wheels through the rest of the car"): every wheel of every body sits in an arch, so
+        a look at it straight from the side meets the tyre or the rim first, and a look just above the tyre's top half passes into the arch, never meeting the body's side (the old
+        bodies, which ran down to the sill over the wheels, FAIL this: run 18 December on the 17 December file, every body failed it).
+   SABOTAGE: the models handed in at the wrong scale (their recorded size doubled) must FAIL the size check of section 2. A painted plate laid over the Hatch's left front wheel
+   must FAIL section 3 (run 18 December: it fired, "the sabotaged Hatch: 9 of 9 looks at its left front wheel meet the plate").
    Run: node tools/verify-carmodels.mjs
    ===================================================================== */
 // check-input: ../src/game/three/models/cars.glb
@@ -64,6 +68,53 @@ check(total <= BUDGET * CAR_MODEL_IDS.length, `all eighteen: ${total} triangles`
 for (const lead of Object.keys(BRANDS)) {
   const tiers = Object.values(CARS).filter((c) => c.lead === lead).map((c) => c.tier).sort();
   check(tiers.join() === "0,1,2,3,4", `${BRANDS[lead]} has a car in every tier`);
+}
+
+/* 3. Nine looks at each wheel straight from its side (its hub and eight points round 0.85 of its radius), from outside the car: the first thing each meets must be the tyre or the rim. */
+function wheelLooks(node, id, only = null) {
+  node.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), out = {};
+  for (const w of ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]) {
+    if (only && w !== only) continue;
+    const part = gltf.scene.getObjectByName(`${id}~${w}`);
+    if (!part) { out[w] = null; continue; }
+    const b = new THREE.Box3().setFromObject(part), c = b.getCenter(new THREE.Vector3()), r = (b.max.y - b.min.y) / 2, side = Math.sign(c.z);
+    let seen = 0, n = 0;
+    for (let k = -1; k < 8; k++) {
+      const a = (k * Math.PI) / 4, d = k < 0 ? 0 : 0.85 * r;
+      ray.set(new THREE.Vector3(c.x + d * Math.cos(a), c.y + d * Math.sin(a), side * 3), new THREE.Vector3(0, 0, -side));
+      const hit = ray.intersectObject(node, true)[0];
+      n++;
+      if (hit && ["Tire", "Trim"].includes(hit.object.material.name)) seen++;
+    }
+    /* and five looks just above the tyre, round its top half, 1.2 cm out from it: they pass into the arch (to the dark well behind it), never meet the body's side */
+    let open = 0, m = 0;
+    for (let k = 1; k <= 5; k++) {
+      const a = (k * Math.PI) / 6, d = r + 0.012;
+      ray.set(new THREE.Vector3(c.x + d * Math.cos(a), c.y + d * Math.sin(a), side * 3), new THREE.Vector3(0, 0, -side));
+      const hit = ray.intersectObject(node, true)[0];
+      m++;
+      if (hit && hit.object.material.name !== "Paint") open++;
+    }
+    out[w] = { seen, n, open, m };
+  }
+  return out;
+}
+console.log("3. the wheels show");
+for (const id of CAR_MODEL_IDS) {
+  const n = gltf.scene.getObjectByName(id), looks = wheelLooks(n, id), ws = Object.values(looks);
+  const all = ws.length === 4 && ws.every((v) => v && v.n === 9 && v.seen === v.n && v.m === 5 && v.open === v.m);
+  check(all, `${id}: ${ws.map((v) => (v ? `${v.seen}/${v.n}` : "no wheel")).join(", ")} looks at its four wheels meet the tyre or rim; ${ws.map((v) => (v ? `${v.open}/${v.m}` : "-")).join(", ")} just above the tyre find the arch`);
+}
+{
+  /* the sabotage: a painted plate over the Hatch's left front wheel, 1 cm outside it */
+  const n = gltf.scene.getObjectByName("hatch").clone(true), part = gltf.scene.getObjectByName("hatch~wheel_fl");
+  const b = new THREE.Box3().setFromObject(part), c = b.getCenter(new THREE.Vector3()), side = Math.sign(c.z);
+  const paint = new THREE.MeshBasicMaterial(); paint.name = "Paint";
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), paint);
+  plate.position.set(c.x, c.y, side > 0 ? b.max.z + 0.01 : b.min.z - 0.01); if (side < 0) plate.rotation.y = Math.PI; n.add(plate);
+  const v = wheelLooks(n, "hatch", "wheel_fl").wheel_fl;
+  check(v && v.n === 9 && v.seen === 0, `the sabotaged Hatch: ${v ? v.n - v.seen : "?"} of ${v ? v.n : "?"} looks at its left front wheel meet the plate`);
 }
 
 /* a pose as HighwayRun.js hands it to the 3D look */
