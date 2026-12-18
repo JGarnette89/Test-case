@@ -289,7 +289,8 @@ if (on(7)) {
   /* REVISED 16 December 2026 (lane sections, verify-sections): the run asks for sections. */
   /* REVISED 16 December 2026 (reckless drivers, verify-hothead): and for reckless drivers. */
   /* REVISED 16 December 2026 (points need pace, verify-pace): and for pace. */
-  check(/setPhase\("carchoice"\)/.test(src) && /newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true \}\)/.test(src) && /onPick=\{playEndless\}/.test(src), "the title's Endless button opens the car choice, and the choice starts a run through newEndless with the car");
+  /* REVISED 18 December 2026 (the rival race, verify-race): and for the race. */
+  check(/setPhase\("carchoice"\)/.test(src) && /newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, race: true, pace: true \}\)/.test(src) && /onPick=\{playEndless\}/.test(src), "the title's Endless button opens the car choice, and the choice starts a run through newEndless with the car");
   const { build } = await import("vite");
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
