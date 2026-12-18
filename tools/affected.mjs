@@ -50,10 +50,10 @@ function edges(file) {
     if (!existsSync(p) || !statSync(p).isFile()) throw new Error(`missing check-input: ${m[1]} in ${rel(file)}`);
     out.push(p);
   }
-  /* Data read by a check (a golden, a saved hash): any quoted *.json under tools/ or src/.
-     REVISED 17 December 2026: the quoted path is held to 300 characters on one line. Unbounded, the scan was quadratic in a long string, and the cars'
-     base64 (three/models/cars.glb.js, 3.4 MB) took minutes for every check that imports it [M: 80 KB of it, 0.3 s]. */
-  for (const m of src.matchAll(/["'`]([^"'`\n]{0,300}?([\w.-]+\.json))["'`]/g)) {
+  /* Data read by a check (a golden, a saved hash): any quoted *.json under tools/ or src/. Bounded and without the nested group (17 December): the old
+     pattern backtracked quadratically through a long string, and the 2 MB car models file (three/models/cars.glb.js) took minutes a check, so
+     verify-check-runner never finished. Same matches as before on every file in src/ and tools/ (compared that day). */
+  for (const m of src.matchAll(/["'`]([^"'`\s]{0,300}?[\w.-]\.json)["'`]/g)) {
     for (const base of [dirname(file), ROOT, join(ROOT, "tools")]) {
       const p = resolve(base, m[1]);
       if (existsSync(p) && statSync(p).isFile()) { out.push(p); break; }

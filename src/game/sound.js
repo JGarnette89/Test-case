@@ -59,7 +59,7 @@ export const VOICES = Object.freeze({
   }),
 });
 
-/* THE TIERS (17 December, Jay: "Use the plan"): each make keeps its own engine, and each tier adds one layer over the one below it [invented, for Jay]:
+/* THE TIERS (17 December, Jay: "Use the plan"): each make keeps its own character (its engine as ENGINE_LADDER below sets it by tier), and each tier adds one layer over the one below it [invented, for Jay]:
    - ECONOMY: a stock car, the voices above as they are: a soft exhaust, a faint whine, relaxed shifts.
    - GT (the tier id "sedan"): a fuller, louder exhaust, the induction clearly heard, quicker shifts.
    - TUNER: the aftermarket: the turbo flutters on a lift (a chatter of the blow-off), bigger pops, short sharp shifts.
@@ -74,6 +74,23 @@ export const TIER_SOUND = Object.freeze([
   Object.freeze({ id: "sports", loud: 1.26, bright: 1.4, rev: 1.12, gears: 1, shift: 0.45, induct: 2.4, pops: 2, flutter: true, upBang: true, twin: true }),
   Object.freeze({ id: "hyper", loud: 1.34, bright: 1.55, rev: 1.18, gears: 1, shift: 0.3, induct: 2.6, pops: 2.2, flutter: true, upBang: true, twin: true, hybrid: true }),
 ]);
+/* THE ENGINE LADDER (Jay, 17 December, on the car names test: "I hesitate to label the first as a V8 hatch with a top speed of 170kmh ... maybe an inline 4 and 6 for the first two tiers
+   until the V8 unlocks later. This would change the sound signature too"): Hartwell starts on an inline four, the GT an inline six, and the V8 arrives at Tuner; Aurenheim's Economy wagon is a turbo four
+   for the same reason (a turbo six at 140 km/h), its six from GT up; Rhenwerk is a four throughout. Each make keeps its horn and its signature (the supercharger, the turbo, the cam) on every engine.
+   An entry replaces only the engine's own character (cylinders, firing, revs, ring and grit); the tier's layers (TIER_SOUND) go on top as before. `null` is the make's own voice above [invented, for Jay]. */
+export const SMALL_ENGINES = Object.freeze({
+  i4: Object.freeze({ engine: "inline four", cyl: 4, idle: 800, redline: 6000, amps: [1, 0.96, 1, 0.96], offsets: [0, 0.01, 0, -0.01], ring: 2.0, decay: 0.34, grit: 0.24, drive: [1.4, 2.8], roarScale: 0.35 }),
+  i6: Object.freeze({ engine: "inline six", cyl: 6, idle: 760, redline: 6200, amps: [1, 1, 1, 1, 1, 1], offsets: [0, 0, 0, 0, 0, 0], ring: 1.9, decay: 0.34, grit: 0.2, drive: [1.4, 3.0], roarScale: 0.6 }),
+  t4: Object.freeze({ engine: "turbo four", cyl: 4, idle: 820, redline: 6500, amps: [1, 0.97, 1, 0.97], offsets: [0, 0.01, 0, -0.01], ring: 2.6, decay: 0.28, grit: 0.08, drive: [1.15, 1.9] }),
+});
+export const ENGINE_LADDER = Object.freeze({ speed: Object.freeze(["i4", "i6", null, null, null]), braking: Object.freeze(["t4", null, null, null, null]), handling: Object.freeze([null, null, null, null, null]) });
+/* A make's engine at a tier, before the tier's layers: its own voice, or the voice with a smaller engine's character in place. */
+export function engineAt(lead, tier) {
+  const base = VOICES[lead], key = ENGINE_LADDER[lead]?.[tier], E = key && SMALL_ENGINES[key];
+  if (!base || !E) return base ?? null;
+  const { roarScale, ...own } = E;
+  return Object.freeze({ ...base, ...own, roar: base.roar && Object.freeze({ ...base.roar, gain: base.roar.gain * (roarScale ?? 1) }) });
+}
 /* The Economy car's top (km/h) for each make, so the first gear grows with the car (cars.js ROWS: Hatch 170, Wagon 140, City car 140). */
 const ECONOMY_TOP = Object.freeze({ speed: 170, braking: 140, handling: 140 });
 /* Aurenheim's bang from Sports up: a short, mid-pitched thud on a hard upshift and a few on a lift (it has no pops below). */
@@ -83,7 +100,7 @@ const MOTOR = Object.freeze({ hz: 140, perMs: 50, gain: 0.03, fadeKmh: 70 });
 
 /* A make's voice at a tier, for a car whose top is `topKmh`. */
 export function tierVoice(lead, tier, topKmh) {
-  const base = VOICES[lead], L = TIER_SOUND[tier];
+  const base = engineAt(lead, tier), L = TIER_SOUND[tier];
   if (!base || !L) return null;
   const grow = 1 + 0.12 * tier, band = (b) => b && Object.freeze({ ...b, gain: b.gain * grow });
   const pops = base.pops ? { ...base.pops, gain: Math.min(0.4, base.pops.gain * L.pops), rate: base.pops.rate * Math.sqrt(L.pops), bark: L.upBang ? 1 : base.pops.bark } : L.upBang ? { ...SIX_BANG, gain: SIX_BANG.gain * L.pops / 2 } : null;

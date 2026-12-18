@@ -25,11 +25,13 @@ import { withRigDrawn } from "./rigdraw.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects, hornRect } from "./signalbuttons.js";
-import { lookRects, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect } from "./glance.js";
+import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, kmOf, endlessZoom, HORN_MAX } from "./endless.js";
-import { CHAIN, pointsText, multText, quietLeft } from "./chain.js";
+import { CHAIN, pointsText, multText, quietLeft, isHotWord } from "./chain.js";
+import { hotBehind, HOT } from "./hothead.js";
+import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
 import { CARS, hudSpeed } from "./cars.js";
 import { paintCarCue } from "./carlook.js";
@@ -39,7 +41,8 @@ import { DRAW_M } from "./three/beams.js";
 import { timeOf, BEAM_STRENGTH, HAZE } from "./daynight.js";
 import { drawRasterHud, drawRasterButton, drawRasterPips } from "./nightraster/hud.js";
 import { drawPixelText } from "./nightraster/pixelfont.js";
-import { NR } from "./nightraster/palette.js";
+import { NR, RASTER } from "./nightraster/palette.js";
+import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
@@ -79,13 +82,15 @@ export function exitSigns(world, ex) {
 export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, looks = false, onLooks = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   const stage = gl ? makeStage(gl) : null, over = overlayContext(ctx);
-  const lowOn = !!(low && stage && endless && car), haze = lowOn ? lowFog(hs0.car, car) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
+  const cond = endless ? hs0.cond ?? null : null, wx = cond ? cond.weather : null;   // THE RUN'S CONDITIONS (conditions.js, endless.js newEndless): the real clock's and date's, or the player's lock; absent, the seed's own time as before
+  const lowOn = !!(low && stage && endless && car), haze = lowOn ? lowFog(hs0.car, wx, car) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
   let counter = "";
   const nrOn = lowOn && !!raster;
   const sound = endless ? carSound(car) : null;   // the make's engine and horn (sound.js, audio.js); the sound button is on the pause screen and M mutes
-  const time = timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js)
-  if (stage) { stage.setScene(sc); stage.setTime(time); }
-  let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
+  const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
+  if (stage) { stage.setScene(sc); stage.setTime(cond ?? time); }
+  const fx = cond ? newWeatherFx(cond.weather, def.seed) : null;   // falling snow or rain over the picture (weatherfx.js); none in clear weather or fog
+  let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, hotWarn = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
   /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls(), held = new Set(), btnIds = new Set(), glance = newGlance(), free = newFree();   // `glance`: look left, right and back (glance.js), the low camera only; `free`: the finger's turn of the camera in the watch (freelook.js)
@@ -117,7 +122,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (canPause(endless, hs.end, false) && inRect(pauseRect(size), q.x, q.y)) { btnIds.add(q.id); pauseNow(); return; }
     if (endless && inRect(hornRect(size), q.x, q.y)) { btnIds.add(q.id); hornQ = true; return; }
     if (lowOn && inRect(lookToggleRect(), q.x, q.y)) { btnIds.add(q.id); looksOn = !looksOn; onLooks?.(looksOn); return; }   // THE TOGGLE (glance.js)
-    const lk = lowOn && looksOn ? lookRects(size).find((r) => inRect(r, q.x, q.y)) : null;
+    const lk = lowOn ? shownLooks(size, looksOn).find((r) => inRect(r, q.x, q.y)) : null;
     if (lk) { btnIds.add(q.id); lookPress(glance, q.id, lk.kind, performance.now()); return; }
     const b = signalRects(size).find((r) => inRect(r, q.x, q.y));
     if (b) { btnIds.add(q.id); ctl.signal(b.kind); return; }
@@ -191,7 +196,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
     const lens0 = lowOn && watchAt != null ? freeLens(watchLens(lowCamFor(hs0.car), (now - watchAt) / 1000), free) : lowCamFor(hs0.car), gl8 = lowOn ? stepGlance(glance, dt, now, lens0) : null;   // a glance turns the low camera round the car (glance.js): the picture only; in the watch it also rises and pulls back (watch.js)
-    const fogNow = lowOn && watchAt != null ? fogFor(hs0.car, glanceLens(lens0, gl8.back), car) : haze;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
+    const fogNow = lowOn && watchAt != null ? fogFor(hs0.car, glanceLens(lens0, gl8.back), wx, car) : haze;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
     if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: p.z ?? 0 }, rot: cam.rot, offset: null, actors: allC, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, lens: glanceLens(lens0, gl8.back) } });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) } }); drawOverlays(over, size, frameScene); }
     else {
@@ -237,6 +242,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.setLineDash([6, 4]); ctx.strokeStyle = `rgba(255,255,255,${(0.9 * g.alpha).toFixed(3)})`; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
     }
 
+    /* THE WEATHER (weatherfx.js): over the picture, under the HUD; in Night Raster on the look's own pixel grid. */
+    if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0, v: me.v ?? 0 }); }
     /* THE HUD, on the canvas. */
     if (lowOn && counter) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
     ctx.textAlign = "center"; ctx.textBaseline = "top";
@@ -244,7 +251,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
        quiet stretch, and the word of the last link for a second. Nothing is React state. Without a chain nothing is drawn at the left. */
     if (endless && nrOn) {
       const ch = hs.chain ?? { links: 0, mult: 1 };
-      drawRasterHud(ctx, size, { score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, popS: CHAIN.POP_S });
+      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, popS: CHAIN.POP_S });
       ctx.textAlign = "center"; ctx.textBaseline = "top";
     } else if (endless) {
       const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km`, ch = hs.chain ?? { links: 0, mult: 1 };
@@ -254,6 +261,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.fillStyle = AMBER; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pts, size.w / 2, 91);
       ctx.font = `600 10px ${FONT}`; ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.fillText(kmText, size.w / 2, 104);
       ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, left + bw + 10, 95);
+      /* POINTS NEED PACE (pace.js): under the pill. */
+      const pw = paceWord(hs.paceNow);
+      if (pw) { ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = hs.paceNow.flat ? AMBER : "#ff6b5e"; ctx.fillText(pw, size.w / 2, 164); }   // below the last link's word (118) and the test drive's line (140 to 155)
       if (ch.links > 0) {
         const xr = left - 10, q = quietLeft(ch, world.t);
         ctx.font = `700 19px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(multText(ch.mult), xr, 92);
@@ -261,7 +271,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
         ctx.fillStyle = AMBER; ctx.fillRect(xr - 56 * q, 103, 56 * q, 3);
         const age = hs.pop ? world.t - hs.pop.t : Infinity;
         if (age >= 0 && age < CHAIN.POP_S) {
-          ctx.globalAlpha = Math.min(1, (CHAIN.POP_S - age) / 0.3); ctx.font = `700 13px ${FONT}`; ctx.fillStyle = hs.pop.word === "CLOSE" ? "#ff9a8f" : "#8fd694"; ctx.fillText(hs.pop.word, xr, 118); ctx.globalAlpha = 1;
+          ctx.globalAlpha = Math.min(1, (CHAIN.POP_S - age) / 0.3); ctx.font = `700 13px ${FONT}`; ctx.fillStyle = isHotWord(hs.pop.word) ? "#ff9a8f" : "#8fd694"; ctx.fillText(hs.pop.word, xr, 118); ctx.globalAlpha = 1;
         }
       }
       ctx.textAlign = "center"; ctx.textBaseline = "top";
@@ -271,6 +281,16 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       const bw = Math.min(size.w - 32, ctx.measureText(say).width + 32);
       ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, 78, bw, 34, 17); ctx.fill();
       ctx.fillStyle = AMBER; ctx.textBaseline = "middle"; ctx.fillText(say, size.w / 2, 95); ctx.textBaseline = "top";
+    }
+    /* A RECKLESS DRIVER COMING UP BEHIND (hothead.js hotBehind): a red chevron low on the screen, just above the look row (glance.js warnRect), pushed to the side it is in, blinking faster the nearer it is; read from the world each frame,
+       the last answer kept (`hotWarn`) only so a warning is held a moment rather than blinking off. */
+    const hb = (hotWarn = endless && hs.reckless && watchAt == null ? hotBehind(world, hotWarn) : null);
+    if (hb) {
+      const near = 1 - Math.min(1, hb.d / HOT.WARN), on = Math.floor(now / (380 - 260 * near)) % 2 === 0, wr = warnRect(size, hb.across), cx = wr.cx, cy = wr.y;
+      ctx.globalAlpha = on ? 1 : 0.45; ctx.fillStyle = "#ff3b3b"; ctx.strokeStyle = "#1a1c20"; ctx.lineWidth = 3;
+      for (const dy of [0, 14]) { ctx.beginPath(); ctx.moveTo(cx - 22, cy + dy + 12); ctx.lineTo(cx, cy + dy); ctx.lineTo(cx + 22, cy + dy + 12); ctx.lineTo(cx + 22, cy + dy + 20); ctx.lineTo(cx, cy + dy + 8); ctx.lineTo(cx - 22, cy + dy + 20); ctx.closePath(); ctx.stroke(); ctx.fill(); }
+      ctx.font = `700 11px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 3; ctx.strokeText("FAST CAR BEHIND", cx, cy + 38); ctx.fillText("FAST CAR BEHIND", cx, cy + 38);
+      ctx.globalAlpha = 1;
     }
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
     if (!nrOn) drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
@@ -301,7 +321,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
       ctx.fillStyle = lit ? "#1a1c20" : "#ffffff"; ctx.font = `700 15px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
     }
-    /* LOOK LEFT, RIGHT AND BACK (glance.js): three buttons above the signals, the low camera only, lit while that way is being looked; shown only while the toggle in the top left is on, and never in the watch,
+    /* LOOK LEFT, RIGHT AND BACK (glance.js): three buttons above the signals, the low camera only, lit while that way is being looked; the sides shown only while the toggle in the top left is on, BACK always (shownLooks), and never in the watch,
        where a finger turns the camera (freelook.js). */
     if (lowOn && watchAt == null) {
       const r = lookToggleRect();
@@ -312,8 +332,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
         ctx.fillStyle = "#ffffff"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
       }
     }
-    if (lowOn && looksOn && watchAt == null) {
-      for (const r of lookRects(size)) {
+    if (lowOn && watchAt == null) {
+      for (const r of shownLooks(size, looksOn)) {
         const on = gl8?.kind === r.kind;
         if (nrOn) { drawRasterButton(ctx, r, r.label, on ? "lit" : "off"); continue; }
         ctx.fillStyle = on ? AMBER : "rgba(20,22,26,0.72)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;

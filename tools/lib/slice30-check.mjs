@@ -208,8 +208,9 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   check(hw.rec.renders.length >= 60, `the case arose: ${hw.rec.renders.length} frames of a highway round drawn through the stage`);
   check(hw.rec.renders.every((r) => r.ortho && !r.persp) && hw.rec.params.every((p) => !p.low), "a highway round run through the same loop, even with `low` asked for, never builds a perspective camera: every frame is orthographic and carries no low parameters  [M, this run]");
   const rnd = read("src/game/Game.jsx");
-  /* REVISED 17 December 2026 (the showcase, verify-upgrades): the run is handed the car as upgraded (spec); the low camera's condition is unchanged. */
-  check(/useLow = endless && lowCam && glOk === true/.test(rnd) && /\(useLow \? withLowCam\(newEndless\(endSeed, \{ car, sections: true, spec \}\)\) : newEndless\(endSeed, \{ car, sections: true, spec \}\)\)/.test(rnd), "in Game.jsx the low camera is Endless only and 3D only: `useLow = endless && lowCam && glOk`  [source text]");
+  /* REVISED 16 December 2026: the run also asks for reckless drivers (verify-hothead) and pace (verify-pace). */
+  /* REVISED 17 December 2026 (the showcase, verify-upgrades): and is handed the car as upgraded (spec); the low camera's condition is unchanged. */
+  check(/useLow = endless && lowCam && glOk === true/.test(rnd) && /\(useLow \? withLowCam\(newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true, spec \}\)\) : newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, pace: true, spec \}\)\)/.test(rnd), "in Game.jsx the low camera is Endless only and 3D only: `useLow = endless && lowCam && glOk`  [source text]");
 
   /* ---- 18.5 placement beyond the haze ---- */
   console.log("  18.5 PLACEMENT: with the low camera on, no car is placed nearer than the haze's end, at 90% of the top, 120 s, the Fastback and the Longtail");
