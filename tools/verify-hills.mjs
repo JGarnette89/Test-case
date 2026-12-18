@@ -13,6 +13,8 @@
      5. THE LAND: the 3D ground follows the land, stays far enough under every lane of the road that it never shows through it, and a flat map keeps its one flat plane.
      6. THE CAMERA: the low camera looks up a climb and down over a crest, and never stands lower than LOW_UP over the land under it.
      7. THE CARS: a car pitches with the road under it; a wreck rides the land; on a flat map nothing pitches.
+     8. THE ROADSIDE (Jay, 18 December, on the second test build: "buildings along the road are underground", and "dots moving across the terrain"): no building stands lower than the drawn land
+        anywhere under its footprint, and a lot's yard lies on the land, drawn in front of it by the depth test's offset rather than lifted into a step the post pass outlines in crawling dots.
    Usage: node tools/verify-hills.mjs [sections, e.g. 3 5]
    ===================================================================== */
 import * as THREE from "three";
@@ -53,6 +55,7 @@ const LOW_UP = 3, LOW_BACK = 9; // the low camera [restated: lowcam.js LOW_CAM]
 const OBJECT = 1.0;             // m: the height of a stopped car that must show [restated: sections.js SIGHT_OBJECT]
 const WEATHERS = [null, "rain", "snow", "fog"];   // [restated: conditions.js]
 const LAND_UNDER = 0.3;         // m the land must stay under the road surface, at least [instrument: rendered, at 8 cm the grass showed through the road in a dip 100 to 200 m ahead]
+const YARD_STEP = 0.08;         // m a yard may stand off the drawn land [instrument: at 15 cm its edge was outlined in dots; the land's triangles and the yard's 5 m squares part by a few cm]
 const PITCH_TOL = 0.004;        // rad [instrument: the land's grid is 20 m, the road's points 4 m]
 
 const map = sectionsLoop();
@@ -164,7 +167,7 @@ if (on(4)) {
 
 /* ---------------------------------------------------------------- 5. THE LAND */
 const sceneOf = (raw) => { const ld = loadMap(raw); return { loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] }; };
-const hillWorld = on(5) || on(6) || on(7) ? buildWorld(sceneOf(endlessMap(0.12, { sections: true }))) : null;
+const hillWorld = on(5) || on(6) || on(7) || on(8) ? buildWorld(sceneOf(endlessMap(0.12, { sections: true }))) : null;
 if (on(5)) {
   console.log("\n5. THE LAND");
   const W = hillWorld, ground = W.group.children.find((o) => o.userData?.kind === "ground");
@@ -233,6 +236,32 @@ if (on(7)) {
   const B = newActors(new THREE.Group());
   updateActors(B, [{ id: "c", kind: "car", x: 0, y: 0, z: 0, heading: 30, length: 4.5, width: 1.8 }], 0);
   check(B.byId.get("c").root.rotation.z === 0, "where the land is flat, nothing pitches");
+}
+
+/* ---------------------------------------------------------------- 8. THE ROADSIDE */
+if (on(8)) {
+  console.log("\n8. THE ROADSIDE");
+  const W = hillWorld ?? buildWorld(sceneOf(endlessMap(0.12, { sections: true })));
+  const ground = W.group.children.find((o) => o.userData?.kind === "ground"); ground.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
+  const drawn = (x, y) => { from.set(x, 500, y); ray.set(from, down); const hit = ray.intersectObject(ground, false)[0]; return hit ? hit.point.y : null; };
+  const built = W.surroundings.lots.filter((l) => l.foot);
+  let worst = Infinity, at = null, sloped = 0;
+  for (const l of built) {
+    const hs = l.foot.map((p) => drawn(p.x, p.y)).filter((h) => h != null);
+    if (hs.length < 4) continue;
+    if (Math.max(...hs) - Math.min(...hs) > 0.5) sloped++;
+    const gap = l.base - Math.max(...hs); if (gap < worst) { worst = gap; at = l; }
+  }
+  console.log(`     case arose: ${built.length} buildings, ${sloped} of them on land that rises or falls more than 0.5 m under their footprint`);
+  check(sloped >= 10, "buildings stand on sloping land");
+  check(worst >= 0, `no building's base is under the drawn land at any corner of its footprint (lowest ${worst.toFixed(3)} m over it${at ? `, at ${at.F.x.toFixed(0)}, ${at.F.y.toFixed(0)}` : ""})`);
+  const yards = W.surroundings.meshes.filter((m) => m.material?.polygonOffset);
+  let far = 0, n = 0;
+  for (const m of yards) { const q = m.geometry.attributes.position; for (let i = 0; i < q.count; i += 9) { const h = drawn(q.getX(i), q.getZ(i)); if (h == null) continue; n++; if (q.getY(i) < h + 0.3) far = Math.max(far, Math.abs(q.getY(i) - h)); } }
+  console.log(`     case arose: ${yards.length} yard meshes drawn by the depth test's offset; ${n} of their points read against the land`);
+  check(yards.length > 0 && yards.every((m) => m.material.polygonOffsetFactor < 0 && m.material.polygonOffsetUnits < 0), "the yards are drawn in front of the land by the depth test's offset");
+  check(n > 1000 && far <= YARD_STEP, `a yard's ground-level points lie within ${YARD_STEP} m of the drawn land (furthest ${far.toFixed(3)} m)`);
 }
 
 console.log(`\n${failed ? `FAILED: ${failed}` : "ALL PASSED"}`);

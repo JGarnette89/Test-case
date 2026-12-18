@@ -92,7 +92,13 @@ export function landOf(sc, roads, b) {
     const u = (x - x0) / cell, v = (y - y0) / cell, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j;
     return (node(i, j) * (1 - fx) + node(i + 1, j) * fx) * (1 - fy) + (node(i, j + 1) * (1 - fx) + node(i + 1, j + 1) * fx) * fy;
   };
-  return { at, x0, y0, cell, nx, ny, h };
+  /* the drawn land's own height: the ground mesh's two triangles a cell (three's PlaneGeometry splits each from node (i, j + 1) to (i + 1, j)), LAND_DROP under the land */
+  const drawn = (x, y) => {
+    const u = (x - x0) / cell, v = (y - y0) / cell, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j;
+    const a = node(i, j), b = node(i + 1, j), c = node(i, j + 1), d = node(i + 1, j + 1);
+    return (fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy)) - LAND_DROP;
+  };
+  return { at, drawn, x0, y0, cell, nx, ny, h };
 }
 
 export function buildWorld(sc, opts = {}) {
@@ -302,7 +308,7 @@ export function buildWorld(sc, opts = {}) {
   /* The slice 16 scatter of random trees is gone: the frontage below places trees with the lots (they would have stood inside a house). */
 
   /* ---- the world around the road (slice 18): the road ends gone on, the frontage, the corners; drawing only, seeded by the map ---- */
-  world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add }, opts);
+  world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
   add(world.surroundings.group);
 
   world.extent = { x0, y0, x1, y1 };

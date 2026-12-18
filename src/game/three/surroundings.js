@@ -44,6 +44,8 @@ function paint(g, hex) {
   return g;
 }
 /* the frame of a lot: x along the road (or the shop's front), z away from the front, y up; right-handed so nothing mirrors */
+/* On the hills: a lot's yard lies LOT_LIFT over the drawn land (and the depth test's offset in front of it, below), and a building stands BASE_LIFT over the highest drawn land under it, on a foundation LOT_SINK under the lowest [invented, for the look]. */
+const LOT_LIFT = 0.03, LOT_SINK = 1.0, BASE_LIFT = 0.1;
 function frameOf(cx, cy, z0, Xx, Xy) {
   const M = new THREE.Matrix4().makeBasis(new THREE.Vector3(Xx, 0, Xy), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Xy, 0, Xx)).setPosition(cx, z0, cy);
   return { M, X: { x: Xx, y: Xy }, Z: { x: -Xy, y: Xx }, cx, cy };
@@ -52,7 +54,7 @@ const worldOf = (F, lx, lz) => ({ x: F.cx + F.X.x * lx + F.Z.x * lz, y: F.cy + F
 
 class Cells {
   constructor() { this.cells = new Map(); }
-  of(x, y) { const k = `${Math.floor(x / 80)},${Math.floor(y / 80)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, c = { wall: [], plain: [] }); return c; }
+  of(x, y) { const k = `${Math.floor(x / 80)},${Math.floor(y / 80)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, c = { wall: [], plain: [], yard: [] }); return c; }
 }
 
 /* A road's half width at each of its points, from its own edges and the wider side, so a lane that opens beside it (an acceleration lane, a bay) counts: scenery is kept clear of the widest the road is there. */
@@ -77,7 +79,7 @@ export function danglingEnds(roads, junctions) {
 }
 
 export function buildSurroundings(sc, ctx, opts = {}) {
-  const { Buf, mat, CURB_H, S_ASPH, add } = ctx;
+  const { Buf, mat, CURB_H, S_ASPH, add, ground = null } = ctx;   // ground: the drawn land's height at (x, y) where it rises and dips (three/world.js), else null
   const roads = (sc.roads ?? []).map((r) => r.road ?? r), junctions = sc.junctions ?? [], props = sc.props ?? [];
   const group = new THREE.Group();
   group.userData.kind = "surroundings";
@@ -138,7 +140,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
     paint(g, hex); g.translate(lx, ly, lz); g.applyMatrix4(F.M);
     bucket.push(ni(g));
   };
-  const flat = (F, bucket, lx, y, lz, w, d, hex) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); paint(g, hex); g.translate(lx, y, lz); g.applyMatrix4(F.M); bucket.push(ni(g)); };
+  const flat = (F, bucket, lx, y, lz, w, d, hex) => { const g = ground ? new THREE.PlaneGeometry(w, d, Math.ceil(w / 5), Math.ceil(d / 5)) : new THREE.PlaneGeometry(w, d);   /* in 5 m squares where it is laid on the land */ g.rotateX(-Math.PI / 2); paint(g, hex); g.translate(lx, y, lz); g.applyMatrix4(F.M); bucket.push(ni(g)); };
   const gable = (F, bucket, lx, ly, lz, L, W, R, roofHex, endHex, turn) => {
     const a = [-L / 2, 0, -W / 2], b = [L / 2, 0, -W / 2], c = [L / 2, 0, W / 2], d = [-L / 2, 0, W / 2], r1 = [-L / 2, R, 0], r2 = [L / 2, R, 0];
     const tri = (p, q, r) => [...p, ...q, ...r];
@@ -173,11 +175,19 @@ export function buildSurroundings(sc, ctx, opts = {}) {
     const rad = Math.hypot(W, D) / 2;
     if (placed.some((q) => Math.hypot(q.x - F.cx, q.y - F.cy) < (q.r + rad) * 0.8)) return false;
     placed.push({ x: F.cx, y: F.cy, r: rad });
+    /* ON THE HILLS (Jay, 18 December, on the second test build: "buildings along the road are underground"): a lot stood flat at its road's height, so on a climb its uphill half and its
+       building went under the land, and its yard cut through the land. Now the yard and what lies on it (stripes, drive, hedge, fence, trees) are laid on the land LOT_LIFT over it, and the
+       building stands level on the highest land under its own footprint, on a foundation down below the lowest. Where the land is flat, as before. */
+    let cp = c.plain;
+    if (ground) {
+      F = { ...F, M: F.M.clone() }; F.M.elements[13] = 0;
+      cp = { push: (g) => { const q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setY(i, q.getY(i) + ground(q.getX(i), q.getZ(i)) + LOT_LIFT); c.yard.push(g); } };
+    }
     const wallHex = pick(rand, WALLS), roofHex = pick(rand, ROOFS), trim = pick(rand, TRIM);
-    flat(F, c.plain, 0, 0.005, 0, W, D, kind === "parking" ? 0x34363b : pick(rand, [0x5f8142, 0x6a8a48, 0x587a3e]));
+    flat(F, cp, 0, 0.005, 0, W, D, kind === "parking" ? 0x34363b : pick(rand, [0x5f8142, 0x6a8a48, 0x587a3e]));
     if (kind === "parking") {
-      for (let i = -Math.floor(W / 2 / 2.8) + 1; i < Math.floor(W / 2 / 2.8); i++) { box(F, c.plain, i * 2.8, 0.02, -D / 2 + 3.5, 0.12, 0.02, 5, 0xeeeeea); box(F, c.plain, i * 2.8, 0.02, D / 2 - 3.5, 0.12, 0.02, 5, 0xeeeeea); }
-      box(F, c.plain, 0, 0.9, D / 2 - 0.4, 0.15, 1.8, 0.15, 0x8a9097);
+      for (let i = -Math.floor(W / 2 / 2.8) + 1; i < Math.floor(W / 2 / 2.8); i++) { box(F, cp, i * 2.8, 0.02, -D / 2 + 3.5, 0.12, 0.02, 5, 0xeeeeea); box(F, cp, i * 2.8, 0.02, D / 2 - 3.5, 0.12, 0.02, 5, 0xeeeeea); }
+      box(F, cp, 0, 0.9, D / 2 - 0.4, 0.15, 1.8, 0.15, 0x8a9097);
       stats.parking++; out.lots.push({ kind, x: F.cx, y: F.cy, h: 0, wish: 0, d: edgeDist(F.cx, F.cy), corner: !!o.corner });
       return true;
     }
@@ -185,34 +195,41 @@ export function buildSurroundings(sc, ctx, opts = {}) {
     const bl = o.bl, bd = o.bd, bz = -D / 2 + o.setback + bd / 2, bx = o.bx ?? 0;
     const fp = [[-bl / 2, -bd / 2], [bl / 2, -bd / 2], [-bl / 2, bd / 2], [bl / 2, bd / 2], [0, -bd / 2]].map(([a, b]) => worldOf(F, bx + a, bz + b));
     const dFoot = Math.min(...fp.map((p) => edgeDist(p.x, p.y)));
+    let FB = F;   // the building's own frame: level, on the highest land under its footprint
+    if (ground) {
+      const hs = []; for (let a = 0; a <= 4; a++) for (let b = 0; b <= 2; b++) { const p = worldOf(F, bx - bl / 2 + (bl * a) / 4, bz - bd / 2 + (bd * b) / 2); hs.push(ground(p.x, p.y)); }   // its corners and between
+      const top = Math.max(...hs) + BASE_LIFT, deep = top - Math.min(...hs) + LOT_SINK;
+      FB = { ...F, M: F.M.clone() }; FB.M.elements[13] = top;
+      box(FB, c.plain, bx, -deep / 2, bz, bl, deep, bd, 0x8f8a7e);   // the foundation
+    }
     const cap = capFor(dFoot);
     let h;
     if (kind === "house") {
       const R = Math.min(range(rand, 1.7, 2.4), cap * 0.3), hwall = Math.max(2.4, Math.min(o.wallWish, cap - R));
       h = hwall + R;
-      box(F, c.wall, bx, hwall / 2, bz, bl, hwall, bd, wallHex, true);
-      gable(F, c.plain, bx, hwall, bz, bl + 0.6, bd + 0.6, R, roofHex, wallHex, rand() < 0.5);
-      box(F, c.plain, bx - bl * 0.2, hwall + R * 0.8, bz, 0.6, 1.4, 0.6, 0x7a4a3a);   // a chimney
-      box(F, c.plain, bx + bl * 0.15, 1.05, bz - bd / 2 - 0.03, 1.0, 2.1, 0.08, trim);   // the door
+      box(FB, c.wall, bx, hwall / 2, bz, bl, hwall, bd, wallHex, true);
+      gable(FB, c.plain, bx, hwall, bz, bl + 0.6, bd + 0.6, R, roofHex, wallHex, rand() < 0.5);
+      box(FB, c.plain, bx - bl * 0.2, hwall + R * 0.8, bz, 0.6, 1.4, 0.6, 0x7a4a3a);   // a chimney
+      box(FB, c.plain, bx + bl * 0.15, 1.05, bz - bd / 2 - 0.03, 1.0, 2.1, 0.08, trim);   // the door
       stats.houses++;
     } else {
       h = Math.max(3.2, Math.min(o.wallWish, cap));
-      box(F, c.wall, bx, h / 2, bz, bl, h, bd, wallHex, true);
-      box(F, c.plain, bx, h + 0.15, bz, bl + 0.4, 0.3, bd + 0.4, 0x4a4c52);   // the roof slab
-      box(F, c.plain, bx, 2.7, bz - bd / 2 - 0.55, bl * 0.8, 0.12, 1.1, trim);   // the awning
-      box(F, c.plain, bx, 3.3 + Math.min(0.6, (h - 3.3) / 2), bz - bd / 2 - 0.05, bl * 0.5, 0.8, 0.1, 0xf2e6c0);   // the sign
-      box(F, c.plain, bx, 1.3, bz - bd / 2 - 0.04, bl * 0.7, 2.2, 0.08, 0x1d2b36);   // the shopfront glass
+      box(FB, c.wall, bx, h / 2, bz, bl, h, bd, wallHex, true);
+      box(FB, c.plain, bx, h + 0.15, bz, bl + 0.4, 0.3, bd + 0.4, 0x4a4c52);   // the roof slab
+      box(FB, c.plain, bx, 2.7, bz - bd / 2 - 0.55, bl * 0.8, 0.12, 1.1, trim);   // the awning
+      box(FB, c.plain, bx, 3.3 + Math.min(0.6, (h - 3.3) / 2), bz - bd / 2 - 0.05, bl * 0.5, 0.8, 0.1, 0xf2e6c0);   // the sign
+      box(FB, c.plain, bx, 1.3, bz - bd / 2 - 0.04, bl * 0.7, 2.2, 0.08, 0x1d2b36);   // the shopfront glass
       stats.shops++;
     }
-    out.lots.push({ kind, x: F.cx, y: F.cy, h, wish: o.wallWish, d: dFoot, corner: !!o.corner, bl, bd, F: { x: worldOf(F, bx, bz).x, y: worldOf(F, bx, bz).y } });
+    out.lots.push({ kind, x: F.cx, y: F.cy, h, wish: o.wallWish, d: dFoot, corner: !!o.corner, bl, bd, F: { x: worldOf(F, bx, bz).x, y: worldOf(F, bx, bz).y }, base: FB.M.elements[13], foot: fp.slice(0, 4) });
     /* the green: a driveway for a house, hedges and fences low enough to see over, trees */
     if (kind === "house") {
-      box(F, c.plain, bx + bl * 0.15 + 3.2, 0.02, -D / 2 + o.setback / 2, 3, 0.02, o.setback, 0x4a4b50); stats.drives++;
-      if (rand() < 0.6) { box(F, c.plain, -W * 0.25, 0.45, -D / 2 + 0.5, W * 0.45, 0.9, 0.6, 0x3a6a30); stats.hedges++; }
-      if (rand() < 0.5) { box(F, c.plain, 0, 0.5, D / 2 - 0.2, W, 1.0, 0.08, 0xcfc8b8); box(F, c.plain, -W / 2 + 0.04, 0.5, 0, 0.08, 1.0, D, 0xcfc8b8); box(F, c.plain, W / 2 - 0.04, 0.5, 0, 0.08, 1.0, D, 0xcfc8b8); stats.fences++; }
+      box(F, cp, bx + bl * 0.15 + 3.2, 0.02, -D / 2 + o.setback / 2, 3, 0.02, o.setback, 0x4a4b50); stats.drives++;
+      if (rand() < 0.6) { box(F, cp, -W * 0.25, 0.45, -D / 2 + 0.5, W * 0.45, 0.9, 0.6, 0x3a6a30); stats.hedges++; }
+      if (rand() < 0.5) { box(F, cp, 0, 0.5, D / 2 - 0.2, W, 1.0, 0.08, 0xcfc8b8); box(F, cp, -W / 2 + 0.04, 0.5, 0, 0.08, 1.0, D, 0xcfc8b8); box(F, cp, W / 2 - 0.04, 0.5, 0, 0.08, 1.0, D, 0xcfc8b8); stats.fences++; }
     }
     const nTrees = kind === "house" ? 1 + (rand() < 0.5 ? 1 : 0) : rand() < 0.4 ? 1 : 0;
-    for (let i = 0; i < nTrees; i++) treeAt(F, c.plain, range(rand, -W / 2 + 1.5, W / 2 - 1.5), range(rand, -D / 2 + o.setback * 0.5, -D / 2 + o.setback + 1));
+    for (let i = 0; i < nTrees; i++) treeAt(F, cp, range(rand, -W / 2 + 1.5, W / 2 - 1.5), range(rand, -D / 2 + o.setback * 0.5, -D / 2 + o.setback + 1));
     return true;
   };
 
@@ -268,13 +285,16 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   /* ---- merge each cell into a wall mesh and a plain one ---- */
   const wallM = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, map: wallMat.tex.map, emissive: 0xffffff, emissiveMap: wallMat.tex.emissive, emissiveIntensity: wallMat.tex.emissive ? 0.9 : 0, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, flatShading: true });
   const plainM = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, flatShading: true });
-  for (const c of cells.cells.values()) for (const [list, m, kind] of [[c.wall, wallM, "scenery-wall"], [c.plain, plainM, "scenery"]]) {
+  /* a yard laid on the hills is drawn a hair in front of the land by the depth test's own offset, not lifted off it: lifted, its edge was a step the post pass (nightraster/post.js) outlined in a dotted
+     line that crawled as you drove (Jay, 18 December: "dots moving across the terrain") */
+  const yardM = plainM.clone(); yardM.polygonOffset = true; yardM.polygonOffsetFactor = -1; yardM.polygonOffsetUnits = -4;
+  for (const c of cells.cells.values()) for (const [list, m, kind] of [[c.wall, wallM, "scenery-wall"], [c.plain, plainM, "scenery"], [c.yard, yardM, "scenery"]]) {
     if (!list.length) continue;
     const g = mergeGeometries(list, false);
     const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; o.userData = { kind }; add(o, group); out.meshes.push(o);
     for (const q of list) q.dispose();
   }
-  out.materials = [wallM, plainM];
+  out.materials = [wallM, plainM, yardM];
   out.stats = { ...stats, lots: out.lots.length, continuations: out.continuations.length, ends: ends.length, tallest: out.lots.reduce((m, l) => Math.max(m, l.h), 0) };
   return out;
 }
