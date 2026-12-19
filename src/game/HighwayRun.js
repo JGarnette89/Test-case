@@ -31,6 +31,8 @@ import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, kmOf, endlessZoom, HORN_MAX } from "./endless.js";
 import { CHAIN, pointsText, multText, quietLeft, isHotWord } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
+import { raceView, RACE } from "./race.js";
+import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
 import { CARS, hudSpeed } from "./cars.js";
@@ -54,6 +56,7 @@ const EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with
 /* The fog's colour and strength at each time are daynight.js HAZE: darker than the ground of its own time, by day, at dusk and by night (slice 24, 27) [invented, for Jay]. */
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const AMBER = "#F2B84B";
+const RACE_Y = 180;   // the rival race's line, px from the top [invented, for Jay: under the ghost's readout (GAP_Y to GAP_Y + 24) and the pace word (164)]
 const GAP_Y = 150;   // the ghost's readout, px from the top [invented, for Jay: clear of the score, the chain's word and the test drive's line, which never shows with a ghost]
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
@@ -310,9 +313,12 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       const near = 1 - Math.min(1, hb.d / HOT.WARN), on = Math.floor(now / (380 - 260 * near)) % 2 === 0, wr = warnRect(size, hb.across), cx = wr.cx, cy = wr.y;
       ctx.globalAlpha = on ? 1 : 0.45; ctx.fillStyle = "#ff3b3b"; ctx.strokeStyle = "#1a1c20"; ctx.lineWidth = 3;
       for (const dy of [0, 14]) { ctx.beginPath(); ctx.moveTo(cx - 22, cy + dy + 12); ctx.lineTo(cx, cy + dy); ctx.lineTo(cx + 22, cy + dy + 12); ctx.lineTo(cx + 22, cy + dy + 20); ctx.lineTo(cx, cy + dy + 8); ctx.lineTo(cx - 22, cy + dy + 20); ctx.closePath(); ctx.stroke(); ctx.fill(); }
-      ctx.font = `700 11px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 3; ctx.strokeText("FAST CAR BEHIND", cx, cy + 38); ctx.fillText("FAST CAR BEHIND", cx, cy + 38);
+      const who = world.actors.find((a) => a.id === hb.id)?.race, words = who && !who.done && hs.race?.now?.id === hb.id ? `${who.name.toUpperCase()} IS COMING` : "FAST CAR BEHIND";   // a challenger (race.js) by name
+      ctx.font = `700 11px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 3; ctx.strokeText(words, cx, cy + 38); ctx.fillText(words, cx, cy + 38);
       ctx.globalAlpha = 1;
     }
+    /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
+    if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t);
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
     if (!nrOn) drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
@@ -436,4 +442,35 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   };
   handle = schedule(tick);
   return stop;
+}
+
+/* THE RIVAL RACE ON SCREEN (race.js): `rs` the race state, `view` raceView's answer (null when no race is on), `t` the world clock. The moment a challenger comes past and the result are a
+   banner in the middle of the screen; the race itself a line under the score at RACE_Y, with a dot in the challenger's own colour. */
+function drawRace(ctx, size, rs, view, t) {
+  const colourOf = (name) => RIVALS.find((r) => r.name === name)?.colour ?? "#ff3b3b";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  if (view) {
+    const ahead = view.gap > 0, m = Math.round(Math.abs(view.gap));
+    const say = `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;
+    ctx.font = `700 15px ${FONT}`;
+    const bw = ctx.measureText(say).width + 44, x = (size.w - bw) / 2;
+    ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, RACE_Y, bw, 26, 13); ctx.fill();
+    ctx.fillStyle = colourOf(view.name); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, RACE_Y + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, size.w / 2 + 10, RACE_Y + 13);
+  }
+  const show = rs.show;
+  if (!show) { ctx.textBaseline = "top"; return; }
+  const age = t - show.t, hold = show.kind === "appear" ? RACE.APPEAR_S : RACE.END_S;
+  const a = Math.max(0, Math.min(1, age / 0.25, (hold - age) / 0.5));   // in quickly, out over the last half second
+  const top = show.kind === "appear" ? "A CHALLENGER APPEARS" : show.kind === "won" ? `YOU BEAT ${show.name.toUpperCase()}` : `${show.name.toUpperCase()} WINS`;
+  const sub = show.kind === "appear" ? `${show.name.toUpperCase()} · RACE ${(RACE.RACE_M / 1000).toFixed(0)} km` : show.kind === "won" ? (show.bonus ? `+${pointsText(show.bonus)}` : "") : "No points lost";
+  const cy = Math.round(size.h * 0.3), scale = show.kind === "appear" ? 1 + 0.25 * Math.max(0, 1 - age / 0.3) : 1;
+  ctx.globalAlpha = a;
+  ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(size.w / 2 - Math.min(size.w - 24, 340) / 2, cy - 38, Math.min(size.w - 24, 340), 76, 14); ctx.fill();
+  ctx.fillStyle = show.kind === "lost" ? "rgba(255,255,255,0.35)" : colourOf(show.name); ctx.fillRect(size.w / 2 - 60, cy + 34, 120, 4);
+  ctx.save(); ctx.translate(size.w / 2, cy - 12); ctx.scale(scale, scale);
+  ctx.font = `800 ${size.w < 400 ? 20 : 24}px ${FONT}`; ctx.lineWidth = 4; ctx.strokeStyle = "#1a1c20"; ctx.fillStyle = show.kind === "won" ? "#8fd694" : show.kind === "lost" ? "#ffffff" : "#ff5a4a";
+  ctx.strokeText(top, 0, 0); ctx.fillText(top, 0, 0); ctx.restore();
+  if (sub) { ctx.font = `700 15px ${FONT}`; ctx.fillStyle = show.kind === "won" ? AMBER : "rgba(230,232,236,0.9)"; ctx.fillText(sub, size.w / 2, cy + 18); }
+  ctx.globalAlpha = 1; ctx.textBaseline = "top";
 }
