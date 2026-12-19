@@ -40,7 +40,7 @@ const KINK_DEG = 2;                          // degrees between two path segment
 const EDGE_M = 0.05;                         // m, the median edges' miss at a join [instrument]
 const FIRST_WAVE_M = 500;                    // m, the least first wave [invented: about 20 s at 100 km/h]
 const SEEDS = [1, 2, 3, 4], RUN_S = Number(process.env.SECTIONS_RUN_S) || 240;   // SECTIONS_RUN_S shortens it for a sabotage run only
-const LAP_SEED = 1, LAP_S = Number(process.env.SECTIONS_RUN_S) || 420, LAP_AIM = 0.7;   // one faster run, at 0.7 of the car's top, that drives a whole lap and every section [instrument]
+const LAP_SEEDS = [1], LAP_S = Number(process.env.SECTIONS_RUN_S) || 420, LAP_AIM = 0.7;   // a faster run, at 0.7 of the car's top, on a road kept empty of traffic, that drives a whole lap and every section: the waves and their targets are read, not the traffic (a busy run can end in a contact first) [instrument]
 
 const map = sectionsLoop();
 const L = loadMap(map);
@@ -107,13 +107,13 @@ if (on(2)) {
 let runs = null;
 const theRuns = () => {
   if (runs) return runs;
-  const plan = [...SEEDS.map((seed) => ({ seed, secs: RUN_S, pol: () => swimmer() })), { seed: LAP_SEED, secs: LAP_S, pol: () => swimmer({ car: CAR_SPECS[DEFAULT_CAR], aimOfTop: LAP_AIM }), lap: true }];
+  const plan = [...SEEDS.map((seed) => ({ seed, secs: RUN_S, pol: () => swimmer() })), ...LAP_SEEDS.map((seed) => ({ seed, secs: LAP_S, pol: () => swimmer({ car: CAR_SPECS[DEFAULT_CAR], aimOfTop: LAP_AIM }), lap: true }))];
   runs = plan.map(({ seed, secs, pol, lap }) => {
     let es = newEndless(seed, { sections: true });
     const start = { sec: es.sec, wave: es.wave, target: es.world.target };
     const log = { seed, lap: !!lap, start, entries: 0, narrower: 0, badWave: [], clockWaves: 0, badTarget: [], longest: 0, traffic: new Set(), touches: [], cars: {}, lanesSeen: new Set(), firstWaveM: null, dist0: es.dist ?? 0, ticks: 0 };
     let sec = es.sec, wave = es.wave, since = 0;
-    es = runEndless(es, pol(), { maxS: secs, hook: (e) => {
+    const hook = (e) => {
       log.ticks++;
       if (e.sec !== sec) {
         log.entries++;
@@ -132,7 +132,10 @@ const theRuns = () => {
       const n = e.world.actors.filter((a) => !a.parked && !a.player).length;
       (log.cars[lanesOfSection(e.sec)] ??= []).push(n);
       log.lanesSeen.add(lanesOfSection(e.sec));
-    } });
+    };
+    const strip = (e) => ({ ...e, world: { ...e.world, actors: e.world.actors.filter((a) => a.player) } });
+    if (!lap) es = runEndless(es, pol(), { maxS: secs, hook });
+    else { const P = pol(); es = strip(es); for (let i = 0; i < secs / DT && !es.end; i++) { hook(es); es = strip(enTick(es, P(es))); } }   // the road kept empty: every car placed is taken off again
     log.end = es.end?.why ?? null; log.km = ((es.dist ?? 0) - log.dist0) / 1000; log.wave = es.wave;
     console.log(`     seed ${seed}${lap ? " (the faster lap)" : ""}: ${log.km.toFixed(1)} km in ${secs} s or to its end (${log.end ?? "none"}), ${log.entries} sections entered, wave ${log.wave}`);
     return log;
@@ -151,9 +154,9 @@ if (on(3)) {
   const longest = Math.max(...R.map((r) => r.longest));
   console.log(`     case arose: the longest stay in one section is ${longest.toFixed(0)} s, over the old loop's ${WAVE_S} s wave`);
   check(longest > WAVE_S && R.every((r) => r.clockWaves === 0), "the wave never changes inside a section (not on the clock)");
-  const lapRun = R.find((r) => r.lap);
-  console.log(`     case arose: the faster lap drove sections of ${[...lapRun.lanesSeen].sort().join(", ")} lanes`);
-  check(COUNTS.every((n) => lapRun.lanesSeen.has(n)) && lapRun.badWave.length === 0, "on the faster lap the player drives every lane count from 2 to 7, a wave each");
+  const laps = R.filter((r) => r.lap), lapSeen = new Set(laps.flatMap((r) => [...r.lanesSeen]));
+  console.log(`     case arose: the faster runs drove sections of ${[...lapSeen].sort().join(", ")} lanes`);
+  check(COUNTS.every((n) => lapSeen.has(n)) && laps.every((r) => r.badWave.length === 0), "on the faster runs the player drives every lane count from 2 to 7, a wave each");
   const ticks = R.reduce((s, r) => s + r.ticks, 0), lanesSeen = new Set(R.flatMap((r) => Object.keys(r.cars).map(Number)));
   console.log(`     case arose: ${ticks} ticks read, in sections of ${[...lanesSeen].sort().join(", ")} lanes`);
   check(lanesSeen.size >= 3 && R.every((r) => r.badTarget.length === 0), `the traffic target is the wave's, scaled by the lanes and capped at 60${R.flatMap((r) => r.badTarget).slice(0, 3).map((s) => `; ${s}`).join("")}`);

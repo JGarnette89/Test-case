@@ -26,8 +26,8 @@ export const LAP = 2 * STRAIGHT + 2 * Math.PI * BEND_R;
 export const SECTIONS = [
   { lanes: 3, at: 300 },
   { lanes: 5, at: 2700 },
-  { lanes: 4, at: 5000 },
-  { lanes: 7, at: 6300 },
+  { lanes: 4, at: 5600 },
+  { lanes: 7, at: 6600 },
   { lanes: 6, at: 9200 },
   { lanes: 4, at: 10700 },
   { lanes: 2, at: 12700 },
@@ -39,7 +39,10 @@ export const START_SECTION = 0;
 export const SPLITS = [1300, 1700], START_AT = 1300;
 /* THE INTERCHANGE: an exit at u and an entrance EXIT_TO_ENTRANCE m on, as testLoop's (two 400 m ramps at 35 degrees need more than 660 m between them). One, not testLoop's four: the drops
    take the room [invented]. */
-export const INTERCHANGES = [3300];
+/* Moved 18 December from 3300 to 3900 (the 5-lane section's drop with it, 5000 to 5600): with the 80 m road after the 3-to-5 add (OPEN_RUN), an exit 520 m after it left the
+   traffic about 75 m of that stretch long enough to begin a lane change at speed, against about 175 before, and a reckless driver behind the player seldom got past (verify-hothead section 6,
+   3 of 6 seeds). The 7-lane section starts 300 m later with it (6300 to 6600) for the drop road's 1000 m. [invented] */
+export const INTERCHANGES = [3900];
 export const EXIT_TO_ENTRANCE = 700;
 /* An entrance's acceleration lane, testLoop's ACCEL [a flagged figure there]. */
 export const ACCEL = 350;
@@ -50,8 +53,9 @@ export const DROP_OPEN = 350, DROP_ROAD = 1000;
    the joins (where the curb edge moves), the drops and the ramps; endless.js's SHOULDER width and taper [invented, for Jay]. */
 export const SHOULDERS = [
   ["left", 1900, 2250],
-  ["left", 4500, 4850],
-  ["left", 5300, 5650],
+  ["left", 3100, 3450],
+  ["left", 4800, 5150],
+  ["left", 5700, 6050],
   ["left", 9500, 9850],
   ["right", 10100, 10400],
   ["left", 11000, 11350],
