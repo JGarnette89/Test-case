@@ -107,7 +107,7 @@ export const CAR_MODEL_IDS = [...CAR_IDS, "pickup", "van", "crossover"];
 let CAR_MODELS = null, CAR_MODELS_ON = true;
 export function setCarModels(m) { CAR_MODELS = m ?? null; }
 export function setCarModelsOn(on) { CAR_MODELS_ON = !!on; }
-export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player ? (CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR) : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
+export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player || a.runGhost ? (CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR) : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
 export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return null; const id = carModelIdOf(a); return id ? CAR_MODELS[id] ?? null : null; };
 /* THE PARTS THAT COME OFF (Jay, 16 December: "some body damage/lost parts on impact"; he picked the parts built in Blender, a test on the Economy hatch first). A damage car's
    model (tools/blender/build_cars.py DAMAGE) comes with its core and its parts (bumpers, hood, boot, roof, doors, mirrors, wing, wheels) as well as the whole car, handed in by carmodels.js. A car is drawn
@@ -460,6 +460,7 @@ export function updateActors(A, actors, t, limit = actors.length) {
       e.last = { x: a.x, y: a.y, t };
       if (wrecked && !e.broken) broke.push([e, a]);
       poseOfVehicle(e, a, t, A);
+      if (a.runGhost) ghostLook(e, a.runGhost.alpha);
     }
   }
   for (const [e, a] of broke) {
@@ -475,6 +476,22 @@ export function updateActors(A, actors, t, limit = actors.length) {
   }
   A.shown = seen.size;
   return seen.size;
+}
+
+/* THE BEST RUN'S GHOST (game/runghost.js): the player's own car model, every part one pale see-through tint, its lamps and glows off. Set every frame after the pose, which puts the lamps' own materials back. One material per
+   twentieth of opacity, made once. */
+export const GHOST_TINT = 0xbfe4ff;
+const GHOST_MATS = new Map();
+export const ghostMat = (alpha) => {
+  const k = Math.max(1, Math.min(20, Math.round(alpha * 20)));
+  let m = GHOST_MATS.get(k);
+  if (!m) { m = new THREE.MeshBasicMaterial({ color: GHOST_TINT, transparent: true, opacity: k / 20, depthWrite: false }); m.userData.ghost = true; GHOST_MATS.set(k, m); }
+  return m;
+};
+export function ghostLook(e, alpha) {
+  const m = ghostMat(alpha);
+  e.root.traverse((o) => { if (o.isSprite) o.visible = false; else if (o.isMesh) o.material = m; });
+  if (e.lamps?.pool) e.lamps.pool.visible = false;
 }
 
 function poseOfVehicle(e, a, t, A) {
