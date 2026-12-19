@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import CARS_B64 from "./models/cars.glb.js";
-import { setCarModels, setCarModelsOn, setCarParts, CAR_MODEL_IDS } from "./actors.js";
+import { setCarModels, setCarModelsOn, setCarParts, setCarUps, CAR_MODEL_IDS } from "./actors.js";
 
 let loading = null;
 
@@ -35,6 +35,13 @@ export function loadCarModels() {
           const parts = {};
           for (const p of names) { const n = gltf.scene.getObjectByName(`${name}~${p}`); if (n) parts[p] = n; }
           setCarParts(node, { core, parts });
+        }
+        /* A player's car also carries its upgrade parts, one object per slot and level (three/actors.js THE UPGRADES ON THE CAR). */
+        const ups = Array.isArray(node.userData.ups) ? node.userData.ups : [];
+        if (ups.length) {
+          const u = {};
+          for (const g of ups) { const n = gltf.scene.getObjectByName(`${name}+${g}`); if (n) u[g] = n; }
+          setCarUps(node, u);
         }
       }
       resolve(Object.keys(out).length === CAR_MODEL_IDS.length ? out : null);
