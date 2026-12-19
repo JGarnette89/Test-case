@@ -56,6 +56,7 @@ const EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with
 /* The fog's colour and strength at each time are daynight.js HAZE: darker than the ground of its own time, by day, at dusk and by night (slice 24, 27) [invented, for Jay]. */
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const AMBER = "#F2B84B";
+const RACE_Y = 180;   // the rival race's line, px from the top [invented, for Jay: under the ghost's readout (GAP_Y to GAP_Y + 24) and the pace word (164)]
 const GAP_Y = 150;   // the ghost's readout, px from the top [invented, for Jay: clear of the score, the chain's word and the test drive's line, which never shows with a ghost]
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
@@ -444,7 +445,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
 }
 
 /* THE RIVAL RACE ON SCREEN (race.js): `rs` the race state, `view` raceView's answer (null when no race is on), `t` the world clock. The moment a challenger comes past and the result are a
-   banner in the middle of the screen; the race itself a line under the score, in the test drive's place (a test drive has no races), with a dot in the challenger's own colour. */
+   banner in the middle of the screen; the race itself a line under the score at RACE_Y, with a dot in the challenger's own colour. */
 function drawRace(ctx, size, rs, view, t) {
   const colourOf = (name) => RIVALS.find((r) => r.name === name)?.colour ?? "#ff3b3b";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -453,9 +454,9 @@ function drawRace(ctx, size, rs, view, t) {
     const say = `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;
     ctx.font = `700 15px ${FONT}`;
     const bw = ctx.measureText(say).width + 44, x = (size.w - bw) / 2;
-    ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, 136, bw, 26, 13); ctx.fill();
-    ctx.fillStyle = colourOf(view.name); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, 149, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, size.w / 2 + 10, 149);
+    ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, RACE_Y, bw, 26, 13); ctx.fill();
+    ctx.fillStyle = colourOf(view.name); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, RACE_Y + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, size.w / 2 + 10, RACE_Y + 13);
   }
   const show = rs.show;
   if (!show) { ctx.textBaseline = "top"; return; }
