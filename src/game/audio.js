@@ -69,7 +69,7 @@ export function playHorn(c, dest, horn, at = c.currentTime) {
 export function carSound(car) {
   const voice = voiceOf(car);
   const speeds = voice ? gearSpeeds(voice, car.top) : null;
-  let eng = newEngine(), g = null, lastHonk, dead = false, gone = false, pausedNow = false;
+  let eng = newEngine(), g = null, lastHonk, lastBump, dead = false, gone = false, pausedNow = false;
   const r = {
     level() { if (g) g.master.gain.setTargetAtTime(muted || pausedNow ? 0 : 1, g.c.currentTime, 0.04); },
     toggleMute() { return setMuted(!muted); },
@@ -78,12 +78,15 @@ export function carSound(car) {
       if (gone) return;
       const honked = lastHonk !== undefined && s.honkAt != null && s.honkAt !== lastHonk;   // the first frame only learns the honk the run started with
       lastHonk = s.honkAt ?? null;
+      const bumped = lastBump !== undefined && s.bumpAt != null && s.bumpAt !== lastBump;   // a wheel into a pothole (potholes.js)
+      lastBump = s.bumpAt ?? null;
       const c = audioContext(false);
       if (!c || c.state !== "running") return;
       if (!g) build(c);
       const now = c.currentTime, dt = clamp(s.dt ?? 0, 0, 0.1);
       if (!!s.paused !== pausedNow) { pausedNow = !!s.paused; r.level(); }
       if (honked && !s.paused && !s.ended && voice) playHorn(c, g.master, voice.horn);
+      if (bumped && !s.paused && !s.ended) thump(c);
       if (!voice || dead || s.paused) return;
       if (s.ended) {   // the crash: the engine winds down and dies
         dead = true;
@@ -128,6 +131,16 @@ export function carSound(car) {
       setTimeout(() => { for (const n of g.loops) { try { n.stop(); } catch { /* gone already */ } } try { master.disconnect(); } catch { /* gone already */ } }, 400);
     },
   };
+  /* A POTHOLE'S THUMP (potholes.js): a short low knock, a burst of noise through a low pass with a falling tone under it [invented, for Jay]. */
+  function thump(c) {
+    const t = c.currentTime, src = c.createBufferSource(), lp = c.createBiquadFilter(), env = c.createGain(), o = c.createOscillator(), og = c.createGain();
+    src.buffer = noise(c); lp.type = "lowpass"; lp.frequency.value = 260; lp.Q.value = 1.2;
+    env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(0.9, t + 0.008); env.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    o.type = "sine"; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+    og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(0.7, t + 0.006); og.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    src.connect(lp); lp.connect(env); env.connect(g.master); o.connect(og); og.connect(g.master);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.25); o.start(t); o.stop(t + 0.22);
+  }
   /* The blow-off valve's hiss; with `flutter` (Tuner up) it chatters as it lets go. */
   function hiss(c, amount, flutter) {
     const src = c.createBufferSource(), bp = c.createBiquadFilter(), env = c.createGain(), t = c.currentTime;

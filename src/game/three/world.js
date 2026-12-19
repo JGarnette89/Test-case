@@ -12,6 +12,7 @@ import { lightAt, arrowAt, movementLight } from "../../sim/signal.js";
 import { signalMast } from "./signals.js";
 import * as TX from "./textures.js";
 import { buildSurroundings } from "./surroundings.js";
+import { HALF_LEN as POT_LEN, HALF_WID as POT_WID } from "../potholes.js";
 
 export const CURB_H = 0.15;             // sidewalks are raised 0.15 m with a curb face [the spec's]
 const Y_JUNCTION = 0.012, Y_PAINT = 0.024;   // layers above the road, against z-fighting [instrument]
@@ -99,6 +100,31 @@ export function landOf(sc, roads, b) {
     return (fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy)) - LAND_DROP;
   };
   return { at, drawn, x0, y0, cell, nx, ny, h };
+}
+
+/* POTHOLES (game/potholes.js; Jay, 18 December): each a dark hole in a broken grey rim, an ellipse POT_LEN along the road by POT_WID across, lying on the road at its grade POT_LIFT over its surface (the road's
+   own lines lie 0.012 and 0.024 over it) and drawn in front of it by the depth test's offset. One mesh for all of them. Answers how many. */
+export const POT_LIFT = 0.045, POT_SEGS = 18, POT_INNER = 0.72;   // [invented, for the look; POT_LIFT clear of the road's top line at 0.024 even where the road bends up under it]
+function potholesOf(list, add) {
+  if (!list.length) return 0;
+  const pos = [], col = [], rim = new THREE.Color(0xb9b2a4), hole = new THREE.Color(0x0c0c0e);
+  for (const p of list) {
+    const c = Math.cos(p.h), sn = Math.sin(p.h), g = p.g ?? 0;
+    const at = (k, th, lift) => { const a = POT_LEN * k * Math.cos(th) * (1 + 0.12 * Math.sin(3 * th + p.s)), b = POT_WID * k * Math.sin(th) * (1 + 0.1 * Math.cos(5 * th + p.s)); return [p.x + a * c - b * sn, p.z + g * a + lift, p.y + a * sn + b * c]; };   // a ragged edge, the same every time
+    for (let i = 0; i < POT_SEGS; i++) {
+      const t0 = (i / POT_SEGS) * Math.PI * 2, t1 = ((i + 1) / POT_SEGS) * Math.PI * 2;
+      for (const [k0, k1, colr, lift] of [[POT_INNER, 1, rim, POT_LIFT], [0, POT_INNER, hole, POT_LIFT + 0.002]]) {
+        const A = at(k0, t0, lift), B = at(k1, t0, lift), C = at(k1, t1, lift), D = at(k0, t1, lift);
+        for (const v of k0 === 0 ? [A, C, B] : [A, B, C, A, C, D]) { pos.push(...v); col.push(colr.r, colr.g, colr.b); }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
+  m.receiveShadow = true; m.userData = { kind: "pothole", n: list.length };
+  add(m);
+  return list.length;
 }
 
 export function buildWorld(sc, opts = {}) {
@@ -308,6 +334,7 @@ export function buildWorld(sc, opts = {}) {
   /* The slice 16 scatter of random trees is gone: the frontage below places trees with the lots (they would have stood inside a house). */
 
   /* ---- the world around the road (slice 18): the road ends gone on, the frontage, the corners; drawing only, seeded by the map ---- */
+  world.potholes = potholesOf(sc.potholes ?? [], add);
   world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
   add(world.surroundings.group);
 
