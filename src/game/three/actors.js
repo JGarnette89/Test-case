@@ -64,8 +64,8 @@ export const TRAFFIC_PALETTE = ["#8e1b22", "#1d3557", "#2d5a3d", "#c9b98a", "#8d
 export const PLAYER_PAINT = "#f4f4f2";
 const idHash = (a) => { const s = String(a.id ?? a.n ?? 0); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
 /* The player keeps theirs and a wreck keeps its hazard flash (both carry meaning); every other car is painted from the palette. A rival's own colour (sim/rivals.js; Brenda's is a pale pink) is not used: the game strips rivals' names, so the colour would be an anonymous pale car beside the player. */
-/* A reckless driver (game/hothead.js) is painted HOT_PAINT, so it can be told from the traffic it weaves through; a wreck still flashes first. */
-export const paintOf = (a) => (a.player || a.crashed ? a.colour ?? PLAYER_PAINT : a.hot ? HOT_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
+/* A reckless driver (game/hothead.js) is painted HOT_PAINT, so it can be told from the traffic it weaves through, and a challenger (game/race.js) their own colour (sim/rivals.js); a wreck still flashes first. */
+export const paintOf = (a) => (a.player || a.crashed ? a.colour ?? PLAYER_PAINT : a.hot ? a.colour ?? HOT_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
 
 /* THE BLENDER RIG (Jay, 14 December: "Model the truck"). The rig's tractor ("rigcab") and trailer can be drawn from a model made in Blender (tools/blender/build_rig.py ->
    src/game/three/models/rig.glb, loaded in the browser by rigmodel.js) in place of the boxes below. The model is built to rig.js RIG's own sizes, its origin at the centre on the

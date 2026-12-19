@@ -895,7 +895,7 @@ export default function Game() {
       const cond = endless ? conditionsFor(endSeed, condLock) : null;   // the run's conditions, read from the clock and the date now (conditions.js)
       const spec = tunedCar(car, upsOf(upgrades, car));   // the car as upgraded (upgrades.js); a stock car is cars.js's own and the run is as it was
       const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, cond, reckless: true, spec, pace: true }) : null;
-      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, cond, reckless: true, spec, pace: true })) : newEndless(endSeed, { car, sections: true, cond, reckless: true, spec, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, cond, reckless: true, race: true, spec, pace: true })) : newEndless(endSeed, { car, sections: true, cond, reckless: true, race: true, spec, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");
