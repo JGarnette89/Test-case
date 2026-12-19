@@ -116,7 +116,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       actors = newActors(scene); actors.time = time;
       beams = newBeams(scene);
     },
-    /* p = { size: { w, h }, k, cam: { x, y, z }, rot, offset, actors, t, lights, beams }; with `low` = { heading, fogNear, fogFar } (slice 30) the frame is the low perspective camera at the car `cam`, and the haze is the car's own.
+    /* p = { size: { w, h }, k, cam: { x, y, z }, rot, offset, actors, t, lights, beams, ghost }; with `low` = { heading, fogNear, fogFar } (slice 30) the frame is the low perspective camera at the car `cam`, and the haze is the car's own.
        With `low.raster` as well, the frame is NIGHT RASTER (nightraster/post.js): the world dressed once, the light trails, and the scene drawn small, hazed in steps and blown up; three's own fog is
        pushed out of the way because the pass does the haze. Where the pass cannot be compiled the frame is drawn as before. */
     frame(p) {
@@ -143,7 +143,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       /* SLICE 35: the cues turn with the camera (its right, in three's frame) and the lamps read the time of day */
       const e = (low ? lowCamera : camera).matrixWorld.elements;
       actors.time = time; actors.right = [e[0], e[1], e[2]];
-      updateActors(actors, p.actors, p.t);
+      updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t);   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null); else updateBeams(beams, null, [], 0, p.cam);
       setLights(world, p.t, p.lights);
