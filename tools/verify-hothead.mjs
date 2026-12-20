@@ -9,7 +9,7 @@
      3. NEVER THE PLAYER: a lunge never takes the player's car as the car it ignores, and none starts within the fair zone ahead of the
         player (closer than max(ZONE_S x the player's speed, ZONE_MIN), and not behind them).
      4. WRECKS AT MID WAVES: over the same runs, the swimmer bot driving, a hothead is in a crash between two other cars on most runs.
-        Measured 16 December: 5 of 5 runs that lasted, 1 of 6 at wave 3 [M]. Held at 3 of 6.
+        Measured 16 December: 5 of 5 runs that lasted, 1 of 6 at wave 3 [M]. Held at 3 of 6. 20 December, with the joins fixed and LUNGE_SPAN 300: 4 of 6 [M].
      5. THE LINKS, on the chain's own code (the swimmer queues behind a wreck and is seldom faster than a hothead, so a run seldom
         shows them): a real pass from a run, the car passed made a hothead, is logged smoked, adds LINK_SMOKED and pops SMOKED; the same
         pass of a crashed hothead, or with `reckless` off, does not. A wreck going from ahead to behind beside the player's line within
@@ -35,6 +35,7 @@
         and the shoulder open to it, only after STUCK_S slow and not changing lane; in a jam made beside a shoulder patch it pulls out, gets
         past the car holding it up and back in without a crash (measured 4 of 5 [M]; held at 4), never under the player's nose; a lane
         car behind it lets it in when it waits at the end, the player never has to, and the player behind gets PLAYER_S at their speed.
+   Sabotaged 20 December: hotBehind holding a warning past HOLD failed 6 ("gone after").
    Sabotaged once each (17 December): WIDE off failed 8 (0 of 42); stuck counted mid lane change failed 9's first; planSkirt never
    planning and skirtYields never yielding failed 9's jams and its yield check; the player's PLAYER_S dropped failed 9's last.
    Usage: node tools/verify-hothead.mjs
@@ -181,7 +182,9 @@ const FAST = 0.95;   // of the car's top: a player near flat out, as Jay drives 
       }
       const b = hotBehind(w, prev);
       if (b) H[b.id] ??= { past: false };
-      if (!held && prev && !hotBehind(w) && b) held = { w, prev };
+      /* REVISED 20 December 2026: the case is one where the car does not qualify at HOLD on either. The check moves the clock and not the cars, and the clock alone moves a car part way through a
+         lane change (sim/crossing.js poseOf), so a car out of the warning for a moment there could qualify again at the later time, and "gone after" then read the car's own warning as the held one. */
+      if (!held && prev && !hotBehind(w) && b && !hotBehind({ ...w, t: prev.at + HOT.HOLD + 0.1 })) held = { w, prev };
       prev = b;
     } });
     for (const [id, h] of Object.entries(H)) { warned++; if (h.past) passed++; notes.push(`${seed}:${id} ${h.past ? "past" : "not past"}`); }

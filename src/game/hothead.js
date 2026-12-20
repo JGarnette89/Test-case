@@ -51,7 +51,10 @@ export const HOT = Object.freeze({
   ZONE_S: 2.0, ZONE_MIN: 40, BEHIND: 60,
   /* THE LUNGE (sim/lanechange.js attempt): after WAIT s in the lunge zone, WAIT drawn between WAIT_MIN and WAIT_MAX for each hothead and again after each lunge, a hothead changes lanes into a car
      beside them. The lunge zone is the fair zone's near edge to LUNGE_SPAN m past it: far enough off to stop or steer for, near enough to see happen [invented, for Jay; tuned in verify-hothead]. */
-  WAIT_MIN: 1, WAIT_MAX: 4, LUNGE_SPAN: 250,
+  /* LUNGE_SPAN 250 to 300 (20 December): once the lanes added where the road widens became road (sim/drive.js widened, 18 December), cars no longer stalled at the joins, and the
+     wrecks that the stalls had made went with them: 2 of 6 runs with a hothead wreck at wave 6, against 4 of 6 at 250 before. At 300, 4 of 6 again (8 crashes); 350 made 5 of 6, with two
+     more runs ending in the player's own crash [M, verify-hothead section 4]. */
+  WAIT_MIN: 1, WAIT_MAX: 4, LUNGE_SPAN: 300,
   /* THE CHASE (Jay, having played it, 16 December: the warning shows "but it has yet to pass me and tends to just disappear after a few seconds"): one behind the player wants at least the
      player's speed plus CHASE, so it comes up and past; ahead of them, its own speed again. Before this the one behind wanted only its own speed, which a player near their car's top outran,
      and in traffic it came up to the player's speed and sat there [M, 16 December: of 16 warnings over waves 3 and 6, the swimmer driving, 3 ended with the car past, 10 with it no faster than the
@@ -90,8 +93,8 @@ export function relOf(world, pl, o) {
   return { along: dx * Math.cos(h) + dy * Math.sin(h), across: -dx * Math.sin(h) + dy * Math.cos(h), turn: Math.abs((((Q.rot - P.rot) % 360) + 540) % 360 - 180) };
 }
 
-/* A car that may be made into one: an ordinary car of the traffic, driving, on the player's own way. */
-const usable = (a) => !a.player && !a.hot && !a.crash && !a.rival && !a.candidate && !a.parked && !a.offLane && !a.shadow && !a.shadowOf && !a.slide && (a.kind ?? "car") === "car" && a.n != null;
+/* A car that may be made into one (or into a challenger, race.js): an ordinary car of the traffic, driving, on the player's own way. */
+export const usable = (a) => !a.player && !a.hot && !a.crash && !a.rival && !a.candidate && !a.parked && !a.offLane && !a.shadow && !a.shadowOf && !a.slide && (a.kind ?? "car") === "car" && a.n != null;
 
 /* How long a hothead waits in the lunge zone before its `i`th lunge, from its own seed. */
 const waitFor = (world, a, i, cfg = HOT) => cfg.WAIT_MIN + (cfg.WAIT_MAX - cfg.WAIT_MIN) * rng((world.seed ?? 1) * 104729 + (a.n ?? 0) * 31 + i * 7 + 3)();
@@ -104,6 +107,9 @@ export function asHot(world, a, v, cfg = HOT) {
   return { ...out, v0: v, colour: HOT_PAINT, hot: { v, base: v, reads: 1, look: cfg.LOOK, settle: cfg.SETTLE, edge: cfg.EDGE, wide: cfg.WIDE, lunge: false, zoneT: 0, wait: waitFor(world, a, 0, cfg), stuck: 0, skirt: false }, dims: { ...VEHICLES.car, accel: cfg.ACCEL, lateral: cfg.LATERAL } };
 }
 
+/* STUCK: how long `a` has been held well under the speed `v` they want, not changing lane and not already on the shoulder; at STUCK_S they skirt it (sim/skirt.js). The challenger (race.js) reads it too. */
+export const stuckOf = (a, v, cfg = HOT) => (!a.lc && !a.skirt && (a.v ?? 0) < cfg.STUCK_SHARE * v ? (a.hot.stuck ?? 0) + DT : 0);
+
 /* ONE TICK, after the sim's: `es` the run before it, `world` after it, `wave` the wave now, `narrow` whether the player is in a narrow section. Returns { world, hotAt, hotN } (hotAt: when the next may
    be made; hotN: how many have been made). */
 export function hotTick(es, world, wave, narrow, cfg = HOT) {
@@ -113,7 +119,7 @@ export function hotTick(es, world, wave, narrow, cfg = HOT) {
   let hotAt = es.hotAt ?? es.t0 + cfg.FIRST, hotN = es.hotN ?? 0, changed = false;
   /* The ones on the road: misjudging inside the fair zone, judging truly everywhere else. A wrecked one is a wreck like any other. */
   let actors = world.actors.map((a) => {
-    if (!a.hot || a.crash) return a;
+    if (!a.hot || a.crash || a.race) return a;   // a challenger (race.js) is steered by the race, not here
     const r = relOf(world, pl, a), want = r.along > zoneNear || r.along < -cfg.BEHIND ? reads : 1;
     /* The lunge: the clock runs in the lunge zone; once it passes the wait the next change is a lunge; one begun starts the clock again with a new wait. */
     const inLunge = !narrow && r.along > zoneNear && r.along < zoneNear + cfg.LUNGE_SPAN;
@@ -123,14 +129,13 @@ export function hotTick(es, world, wave, narrow, cfg = HOT) {
     const lunge = inLunge && zoneT >= wait;
     /* The chase: behind the player, at least their speed plus CHASE; level with them or ahead, its own. */
     const base = a.hot.base ?? a.hot.v, v = r.along < 0 ? Math.max(base, vMe + cfg.CHASE) : base;
-    /* Stuck: held well under the speed they want, not changing lane and not already on the shoulder, long enough to skirt it. */
-    const stuck = !a.lc && !a.skirt && (a.v ?? 0) < cfg.STUCK_SHARE * v ? (a.hot.stuck ?? 0) + DT : 0;
+    const stuck = stuckOf(a, v, cfg);
     const hot = { ...a.hot, v, reads: want, zoneT, wait, lunges, lunge, stuck, skirt: stuck >= cfg.STUCK_S };
     changed = true;
     return { ...a, v0: v, hot };
   });
   /* A new one, if the wave allows another and it is time. */
-  const live = actors.filter((a) => a.hot && !a.crash).length;
+  const live = actors.filter((a) => a.hot && !a.crash && !a.race).length;
   if (!narrow && live < hotMax(wave, cfg) && world.t >= hotAt) {
     const [lo, hi] = hotN % 2 === 0 ? [-cfg.BAND_FAR, -cfg.BAND_NEAR] : [cfg.AHEAD_NEAR, cfg.AHEAD_FAR];
     const pick = actors.map((a) => (usable(a) ? { a, r: relOf(world, pl, a) } : null)).filter((c) => c && c.r.turn < 60 && c.r.along >= lo && c.r.along <= hi);
