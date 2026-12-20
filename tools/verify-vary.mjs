@@ -6,7 +6,7 @@
      1. DIFFERENT ROADS: over many seeds every lap is a drawn one (none falls back to the classic lap), the lane order, the interchange, the work zone, the hills and the shoulders differ between
         seeds, every lap has a narrow and a wide section, and the same seed draws the same road in another process (a seed can bring a road back).
      2. EVERY LAP KEEPS THE LOOP'S RULES: each loads with no lane capped, no closing or slip-road lane too long, no repeated point; hills no steeper than the classic lap's, level 0 at the
-        straights' ends and at the interchange; the work zone in a section of 3 lanes or more; potholes on each lap, and not the classic lap's.
+        near bend and at the interchange, the far bend level from end to end; real hills on every lap (Jay, 20 December, on the first build: "Not seeing much in the way of elevation changes up or down"); the work zone in a section of 3 lanes or more; potholes on each lap, and not the classic lap's.
      3. A RUN ON IT: a run with `vary` is on its seed's lap (its start road, the first section's lanes for wave 1), and a swimmer drives it for a minute and a half without leaving the road at the start
         and with the wave rising section by section. A run without `vary` is on the classic lap, exactly as before.
      4. THE WEATHER'S SPELLS: each spell a change, every weather one the season has, the same seed the same spells; a run with `sky` moves its car's grip and braking, the traffic's speed and gaps and
@@ -43,7 +43,8 @@ const on = (n) => want.length === 0 || want.includes(n);
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);   // [instrument]
 const MAX_GRADE = 0.085;          // the classic lap's steepest is about 8.3% [M: verify-hills]; a drawn hill no steeper [restated]
 const STRAIGHT = 7000, BEND = Math.PI * 600;   // m [restated: sections.js STRAIGHT, BEND_R]
-const ENDS = [0, STRAIGHT, STRAIGHT + BEND, 2 * STRAIGHT + BEND];
+const NEAR = [0, 2 * STRAIGHT + BEND];   // where the near bend meets the straights [restated]
+const LAP_CLIMB = 180, MEAN_CLIMB = 250;   // m climbed and fallen round a lap, at least on every lap and on average [Jay: "Not seeing much ... elevation"; the first build's laps averaged 123 m, the classic lap's is 388 (M, this check's own sum)]
 const NARROW = 3, WIDE = 6;       // [Jay, 16 December: "both wider and narrow sections"; restated]
 const SEASON_HAS = { winter: ["clear", "snow", "fog"], spring: ["clear", "rain", "fog"], summer: ["clear", "rain"], fall: ["clear", "rain", "fog"] };   // [restated: conditions.js ODDS]
 
@@ -85,7 +86,8 @@ if (on(2)) {
     if (L.ok === false || L.error || (L.warnings ?? []).some((w) => /lanes-capped|accel-too-long/.test(JSON.stringify(w)))) warned++;
     for (const r of map.roads) for (let i = 1; i < r.points.length; i++) if (Math.hypot(r.points[i].x - r.points[i - 1].x, r.points[i].y - r.points[i - 1].y) < 0.1) repeated++;
     for (const h of hillsOf(lay)) { const g = gradeOf(h); worst = Math.max(worst, g); if (!(g <= MAX_GRADE)) steep++; }
-    for (const u of ENDS) if (Math.abs(hillZ(u - 1, lay)) > 1e-9 || Math.abs(hillZ(u + 1, lay)) > 1e-9) notLevel++;
+    for (const u of NEAR) if (Math.abs(hillZ(u - 1, lay)) > 1e-9 || Math.abs(hillZ(u + 1, lay)) > 1e-9) notLevel++;
+    if (Math.abs(hillZ(STRAIGHT + 1, lay) - hillZ(STRAIGHT + BEND - 1, lay)) > 1e-9) notLevel++;
     for (const j of junctions(lay)) if ((j.kind === "exit" || j.kind === "entrance") && Math.abs(hillZ(j.u, lay)) > 1e-9) notLevel++;
     for (const z of zonesOf(lay)) { zoneLanes.push(z.lanes); if (z.lanes < 2) narrowZone++; }
     const ph = potholes(lay);
@@ -97,7 +99,11 @@ if (on(2)) {
   check(repeated === 0, `no road repeats a point (${repeated})`);
   console.log(`     case arose: ${SEEDS.slice(0, 12).reduce((a, s) => a + hillsOf(layoutOf(s)).length, 0)} hills; the steepest ${(worst * 100).toFixed(1)}%`);
   check(steep === 0, `no hill steeper than ${(MAX_GRADE * 100).toFixed(1)}% (${steep})`);
-  check(notLevel === 0, `level 0 where the bends meet the straights and at the interchange (${notLevel} places not)`);
+  check(notLevel === 0, `level 0 where the near bend meets the straights and at the interchange, and the far bend level end to end (${notLevel} places not)`);
+  const climbs = SEEDS.map((s) => hillsOf(layoutOf(s)).reduce((a, h) => a + Math.abs(h.rise), 0)), classicClimb = hillsOf(CLASSIC).reduce((a, h) => a + Math.abs(h.rise), 0);
+  const mean = climbs.reduce((a, b) => a + b, 0) / climbs.length, farUp = SEEDS.filter((s) => Math.abs(hillZ(STRAIGHT + 1, layoutOf(s))) > 1).length;
+  console.log(`     case arose: ${SEEDS.length} laps climb and fall ${Math.round(Math.min(...climbs))} to ${Math.round(Math.max(...climbs))} m, ${Math.round(mean)} m on average (the classic lap ${classicClimb} m); ${farUp} take the far bend off 0 m`);
+  check(Math.min(...climbs) >= LAP_CLIMB && mean >= MEAN_CLIMB, `every lap climbs and falls ${LAP_CLIMB} m or more, ${MEAN_CLIMB} m on average`);
   console.log(`     case arose: work zones with ${zoneLanes.join(", ")} lanes open`);
   check(narrowZone === 0, "every work zone leaves two lanes open or more");
   check(holes > 12 * 10, `potholes on every lap (${holes} on 12 laps)`);

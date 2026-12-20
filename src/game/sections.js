@@ -123,6 +123,9 @@ export const HILLS = [
   { at: 13850, length: 800, to: 0 },
 ];
 export const SAG_R = 800, CREST_R = 4800;   // m: the vertical curves' radii [invented: CREST_R the sight rule's, with room; SAG_R tight enough to feel, about 0.08 g at 110 km/h]
+/* THE FAR BEND'S LEVEL (20 December, for the varied laps: Jay, "Not seeing much in the way of elevation changes up or down"): the far bend may be at whatever level the road has climbed or fallen to, held from end
+   to end, so a lap's hills need not come back to 0 m there; the near bend, where the lap starts, and the interchange stay at 0. The classic lap's far bend is at 0 either way. */
+export const FAR_BEND_LEVEL = true;
 export const LEVEL = 150;          // m kept level either side of a junction and at a bend's ends [invented]
 export const SIGHT_OBJECT = 1.0;   // m: the height of a stopped car that must show over a crest [invented: a car's roof is about 1.4 m; its rear window and lights lower]
 /* THE CLASSIC LAYOUT: the loop as every run drove it until 20 December, the numbers above. Every function here takes a layout and defaults to this one, so a check or a run that names none gets exactly this road
@@ -223,7 +226,9 @@ export function sectionsLoop(lay = CLASSIC) {
     for (const j of J) { const d = wrap(j.u - h.at); if (d < h.length + LEVEL || d > LAP - LEVEL) throw new Error(`sections: the hill at u ${h.at} is within ${LEVEL} m of the ${j.kind} at u ${wrap(j.u)}`); }
   }
   for (const j of J) if ((j.kind === "exit" || j.kind === "entrance") && Math.abs(hillZ(j.u, lay)) > 1e-9) throw new Error(`sections: the ${j.kind} at u ${wrap(j.u)} is not at 0 m (its ramp is level at 0)`);
-  for (const u of [0, STRAIGHT, STRAIGHT + Math.PI * BEND_R, 2 * STRAIGHT + Math.PI * BEND_R]) if (Math.abs(hillZ(u - 1, lay)) > 1e-9 || Math.abs(hillZ(u + 1, lay)) > 1e-9) throw new Error(`sections: the road is not at 0 m where a bend meets a straight (u ${u.toFixed(0)})`);
+  /* the near bend, where the lap starts, is at 0 m; the far bend at the level the road is at there (FAR_BEND_LEVEL), the same at both its ends: no hill is on a bend */
+  for (const u of [0, 2 * STRAIGHT + Math.PI * BEND_R]) if (Math.abs(hillZ(u - 1, lay)) > 1e-9 || Math.abs(hillZ(u + 1, lay)) > 1e-9) throw new Error(`sections: the road is not at 0 m where the near bend meets a straight (u ${u.toFixed(0)})`);
+  if (Math.abs(hillZ(STRAIGHT + 1, lay) - hillZ(STRAIGHT + Math.PI * BEND_R - 1, lay)) > 1e-9 || (!FAR_BEND_LEVEL && Math.abs(hillZ(STRAIGHT + 1, lay)) > 1e-9)) throw new Error("sections: the far bend is not level from end to end, or not at 0 m");
   J.forEach((j, i) => {
     const a = j.u, b = i + 1 < J.length ? J[i + 1].u : J[0].u + LAP;
     if (!lineAt(a).straight) throw new Error(`sections: a ${j.kind} at u ${a} is on a bend; every junction is on a straight`);
@@ -294,7 +299,7 @@ export function sectionsStartRoad(lay = CLASSIC) {
    Every number in VARY [invented, for Jay].
    ===================================================================== */
 export const VARY = Object.freeze({
-  count: 8,                 // sections a lap, as the classic lap
+  count: 7,                 // sections a lap (the classic lap's 8 left too little level road between junctions for big hills)
   startLanes: [2, 5],       // lanes the first section may have
   maxDrop: 2,               // lanes dropped at one change of section (each drop takes DROP_ROAD m of road)
   narrow: 3, wide: 6,       // every lap has a section this narrow or narrower and one this wide or wider (Jay, 16 December: "both wider and narrow sections")
@@ -304,12 +309,12 @@ export const VARY = Object.freeze({
   exitAfterAdd: 1100,       // m from an add to the exit after it (the 18 December move of INTERCHANGES: room for fast traffic to change lanes)
   zoneAfterAdd: 800,        // m from an add to a work zone's closing: a lane just opened is not closed at once
   zone: [1850, 2300],       // m from a work zone's closing to where its lane opens again: its lane open ZONE_OPEN m and its taper must lie in the first half of that road (map/load.js accel-too-long)
-  hill: [600, 1200],        // m a hill's length
+  hill: [600, 1500],        // m a hill's length
   grade: 0.08,              // the steepest steady grade, as the classic lap's (about 8%: tools/verify-hills.mjs)
-  levels: [-45, 85],        // m the road's level stays between
-  minRise: 15,              // m a hill climbs or falls at least, so it can be seen
+  levels: [-60, 100],        // m the road's level stays between
+  minRise: 25,              // m a hill climbs or falls at least, so it can be seen
   hillGap: 100,             // m of level road between two hills on one stretch
-  hillsPer: 2,              // hills at most between two junctions
+  hillsPer: 3,              // hills at most between two junctions
   shoulder: [250, 350],     // m a shoulder patch's length
   shoulderEvery: 900,       // m of open road for each patch, about the classic lap's share
   clear: 150,               // m a patch keeps from a junction; on the right also RIGHT_CLEAR's own
@@ -381,7 +386,7 @@ function draft(rand, seed) {
     });
     const need = row.reduce((a, b, k) => a + gaps[k] + b.span, 0), slack = ends[r] - starts[r] - need;
     if (slack < 0) return null;
-    const w = row.map(() => rand() + 0.15), wEnd = rand() + 0.15, W = w.reduce((a, b) => a + b, 0) + wEnd;
+    const w = row.map(() => rand() ** 2 + 0.05), wEnd = rand() ** 2 + 0.05, W = w.reduce((a, b) => a + b, 0) + wEnd;   // uneven, so some stretches are long enough for big hills
     let x = starts[r];
     row.forEach((b, k) => {
       x += gaps[k] + (slack * w[k]) / W;
@@ -402,22 +407,22 @@ function draft(rand, seed) {
    those has two hills or more (a single one would have to climb nowhere), each climbing or falling VARY.minRise or more within what its length allows at VARY.grade. */
 function hillsFor(rand, J) {
   const out = [];
+  let run = [];   // the hills since the level was last 0: a run goes on round the far bend, which holds the level it is at (FAR_BEND_LEVEL)
   for (const [s0, s1] of STRAIGHTS) {
     const pts = J.filter((j) => j.u > s0 && j.u < s1);
     /* the free stretches, each { a, b, zeroAfter }: zeroAfter where the level must be back to 0 at its end */
     const free = [];
     let a = s0 + LEVEL;
     for (const j of pts) { free.push({ a, b: j.u - LEVEL, zeroAfter: j.kind === "exit" || j.kind === "entrance" }); a = j.u + LEVEL; }
-    free.push({ a, b: s1 - LEVEL, zeroAfter: true });
-    let run = [];
+    free.push({ a, b: s1 - LEVEL, zeroAfter: s1 === STRAIGHTS[1][1] });
     for (const f of free) {
       const room = f.b - f.a, can = Math.min(VARY.hillsPer, Math.floor((room + VARY.hillGap) / (VARY.hill[0] + VARY.hillGap)));
       if (can > 0) {
-        const n = can - (rand() < 0.3 ? 1 : 0);   // most stretches with room get their hills
+        const n = can;   // every stretch with room gets its hills (Jay, 20 December, on the first varied build: "Not seeing much in the way of elevation changes up or down")
         if (n > 0) {
           const lens = [];
           let left = room - (n - 1) * VARY.hillGap;
-          for (let k = 0; k < n; k++) { const most = Math.min(VARY.hill[1], left - (n - 1 - k) * VARY.hill[0]); const L = Math.round(between(rand, VARY.hill[0], Math.max(VARY.hill[0], most))); lens.push(L); left -= L; }
+          for (let k = 0; k < n; k++) { const most = Math.min(VARY.hill[1], left - (n - 1 - k) * VARY.hill[0]); const L = Math.round(between(rand, Math.max(VARY.hill[0], most * 0.75), Math.max(VARY.hill[0], most))); lens.push(L); left -= L; }
           let x = f.a + rand() * Math.max(0, left);
           for (const L of lens) { run.push({ at: Math.round(x), length: L }); x += L + VARY.hillGap; }
         }
@@ -436,6 +441,8 @@ function levelsFor(rand, run) {
     if (k === run.length - 1) { if (Math.abs(z) < 1e-9) break; out.push({ ...run[k], to: 0 }); break; }
     const back = R.slice(k + 1).reduce((p, q) => p + q, 0), lo = Math.max(VARY.levels[0], z - R[k], -back), hi = Math.min(VARY.levels[1], z + R[k], back);
     let to = null;
+    /* a big swing: most of what the hill can climb or fall, up or down, where the level can still get back to 0 by the stretch's end */
+    for (let t = 0; t < 12 && to == null; t++) { const up = z + R[k] * 0.8 <= hi && (rand() < 0.5 || z - R[k] * 0.8 < lo), d = R[k] * between(rand, 0.8, 1), c = Math.min(Math.floor(hi), Math.max(Math.ceil(lo), Math.round(up ? z + d : z - d))); if (Math.abs(c - z) >= VARY.minRise) to = c; }
     for (let t = 0; t < 12 && to == null; t++) { const c = Math.min(Math.floor(hi), Math.max(Math.ceil(lo), Math.round(between(rand, lo, hi)))); if (Math.abs(c - z) >= VARY.minRise) to = c; }
     if (to == null) continue;
     out.push({ ...run[k], to });

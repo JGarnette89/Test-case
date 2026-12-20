@@ -574,12 +574,12 @@ function gameScene(def) {
    cars.js), three short bars for speed, braking and handling (each scaled across all fifteen: cars.js barsOf), and that car's own best. Pure props, so a check renders it. */
 const BARS = [["speed", "SPD"], ["braking", "BRK"], ["handling", "HND"]];
 /* THE CONDITIONS (conditions.js; Jay, 17 December: "the road follows the real date and time", and a way for players to pick conditions): one button that says what the road will be, opening three rows,
-   time, season and weather, each "Real" or a value. With everything real it says what the clock and the date give now; the weather is each run's own draw, so it is not named. */
+   time, season and weather, each "Real" or a value. (20 December: the weather's Real reads "Changing", since that weather changes during the run: conditions.js skyPlan; Jay: "how do I lock weather to dynamic? I'm only seeing real or I choose".) With everything real it says what the clock and the date give now; the weather is each run's own draw, so it is not named. */
 const COND_ROWS = [["time", "Time", TIMES_OF_DAY], ["season", "Season", SEASONS], ["weather", "Weather", WEATHERS]];
 const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 export function ConditionsPicker({ lock = LOCK0, onLock, open = false, onOpen = () => {}, now = null }) {
   const L = cleanLock(lock), n = now ?? realNow();
-  const said = isReal(L) ? `real time (${n.time}, ${n.season})` : COND_ROWS.map(([k]) => (L[k] === REAL ? `real ${k}` : L[k])).join(", ");
+  const said = isReal(L) ? `real time (${n.time}, ${n.season})` : COND_ROWS.map(([k]) => (L[k] === REAL ? (k === "weather" ? "changing weather" : `real ${k}`) : L[k])).join(", ");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <button style={isReal(L) ? S.btnGhost : S.btn} onClick={() => onOpen(!open)} aria-expanded={open}>Conditions: {said}</button>
@@ -587,11 +587,11 @@ export function ConditionsPicker({ lock = LOCK0, onLock, open = false, onOpen = 
         <div key={k} style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
           <span style={{ width: 62, fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left" }}>{name.toUpperCase()}</span>
           {[REAL, ...values].map((v) => (
-            <button key={v} style={{ ...(L[k] === v ? S.btn : S.btnGhost), minHeight: 44, minWidth: 0, padding: "4px 8px", fontSize: 12, flex: "1 1 auto" }} aria-pressed={L[k] === v} onClick={() => onLock({ ...L, [k]: v })}>{v === REAL ? "Real" : cap(v)}</button>
+            <button key={v} style={{ ...(L[k] === v ? S.btn : S.btnGhost), minHeight: 44, minWidth: 0, padding: "4px 8px", fontSize: 12, flex: "1 1 auto" }} aria-pressed={L[k] === v} onClick={() => onLock({ ...L, [k]: v })}>{v === REAL ? (k === "weather" ? "Changing" : "Real") : cap(v)}</button>
           ))}
         </div>
       ))}
-      {open && <div style={{ ...S.dim, fontSize: 12 }}>Real follows this phone's clock and date. Real weather is drawn for each run, by the season. Snow and rain cut your grip and braking.</div>}
+      {open && <div style={{ ...S.dim, fontSize: 12 }}>Real follows this phone's clock and date. Changing weather is drawn for each run by the season and changes as you drive; pick one to keep it all run. Snow and rain cut your grip and braking.</div>}
     </div>
   );
 }
