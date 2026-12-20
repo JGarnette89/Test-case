@@ -38,6 +38,8 @@ import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CRED
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { pointsText, multText } from "./chain.js";
 import { ghostKeyOf, GHOST_ON_KEY, unpackGhost } from "./runghost.js";
+import { roadFromCode, roadFromSearch, roadOfRun, condOfRoad, dailyRoad, isDaily, shareUrl, shareText, keepRoadGhost, roadGhostKeyOf, roadWords, ROAD_GHOSTS_KEY } from "./seedrace.js";
+import { copyText } from "../copy.js";
 import { UNLOCKS_KEY, cleanUnlocks, emptyUnlocks, isOpen, openTierOf, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, MARKS, TEST_S, TEST_MULT, TRUCK_STARS, testWaveOf } from "./unlocks.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
 import { playerBall, playerArrow } from "./box.js";
@@ -596,7 +598,30 @@ export function ConditionsPicker({ lock = LOCK0, onLock, open = false, onOpen = 
   );
 }
 
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open = null, goal = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
+/* THE ROAD (seedrace.js; Jay, 20 December): a new road every run, or one road pinned: today's daily road, or one from a code a friend sent. A pinned road brings its own time and weather. */
+export function RoadPicker({ road = null, onRoad, today = dailyRoad() }) {
+  const [text, setText] = useState(""), [bad, setBad] = useState(false);
+  const take = () => { const r = roadFromCode(text); setBad(!r); if (r) { onRoad(r); setText(""); } };
+  if (road) return (
+    <div style={{ ...S.hint, display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+      <div>Road {road.code}{isDaily(road) ? ", today's daily road" : ""}: every run is on this road until you change it. {roadWords(road)}; it replaces Conditions.</div>
+      <button style={S.btnGhost} onClick={() => onRoad(null)}>New road every run</button>
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <button style={S.btnGhost} onClick={() => onRoad(today)}>Daily road · {today.code}</button>
+      <div style={{ display: "flex", gap: 6 }}>
+        <input value={text} onChange={(e) => { setText(e.target.value); setBad(false); }} onKeyDown={(e) => { if (e.key === "Enter") take(); }} placeholder="Road code from a friend" aria-label="Road code" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+          style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 16, padding: "0 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "inherit" }} />
+        <button style={{ ...S.btnGhost, minWidth: 0, padding: "0 14px" }} onClick={take}>Use</button>
+      </div>
+      {bad && <div style={{ ...S.dim, fontSize: 12 }}>That code isn't a road. It looks like 03NQK8N-84.</div>}
+    </div>
+  );
+}
+
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open = null, goal = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
   /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). With upgrades (upgrades.js; Jay, 7 December: "Having one fully upgraded car sitting beside a base
      looking one will encourage them to play both") the card shows the car as upgraded: its numbers and bars, its levels bought, and its picture (three/showroom.js thumbsOf) where there is one. */
   const cardOf = (id) => {
@@ -627,6 +652,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open
       {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
       {onLowCam && lowCam && onRaster && <button style={raster ? S.btn : S.btnGhost} onClick={() => onRaster(!raster)} aria-pressed={raster}>Look: {raster ? "Night Raster" : "smooth 3D"}</button>}
       {onCond && <ConditionsPicker lock={cond} onLock={onCond} open={condOpen} onOpen={onCondOpen} />}
+      {onRoad && <RoadPicker road={road} onRoad={onRoad} />}
       {TIERS.map((t, ti) => (
         <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>{t.name.toUpperCase()}{open && ti > 0 && !open(CAR_IDS.find((id) => CARS[id].tier === ti)) ? (goal?.tier === ti ? ` · LOCKED: ${pointsText(goal.best)} of ${pointsText(goal.mark)} with ${/^[AEIOU]/.test(goal.from) ? "an" : "a"} ${goal.from} car` : ` · LOCKED: ${pointsText(MARKS[ti])} with ${/^[AEIOU]/.test(TIERS[ti - 1].name) ? "an" : "a"} ${TIERS[ti - 1].name} car`) : ""}</div>
@@ -766,6 +792,24 @@ export default function Game() {
     return () => { off = true; };
   }, []);
   const pickGhostOn = (v) => { ghostOnRef.current = v; writeJSON(GHOST_ON_KEY, v).catch(() => {}); };
+  /* SEED RACES (seedrace.js; Jay, 20 December): `road` is the road pinned for the next runs (from a link, a typed code, the daily road or SAME ROAD), null for a new road every run. Each car keeps
+     its best ghost on each road it has raced (roadGhostsRef, by roadGhostKeyOf), read on mount; `lastRoad` is the road the run just built was on, for SAME ROAD and SHARE ROAD. */
+  const [road, setRoad] = useState(() => (typeof location !== "undefined" ? roadFromSearch(location.search) : null));
+  const [roadNote, setRoadNote] = useState(null);
+  const roadGhostsRef = useRef({}), lastRoadRef = useRef(null);
+  useEffect(() => {
+    let off = false;
+    readJSON(ROAD_GHOSTS_KEY, []).then((keys) => (Array.isArray(keys) ? keys : []).forEach((k) => readJSON(k, null).then((v) => { const g = v?.car ? unpackGhost(v, v.car) : null; if (!off && g) roadGhostsRef.current[k] = g; }).catch(() => {}))).catch(() => {});
+    return () => { off = true; };
+  }, []);
+  const roadGhostOf = (id, r) => (r ? roadGhostsRef.current[roadGhostKeyOf(id, r.code)] ?? null : null);
+  const shareRoad = (r, res) => {
+    if (!r) return;
+    const url = shareUrl(r), text = res ? shareText(r, kmOf(res.m), res.score) : `Try road ${r.code}.`;
+    const copy = () => copyText(`${text} ${url}`).then((how) => setRoadNote(how === "selected" ? `Copy this: ${url}` : "Link copied. Paste it to a friend.")).catch(() => setRoadNote(`Send this link: ${url}`));
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") navigator.share({ title: "Race my road", text, url }).then(() => setRoadNote(null)).catch((e) => (e?.name === "AbortError" ? null : copy()));
+    else copy();
+  };
   useEffect(() => { let off = false; readJSON(RASTER_KEY, true).then((v) => { if (!off && v === false) setRaster(false); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickRaster = (v) => { setRaster(v); writeJSON(RASTER_KEY, v).catch(() => {}); };
   /* THE TRUCK'S LOOK (14 December): the Blender model or the boxes, remembered; the model's loader is imported only here, in the browser, and only once the 3D look is possible. */
@@ -892,10 +936,12 @@ export default function Game() {
     let cancelled = false;
     const h = setTimeout(() => {
       const ti = testRef.current;   // a test drive (unlocks.js): held at its tier's gate wave, ended after TEST_S
-      const cond = endless ? conditionsFor(endSeed, condLock) : null;   // the run's conditions, read from the clock and the date now (conditions.js)
+      const pinned = endless && ti == null && road && road.seed === endSeed ? road : null;   // A PINNED ROAD (seedrace.js): its own conditions in place of the clock's
+      const cond = endless ? (pinned ? condOfRoad(pinned) : conditionsFor(endSeed, condLock)) : null;   // the run's conditions, read from the clock and the date now (conditions.js)
       const spec = tunedCar(car, upsOf(upgrades, car));   // the car as upgraded (upgrades.js); a stock car is cars.js's own and the run is as it was
       /* A DIFFERENT HIGHWAY EVERY RUN (sections.js layoutOf, `vary`) and WEATHER THAT CHANGES DURING THE RUN (conditions.js skyPlan, `sky`), unless the player locked the weather (Jay, 20 December) */
-      const sky = cond && cleanLock(condLock).weather === REAL ? skyPlan(endSeed, cond.season, cond.weather) : null;
+      const sky = pinned ? (pinned.sky ? skyPlan(endSeed, cond.season, cond.weather) : null) : cond && cleanLock(condLock).weather === REAL ? skyPlan(endSeed, cond.season, cond.weather) : null;
+      lastRoadRef.current = endless && ti == null ? roadOfRun(endSeed, cond, sky) : null;
       const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, vary: true, cond, sky, reckless: true, spec, pace: true }) : null;
       const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, vary: true, cond, sky, reckless: true, race: true, spec, pace: true })) : newEndless(endSeed, { car, sections: true, vary: true, cond, sky, reckless: true, race: true, spec, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
@@ -909,7 +955,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
-      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, looks: looksRef.current, onLooks: pickLooks, ghost: ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, onEnd: (v, run) => {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, onEnd: (v, run) => {
         /* THE RUN'S CREDITS (upgrades.js): every run's score earns them, a test drive's too. */
         const earned = creditsFor(v.score);
         bank(v.score);
@@ -924,6 +970,13 @@ export default function Game() {
           return;
         }
         setTestReady(true);
+        /* THE CAR'S BEST ON THIS ROAD (seedrace.js): kept when the run beats it, held at once so SAME ROAD races it, and stored with its key in the index (the oldest dropped past ROAD_GHOSTS). */
+        const rd = lastRoadRef.current, rpath = run?.ghost ?? null, rg = rd && rpath ? unpackGhost(rpath, car) : null, rkey = rd ? roadGhostKeyOf(car, rd.code) : null;
+        if (rg && !(roadGhostsRef.current[rkey]?.score >= v.score)) {
+          roadGhostsRef.current[rkey] = rg;
+          writeJSON(rkey, rpath).then(() => readJSON(ROAD_GHOSTS_KEY, [])).then((idx) => { const k = keepRoadGhost(idx, rkey); k.drop.forEach((d) => { delete roadGhostsRef.current[d]; Storage.remove(d).catch(() => {}); }); return writeJSON(ROAD_GHOSTS_KEY, k.index); }).catch(() => {});
+        }
+        v = { ...v, road: rd, roadBest: roadGhostsRef.current[rkey]?.score ?? null };
         const nb = betterBest(best, v.score);
         const opened = newlyOpen(openTierOf(bests, unlocks), openTierOf({ ...bests, [car]: nb }, unlocks));   // the best is the SCORE (slice 31, chain.js)
         /* THE STORED BEST IS READ AGAIN BEFORE IT IS WRITTEN (code review, 13 December): `best` is 0 when the read on mount failed, and a lower score then overwrote the real best. A read that fails now writes nothing. */
@@ -960,7 +1013,7 @@ export default function Game() {
   const total = stars.reduce((s, n) => s + (n ?? 0), 0);
   const isLast = ix >= plan.length - 1;
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
-  const playEndless = (id = car) => { testRef.current = null; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
+  const playEndless = (id = car, r = road) => { testRef.current = null; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setRoad(r); setRoadNote(null); setEndSeed(r ? r.seed : (Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
   /* THE TEST DRIVE of tier `ti` in car `id` (unlocks.js): the run is held at the tier's gate wave and ends after TEST_S; the last car stays the one the player chose. */
   /* PICKING A CAR opens its showcase (the truck, which has no upgrades, goes straight to its run). */
   const showcase = (id) => { if (isRig(id)) { playEndless(id); return; } testRef.current = null; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setPhase("showcase"); };
@@ -981,6 +1034,7 @@ export default function Game() {
       {phase === "title" && (
         <div style={S.card}>
           <div style={S.big}>{GAME_NAME}</div>
+          {road && <div style={S.hint}>Road {road.code} is ready to race{isDaily(road) ? " (today's daily road)" : ""}. Pick a car in Endless.</div>}
           <button style={S.btn} onClick={() => setPhase("carchoice")}><InfinityIcon size={18} /> Endless</button>
           <div style={S.dim}>Swim through the traffic until you crash. Endless is not graded as driving.</div>
           <div style={S.row} role="group" aria-label="Look">
@@ -1011,7 +1065,7 @@ export default function Game() {
 
       {phase === "showcase" && CARS[car] && <Showcase id={car} ups={upsOf(upgrades, car)} credits={credits} onBuy={(slot) => buyUp(car, slot)} onDrive={() => playEndless(car)} onBack={() => setPhase("carchoice")} gl={glOk === true} carLook={carModels} />}
 
-      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} goal={openFn ? nextGoal(bests, unlocks) : null} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
+      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} goal={openFn ? nextGoal(bests, unlocks) : null} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} road={road} onRoad={setRoad} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
@@ -1044,8 +1098,18 @@ export default function Game() {
           <div style={S.row}>
             <button style={S.btnGhost} onClick={() => setPhase("carchoice")}>Change car</button>
             {upgradable(car) && isOpen(car, bests, unlocks) && <button style={S.btnGhost} onClick={() => showcase(car)}><Wrench size={18} /> Upgrade</button>}
-            <button style={S.btn} onClick={() => playEndless(car)}><RotateCcw size={18} /> {endRes.test && !endRes.test.passed ? `Drive the ${CARS[car].name}` : "Again"}</button>
+            <button style={S.btn} onClick={() => playEndless(car)}><RotateCcw size={18} /> {endRes.test && !endRes.test.passed ? `Drive the ${CARS[car].name}` : road ? "Same road" : "Again"}</button>
           </div>
+          {/* SEED RACES (seedrace.js): race this road again with its ghost, send it to a friend, or go back to a new road every run. */}
+          {!endRes.test && endRes.road && (<>
+            <div style={S.dim}>Road {endRes.road.code}{isDaily(endRes.road) ? " (today's daily road)" : ""} · {roadWords(endRes.road)}{endRes.roadBest != null ? ` · your best here ${pointsText(endRes.roadBest)}` : ""}</div>
+            <div style={S.row}>
+              {!road && <button style={S.btnGhost} onClick={() => playEndless(car, endRes.road)}>Race this road again</button>}
+              <button style={S.btnGhost} onClick={() => shareRoad(endRes.road, endRes)}>Share this road</button>
+              {road && <button style={S.btnGhost} onClick={() => playEndless(car, null)}>New road</button>}
+            </div>
+            {roadNote && <div style={{ ...S.hint, wordBreak: "break-all" }}>{roadNote}</div>}
+          </>)}
         </div>
       )}
 
