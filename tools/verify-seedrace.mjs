@@ -68,11 +68,14 @@ console.log("\n4. the same road is the same run");
   const buildOn = (r) => { const cond = condOfRoad(r), sky = r.sky ? skyPlan(r.seed, cond.season, cond.weather) : null; return withLowCam(newEndless(r.seed, { car: DEFAULT_CAR, sections: true, vary: true, cond, sky, reckless: true, race: true, pace: true })); };
   const snap = (es) => ({ t: es.world.t, dist: es.dist, end: es.end, me: [es.me.s, es.me.v, es.me.off, es.me.route], cars: (es.world.actors ?? []).map((a) => [a.id, a.s, a.v, a.route]), cond: es.cond });
   const drive = (r) => { const marks = []; const end = runEndless(buildOn(r), swimmer({ car: CARS[DEFAULT_CAR] }), { maxS: 150, hook: (e) => { if (Math.round((e.world.t - e.t0) / 0.05) % 200 === 0) marks.push(snap(e)); } }); marks.push(snap(end)); return { marks, end }; };
-  const r = roadOf({ seed: 90210, time: "dusk", season: "fall", weather: "rain", sky: true });
-  const a = drive(r), b = drive(roadFromCode(r.code)), c = drive(roadOf({ ...r, seed: 90211 }));
-  const changes = skyPlan(r.seed, r.season, r.weather).spells.filter((s) => s.at <= (a.end.world.t - a.end.t0)).length - 1;
+  /* The first road from 90210 on whose run the swimmer outlasts a change of weather [instrument: the lap varies by seed, so how long the swimmer lasts does too; the assertions are the same for any road]. */
+  const changesIn = (r, run) => skyPlan(r.seed, r.season, r.weather).spells.filter((s) => s.at <= (run.end.world.t - run.end.t0)).length - 1;
+  let r = null, a = null;
+  for (let seed = 90210; seed < 90230 && !(a && changesIn(r, a) >= 1); seed++) { r = roadOf({ seed, time: "dusk", season: "fall", weather: "rain", sky: true }); a = drive(r); }
+  const b = drive(roadFromCode(r.code)), c = drive(roadOf({ ...r, seed: r.seed + 1000 }));
+  const changes = changesIn(r, a);
   ok(a.marks.length >= 3 && same(a.marks, b.marks), `the road's code driven the same way is the same run, every 10 s to its end (${a.marks.length} marks, ${(a.end.world.t - a.end.t0).toFixed(1)} s, ${Math.round(a.end.dist)} m, ${a.end.end?.why ?? "still going"})`);
-  ok(changes >= 1, `the weather changed during it (${changes} change${changes === 1 ? "" : "s"}), so the changes replay too`);
+  ok(changes >= 1, `the weather changed during it (${changes} change${changes === 1 ? "" : "s"} on road ${r.code}), so the changes replay too`);
   ok(!same(a.marks[0].cars, c.marks[0].cars), "another seed starts with other traffic");
   const es = buildOn(r);
   ok(roadOfRun(r.seed, es.cond, es.sky)?.code === r.code, `the run built on a road reads back as its code (${roadOfRun(r.seed, es.cond, es.sky)?.code})`);
