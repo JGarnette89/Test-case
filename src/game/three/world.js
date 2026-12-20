@@ -12,6 +12,7 @@ import { lightAt, arrowAt, movementLight } from "../../sim/signal.js";
 import { signalMast } from "./signals.js";
 import * as TX from "./textures.js";
 import { buildSurroundings } from "./surroundings.js";
+import { HALF_LEN as POT_LEN, HALF_WID as POT_WID } from "../potholes.js";
 
 export const CURB_H = 0.15;             // sidewalks are raised 0.15 m with a curb face [the spec's]
 const Y_JUNCTION = 0.012, Y_PAINT = 0.024;   // layers above the road, against z-fighting [instrument]
@@ -58,6 +59,74 @@ const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 
 export const LENS_ON = { red: 0xff3b2b, amber: 0xffb21c, green: 0x2fff8a }, LENS_OFF = 0.04;
 export const SIGNAL_LINE = { red: 0xff3b30, amber: 0xffa600, green: 0x2fd468 };   // a signal's stop line, in its light (draw.js LINE_LIT)
 
+/* THE LAND UNDER A ROAD THAT RISES AND DIPS (the hills, Jay 18 December 2026). A map with every road level keeps the one flat plane it always had (null here). Otherwise the land is
+   map/load.js groundFor's (the scene's `ground`: the smoothest surface that meets every road's centreline), with a ROAD BED stamped over it: flat at the road's own height across the
+   road and BED_EDGE m past its edge, then easing to the land over VERGE m, so the land never shows through a lane on a dip (groundFor pins only the nodes nearest the centreline, and on a
+   dip the nodes beside the road would sit above the road's outer lanes) and a road on a crest stands on an embankment, not in the air. [invented: every number here, for the look.]
+   Returns { at(x, y), x0, y0, cell, nx, ny, h } over the box `b`, the grid's corners on the scene's own 20 m grid when it has one. */
+export const LAND_CELL = 20, VERGE = 40, BED_EDGE = 2, LAND_DROP = 0.6;   // [instrument: rendering the 8% dips, 18 December] at 8 cm the grass showed through the road in a tight dip (the land's 20 m grid cut across it stood 15 cm over the outer lanes); at 60 cm it stays 37 cm under (verify-hills section 5)
+export function landOf(sc, roads, b) {
+  if (!roads.some((r) => (r.pts ?? []).some((q) => Math.abs(q.z ?? 0) > 0.05))) return null;
+  const cell = LAND_CELL, base = typeof sc.ground === "function" ? sc.ground : () => 0;
+  const x0 = Math.floor(b.x0 / cell) * cell, y0 = Math.floor(b.y0 / cell) * cell;
+  const nx = Math.ceil((b.x1 - x0) / cell) + 1, ny = Math.ceil((b.y1 - y0) / cell) + 1;
+  const h = new Float64Array(nx * ny), wt = new Float64Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = base(x0 + i * cell, y0 + j * cell);
+  const bed = new Float64Array(nx * ny), near = new Float64Array(nx * ny).fill(Infinity);
+  for (const r of roads) {
+    const pts = r.pts ?? [];
+    pts.forEach((c, k) => {
+      const l = r.left?.[k], rr = r.right?.[k], half = Math.max(l ? Math.hypot(l.x - c.x, l.y - c.y) : 3.6, rr ? Math.hypot(rr.x - c.x, rr.y - c.y) : 3.6);
+      const reach = half + BED_EDGE + VERGE, i0 = Math.max(0, Math.floor((c.x - reach - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((c.x + reach - x0) / cell));
+      const j0 = Math.max(0, Math.floor((c.y - reach - y0) / cell)), j1 = Math.min(ny - 1, Math.ceil((c.y + reach - y0) / cell));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(x0 + i * cell - c.x, y0 + j * cell - c.y), over = d - half - BED_EDGE;
+        const w = over <= 0 ? 1 : over >= VERGE ? 0 : 1 - (over / VERGE) ** 2 * (3 - 2 * over / VERGE);   // smoothstep down over the verge
+        const v = j * nx + i;
+        if (w > wt[v] || (w === wt[v] && d < near[v])) { wt[v] = w; bed[v] = c.z ?? 0; near[v] = d; }   // the nearest centreline point's height (points 4 m apart: within 6 cm on a 3% grade)
+      }
+    });
+  }
+  for (let v = 0; v < h.length; v++) if (wt[v] > 0) h[v] += (bed[v] - h[v]) * wt[v];
+  const node = (i, j) => h[Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
+  const at = (x, y) => {
+    const u = (x - x0) / cell, v = (y - y0) / cell, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j;
+    return (node(i, j) * (1 - fx) + node(i + 1, j) * fx) * (1 - fy) + (node(i, j + 1) * (1 - fx) + node(i + 1, j + 1) * fx) * fy;
+  };
+  /* the drawn land's own height: the ground mesh's two triangles a cell (three's PlaneGeometry splits each from node (i, j + 1) to (i + 1, j)), LAND_DROP under the land */
+  const drawn = (x, y) => {
+    const u = (x - x0) / cell, v = (y - y0) / cell, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j;
+    const a = node(i, j), b = node(i + 1, j), c = node(i, j + 1), d = node(i + 1, j + 1);
+    return (fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy)) - LAND_DROP;
+  };
+  return { at, drawn, x0, y0, cell, nx, ny, h };
+}
+
+/* POTHOLES (game/potholes.js; Jay, 18 December): each a dark hole in a broken grey rim, an ellipse POT_LEN along the road by POT_WID across, lying on the road at its grade POT_LIFT over its surface (the road's
+   own lines lie 0.012 and 0.024 over it) and drawn in front of it by the depth test's offset. One mesh for all of them. Answers how many. */
+export const POT_LIFT = 0.045, POT_SEGS = 18, POT_INNER = 0.72;   // [invented, for the look; POT_LIFT clear of the road's top line at 0.024 even where the road bends up under it]
+function potholesOf(list, add) {
+  if (!list.length) return 0;
+  const pos = [], col = [], rim = new THREE.Color(0xb9b2a4), hole = new THREE.Color(0x0c0c0e);
+  for (const p of list) {
+    const c = Math.cos(p.h), sn = Math.sin(p.h), g = p.g ?? 0;
+    const at = (k, th, lift) => { const a = POT_LEN * k * Math.cos(th) * (1 + 0.12 * Math.sin(3 * th + p.s)), b = POT_WID * k * Math.sin(th) * (1 + 0.1 * Math.cos(5 * th + p.s)); return [p.x + a * c - b * sn, p.z + g * a + lift, p.y + a * sn + b * c]; };   // a ragged edge, the same every time
+    for (let i = 0; i < POT_SEGS; i++) {
+      const t0 = (i / POT_SEGS) * Math.PI * 2, t1 = ((i + 1) / POT_SEGS) * Math.PI * 2;
+      for (const [k0, k1, colr, lift] of [[POT_INNER, 1, rim, POT_LIFT], [0, POT_INNER, hole, POT_LIFT + 0.002]]) {
+        const A = at(k0, t0, lift), B = at(k1, t0, lift), C = at(k1, t1, lift), D = at(k0, t1, lift);
+        for (const v of k0 === 0 ? [A, C, B] : [A, B, C, A, C, D]) { pos.push(...v); col.push(colr.r, colr.g, colr.b); }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
+  m.receiveShadow = true; m.userData = { kind: "pothole", n: list.length };
+  add(m);
+  return list.length;
+}
+
 export function buildWorld(sc, opts = {}) {
   const group = new THREE.Group(), world = { group, roads: [], junctions: [], heads: [], sigLines: [], sidewalks: [], props: [], trees: [], signs: [], stats: {} };
   const texAsphalt = TX.asphalt(), texConcrete = TX.concrete(), texGrass = TX.grass();
@@ -84,7 +153,17 @@ export function buildWorld(sc, opts = {}) {
   for (const r of roads) for (const q of [...r.left, ...r.right]) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; zLow = Math.min(zLow, q.z ?? 0); }
   if (!isFinite(x0)) { x0 = y0 = -50; x1 = y1 = 50; }
   const MARGIN = 400;
-  { const g = new THREE.PlaneGeometry(x1 - x0 + 2 * MARGIN, y1 - y0 + 2 * MARGIN); g.rotateX(-Math.PI / 2);
+  const land = landOf(sc, roads, { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN });
+  world.groundAt = land ? land.at : () => zLow; world.land = !!land;
+  if (land) {
+    /* THE LAND FOLLOWS THE ROAD (the hills, Jay 18 December): a ground mesh with a corner on every node of landOf's grid, LAND_DROP under its height so the road stays on top */
+    const { nx, ny, cell, h } = land, W = (nx - 1) * cell, D = (ny - 1) * cell, g = new THREE.PlaneGeometry(W, D, nx - 1, ny - 1); g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position, u = g.attributes.uv;
+    /* PlaneGeometry's vertices run row by row from its -z (the sim's -y) edge after the turn, x from -W/2: vertex (i, j) is node (i, j) */
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = j * nx + i; pos.setY(v, h[v] - LAND_DROP); u.setXY(v, (i * cell) / 4, ((ny - 1 - j) * cell) / 4); }
+    g.computeVertexNormals();
+    const m = add(mesh(g, mat.ground, { kind: "ground" })); m.position.set(land.x0 + W / 2, 0, land.y0 + D / 2);
+  } else { const g = new THREE.PlaneGeometry(x1 - x0 + 2 * MARGIN, y1 - y0 + 2 * MARGIN); g.rotateX(-Math.PI / 2);
     const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * (x1 - x0 + 2 * MARGIN) / 4, u.getY(i) * (y1 - y0 + 2 * MARGIN) / 4);
     const m = add(mesh(g, mat.ground, { kind: "ground" })); m.position.set((x0 + x1) / 2, zLow - 0.05, (y0 + y1) / 2); }
   /* the textures tile by world metres: asphalt every 9 m, concrete every 3, grass every 4 */
@@ -255,7 +334,8 @@ export function buildWorld(sc, opts = {}) {
   /* The slice 16 scatter of random trees is gone: the frontage below places trees with the lots (they would have stood inside a house). */
 
   /* ---- the world around the road (slice 18): the road ends gone on, the frontage, the corners; drawing only, seeded by the map ---- */
-  world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add }, opts);
+  world.potholes = potholesOf(sc.potholes ?? [], add);
+  world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
   add(world.surroundings.group);
 
   world.extent = { x0, y0, x1, y1 };

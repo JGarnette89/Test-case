@@ -451,8 +451,13 @@ export function updateActors(A, actors, t, limit = actors.length) {
     e.unseen = 0;
     const r = e.root;
     r.visible = true;
-    r.position.set(a.x, (a.z ?? 0), a.y);
-    r.rotation.y = -(a.heading * Math.PI) / 180;
+    /* ON THE HILLS (Jay, 18 December; A.groundAt is three/world.js world.groundAt where the land is not flat): a car pitches with the road under it, nose to tail, and a wreck sliding
+       off its lane rides the land (sim/wreck.js keeps the height it crashed at). Where the land is flat, exactly as before. */
+    const G = A.groundAt, hd = (a.heading * Math.PI) / 180;
+    r.position.set(a.x, G && wrecked ? G(a.x, a.y) : (a.z ?? 0), a.y);
+    r.rotation.order = "YZX";
+    r.rotation.y = -hd;
+    if (G && !a.ped) { const half = (a.length ?? CAR.length) / 2, cx = Math.cos(hd) * half, cy = Math.sin(hd) * half; r.rotation.z = Math.atan2(G(a.x + cx, a.y + cy) - G(a.x - cx, a.y - cy), 2 * half); } else r.rotation.z = 0;
     if (a.ped) poseOfPerson(e, a, t);
     else {
       /* the car's velocity on the road, from frame to frame, kept from before a crash (the debris carries it) */

@@ -70,7 +70,7 @@ export function dressWorld(world, sc, time = "night") {
   const all = [...marks.eyes.map((q) => [q, NR.catEye]), ...marks.amber.map((q) => [q, NR.reflAmber]), ...marks.red.map((q) => [q, NR.reflRed])];
   if (L.markReach > 0) group.add(dots(all.map((e) => e[0]), (q, i) => all[i][1], MARK_PX, (q) => (q.z ?? 0) + LIFT, L.markReach));
   const keep = stream(5), land = [...lights.streets.map((q) => [q, NR.sodium]), ...lights.farms.map((q) => [q, NR.farm])].filter(() => keep() < L.landLights);
-  if (land.length) group.add(dots(land.map((e) => e[0]), (q, i) => land[i][1], LIGHT_PX, () => zLow - 0.05 + LIFT));
+  if (land.length) group.add(dots(land.map((e) => e[0]), (q, i) => land[i][1], LIGHT_PX, world.land ? (q) => world.groundAt(q.x, q.y) + LIFT : () => zLow - 0.05 + LIFT));   // on the land where it rises and dips (world.js landOf)
   group.userData.counts = { eyes: marks.eyes.length, amber: marks.amber.length, red: marks.red.length, streets: lights.streets.length, farms: lights.farms.length };
   group.userData.time = time; group.userData.markReach = L.markReach;
   world.group.add(group);

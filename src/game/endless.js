@@ -39,6 +39,7 @@ import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
 import { raceTick, newRaceState, RACE } from "./race.js";
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION } from "./sections.js";
+import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
 
@@ -221,7 +222,8 @@ export const behindFor = (sight) => Math.max(WINDOW_BEHIND, sight + BEHIND_PAST_
 export const withLowCam = (es) => {
   if (!es.car) return es;
   const sight = lowSightFor(es.car, es.cond?.weather ?? null, es.spec);
-  return { ...es, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) } };
+  /* POTHOLES (potholes.js) on the lane sections' loop: only here, where the 3D stage draws them */
+  return { ...es, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) }, ...(es.sections ? { potholes: potholes(), holes: { in: [], n: 0, at: null, wheels: 0 } } : {}) };
 };
 
 /* ON THE PAVED ROAD, as the sim's own grass judges it with the real position on (drive.js, DECISIONS 10.67): within the route's own road edges (half a lane of slack, as player.js; the shoulder
@@ -261,6 +263,13 @@ export function enTick(es, inp) {
   const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(myCar, es.me.v ?? 0, shaped), DT) : 0;
   let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(myCar, es.me.v ?? 0) : {}), ...(es.car ? { strafe } : {}) }, es.world, DT);
   /* THE HORN: the target is asked of the world as it stands before the tick, as the sim's own playerHonk is. */
+  /* POTHOLES (potholes.js), where the run has them: a wheel that drops into one costs the car JOLT_DV before the sim steps it on, and the jolt's time is kept for the picture and the sound. */
+  let holes = es.holes;
+  if (es.potholes) {
+    const hh = holeHits(es.potholes, driverPose(me, es.world.course), es.holes?.in);
+    if (hh.dropped) me = { ...me, v: Math.max(0, (me.v ?? 0) - JOLT_DV * hh.dropped) };
+    holes = { in: hh.now, n: (es.holes?.n ?? 0) + hh.dropped, at: hh.dropped ? es.world.t + DT : es.holes?.at ?? null, wheels: hh.dropped || (es.holes?.wheels ?? 0) };
+  }
   const tgt = inp.horn ? hornTargetOf(es.world, me) : null, ht = hornTick(es.horn ?? { n: HORN_MAX, acc: 0 }, DT, !!inp.horn, tgt);
   if (ht.honk) me = { ...me, honkAt: es.world.t, honkTo: tgt ? tgt.id : null };
   const w = step(withDriver(es.world, me));
@@ -297,7 +306,7 @@ export function enTick(es, inp) {
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
   me = asWreck(afterContact(me, c, world).me, world);
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(es.sections ? { sec } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
 }
 
 /* The score: km to one decimal. */

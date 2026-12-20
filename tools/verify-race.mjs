@@ -103,11 +103,15 @@ console.log("3. KEPT CLOSE");
 
 console.log("4. THE RESULT");
 {
-  /* A run up to the race being on, then the next tick three ways: won at the line, lost at the line, neither. */
-  let es = newEndless(1, { wave: 3, car: "hatch", sections: true, reckless: true, race: true });
-  const pol = swimmer({ car: CARS.hatch, aimOfTop: 0.85 });
-  for (let i = 0; i < 120 / 0.05 && !es.end && es.race.now?.phase !== "on"; i++) es = enTick(es, pol(es));
-  check(es.race.now?.phase === "on" && es.race.show?.kind === "appear" && es.race.show.name === es.race.now.name, `seed 1: the race on, "a challenger appears" shown for ${es.race.show?.name}`);
+  /* A run up to the race being on, then the next tick three ways: won at the line, lost at the line, neither. The run is the first of SEEDS on which the challenger comes past (section 2 holds
+     how often that is): seed 1 was, until the hills (sections.js HILLS, 20 December), on which its challenger no longer gets by in 120 s; this section tests what the result does, not that. */
+  let es = null, pol = null, seedUsed = null;
+  for (const seed of SEEDS) {
+    es = newEndless(seed, { wave: 3, car: "hatch", sections: true, reckless: true, race: true }); pol = swimmer({ car: CARS.hatch, aimOfTop: 0.85 });
+    for (let i = 0; i < 120 / 0.05 && !es.end && es.race.now?.phase !== "on"; i++) es = enTick(es, pol(es));
+    if (es.race.now?.phase === "on") { seedUsed = seed; break; }
+  }
+  check(es.race.now?.phase === "on" && es.race.show?.kind === "appear" && es.race.show.name === es.race.now.name, `seed ${seedUsed}: the race on, "a challenger appears" shown for ${es.race.show?.name}`);
   const t1 = (now) => enTick({ ...es, race: { ...es.race, now: { ...es.race.now, ...now } } }, pol(es));
   const base = t1({ me0: es.dist, them: 0 }), won = t1({ me0: es.dist - RACE.RACE_M, them: 0 }), lost = t1({ me0: es.dist, them: RACE.RACE_M });
   const expChain = chainStep(base.chain, RACE.LINKS, base.world.t), bonus = Math.round(RACE.BONUS * expChain.mult), last = won.race.log.at(-1);

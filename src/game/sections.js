@@ -89,10 +89,62 @@ function lineAt(u) {
   const a = Math.PI / 2 + u / R;
   return { x: -L / 2 + R * Math.cos(a), y: R * Math.sin(a), h: a + Math.PI / 2, bend: u / (Math.PI * R), straight: false };
 }
-/* A road of `lanes` lanes: its centreline (lanes - 3) / 2 lanes to the right of the loop's line (y is down: the right of heading h is h + 90 degrees), the bends rising 10 m as testLoop's. */
+/* HILLS (Jay, 18 December 2026: "Look into if the road can rise and dip, I was driving today and that was a huge part of the experience"; tried at 3% and 4.5 to 9 m he "didn't see a
+   single rise or dip in a few minutes of play", so they are now real highway grades). The road climbs and falls between the junctions, from one level to the next: each of HILLS takes the
+   road from the level before it to `to` m over `length` m from `at` u round the lap, and the road holds that level until the next. [invented, for Jay: every number here.]
+   THE SHAPE OF A CLIMB OR A FALL, as a highway's vertical curves: a sag (the hollow at the foot) of SAG_R m radius, a steady grade, and a crest (the brow at the top) of CREST_R m. The
+   sag is tight, so the road ahead swings up into view like a wall; the crest is broad, for the rule below. The steady grade is whatever fits the rise into the length: 5 to 7% here.
+   THE RULES THEY KEEP (tools/verify-hills.mjs holds each one):
+   - LEVEL JUNCTIONS: every junction sits on a level stretch, LEVEL m either side of it (map/highway.js: every junction on level ground), though not all at the same height: a drop or a join
+     can be 60 m up. The interchange and its ramps are at 0, and so are both ends of each straight, where the bends rise and fall as testLoop's.
+   - NEVER A BLIND CREST: over every brow the low camera sees a stopped car's roof (SIGHT_OBJECT m up) at least as far ahead as the haze starts for the slowest-stopping car in the worst
+     weather (lowcam.js hazeFor). That is the crest's CREST_R: a circle of radius R hides an object h2 up from an eye h1 up beyond sqrt(2R) (sqrt h1 + sqrt h2), 263 m here.
+   - Your car feels the grade (sim/player.js gradeAt: more pedal up, it runs on down); the traffic holds its speed (it does not feel hills yet). */
+export const HILLS = [
+  { at: 450, length: 700, to: -38 },     // down into the valley the run starts in
+  { at: 1850, length: 700, to: 0 },      // and up out of it, over a brow, to the interchange
+  { at: 4750, length: 700, to: 38 },     // after the entrance (moved with the interchange, 3300 to 3900, on 18 December)
+  { at: 5750, length: 700, to: 0 },      // and back down past the 4-lane drop, level again before the 7-lane add and the bend
+  { at: 9350, length: 1200, to: 80 },    // THE CLIMB: 80 m up the far straight
+  { at: 10850, length: 700, to: 42 },
+  { at: 11850, length: 700, to: 80 },
+  { at: 12850, length: 700, to: 42 },
+  { at: 13850, length: 800, to: 0 },
+];
+export const SAG_R = 800, CREST_R = 4800;   // m: the vertical curves' radii [invented: CREST_R the sight rule's, with room; SAG_R tight enough to feel, about 0.08 g at 110 km/h]
+export const LEVEL = 150;          // m kept level either side of a junction and at a bend's ends [invented]
+export const SIGHT_OBJECT = 1.0;   // m: the height of a stopped car that must show over a crest [invented: a car's roof is about 1.4 m; its rear window and lights lower]
+/* One climb or fall: `H` m (negative down) over `L` m, sag and crest radii a (first) and b (second), x m in. The steady grade g solves H = g L - g^2 (a + b) / 2. */
+function rampZ(x, L, H) {
+  const up = H >= 0, a = up ? SAG_R : CREST_R, b = up ? CREST_R : SAG_R, h = Math.abs(H), k = a + b;
+  const g = (L - Math.sqrt(L * L - 2 * h * k)) / k, s = up ? 1 : -1;
+  if (x <= a * g) return (s * x * x) / (2 * a);
+  if (x >= L - b * g) { const y = L - x; return s * (h - (y * y) / (2 * b)); }
+  return s * (g * x - (g * g * a) / 2);
+}
+/* The steepest grade of a climb or fall (its steady one), or NaN if the rise cannot fit the length with these curves. */
+export const gradeOf = (h) => { const k = SAG_R + CREST_R, H = Math.abs(h.rise), d = h.length * h.length - 2 * H * k; return d < 0 ? NaN : (h.length - Math.sqrt(d)) / k; };
+/* HILLS with each one's rise from the level before it: { at, length, from, to, rise }. */
+export const hillsOf = () => { let z = HILLS[HILLS.length - 1].to; return HILLS.map((h) => { const o = { ...h, from: z, rise: h.to - z }; z = h.to; return o; }); };
+const RAMPS = hillsOf();
+/* The hills' height at u: the level the road is at, or part way up or down. */
+export function hillZ(u) {
+  u = wrap(u);
+  let z = RAMPS[RAMPS.length - 1].to;
+  for (const h of RAMPS) {
+    if (u < h.at) return z;
+    if (u < h.at + h.length) return h.from + rampZ(u - h.at, h.length, h.rise);
+    z = h.to;
+  }
+  return z;
+}
+/* The road's height at u: the bends rising 10 m as testLoop's, and the hills on the straights. */
+export const heightAt = (u) => { const p = lineAt(u); return 10 * Math.sin(Math.PI * p.bend) ** 2 + hillZ(u); };
+
+/* A road of `lanes` lanes: its centreline (lanes - 3) / 2 lanes to the right of the loop's line (y is down: the right of heading h is h + 90 degrees), at heightAt. */
 const centre = (u, lanes) => {
   const p = lineAt(u), off = ((lanes - 3) / 2) * LANE;
-  return { x: r2(p.x - Math.sin(p.h) * off), y: r2(p.y + Math.cos(p.h) * off), z: r2(10 * Math.sin(Math.PI * p.bend) ** 2), h: p.h };
+  return { x: r2(p.x - Math.sin(p.h) * off), y: r2(p.y + Math.cos(p.h) * off), z: r2(heightAt(u)), h: p.h };
 };
 
 /* The lap's junctions in order from the first section's start: each is { u (unwrapped), kind, lanes after it, section }. A section with fewer lanes than the last gets one drop per lane. */
@@ -126,6 +178,14 @@ export function sectionsLoop() {
   m.bounds = { x: -L / 2 - R - 700, y: -R - 700, w: L + 2 * R + 1400, h: 2 * R + 1400 };
   m.traffic = { trucks: 0.12, shape: true };
   const J = junctions(), ids = [];
+  for (const h of hillsOf()) {
+    if (!(h.length > 0)) throw new Error(`sections: the hill at u ${h.at} has no length`);
+    if (!Number.isFinite(gradeOf(h))) throw new Error(`sections: the hill at u ${h.at} cannot rise ${h.rise} m in ${h.length} m with its curves`);
+    for (const u of [h.at - LEVEL, h.at + h.length + LEVEL]) if (!lineAt(u).straight || !lineAt(h.at).straight) throw new Error(`sections: the hill at u ${h.at} is within ${LEVEL} m of a bend`);
+    for (const j of J) { const d = wrap(j.u - h.at); if (d < h.length + LEVEL || d > LAP - LEVEL) throw new Error(`sections: the hill at u ${h.at} is within ${LEVEL} m of the ${j.kind} at u ${wrap(j.u)}`); }
+  }
+  for (const j of J) if ((j.kind === "exit" || j.kind === "entrance") && Math.abs(hillZ(j.u)) > 1e-9) throw new Error(`sections: the ${j.kind} at u ${wrap(j.u)} is not at 0 m (its ramp is level at 0)`);
+  for (const u of [0, STRAIGHT, STRAIGHT + Math.PI * BEND_R, 2 * STRAIGHT + Math.PI * BEND_R]) if (Math.abs(hillZ(u - 1)) > 1e-9 || Math.abs(hillZ(u + 1)) > 1e-9) throw new Error(`sections: the road is not at 0 m where a bend meets a straight (u ${u.toFixed(0)})`);
   J.forEach((j, i) => {
     const a = j.u, b = i + 1 < J.length ? J[i + 1].u : J[0].u + LAP;
     if (!lineAt(a).straight) throw new Error(`sections: a ${j.kind} at u ${a} is on a bend; every junction is on a straight`);
