@@ -36,14 +36,17 @@ export const SECTIONS = [
 export const START_SECTION = 0;
 /* WHERE THE RUN STARTS: the player is put half way along the road they start on (sim/drive.js playerOn) and rolled START_PREROLL s (endless.js), so the start road is a short one, cut by
    two plain joins that change nothing (SPLITS), from START_AT: about 1 km of the 3-lane section before the first new one [invented]. */
-export const SPLITS = [1300], START_AT = 1300;   // 1700 was the start road's other end until 20 December; the work zone's closing (ZONES) cuts it there now
+export const SPLITS = [1300, 1700], START_AT = 1300;
 /* WORK ZONES (Jay, 18 December: "some road hazards like potholes and construction zones would add some flavor to the driving experience"; 20 December: "Build construction zones"). A zone closes
-   the right lane at `at` u: the lane stays open DROP_OPEN m and tapers away as a lane drop's does (the traffic merges out of it as at a drop), and opens again at the next junction that adds lanes.
-   Through the zone the limit is ZONE_KMH, the closed lane is coned off with barrels along the open road's edge (three/world.js), and orange signs give warning before it. A car that runs into the
-   barrels has left the road (endless.js: the end "cones", "You drove into the construction barrels."). Every zone's junction keeps the junctions' rules below (level ground, and the road after it as a drop's).
-   The first is where the run starts, so it is met in the first half minute [invented, for Jay: every number here]. */
-export const ZONES = [{ at: 1700 }];
+   the right lane at `at` u: the lane stays open ZONE_OPEN m and tapers away as a lane drop's does (the traffic merges out of it as at a drop), and opens again at `to`, a join that adds it back
+   (with OPEN_RUN m of road before the next plain join, as every add has). Through the zone the limit is ZONE_KMH, the closed lane is coned off with barrels along the open road's edge (three/world.js),
+   and orange signs give warning before it. A car that runs into the barrels has left the road (endless.js: the end "cones", "You drove into the construction barrels."). Every zone's junctions keep
+   the junctions' rules below (on a straight, level ground, and the road after the closing as long as a drop's).
+   The first is in the 7-lane section, round the bend after it (about three minutes into a run at the limit), so the run's first minutes, which the reckless drivers' and pace's checks are built on,
+   are as they were [invented, for Jay: every number here]. */
+export const ZONES = [{ at: 6900, to: 8900 }];
 export const ZONE_KMH = 80;
+export const ZONE_OPEN = 800;   // m the closed lane stays open before its taper: a lane opened just before a zone (the 7-lane section's, 300 m before the first) can be driven into and left again [invented]
 /* THE INTERCHANGE: an exit at u and an entrance EXIT_TO_ENTRANCE m on, as testLoop's (two 400 m ramps at 35 degrees need more than 660 m between them). One, not testLoop's four: the drops
    take the room [invented]. */
 /* Moved 18 December from 3300 to 3900 (the 5-lane section's drop with it, 5000 to 5600): with the 80 m road after the 3-to-5 add (OPEN_RUN), an exit 520 m after it left the
@@ -165,15 +168,15 @@ export function junctions() {
   });
   INTERCHANGES.forEach((x, j) => { out.push({ u: along(x), kind: "exit", ramp: `off-${j}` }, { u: along(x + EXIT_TO_ENTRANCE), kind: "entrance", ramp: `on-${j}` }); });
   for (const x of SPLITS) out.push({ u: along(x), kind: "split" });
-  for (const z of ZONES) out.push({ u: along(z.at), kind: "close" });
+  for (const z of ZONES) out.push({ u: along(z.at), kind: "close" }, { u: along(z.to), kind: "add", reopen: true }, { u: along(z.to) + OPEN_RUN, kind: "split" });
   out.sort((a, b) => a.u - b.u);
-  /* The lanes and section after a ramp junction are the road's before it; a work zone's closing takes one lane away. */
+  /* The lanes and section after a ramp junction are the road's before it; a work zone's closing takes one lane away and its end gives it back. */
   let lanes = SECTIONS[SECTIONS.length - 1].lanes, section = SECTIONS.length - 1;
-  for (const j of out) { if (j.kind === "close") { j.lanes = lanes - 1; j.section = section; } else if (j.lanes == null) { j.lanes = lanes; j.section = section; } lanes = j.lanes; section = j.section; }
+  for (const j of out) { if (j.kind === "close" || j.reopen) { j.lanes = lanes + (j.reopen ? 1 : -1); j.section = section; } else if (j.lanes == null) { j.lanes = lanes; j.section = section; } lanes = j.lanes; section = j.section; }
   return out;
 }
 
-/* THE WORK ZONES as built: { u0 (the closing), u1 (where the lane opens again), lanes (open through it), roads (their ids) }, u unwrapped as junctions() has them. */
+/* THE WORK ZONES as built: { u0 (the closing), u1 (where the lane opens again), lanes (open through it), kmh, open (m the lane stays open before its taper), roads (their ids), along (every loop road and the u it starts at) }, u unwrapped as junctions() has them. */
 export function zonesOf() {
   const J = junctions(), out = [];
   /* `along`: every loop road with the u it starts at, for whatever is placed by u (the zone's signs, three/world.js) */
@@ -183,7 +186,7 @@ export function zonesOf() {
     const roads = [];
     for (let n = i; n < i + J.length; n++) {
       const q = J[n % J.length];
-      if (n > i && q.kind === "add") { out.push({ u0: j.u, u1: q.u + (n >= J.length ? LAP : 0), lanes: j.lanes, kmh: ZONE_KMH, open: DROP_OPEN, roads, along }); break; }
+      if (n > i && q.kind === "add") { out.push({ u0: j.u, u1: q.u + (n >= J.length ? LAP : 0), lanes: j.lanes, kmh: ZONE_KMH, open: ZONE_OPEN, roads, along }); break; }
       roads.push(roadIdOf(q.section, J.slice(0, n % J.length).filter((r) => r.section === q.section).length));
     }
   });
@@ -224,7 +227,7 @@ export function sectionsLoop() {
     const pts = [];
     for (let u = a; u < b - 0.5; u += 4) pts.push(centre(u, j.lanes));   // every 4 m, and no step under half a metre before the end (no repeated point)
     pts.push(centre(b, j.lanes));
-    const accel = j.kind === "entrance" ? { accel: { start: { from: j.ramp, length: ACCEL } } } : j.kind === "drop" || j.kind === "close" ? { accel: { start: { from: null, length: DROP_OPEN, drop: true } } } : {};
+    const accel = j.kind === "entrance" ? { accel: { start: { from: j.ramp, length: ACCEL } } } : j.kind === "drop" || j.kind === "close" ? { accel: { start: { from: null, length: j.kind === "close" ? ZONE_OPEN : DROP_OPEN, drop: true } } } : {};
     m.roads.push(road({ id, kind: "highway", lanes: j.lanes, oneWay: true, points: pts.map(({ x, y, z }) => ({ x, y, z })), ...accel, ...(zoned[i] ? { speed: ZONE_KMH } : {}) }));
   });
   /* The drops are fed by the road before them; the joins where the width changes are explicit nodes half way between the two ends. */

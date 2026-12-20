@@ -16,8 +16,8 @@
         (drive.js widened) and lanes from just past the join (sections.js OPEN_RUN).
    Usage: node tools/verify-sections.mjs [sections, e.g. 2 3]
    ===================================================================== */
-import { sectionsLoop, sectionOfRoad, lanesOfSection, SECTIONS } from "../src/game/sections.js";
-import { newEndless, sectionNow, enTick } from "../src/game/endless.js";
+import { sectionsLoop, sectionOfRoad, lanesOfSection, SECTIONS, zonesOf } from "../src/game/sections.js";
+import { newEndless, sectionNow, enTick, inWorkZone } from "../src/game/endless.js";
 import { swimmer, runEndless } from "./lib/endless-drive.mjs";
 import { CARS as CAR_SPECS, DEFAULT_CAR } from "../src/game/cars.js";
 import { loadMap } from "../src/map/load.js";
@@ -216,7 +216,9 @@ if (on(8)) {
   const KEEP_SWERVE = 0.9;     // of its speed: a full-lock swerve scrubs some, the grass took 60% [instrument: measured 0.93 to 0.95 with the widening, 0.38 without]
   const BOX_ROOM = 40;        // m: half the 80 m road after an add, which its box must end inside [restated: sections.js OPEN_RUN / 2]
   const main = map.roads.filter((r) => /^lanes-/.test(r.id));
-  const adds = main.map((b, i) => [main[(i + main.length - 1) % main.length], b]).filter(([a, b]) => b.lanes > a.lanes);
+  /* the joins where a section adds lanes; a work zone's end, which gives back the lane it closed, is the zone's (tools/verify-zones.mjs) */
+  const zoned = new Set(zonesOf().flatMap((z) => z.roads));
+  const adds = main.map((b, i) => [main[(i + main.length - 1) % main.length], b]).filter(([a, b]) => b.lanes > a.lanes && !zoned.has(a.id));
   let entered = 0;
   for (const [A, B] of adds) {
     const es0 = newEndless(1, { sections: true });
@@ -231,7 +233,8 @@ if (on(8)) {
     console.log(`     ${A.lanes} to ${B.lanes} lanes: the join's box ends ${(p0.clearAt - half).toFixed(0)} m past it`);
     check(p0.clearAt - half > 0 && p0.clearAt - half < BOX_ROOM, `${A.lanes} to ${B.lanes} lanes: the join's box ends inside the short road after it`);
     let es = { ...es0, me: { ...es0.me, k, route, s: p0.stopAt - 150, off: 0, v: 30, psi: 0, signal: null }, world: { ...es0.world, target: 0, actors: es0.world.actors.filter((a) => a.player) } };
-    const laneOf = (e) => { const P = e.world.course.at[e.me.k].layout, p = P.paths[e.me.route]; const leg = P.legs[e.me.s > p.clearAt ? p.to : p.from]; return { lane: leg?.lane ?? -1, road: leg?.road }; };
+    /* a work zone's closing lane (sections.js ZONES, a lane that ends: its leg has no lane number) is the curb lane carried on from the road before it, until its taper */
+    const laneOf = (e) => { const P = e.world.course.at[e.me.k].layout, p = P.paths[e.me.route]; const leg = P.legs[e.me.s > p.clearAt ? p.to : p.from], lane = leg?.lane ?? -1; return { lane: lane < 0 && zoned.has(String(leg?.road).split("#")[0]) ? B.lanes - 1 : lane, road: leg?.road }; };
     let plan = null, past = false, vSeam = null, minV = Infinity, reached = null, lanes = new Set(), why = null;
     for (let i = 0; i < 40 / DT; i++) {
       const P = es.world.course.at[es.me.k].layout, p = P.paths[es.me.route];
@@ -249,7 +252,7 @@ if (on(8)) {
       if (past) minV = Math.min(minV, es.me.v);
       if (es.end) { why = es.end.why; break; }
       if (reached == null && laneOf(es).lane === B.lanes - 1 && !plan) reached = es.dist;
-      if (reached != null && es.dist - reached > AFTER_M) break;
+      if (reached != null && (es.dist - reached > AFTER_M || inWorkZone(es, es.me))) break;   // read before a work zone, where the curb lane closes (sections.js ZONES)
     }
     entered += lanes.size;
     /* THE SWERVE AT THE JOIN (Jay, 18 December, on the first fix: "Still being slowed down abruptly if I go into the new lane close to when it opens"): from 10 m before the join's line, the wheel

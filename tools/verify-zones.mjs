@@ -3,11 +3,12 @@
    hazards like potholes and construction zones would add some flavor to the driving experience"; 20 December: "Build construction zones").
    Expectations are restated here in the check, not read from the modules' constants. Every negative assertion has its case-arose line directly above it.
 
-     1. WHERE THEY ARE: the lane sections' loop has a zone; it takes one lane away and gives it back where the road next adds lanes; a run meets it in its first minute.
+     1. WHERE THEY ARE: the lane sections' loop has a zone; it takes one lane away and gives it back where the road next adds lanes; a run meets it in its first few minutes.
      2. A LOWER LIMIT: the zone's roads, and only they on the loop, carry the zone's limit, and the sim reads it there; the traffic through it drives near it, slower than the limit around it.
      3. DRAWN: the closed lane's pavement beside the open road, barrels along the open road's edge from where the lane narrows to where it opens, and the signs before it, its limit among them.
      4. INTO THE BARRELS: a run that leaves the road in the zone ends "cones", with its own words; one that leaves it elsewhere still ends "road".
      5. NO POTHOLES IN IT: the zone is its own hazard.
+     6. OUT THE OTHER END: runs that drive into a zone drive on out of it, past where the lane opens again.
    Usage: node tools/verify-zones.mjs [sections, e.g. 2 4]
    ===================================================================== */
 import { zonesOf, sectionsLoop, junctions, LAP } from "../src/game/sections.js";
@@ -27,17 +28,38 @@ const on = (n) => want.length === 0 || want.includes(n);
 
 const ZONE_KMH = 80;           // km/h through a zone [restated: sections.js ZONE_KMH]
 const LANE_W = 3.6;            // m [restated: map/format.js LANE]
-const OPEN = 350;              // m the closed lane stays open before it narrows [restated: sections.js DROP_OPEN]
+const OPEN = 800;              // m the closed lane stays open before it narrows [restated: sections.js ZONE_OPEN]
 const BARREL_OUT = 0.45;       // m from the open road's edge to a barrel's centre [restated: three/world.js BARREL_OUT]
 const BARREL_GAP = 16;         // m between barrels at most, after the taper [instrument: BARREL_EVERY 12 m, laid on the road's 5 m points]
-const EARLY_S = 60;            // s: a run meets the first zone inside its first minute [invented, for Jay]
-const TRAFFIC_OVER = 1.06;     // the traffic's median speed in the zone, of its limit, at most [invented: measured 73 to 81 km/h on seeds 1 to 3, 20 December]
+const EARLY_S = 240;           // s: a run meets the first zone inside its first four minutes [invented, for Jay]
+const WARN_M = 250;            // m: the ROAD WORK AHEAD sign stands at least this far before the lane narrows, and before the zone's limit starts [invented, for Jay: about 10 s at the limit]
+const TRAFFIC_OVER = 1.06;     // the traffic's median speed in the zone, of its limit, at most [invented: measured 73 to 81 km/h on seeds 1 to 3, 20 December, with the zone after the start; the rest of the loop's traffic 98 to 101]
 const SIGNS = 4;               // a zone's signs: ROAD WORK AHEAD, its limit, RIGHT LANE CLOSED, END ROAD WORK [restated: three/world.js zonesDrawn]
 
 const Z = zonesOf(), map = sectionsLoop(), L = loadMap(map), J = junctions();
 const wrap = (u) => ((u % LAP) + LAP) % LAP;
 const loopRoads = L.roads.filter((r) => /^lanes-/.test(r.id));
 const zoneRoads = new Set(Z.flatMap((z) => z.roads));
+/* where (x, y) is along the loop: the nearest point of a loop road, as { u, at (m along that road), road, d (m off its centreline) } */
+const segs = loopRoads.flatMap((r) => r.pts.slice(1).map((b, i) => ({ r, i, a: r.pts[i], b })));
+const startU = new Map(J.map((j, n) => [map.roads[n].id, j.u]));
+function uOf(x, y) {
+  let o = null;
+  for (const g of segs) {
+    const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g.a.x) * dx + (y - g.a.y) * dy) / l2)), d = Math.hypot(x - g.a.x - dx * t, y - g.a.y - dy * t);
+    if (!o || d < o.d) { const at = g.r.at[g.i] + t * (g.r.at[g.i + 1] - g.r.at[g.i]), id = g.r.id.split("#")[0]; o = { d, at, road: id, u: (startU.get(id) ?? NaN) + at }; }
+  }
+  return o;
+}
+/* drive a run with the swimmer until it is a zone's road, OPEN + 200 m in (past its taper), or `maxS` s; answers the run */
+function toZone(seed, maxS = 300) {
+  let es = newEndless(seed, { car: "gt", sections: true }); const d = swimmer();
+  for (let i = 0; i < maxS / DT && !es.end; i++) {
+    es = enTick(es, d(es));
+    if (i % 10 === 0 && inWorkZone(es, es.me)) { const p = driverPose(es.me, es.world.course), q = uOf(p.x, p.y); if (q.at > OPEN + 200) break; }
+  }
+  return es;
+}
 
 /* ---------------------------------------------------------------- 1. WHERE THEY ARE */
 if (on(1)) {
@@ -57,7 +79,7 @@ if (on(1)) {
   /* a run's start, and how long until it is at the zone's taper at the traffic's pace */
   let es = newEndless(2, { car: "gt", sections: true }); const d = swimmer(); let met = null;
   for (let i = 0; i < EARLY_S / DT && !es.end && met == null; i++) { es = enTick(es, d(es)); if (inWorkZone(es, es.me)) met = es.world.t - es.t0; }
-  console.log(`     case arose: a run (seed 2) is on a zone's road ${met == null ? "not in its first minute" : `${met.toFixed(1)} s in`}`);
+  console.log(`     case arose: a run (seed 2) is on a zone's road ${met == null ? `not in its first ${EARLY_S} s (end ${es.end?.why ?? "none"})` : `${met.toFixed(1)} s in`}`);
   check(met != null && met < EARLY_S, `a run meets a zone in its first ${EARLY_S} s`);
 }
 
@@ -70,20 +92,19 @@ if (on(2)) {
   check(inZone.length > 0 && inZone.every((r) => Math.abs(kmh(r) - ZONE_KMH) < 0.5), `every road in a zone posts ${ZONE_KMH} km/h`);
   check(outZone.every((r) => kmh(r) > ZONE_KMH + 0.5), "no road outside one does");
   /* the sim's own reading, for the player at the start (on the road into the zone) and in it */
-  let es = newEndless(1, { car: "gt", sections: true }); const d = swimmer(), seen = new Set();
+  let es = toZone(1); const d = swimmer(), seen = new Set();
   for (let i = 0; i < 20 / DT && !es.end; i++) { es = enTick(es, d(es)); if (inWorkZone(es, es.me)) seen.add(Math.round((limitAt(es.world.course, es.me) ?? 0) * 3.6)); }
   console.log(`     case arose: the sim's limit for the player in the zone read ${[...seen].join(", ")} km/h`);
   check(seen.size === 1 && seen.has(ZONE_KMH), `the sim reads ${ZONE_KMH} km/h for a car in the zone`);
   /* the traffic in the zone's stretch, after the taper */
   for (const seed of [1, 2, 3]) {
-    let r = newEndless(seed, { car: "gt", sections: true }); const dr = swimmer(), vs = [];
-    const z = Z[0], road = L.roads.find((q) => q.id === z.roads[0]), a = road.pts[road.at.findIndex((s) => s > OPEN + 150)], b = road.pts.at(-1);
-    for (let i = 0; i < 40 / DT && !r.end; i++) {
+    let r = toZone(seed, 200); const dr = swimmer(), vs = [];   // from about 200 m past the taper, while the player drives on through the zone
+    for (let i = 0; i < 30 / DT && !r.end; i++) {
       r = enTick(r, dr(r)); if (i % 20) continue;
-      for (const c of r.world.actors) { if (c.player || c.crash) continue; const p = driverPose(c, r.world.course); if (p.x > Math.min(a.x, b.x) && p.x < Math.max(a.x, b.x) && Math.abs(p.y - a.y) < 8) vs.push(c.v * 3.6); }
+      for (const c of r.world.actors) { if (c.player || c.crash) continue; const p = driverPose(c, r.world.course), q = uOf(p.x, p.y); if (q.d < 14 && zoneRoads.has(q.road) && q.at > OPEN + 150) vs.push(c.v * 3.6); }
     }
     vs.sort((x, y) => x - y); const med = vs[vs.length >> 1];
-    console.log(`     case arose: seed ${seed}: ${vs.length} looks at cars in the zone after its taper, median ${med?.toFixed(0)} km/h`);
+    console.log(`     case arose: seed ${seed}: ${vs.length} looks at cars in the zone after its taper, median ${med?.toFixed(0)} km/h (the run ${r.end ? `ended ${r.end.why}` : "went on"})`);
     check(vs.length > 50 && med <= ZONE_KMH * TRAFFIC_OVER, `seed ${seed}: the traffic drives near the zone's limit (median at most ${(ZONE_KMH * TRAFFIC_OVER).toFixed(0)} km/h)`);
   }
 }
@@ -126,9 +147,12 @@ if (on(3)) {
   check(along[0] >= z.u0 + OPEN - 1 && along[0] < z.u0 + OPEN + 30 && along.at(-1) > z.u1 - 30, "they run from where the lane starts to narrow to where it opens again");
   check(maxGap <= BARREL_GAP, `never more than ${BARREL_GAP} m apart after the taper`);
   check(signs.length === SIGNS && W.workZones.signs === SIGNS && signs.some((s) => s.userData.text === String(ZONE_KMH)), `its ${SIGNS} signs are drawn, its limit among them`);
-  const ahead = signs.find((s) => /AHEAD/.test(s.userData.text)), start = newEndless(1, { car: "gt", sections: true }), sp = driverPose(start.me, start.world.course), dir = roads[0].pts[1].x - roads[0].pts[0].x;
-  console.log(`     case arose: the ROAD WORK AHEAD sign is ${((ahead.position.x - sp.x) * Math.sign(dir)).toFixed(0)} m past where a run starts`);
-  check(!!ahead && (ahead.position.x - sp.x) * Math.sign(dir) > 20, "the warning sign stands ahead of where a run starts, so it is seen");
+  const ahead = signs.find((s) => /AHEAD/.test(s.userData.text)), au = ahead ? uOf(ahead.position.x, ahead.position.z).u : NaN;
+  console.log(`     case arose: the ROAD WORK AHEAD sign is at u ${au.toFixed(0)}, ${(z.u0 + OPEN - au).toFixed(0)} m before the lane narrows`);
+  check(z.u0 + OPEN - au >= WARN_M && au < z.u0, `the warning sign stands before the zone, at least ${WARN_M} m before the lane narrows`);
+  const lim = signs.find((s) => s.userData.text === String(ZONE_KMH)), lu = lim ? uOf(lim.position.x, lim.position.z).u : NaN;
+  console.log(`     case arose: the ${ZONE_KMH} sign is at u ${lu.toFixed(0)}, the zone's limit starts at u ${z.u0.toFixed(0)}`);
+  check(Math.abs(lu - z.u0) <= 50, `the ${ZONE_KMH} sign stands where the limit starts (within 50 m)`);
   const N = buildWorld(sc);
   check(N.workZones.barrels === 0 && !N.group.children.some((o) => /barrels|work-/.test(o.userData?.kind ?? "")), "a scene with no zones draws none");
 }
@@ -137,18 +161,17 @@ if (on(3)) {
 if (on(4)) {
   console.log("\n4. INTO THE BARRELS");
   check(typeof END_WORDS.cones === "string" && /barrel/i.test(END_WORDS.cones), `the end has its own words ("${END_WORDS.cones}")`);
-  /* a push to the right after BIAS_AT s: the start is on a zone's road, so the car leaves it into the barrels */
-  let es = newEndless(1, { car: "gt", sections: true }); const d = swimmer({ bias: 0.6 });
+  /* a push to the right after BIAS_AT s, from a run in a zone: the car leaves the road into the barrels */
+  let es = toZone(1); const d = swimmer({ bias: 0.6 });
   for (let i = 0; i < 40 / DT && !es.end; i++) es = enTick(es, d(es));
   const p = driverPose(es.me, es.world.course);
   console.log(`     case arose: pushed right, the run ended "${es.end?.why}" at x ${p.x.toFixed(0)}, ${inWorkZone(es, es.me) ? "in" : "not in"} a zone`);
   check(es.end?.why === "cones", "leaving the road in a zone ends the run in the barrels");
-  /* the same push, from a run a long way past the zone */
-  let far = newEndless(3, { car: "gt", sections: true }); const d0 = swimmer();
-  for (let i = 0; i < 100 / DT && !far.end; i++) far = enTick(far, d0(far));
-  console.log(`     case arose: a run 100 s on is ${inWorkZone(far, far.me) ? "in" : "not in"} a zone (end ${far.end?.why ?? "none"})`);
-  check(!far.end && !inWorkZone(far, far.me), "a run past it is not in a zone");
-  const d1 = swimmer({ bias: 0.6 }); far = { ...far, world: { ...far.world, t: far.world.t } };
+  /* the same push, from where a run starts, before any zone */
+  let far = newEndless(3, { car: "gt", sections: true });
+  console.log(`     case arose: a run at its start is ${inWorkZone(far, far.me) ? "in" : "not in"} a zone`);
+  check(!inWorkZone(far, far.me), "a run's start is not in a zone");
+  const d1 = swimmer({ bias: 0.6 });
   for (let i = 0; i < 40 / DT && !far.end; i++) far = enTick(far, d1(far));
   console.log(`     case arose: pushed right there, it ended "${far.end?.why}"`);
   check(far.end?.why === "road" || far.end?.why === "edge", "leaving the road elsewhere ends it as before, not in the barrels");
@@ -160,6 +183,21 @@ if (on(5)) {
   const P = potholes(), inside = P.filter((p) => Z.some((z) => wrap(p.u - z.u0) < z.u1 - z.u0));
   console.log(`     case arose: ${P.length} potholes round the lap; ${inside.length} between a zone's ends`);
   check(inside.length === 0, "none in a work zone");
+}
+
+/* ---------------------------------------------------------------- 6. OUT THE OTHER END */
+if (on(6)) {
+  console.log("\n6. OUT THE OTHER END");
+  const z = Z[0], past = 200;   // m past where the lane opens again [instrument]
+  let through = 0;
+  for (const seed of [1, 2, 3]) {
+    let es = toZone(seed); const d = swimmer(); let u = null;
+    for (let i = 0; i < 120 / DT && !es.end; i++) { es = enTick(es, d(es)); if (i % 10) continue; const p = driverPose(es.me, es.world.course), q = uOf(p.x, p.y); u = q.u; if (q.road && !zoneRoads.has(q.road) && u > z.u1 + past && u < z.u1 + 2000) break; }
+    const ok = !es.end && u > z.u1 + past;
+    console.log(`     case arose: seed ${seed}: ${es.end ? `ended ${es.end.why}` : "on"} at u ${u?.toFixed(0)}`);
+    if (ok) through++;
+  }
+  check(through === 3, `3 of 3 runs drive out of the zone, ${past} m past where the lane opens again (${through})`);
 }
 
 console.log(`\n${failed ? `FAILED: ${failed}` : "ALL PASSED"}`);

@@ -129,8 +129,8 @@ function potholesOf(list, add) {
 
 /* WORK ZONES (game/sections.js ZONES; Jay, 20 December: "Build construction zones"): on each zone's roads, the closed lane's pavement beside the open road where the road has narrowed (measured between the lanes' own edges, `edgeL` / `edgeR`, so a shoulder is no lane) (its own
    asphalt, so it looks coned off and not gone), orange and white barrels along the open road's edge every BARREL_EVERY m from where the closing lane starts to narrow, and the signs: ROAD WORK
-   ahead SIGN_BEFORE m before the closed lane starts to narrow (the run starts about 340 m before that on the first one), the zone's limit LIMIT_BEFORE m before it, RIGHT LANE CLOSED CLOSED_BEFORE m before it and END ROAD WORK where the lane opens again. Answers { barrels, signs, zones }. */
-export const BARREL_EVERY = 12, BARREL_OUT = 0.45, BARREL_R = 0.32, BARREL_H = 1.0, SIGN_BEFORE = 290, LIMIT_BEFORE = 220, CLOSED_BEFORE = 100;   // m [invented, for the look]
+   ahead SIGN_BEFORE m before the zone, its limit LIMIT_AFTER m into it where the limit starts, RIGHT LANE CLOSED CLOSED_BEFORE m before the lane starts to narrow, and END ROAD WORK where the lane opens again. Answers { barrels, signs, zones }. */
+export const BARREL_EVERY = 12, BARREL_OUT = 0.45, BARREL_R = 0.32, BARREL_H = 1.0, SIGN_BEFORE = 150, LIMIT_AFTER = 20, CLOSED_BEFORE = 300;   // m [invented, for the look]
 function zonesDrawn(zones, roads, mat, add, S_ASPH) {
   const out = { barrels: 0, signs: 0, zones: zones.length };
   if (!zones.length) return out;
@@ -145,7 +145,7 @@ function zonesDrawn(zones, roads, mat, add, S_ASPH) {
         const L = r.edgeL?.[i] ?? r.left[i], R = r.edgeR?.[i] ?? r.right[i], w = Math.hypot(R.x - L.x, R.y - L.y), ax = (R.x - L.x) / w, ay = (R.y - L.y) / w, gap = full - w, zz = r.pts[i].z ?? 0;
         if (i > 0 && gap > 0.05) {   // the closed lane's pavement, R out to the full width, as a quad from the point before
           const L0 = r.edgeL?.[i - 1] ?? r.left[i - 1], R0 = r.edgeR?.[i - 1] ?? r.right[i - 1], w0 = Math.hypot(R0.x - L0.x, R0.y - L0.y), bx = (R0.x - L0.x) / w0, by = (R0.y - L0.y) / w0, z0 = r.pts[i - 1].z ?? 0;
-          const A = [R0.x, z0 + 0.006, R0.y], B = [L0.x + bx * full, z0 + 0.006, L0.y + by * full], C = [L.x + ax * full, zz + 0.006, L.y + ay * full], D = [R.x, zz + 0.006, R.y];
+          const ra = R0.z ?? z0, rb = R.z ?? zz, A = [R0.x, ra, R0.y], B = [L0.x + bx * full, ra, L0.y + by * full], C = [L.x + ax * full, rb, L.y + ay * full], D = [R.x, rb, R.y];   // at the road's own height, sharing its edge: a lift shows as dots along it in the Night Raster outline
           for (const v of [A, B, C, A, C, D]) { pos.push(...v); uv.push(v[0] * S_ASPH, v[2] * S_ASPH); }
         }
         const s = r.at[i];   // the barrels close together along the taper, BARREL_EVERY apart after it
@@ -183,8 +183,8 @@ function zonesDrawn(zones, roads, mat, add, S_ASPH) {
   };
   for (const z of zones) {
     const shut = z.u0 + z.open;   // where the closed lane starts to narrow
-    signAt(shut - SIGN_BEFORE, ["ROAD", "WORK", "AHEAD"]);
-    signAt(shut - LIMIT_BEFORE, null, z.kmh);
+    signAt(z.u0 - SIGN_BEFORE, ["ROAD", "WORK", "AHEAD"]);
+    signAt(z.u0 + LIMIT_AFTER, null, z.kmh);   // where the limit starts (the zone's roads post it)
     signAt(shut - CLOSED_BEFORE, ["RIGHT", "LANE", "CLOSED"]);
     signAt(z.u1 + 20, ["END", "ROAD", "WORK"]);
   }
