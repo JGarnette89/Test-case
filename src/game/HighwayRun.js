@@ -96,7 +96,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const nrOn = lowOn && !!raster;
   const sound = endless ? carSound(car) : null;   // the make's engine and horn (sound.js, audio.js); the sound button is on the pause screen and M mutes
   const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
-  if (hs0.potholes) sc.potholes = hs0.potholes;   // POTHOLES (potholes.js): only a run with the low camera has them, and the stage draws them
+  if (hs0.potholes) sc.potholes = hs0.potholes;
+  if (hs0.workZones) sc.workZones = hs0.workZones;   // WORK ZONES (sections.js ZONES): the stage draws their closed lane, barrels and signs   // POTHOLES (potholes.js): only a run with the low camera has them, and the stage draws them
   if (stage) { stage.setScene(sc); stage.setTime(cond ?? time); }
   const fx = cond ? newWeatherFx(cond.weather, def.seed) : null;   // falling snow or rain over the picture (weatherfx.js); none in clear weather or fog
   let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, hotWarn = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();

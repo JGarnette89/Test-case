@@ -38,7 +38,7 @@ import { lowSightFor } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
 import { raceTick, newRaceState, RACE } from "./race.js";
-import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION } from "./sections.js";
+import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf } from "./sections.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -180,6 +180,12 @@ export function endlessType({ sections = false } = {}) {
   return { id: "endless", title: "Endless", task: "endless", endless: true, map: () => endlessMap(START_TRUCKS, { sections }), start: { road: sections ? sectionsStartRoad() : startRoad(), end: "end" }, skill: 0, cars: START_CARS, ...(sections ? { sections: true } : {}) };
 }
 
+/* IN A WORK ZONE (sections.js ZONES): the road under the car, read as sectionNow reads it, is one of a zone's roads (a split road keeps its id's start, "#a" / "#b"). */
+export function inWorkZone(es, me) {
+  const L = es.world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route], id = String((p ? L.legs[me.s > p.clearAt ? p.to : p.from]?.road : null) ?? "").split("#")[0];
+  return (es.workZones ?? []).some((z) => z.roads.includes(id));
+}
+
 /* THE SECTION THE PLAYER IS IN (sections.js), read off the road under the car as onPaved reads it: the leg the path leaves until the box is cleared, the one it joins after. Null on a ramp or off the lane sections' loop. */
 export function sectionNow(world, me) {
   const L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
@@ -207,7 +213,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, se
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   const tuned = spec && spec !== CARS[car] ? spec : null;
   world = { ...placePlayer(world, me), shapeSight: sightFor(car, tuned ?? CARS[car]), shapeBehind: behindFor(sightFor(car, tuned ?? CARS[car])) };
-  return { def, world, me, car, ...(tuned ? { spec: tuned } : {}), ...(cond ? { cond } : {}), horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), ...(reckless ? { reckless: true } : {}), ...(race ? { race: newRaceState() } : {}), ...(pace ? { pace: true } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION } : {}) };
+  return { def, world, me, car, ...(tuned ? { spec: tuned } : {}), ...(cond ? { cond } : {}), horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), ...(reckless ? { reckless: true } : {}), ...(race ? { race: newRaceState() } : {}), ...(pace ? { pace: true } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION, workZones: zonesOf() } : {}) };
 }
 
 /* THE WINDOW BEHIND FOLLOWS THE SIGHT (code review, 13 December). Shaping places a car behind the player only between the sight (world.shapeSight) and the window's back edge (world.shapeBehind; sim/shaping.js),
@@ -301,7 +307,7 @@ export function enTick(es, inp) {
   if (wave !== es.wave || newSec) { const L = levelOf(wave, es.sections ? lanesOfSection(sec) : BASE_LANES); world = { ...world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead }; }
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
-  else if (!onPaved(world, me)) end = { why: "road" };
+  else if (!onPaved(world, me)) end = { why: inWorkZone(es, me) ? "cones" : "road" };   // off the road in a work zone is into its barrels
   else if (es.limit != null && world.t - es.t0 >= es.limit - 1e-9) end = { why: "time" };   // the test drive's time is up (unlocks.js), with no contact on this tick
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
@@ -313,4 +319,4 @@ export function enTick(es, inp) {
 export const kmOf = (m) => Math.round(m / 100) / 10;
 /* The best kept: a longer distance replaces it, a shorter or equal one does not. */
 export const betterBest = (prev, m) => (Number.isFinite(prev) && prev >= m ? prev : m);
-export const END_WORDS = { contact: "You hit something.", edge: "You left the highway by an exit ramp.", road: "You left the paved road.", quit: "You ended the run.", time: "Time is up." };
+export const END_WORDS = { contact: "You hit something.", cones: "You drove into the construction barrels.", edge: "You left the highway by an exit ramp.", road: "You left the paved road.", quit: "You ended the run.", time: "Time is up." };

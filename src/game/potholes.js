@@ -9,7 +9,7 @@
        down the middle of the lane hits it with one wheel and moving over by half a car's width misses it.
    Pure: no canvas, no clock. The sim's step (endless.js enTick) asks `holeHits`, the stage draws `potholes()` (three/world.js), and HighwayRun bounces the camera and the car with `joltOf`.
    ===================================================================== */
-import { sectionsLoop, junctions, LAP } from "./sections.js";
+import { sectionsLoop, junctions, LAP, zonesOf } from "./sections.js";
 import { loadMap } from "../map/load.js";
 import { rng } from "../core/rng.js";
 
@@ -27,11 +27,12 @@ let memo = null;
 /* Every pothole on the loop: { id, road, s, u, lane, side, x, y, z, h (radians: the road's heading), g (the road's grade there) }. Worked out once. */
 export function potholes() {
   if (memo) return memo;
-  const map = sectionsLoop(), L = loadMap(map), J = junctions(), rand = rng(SEED), out = [];
+  const map = sectionsLoop(), L = loadMap(map), J = junctions(), zones = zonesOf(), rand = rng(SEED), out = [];
   const nearJunction = (u) => J.some((j) => { const d = Math.abs(((u - j.u) % LAP + LAP * 1.5) % LAP - LAP / 2); return d < CLEAR; });
   for (let u0 = EVERY / 2; u0 < LAP; u0 += EVERY) {
     const u = u0 + (rand() * 2 - 1) * JITTER, pickLane = rand(), pickSide = rand();
     if (nearJunction(u)) continue;
+    if (zones.some((z) => u > z.u0 - CLEAR && u < z.u1 + CLEAR)) continue;   // none in a work zone (sections.js ZONES): its barrels and its merge are the hazard there
     const i = J.findIndex((j, n) => j.u <= u && u < (n + 1 < J.length ? J[n + 1].u : J[0].u + LAP));
     if (i < 0) continue;
     const road = L.roads.find((r) => r.id === map.roads[i].id), s = u - J[i].u;
