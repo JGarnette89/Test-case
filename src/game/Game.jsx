@@ -32,7 +32,7 @@ import { LEVELS } from "./difficulty.js";
 import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
-import { conditionsFor, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS } from "./conditions.js";
+import { conditionsFor, skyPlan, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS } from "./conditions.js";
 import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig } from "./cars.js";
 import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanUpgrades, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, priceOf, buy, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
 import { stopDistance, T_REACT } from "./lowcam.js";
@@ -894,8 +894,10 @@ export default function Game() {
       const ti = testRef.current;   // a test drive (unlocks.js): held at its tier's gate wave, ended after TEST_S
       const cond = endless ? conditionsFor(endSeed, condLock) : null;   // the run's conditions, read from the clock and the date now (conditions.js)
       const spec = tunedCar(car, upsOf(upgrades, car));   // the car as upgraded (upgrades.js); a stock car is cars.js's own and the run is as it was
-      const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, cond, reckless: true, spec, pace: true }) : null;
-      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, cond, reckless: true, race: true, spec, pace: true })) : newEndless(endSeed, { car, sections: true, cond, reckless: true, race: true, spec, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      /* A DIFFERENT HIGHWAY EVERY RUN (sections.js layoutOf, `vary`) and WEATHER THAT CHANGES DURING THE RUN (conditions.js skyPlan, `sky`), unless the player locked the weather (Jay, 20 December) */
+      const sky = cond && cleanLock(condLock).weather === REAL ? skyPlan(endSeed, cond.season, cond.weather) : null;
+      const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, vary: true, cond, sky, reckless: true, spec, pace: true }) : null;
+      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, vary: true, cond, sky, reckless: true, race: true, spec, pace: true })) : newEndless(endSeed, { car, sections: true, vary: true, cond, sky, reckless: true, race: true, spec, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");

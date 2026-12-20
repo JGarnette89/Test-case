@@ -46,6 +46,8 @@ import { drawRasterHud, drawRasterButton, drawRasterPips } from "./nightraster/h
 import { drawPixelText, pixelWidth } from "./nightraster/pixelfont.js";
 import { NR, RASTER } from "./nightraster/palette.js";
 import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
+import { skyAt } from "./conditions.js";
+import { heightAt, uOf, CLASSIC } from "./sections.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
@@ -100,6 +102,11 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   if (hs0.workZones) sc.workZones = hs0.workZones;   // WORK ZONES (sections.js ZONES): the stage draws their closed lane, barrels and signs   // POTHOLES (potholes.js): only a run with the low camera has them, and the stage draws them
   if (stage) { stage.setScene(sc); stage.setTime(cond ?? time); }
   const fx = cond ? newWeatherFx(cond.weather, def.seed) : null;   // falling snow or rain over the picture (weatherfx.js); none in clear weather or fog
+  /* WEATHER THAT CHANGES DURING THE RUN (conditions.js skyPlan, endless.js skyTick): each weather's own flakes or drops, made the first time it comes, faded across a change; the haze moves from the one to the other; the
+     stage's look is the weather that is the more (skyAt `now`), and its sky and road are mixed part way through a change (three/stage.js setWeather). */
+  const fxs = new Map(cond ? [[cond.weather, fx]] : []), fxOf = (w) => { if (!fxs.has(w)) fxs.set(w, newWeatherFx(w, def.seed)); return fxs.get(w); };
+  const mixFog = (a, b, f) => ({ near: a.near + (b.near - a.near) * f, far: a.far + (b.far - a.far) * f });
+  let lookWx = wx;
   let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, hotWarn = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
   /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
@@ -107,7 +114,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const taping = racesGhost(hs0), tape = taping ? newTape() : null, best = taping ? ghost : null;   // no ghost for the truck or a test drive (runghost.js)
   let ghostShown = !!ghostOn;
   if (tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
-  const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0) : null);
+  const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0, hs0.lay?.seed ?? null) : null);
   const flipGhost = () => { ghostShown = !ghostShown; onGhostOn?.(ghostShown); };
   let looksOn = !!looks;   // the look buttons shown (glance.js THE TOGGLE): hidden unless the player turned them on; kept by Game.jsx through onLooks
   let paused = false, pauseLeave = null;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
@@ -204,7 +211,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (hs.me.body) all = withRigDrawn(all, hs.me, owed, hs.world.course);   // slice 34: the rig's tractor and trailer (rigdraw.js)
     const p = driverPose(carriedPlayer(me, owed), world.course);
     /* THE GHOST (runghost.js): where the best run was at this moment of its own run, as a see-through copy of the car, fading as it overlaps the player's own; gone once the run has ended. Never in the world. */
-    const gAt = best && ghostShown && !hs.end ? ghostAt(best, t - hs.t0) : null, mineA = gAt ? all.find((a) => a.player) : null;
+    const gAt0 = best && ghostShown && !hs.end ? ghostAt(best, t - hs.t0) : null, mineA = gAt0 ? all.find((a) => a.player) : null;
+    /* A GHOST FROM ANOTHER ROAD (sections.js layoutOf: a different road every run): its path is where it drove, set on this road's own height there, so it neither floats nor sinks where this road's hills differ */
+    const gAt = gAt0 && hs.sections && (best.road ?? null) !== (hs.lay?.seed ?? null) ? { ...gAt0, z: heightAt(uOf(gAt0.x, gAt0.y), hs.lay ?? CLASSIC) } : gAt0;
     const ghostA = gAt ? { id: "best-ghost", kind: "car", x: gAt.x, y: gAt.y, z: gAt.z, heading: gAt.heading, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(mineA?.length ? { length: mineA.length, width: mineA.width } : {}), runGhost: { alpha: ghostAlpha(Math.hypot(gAt.x - p.x, gAt.y - p.y)) } } : null;
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const vs = viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
@@ -216,10 +225,15 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
     const lens0 = lowOn && watchAt != null ? freeLens(watchLens(lowCamFor(hs0.car), (now - watchAt) / 1000), free) : lowCamFor(hs0.car), gl8 = lowOn ? stepGlance(glance, dt, now, lens0) : null;   // a glance turns the low camera round the car (glance.js): the picture only; in the watch it also rises and pulls back (watch.js)
-    const fogNow = lowOn && watchAt != null ? fogFor(hs0.car, glanceLens(lens0, gl8.back), wx, car) : haze;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
+    const sk = hs.sky ? skyAt(hs.sky, t - hs.t0) : null;   // the weather now, where it changes during the run
+    if (sk && stage && sk.now !== lookWx) { lookWx = sk.now; stage.setTime({ ...cond, weather: sk.now }); }
+    if (sk && stage) stage.setWeather?.(sk);
+    const fogIn = (fn) => (sk && sk.f < 1 ? mixFog(fn(sk.from), fn(sk.to), sk.f) : fn(sk ? sk.to : wx));
+    const hazeNow = lowOn && sk ? fogIn((w) => lowFog(hs0.car, w, car)) : haze;
+    const fogNow = lowOn && watchAt != null ? fogIn((w) => fogFor(hs0.car, glanceLens(lens0, gl8.back), w, car)) : hazeNow;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
     /* A POTHOLE'S JOLT (potholes.js joltOf): the car drops and bounces back, and the camera, riding on it, half as much */
     const jz = lowOn && hs.holes?.at != null ? joltOf(t - hs.holes.at, hs.holes.wheels) : 0, allJ = jz ? allC.map((a) => (a.player ? { ...a, z: (a.z ?? 0) + jz } : a)) : allC;
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: (p.z ?? 0) + jz * 0.5 }, rot: cam.rot, offset: null, actors: allJ, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, lens: glanceLens(lens0, gl8.back) }, ghost: ghostA });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: (p.z ?? 0) + jz * 0.5 }, rot: cam.rot, offset: null, actors: allJ, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, hazeNow.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, lens: glanceLens(lens0, gl8.back) }, ghost: ghostA });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) }, ghost: ghostA }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
@@ -272,7 +286,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
 
     /* THE WEATHER (weatherfx.js): over the picture, under the HUD; in Night Raster on the look's own pixel grid. */
-    if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0, v: me.v ?? 0 }); }
+    const fxPx = nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0;
+    if (sk) for (const [w, amount] of sk.f < 1 ? [[sk.from, 1 - sk.f], [sk.to, sk.f]] : [[sk.to, 1]]) { const f = fxOf(w); if (f) { stepWeatherFx(f, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, f, size, { low: lowOn, px: fxPx, v: me.v ?? 0, amount }); } }
+    else if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: fxPx, v: me.v ?? 0 }); }
     /* THE HUD, on the canvas. */
     if (lowOn && counter) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
     ctx.textAlign = "center"; ctx.textBaseline = "top";
