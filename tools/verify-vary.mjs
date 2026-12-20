@@ -161,7 +161,7 @@ if (on(4)) {
   let s2 = still; for (let i = 0; i < 4 / DT; i++) s2 = enTick(s2, { steer: 0, slider: 0.4, signal: null });
   check(s2.cond.weather === "fog" && s2.wx === undefined && s2.world.weather === still.world.weather, "without `sky` the weather holds all run, as before");
   const game = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
-  check(/const sky = cond && cleanLock\(condLock\)\.weather === REAL \? skyPlan\(/.test(game), "the game changes the weather only where the player has not locked it");
+  check(/const sky = (pinned \? \(pinned\.sky \? skyPlan\(endSeed, cond\.season, cond\.weather\) : null\) : )?cond && cleanLock\(condLock\)\.weather === REAL \? skyPlan\(/.test(game), "the game changes the weather only where the player has not locked it (a pinned road, seedrace.js, carries its own: verify-seedrace section 5)");
 }
 
 /* ---------------------------------------------------------------- 5. THE PICTURE */
