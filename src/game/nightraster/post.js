@@ -16,7 +16,20 @@ import { RASTER, timeLook } from "./palette.js";
 import { internalSize, skyWidth } from "./dither.js";
 import { paintBackdrop } from "./backdrop.js";
 
-const VERT = /* glsl */ `
+/* THE SCREEN'S COLOUR from the scene's (a render target gets neither the stage's tone mapping nor its sRGB step): ACES as three's ACESFilmicToneMapping does it, then sRGB. Needs a uniform `exposure`.
+   Shared with the dashcam's pass (three/dashpost.js): one implementation. */
+export const TONE = /* glsl */ `
+vec3 rrtOdt(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
+vec3 aces(vec3 c) {
+  const mat3 IN = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+  const mat3 OUT = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+  c *= exposure / 0.6;
+  return clamp(OUT * rrtOdt(IN * c), 0.0, 1.0);
+}
+vec3 toSRGB(vec3 c) { return mix(c * 12.92, pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, step(vec3(0.0031308), c)); }
+`;
+
+export const VERT = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -31,14 +44,7 @@ varying vec2 vUv;
 
 float bayer2(vec2 a) { a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
-vec3 rrtOdt(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
-vec3 aces(vec3 c) {
-  const mat3 IN = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
-  const mat3 OUT = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
-  c *= exposure / 0.6;
-  return clamp(OUT * rrtOdt(IN * c), 0.0, 1.0);
-}
-vec3 toSRGB(vec3 c) { return mix(c * 12.92, pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, step(vec3(0.0031308), c)); }
+${TONE}
 float viewDist(float d) { return (cNear * cFar) / (cFar - (cFar - cNear) * d); }
 
 void main() {

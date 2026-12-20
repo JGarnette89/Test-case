@@ -15,6 +15,7 @@ import { newActors, updateActors } from "./actors.js";
 import { buildLamps } from "./lamps.js";
 import { newBeams, updateBeams, DRAW_M } from "./beams.js";
 import { newRaster } from "../nightraster/post.js";
+import { newDashcam } from "./dashpost.js";
 import { newTrails } from "../nightraster/trails.js";
 import { dressWorld, undress } from "../nightraster/dress.js";
 import { newFarCars } from "../nightraster/far.js";
@@ -73,6 +74,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
   scene.add(sun, sun.target);
   let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
+  let dash = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js): made the first time a low frame asks for it
   const sunAt = L0.at.clone();
   const size = { w: 0, h: 0 };
   const api = {
@@ -118,13 +120,15 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
     },
     /* p = { size: { w, h }, k, cam: { x, y, z }, rot, offset, actors, t, lights, beams, ghost }; with `low` = { heading, fogNear, fogFar } (slice 30) the frame is the low perspective camera at the car `cam`, and the haze is the car's own.
        With `low.raster` as well, the frame is NIGHT RASTER (nightraster/post.js): the world dressed once, the light trails, and the scene drawn small, hazed in steps and blown up; three's own fog is
-       pushed out of the way because the pass does the haze. Where the pass cannot be compiled the frame is drawn as before. */
+       pushed out of the way because the pass does the haze. Where the pass cannot be compiled the frame is drawn as before.
+       With `low.dash` instead (game/dashcam.js), the frame is THE DASHCAM's: the scene drawn into a smaller target with three's own fog, and dashpost.js's pass over it. Never both: Night Raster wins. */
     frame(p) {
       if (!world) return;
       if (p.size.w !== w || p.size.h !== h) { w = p.size.w; h = p.size.h; renderer.setSize(w, h, false); }
       size.w = w; size.h = h;
       const low = p.low ?? null;
-      const nr = !!(low && low.raster);
+      const nr = !!(low && low.raster), dc = !!(low && low.dash && !nr);
+      if (dc && !dash) dash = newDashcam(renderer);
       if (nr && !raster) { raster = newRaster(renderer); trails = newTrails(scene); far = newFarCars(scene); }
       if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key); dressed = world; }   // dressed again for another time of day
       if (trails) trails.mesh.visible = far.points.visible = nr && raster.ok;
@@ -148,9 +152,10 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null); else updateBeams(beams, null, [], 0, p.cam);
       setLights(world, p.t, p.lights);
       if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, time: key }); }
+      else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time });
       else renderer.render(scene, low ? lowCamera : camera);
     },
-    dispose() { raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
