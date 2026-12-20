@@ -290,7 +290,8 @@ if (on(7)) {
   /* REVISED 16 December 2026 (reckless drivers, verify-hothead): and for reckless drivers. */
   /* REVISED 16 December 2026 (points need pace, verify-pace): and for pace. */
   /* REVISED 17 December 2026 (the showcase, verify-upgrades): a car's button opens its showcase, whose Drive starts the run, and the run is handed the car as upgraded (spec), and (18 December, verify-race) asks for the race. */
-  check(/setPhase\("carchoice"\)/.test(src) && /newEndless\(endSeed, \{ car, sections: true, cond, reckless: true, race: true, spec, pace: true \}\)/.test(src) && /onPick=\{showcase\}/.test(src) && /onDrive=\{\(\) => playEndless\(car\)\}/.test(src), "the title's Endless button opens the car choice, a car opens its showcase, and Drive starts a run through newEndless with the car");
+  /* REVISED 20 December 2026 (a different highway every run and weather that changes during it, verify-vary): the run also asks for its own lap (vary) and the weather's spells (sky). */
+  check(/setPhase\("carchoice"\)/.test(src) && /newEndless\(endSeed, \{ car, sections: true, vary: true, cond, sky, reckless: true, race: true, spec, pace: true \}\)/.test(src) && /onPick=\{showcase\}/.test(src) && /onDrive=\{\(\) => playEndless\(car\)\}/.test(src), "the title's Endless button opens the car choice, a car opens its showcase, and Drive starts a run through newEndless with the car");
   const { build } = await import("vite");
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
@@ -419,7 +420,8 @@ if (on(9)) {
   check(hits.length === 0, `none of ${files.join(", ")} mentions vmax, grip:, brake:, inputsOf or shapeSteer (found in: ${hits.join(", ") || "none"})`);
   const ends = readFileSync(new URL("endless.js", dir), "utf8");
   /* REVISED 17 December 2026 (the showcase, verify-upgrades): the car is the run's upgraded car where it has one (es.spec), else the car's row, in the run's weather, still only where the run has a car. */
-  check(/es\.car \? inputsOf\(myCar,/.test(ends) && /const myCar = es\.car \? carIn\(es\.spec \?\? CARS\[es\.car\], es\.cond\?\.weather/.test(ends) && /es\.car \? shapeSteer\(/.test(ends), "Endless passes a car's inputs (as upgraded, where it is), and shapes the steering, only where the run has a car (es.car)");
+  /* REVISED 20 December 2026 (weather that changes during a run, verify-vary): the run's weather is the mix of the two through a change (es.wx, endless.js skyTick) where it has one. */
+  check(/es\.car \? inputsOf\(myCar,/.test(ends) && /const myCar = es\.car \? carIn\(es\.spec \?\? CARS\[es\.car\], es\.wx \?\? es\.cond\?\.weather/.test(ends) && /es\.car \? shapeSteer\(/.test(ends), "Endless passes a car's inputs (as upgraded, where it is), and shapes the steering, only where the run has a car (es.car)");
   const { runHighway, oracle } = await import("./lib/highway-drive.mjs");
   const { highwayType } = await import("../src/game/highway.js");
   const hw = runHighway({ ...highwayType("easy"), seed: 1 }, oracle(), { maxS: 60 });
