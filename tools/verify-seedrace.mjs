@@ -6,7 +6,7 @@
    3. A link carries the road: this page on the live site, the live page anywhere else; a page without one has none.
    4. The same road driven the same way is the same run, through the weather's changes (the sim draws nothing but from the seed); another road is another run. And the road a run was built
       on reads back to its own code.
-   5. Game.jsx builds a pinned road's run from the road's own conditions, not the clock, and races its road ghost first.
+   5. Game.jsx builds a pinned road's run from the road's own conditions, not the clock, and races its road ghost first; SHARE THIS ROAD copies the code alone.
    6. The road ghosts' index keeps the newest ROAD_GHOSTS and drops the oldest.
    ===================================================================== */
 import { readFileSync } from "node:fs";
@@ -87,6 +87,8 @@ console.log("\n5. Game.jsx");
   ok(/const sky = pinned \? \(pinned\.sky \? skyPlan\(endSeed, cond\.season, cond\.weather\) : null\)/.test(src), "and its weather changes only where the road says so");
   ok(/ghost: roadGhostOf\(car, lastRoadRef\.current\) \?\? ghostsRef\.current\[car\]/.test(src), "the run races the car's ghost on this road first, its best run's ghost where it has none");
   ok(/setEndSeed\(r \? r\.seed : /.test(src), "a pinned road's seed is the run's seed");
+  const share = src.slice(src.indexOf("const shareRoad = (r) =>"), src.indexOf("};", src.indexOf("const shareRoad = (r) =>")));
+  ok(share.length > 40 && /copyText\(r\.code\)/.test(share) && !/shareUrl|shareText|navigator\.share|score|https?:/.test(share), "SHARE THIS ROAD copies the road's code alone: no link, no score (Jay, 20 December)");
 }
 
 console.log("\n6. the road ghosts' index");

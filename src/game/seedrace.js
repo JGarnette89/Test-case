@@ -9,7 +9,7 @@
    about 20 s [M, the plan's probe, 20 December: after a 1 s lift at 5 s, 16 of 30 cars in the same place at 15 s, none at 30 s]. Both runs still met the same cars in the same order.
 
    A road travels as a CODE, short enough to read out: seven letters for the seed, a dash, two for the conditions (Crockford's base 32: no I, L, O or U, and the look-alikes read as their digits).
-   A link is the live page with ?road=CODE. THE DAILY ROAD is one code a day, the same for everyone, from the date alone.
+   A link is the live page with ?road=CODE, and the game reads one; but SHARE THIS ROAD copies the code alone for now (Jay, 20 December: "only copy the seed, leave out the high score and link to the game"). THE DAILY ROAD is one code a day, the same for everyone, from the date alone.
    Each car keeps its best ghost on each road it has raced (ROAD_GHOSTS of them, the newest kept), beside the ghost of its best run (runghost.js), which every other run still races.
 
    Pure: no React, no storage, no three. Game.jsx reads the link, keeps the ghosts through src/storage.js and shares.

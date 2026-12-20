@@ -38,7 +38,7 @@ import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CRED
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { pointsText, multText } from "./chain.js";
 import { ghostKeyOf, GHOST_ON_KEY, unpackGhost } from "./runghost.js";
-import { roadFromCode, roadFromSearch, roadOfRun, condOfRoad, dailyRoad, isDaily, shareUrl, shareText, keepRoadGhost, roadGhostKeyOf, roadWords, ROAD_GHOSTS_KEY } from "./seedrace.js";
+import { roadFromCode, roadFromSearch, roadOfRun, condOfRoad, dailyRoad, isDaily, keepRoadGhost, roadGhostKeyOf, roadWords, ROAD_GHOSTS_KEY } from "./seedrace.js";
 import { copyText } from "../copy.js";
 import { UNLOCKS_KEY, cleanUnlocks, emptyUnlocks, isOpen, openTierOf, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, MARKS, TEST_S, TEST_MULT, TRUCK_STARS, testWaveOf } from "./unlocks.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
@@ -780,12 +780,10 @@ export default function Game() {
     return () => { off = true; };
   }, []);
   const roadGhostOf = (id, r) => (r ? roadGhostsRef.current[roadGhostKeyOf(id, r.code)] ?? null : null);
-  const shareRoad = (r, res) => {
+  /* SHARE THIS ROAD copies the road's code and nothing else (Jay, 20 December: "they should only copy the seed, leave out the high score and link to the game for now"): a friend types it on the car screen. */
+  const shareRoad = (r) => {
     if (!r) return;
-    const url = shareUrl(r), text = res ? shareText(r, kmOf(res.m), res.score) : `Try road ${r.code}.`;
-    const copy = () => copyText(`${text} ${url}`).then((how) => setRoadNote(how === "selected" ? `Copy this: ${url}` : "Link copied. Paste it to a friend.")).catch(() => setRoadNote(`Send this link: ${url}`));
-    if (typeof navigator !== "undefined" && typeof navigator.share === "function") navigator.share({ title: "Race my road", text, url }).then(() => setRoadNote(null)).catch((e) => (e?.name === "AbortError" ? null : copy()));
-    else copy();
+    copyText(r.code).then((how) => setRoadNote(how === "selected" ? `Copy this road code: ${r.code}` : `Road code ${r.code} copied.`)).catch(() => setRoadNote(`Road code: ${r.code}`));
   };
   useEffect(() => { let off = false; readJSON(RASTER_KEY, true).then((v) => { if (!off && v === false) setRaster(false); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickRaster = (v) => { setRaster(v); writeJSON(RASTER_KEY, v).catch(() => {}); };
@@ -1082,7 +1080,7 @@ export default function Game() {
             <div style={S.dim}>Road {endRes.road.code}{isDaily(endRes.road) ? " (today's daily road)" : ""} · {roadWords(endRes.road)}{endRes.roadBest != null ? ` · your best here ${pointsText(endRes.roadBest)}` : ""}</div>
             <div style={S.row}>
               {!road && <button style={S.btnGhost} onClick={() => playEndless(car, endRes.road)}>Race this road again</button>}
-              <button style={S.btnGhost} onClick={() => shareRoad(endRes.road, endRes)}>Share this road</button>
+              <button style={S.btnGhost} onClick={() => shareRoad(endRes.road)}>Share this road</button>
               {road && <button style={S.btnGhost} onClick={() => playEndless(car, null)}>New road</button>}
             </div>
             {roadNote && <div style={{ ...S.hint, wordBreak: "break-all" }}>{roadNote}</div>}
