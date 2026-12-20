@@ -598,29 +598,6 @@ export function ConditionsPicker({ lock = LOCK0, onLock, open = false, onOpen = 
   );
 }
 
-/* THE ROAD (seedrace.js; Jay, 20 December): a new road every run, or one road pinned: today's daily road, or one from a code a friend sent. A pinned road brings its own time and weather. */
-export function RoadPicker({ road = null, onRoad, today = dailyRoad() }) {
-  const [text, setText] = useState(""), [bad, setBad] = useState(false);
-  const take = () => { const r = roadFromCode(text); setBad(!r); if (r) { onRoad(r); setText(""); } };
-  if (road) return (
-    <div style={{ ...S.hint, display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-      <div>Road {road.code}{isDaily(road) ? ", today's daily road" : ""}: every run is on this road until you change it. {roadWords(road)}; it replaces Conditions.</div>
-      <button style={S.btnGhost} onClick={() => onRoad(null)}>New road every run</button>
-    </div>
-  );
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <button style={S.btnGhost} onClick={() => onRoad(today)}>Daily road · {today.code}</button>
-      <div style={{ display: "flex", gap: 6 }}>
-        <input value={text} onChange={(e) => { setText(e.target.value); setBad(false); }} onKeyDown={(e) => { if (e.key === "Enter") take(); }} placeholder="Road code from a friend" aria-label="Road code" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
-          style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 16, padding: "0 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "inherit" }} />
-        <button style={{ ...S.btnGhost, minWidth: 0, padding: "0 14px" }} onClick={take}>Use</button>
-      </div>
-      {bad && <div style={{ ...S.dim, fontSize: 12 }}>That code isn't a road. It looks like 03NQK8N-84.</div>}
-    </div>
-  );
-}
-
 export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open = null, goal = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
   /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). With upgrades (upgrades.js; Jay, 7 December: "Having one fully upgraded car sitting beside a base
      looking one will encourage them to play both") the card shows the car as upgraded: its numbers and bars, its levels bought, and its picture (three/showroom.js thumbsOf) where there is one. */
@@ -1179,3 +1156,26 @@ const S = {
   praise: { fontSize: 16, color: "#8fd694", lineHeight: 1.35 },
   sumRow: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 17, padding: "6px 4px", borderBottom: "1px solid rgba(255,255,255,0.1)" },
 };
+
+/* THE ROAD (seedrace.js; Jay, 20 December): a new road every run, or one road pinned: today's daily road, or one from a code a friend sent. A pinned road brings its own time and weather. */
+export function RoadPicker({ road = null, onRoad, today = dailyRoad() }) {
+  const [text, setText] = useState(""), [bad, setBad] = useState(false);
+  const take = () => { const r = roadFromCode(text); setBad(!r); if (r) { onRoad(r); setText(""); } };
+  if (road) return (
+    <div style={{ ...S.hint, display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+      <div>Road {road.code}{isDaily(road) ? ", today's daily road" : ""}: every run is on this road until you change it. {roadWords(road)}; it replaces Conditions.</div>
+      <button style={S.btnGhost} onClick={() => onRoad(null)}>New road every run</button>
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <button style={S.btnGhost} onClick={() => onRoad(today)}>Daily road · {today.code}</button>
+      <div style={{ display: "flex", gap: 6 }}>
+        <input value={text} onChange={(e) => { setText(e.target.value); setBad(false); }} onKeyDown={(e) => { if (e.key === "Enter") take(); }} placeholder="Road code from a friend" aria-label="Road code" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+          style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 16, padding: "0 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "inherit" }} />
+        <button style={{ ...S.btnGhost, minWidth: 0, padding: "0 14px" }} onClick={take}>Use</button>
+      </div>
+      {bad && <div style={{ ...S.dim, fontSize: 12 }}>That code isn't a road. It looks like 03NQK8N-84.</div>}
+    </div>
+  );
+}
