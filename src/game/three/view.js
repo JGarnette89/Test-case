@@ -67,10 +67,11 @@ export const newLowCamera = () => new PerspectiveCamera(LOW_CAM.fov, 1, 0.5, 100
 export function applyLowView(camera, { car, heading, size, far = 1000, lens = LOW_CAM, ground = null }) {
   const a = (heading * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), z = car.z ?? 0;
   const bx = car.x - c * lens.back, by = car.y - s * lens.back, lx = car.x + c * lens.look, ly = car.y + s * lens.look;
-  camera.fov = lens.fov; camera.aspect = size.w / size.h; camera.near = 0.5; camera.far = far;
+  camera.fov = lens.fov; camera.aspect = size.w / size.h; camera.near = lens.near ?? 0.5; camera.far = far;   // `near`: the dashcam's cockpit (game/dashcam.js) is closer than half a metre
   camera.position.set(bx, (ground ? Math.max(z, ground(bx, by)) : z) + lens.up, by);
   camera.up.set(0, 1, 0);
   camera.lookAt(lx, ground ? ground(lx, ly) : z, ly);
+  if (lens.side) camera.translateX(-lens.side);   // the driver's seat (game/dashcam.js): the eye `side` m left of the car's middle, looking the same way
   camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
   return camera;
 }

@@ -52,6 +52,7 @@ import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
 import { joltOf } from "./potholes.js";
+import { dashLensFor, dashBand, insideBody, shakeAt, stampLines, recOn, cockpitFor, cockpitShown } from "./dashcam.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -89,13 +90,18 @@ export function exitSigns(world, ex) {
 /* NIGHT RASTER (nightraster/, Jay's pick of 12 December): with `raster` as well as the low camera, the run is always night, the stage draws the look (three/stage.js `low.raster`) and the HUD is redrawn in it at the same places. */
 /* THE GHOST OF YOUR BEST RUN (runghost.js): `ghost` is this car's best run (unpacked), drawn while `ghostOn`; the switch on the pause screen and G flip it and onGhostOn keeps it. Every regular Endless run records its own path,
    handed to onEnd as `ghost` (packed), and Game.jsx keeps it when the run is the car's new best. */
-export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+/* THE DASHCAM (dashcam.js): with `dash` as well as the low camera (and not Night Raster, which wins), the low camera is on the windshield, fixed to the car, the stage draws dashpost.js's picture, and the stamp is drawn at the top. */
+export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   const stage = gl ? makeStage(gl) : null, over = overlayContext(ctx);
   const cond = endless ? hs0.cond ?? null : null, wx = cond ? cond.weather : null;   // THE RUN'S CONDITIONS (conditions.js, endless.js newEndless): the real clock's and date's, or the player's lock; absent, the seed's own time as before
-  const lowOn = !!(low && stage && endless && car), haze = lowOn ? lowFog(hs0.car, wx, car) : null, frames = [];   // `frames`: the last 90 frame times in ms (the counter)
+  const lowOn = !!(low && stage && endless && car), frames = [];   // `frames`: the last 90 frame times in ms (the counter)
   let counter = "";
   const nrOn = lowOn && !!raster;
+  const dashOn = lowOn && !!dash && !nrOn;
+  const bandOf = (size) => (dashOn ? dashBand(size.w, size.h) : null);   // upright, the dashcam's picture is a band across the middle (dashcam.js)
+  const lensOf = (size) => (dashOn ? dashLensFor(hs0.car, size.w, bandOf(size)?.h ?? size.h) : lowCamFor(hs0.car));   // the dashcam's fov follows the picture's shape
+  const haze = lowOn ? (dashOn ? fogFor(hs0.car, lensOf({ w: 1, h: 1 }), wx, car) : lowFog(hs0.car, wx, car)) : null;   // the same haze on the road, measured through the lens that sees it (lowcam.js)
   const sound = endless ? carSound(car) : null;   // the make's engine and horn (sound.js, audio.js); the sound button is on the pause screen and M mutes
   const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
   if (hs0.potholes) sc.potholes = hs0.potholes;
@@ -185,7 +191,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const size = fit(), dt = paused ? 0 : lastAt ? Math.min(0.25, Math.max(0, (now - lastAt) / 1000)) : 0;
     const raw = lastAt ? now - lastAt : 0;
     lastAt = now;
-    if (lowOn && raw > 0) { frames.push(raw); if (frames.length > 90) frames.shift(); if (frames.length >= 10 && (tickN++ % 15) === 0) { const q = frames.slice().sort((a, b) => a - b); counter = `${q[Math.floor(q.length / 2)].toFixed(1)} ms median · ${q[Math.floor(q.length * 0.9)].toFixed(1)} ms p90 · low cam`; } }
+    if (lowOn && raw > 0) { frames.push(raw); if (frames.length > 90) frames.shift(); if (frames.length >= 10 && (tickN++ % 15) === 0) { const q = frames.slice().sort((a, b) => a - b); counter = `${q[Math.floor(q.length / 2)].toFixed(1)} ms median · ${q[Math.floor(q.length * 0.9)].toFixed(1)} ms p90 · ${dashOn ? "dashcam" : "low cam"}`; } }
     if (held.size) ctl.keys(held, dt);
     owed += dt;
     const sp0 = performance.now();
@@ -224,16 +230,22 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
-    const lens0 = lowOn && watchAt != null ? freeLens(watchLens(lowCamFor(hs0.car), (now - watchAt) / 1000), free) : lowCamFor(hs0.car), gl8 = lowOn ? stepGlance(glance, dt, now, lens0) : null;   // a glance turns the low camera round the car (glance.js): the picture only; in the watch it also rises and pulls back (watch.js)
+    const lens0 = lowOn && watchAt != null ? freeLens(watchLens(lensOf(size), (now - watchAt) / 1000), free) : lensOf(size), gl8 = lowOn ? stepGlance(glance, dt, now, lens0) : null;   // a glance turns the low camera round the car (glance.js): the picture only; in the watch it also rises and pulls back (watch.js)
     const sk = hs.sky ? skyAt(hs.sky, t - hs.t0) : null;   // the weather now, where it changes during the run
     if (sk && stage && sk.now !== lookWx) { lookWx = sk.now; stage.setTime({ ...cond, weather: sk.now }); }
     if (sk && stage) stage.setWeather?.(sk);
     const fogIn = (fn) => (sk && sk.f < 1 ? mixFog(fn(sk.from), fn(sk.to), sk.f) : fn(sk ? sk.to : wx));
-    const hazeNow = lowOn && sk ? fogIn((w) => lowFog(hs0.car, w, car)) : haze;
+    const hazeNow = lowOn && sk ? fogIn((w) => (dashOn ? fogFor(hs0.car, lensOf({ w: 1, h: 1 }), w, car) : lowFog(hs0.car, w, car))) : haze;
     const fogNow = lowOn && watchAt != null ? fogIn((w) => fogFor(hs0.car, glanceLens(lens0, gl8.back), w, car)) : hazeNow;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
     /* A POTHOLE'S JOLT (potholes.js joltOf): the car drops and bounces back, and the camera, riding on it, half as much */
-    const jz = lowOn && hs.holes?.at != null ? joltOf(t - hs.holes.at, hs.holes.wheels) : 0, allJ = jz ? allC.map((a) => (a.player ? { ...a, z: (a.z ?? 0) + jz } : a)) : allC;
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: (p.z ?? 0) + jz * 0.5 }, rot: cam.rot, offset: null, actors: allJ, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, hazeNow.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, lens: glanceLens(lens0, gl8.back) }, ghost: ghostA });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    const jz = lowOn && hs.holes?.at != null ? joltOf(t - hs.holes.at, hs.holes.wheels) : 0, allJ0 = jz ? allC.map((a) => (a.player ? { ...a, z: (a.z ?? 0) + jz } : a)) : allC;
+    /* THE DASHCAM (dashcam.js): fixed to the car, it turns with the car's own heading (`mount`: that less the chase camera's eased one) and rides the jolt whole, with a small shake; until the crash's watch, whose camera
+       rises out as the low camera's does. The player's own car is not drawn while the camera stands inside it. */
+    const lensNow = lowOn ? glanceLens(lens0, gl8.back) : null, mount = dashOn && watchAt == null ? ((((p.heading - (UP_HEADING - chase.rot)) % 360) + 540) % 360) - 180 : 0;
+    const camDz = dashOn ? jz + (watchAt == null && !paused ? shakeAt(t, me.v ?? 0) : 0) : jz * 0.5;
+    const allJ = dashOn && insideBody(hs0.car, lensNow) ? allJ0.filter((a) => !a.player) : allJ0;
+    const cockpit = dashOn && cockpitShown(hs0.car, lensNow, gl8.yaw, watchAt != null) ? cockpitFor(hs0.car, lensNow, car.colour) : null;   // the cockpit in the car's place, looking ahead from the seat (three/cockpit.js)
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: (p.z ?? 0) + camDz }, rot: cam.rot, offset: null, actors: allJ, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, hazeNow.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw + mount, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, dash: dashOn, band: bandOf(size), cockpit, lens: glanceLens(lens0, gl8.back) }, ghost: ghostA });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) }, ghost: ghostA }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
@@ -286,9 +298,23 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
 
     /* THE WEATHER (weatherfx.js): over the picture, under the HUD; in Night Raster on the look's own pixel grid. */
+    const band = bandOf(size);
+    if ((fx || sk) && band) { ctx.save(); ctx.beginPath(); ctx.rect(0, band.y, size.w, band.h); ctx.clip(); }   // upright, the dashcam's rain and snow fall only in its picture
     const fxPx = nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0;
     if (sk) for (const [w, amount] of sk.f < 1 ? [[sk.from, 1 - sk.f], [sk.to, sk.f]] : [[sk.to, 1]]) { const f = fxOf(w); if (f) { stepWeatherFx(f, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, f, size, { low: lowOn, px: fxPx, v: me.v ?? 0, amount }); } }
     else if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: fxPx, v: me.v ?? 0 }); }
+    if ((fx || sk) && band) ctx.restore();
+    /* THE DASHCAM'S STAMP (dashcam.js stampLines): the device's date and time, the speed and a blinking REC, white on a dark outline at the top of the picture: between the look toggle and PAUSE, or upright inside the band's top. */
+    if (dashOn) {
+      const sy = band ? band.y + 8 : 12;
+      const [l1, l2] = stampLines(new Date(), (me.v ?? 0) * 3.6), mono = "ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace";
+      ctx.font = `700 12px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.strokeText(l1, size.w / 2, sy); ctx.fillText(l1, size.w / 2, sy);
+      ctx.strokeText(l2, size.w / 2 + 14, sy + 18); ctx.fillText(l2, size.w / 2 + 14, sy + 18);
+      const lw = ctx.measureText(l2).width;
+      ctx.textAlign = "right"; ctx.fillStyle = "#ff3b30"; ctx.strokeText("REC", size.w / 2 + 14 - lw / 2 - 8, sy + 18); ctx.fillText("REC", size.w / 2 + 14 - lw / 2 - 8, sy + 18);
+      if (recOn(now)) { ctx.beginPath(); ctx.arc(size.w / 2 + 14 - lw / 2 - 8 - ctx.measureText("REC").width - 9, sy + 24.5, 4.5, 0, Math.PI * 2); ctx.fill(); }
+    }
     /* THE HUD, on the canvas. */
     if (lowOn && counter) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
     ctx.textAlign = "center"; ctx.textBaseline = "top";
