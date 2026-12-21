@@ -24,8 +24,8 @@ import { watched, HANDS_OFF, WATCH, watchRects, watchLens } from "./watch.js";
 import { withRigDrawn } from "./rigdraw.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
-import { signalRects, hornRect } from "./signalbuttons.js";
-import { THROTTLE_LEN, throttleTrack, speedSpot } from "./layout.js";
+import { signalRects, hornRect, steerGaugeRect } from "./signalbuttons.js";
+import { THROTTLE_LEN, throttleTrack, speedSpot, hudRows, counterShown, wantsFullscreen } from "./layout.js";
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
@@ -61,8 +61,7 @@ const EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with
 /* The fog's colour and strength at each time are daynight.js HAZE: darker than the ground of its own time, by day, at dusk and by night (slice 24, 27) [invented, for Jay]. */
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const AMBER = "#F2B84B";
-const RACE_Y = 180;   // the rival race's line, px from the top [invented, for Jay: under the ghost's readout (GAP_Y to GAP_Y + 24) and the pace word (164)]
-const GAP_Y = 150;   // the ghost's readout, px from the top [invented, for Jay: clear of the score, the chain's word and the test drive's line, which never shows with a ghost]
+/* The rival race's line and the ghost's readout, px from the top, are layout.js hudRows' `race` and `gap` (upright 180 and 150 as before, sideways up in the sky). */
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
 /* THE FOLLOW MARK on the throttle (slice 21; MapRoad.jsx's own line): the sim's followTarget for the car ahead in the player's lane, none where there is a stop to make or nobody ahead. */
@@ -124,7 +123,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0, hs0.lay?.seed ?? null) : null);
   const flipGhost = () => { ghostShown = !ghostShown; onGhostOn?.(ghostShown); };
   let looksOn = !!looks;   // the look buttons shown (glance.js THE TOGGLE): hidden unless the player turned them on; kept by Game.jsx through onLooks
-  let paused = false, pauseLeave = null;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
+  let paused = false, pauseLeave = null, askedFull = false;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
   const pauseNow = () => { if (paused || stopped || !canPause(endless, hs.end, watchAt != null)) return; paused = true; held.clear(); hornQ = false; };   // a key held at the pause is let go, so the car does not run on at the resume
 
   const fit = () => {
@@ -148,6 +147,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       return;
     }
     if (hs.end) return;
+    if (!askedFull && wantsFullscreen(size, win?.document)) { askedFull = true; win.document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); }   // sideways, the whole screen (layout.js), once a run
     if (canPause(endless, hs.end, false) && inRect(pauseRect(size), q.x, q.y)) { btnIds.add(q.id); pauseNow(); return; }
     if (endless && inRect(hornRect(size), q.x, q.y)) { btnIds.add(q.id); hornQ = true; return; }
     if (lowOn && inRect(lookToggleRect(), q.x, q.y)) { btnIds.add(q.id); looksOn = !looksOn; onLooks?.(looksOn); return; }   // THE TOGGLE (glance.js)
@@ -317,7 +317,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (recOn(now)) { ctx.beginPath(); ctx.arc(size.w / 2 + 14 - lw / 2 - 8 - ctx.measureText("REC").width - 9, sy + 24.5, 4.5, 0, Math.PI * 2); ctx.fill(); }
     }
     /* THE HUD, on the canvas. */
-    if (lowOn && counter) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
+    if (lowOn && counter && counterShown(size, paused)) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     /* ENDLESS draws its SCORE here, on the canvas (slice 31): points with a thousands separator, the km beneath it, smaller; the wave on the right; and on the left, with a chain live, the multiplier with a thin bar that drains over the
        quiet stretch, and the word of the last link for a second. Nothing is React state. Without a chain nothing is drawn at the left. */
@@ -326,24 +326,24 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, popS: CHAIN.POP_S });
       ctx.textAlign = "center"; ctx.textBaseline = "top";
     } else if (endless) {
-      const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km`, ch = hs.chain ?? { links: 0, mult: 1 };
+      const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km`, ch = hs.chain ?? { links: 0, mult: 1 }, T = hudRows(size).top;   // T: the score's top (layout.js; 74 upright, so 78 is T + 4 as it always was)
       ctx.font = `700 18px ${FONT}`;
       const bw = Math.min(size.w - 32, ctx.measureText(pts).width + 32), left = (size.w - bw) / 2;   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
-      ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, 78, bw, 34, 17); ctx.fill();
-      ctx.fillStyle = AMBER; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pts, size.w / 2, 91);
-      ctx.font = `600 10px ${FONT}`; ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.fillText(kmText, size.w / 2, 104);
-      ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, left + bw + 10, 95);
+      ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, T + 4, bw, 34, 17); ctx.fill();
+      ctx.fillStyle = AMBER; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pts, size.w / 2, T + 17);
+      ctx.font = `600 10px ${FONT}`; ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.fillText(kmText, size.w / 2, T + 30);
+      ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, left + bw + 10, T + 21);
       /* POINTS NEED PACE (pace.js): under the pill. */
       const pw = paceWord(hs.paceNow);
-      if (pw) { ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = hs.paceNow.flat ? AMBER : "#ff6b5e"; ctx.fillText(pw, size.w / 2, 164); }   // below the last link's word (118) and the test drive's line (140 to 155)
+      if (pw) { ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = hs.paceNow.flat ? AMBER : "#ff6b5e"; ctx.fillText(pw, size.w / 2, hudRows(size).pace); }   // layout.js hudRows: upright 164, below the last link's word (118) and the test drive's line (140 to 155)
       if (ch.links > 0) {
         const xr = left - 10, q = quietLeft(ch, world.t);
-        ctx.font = `700 19px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(multText(ch.mult), xr, 92);
-        ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(xr - 56, 103, 56, 3);
-        ctx.fillStyle = AMBER; ctx.fillRect(xr - 56 * q, 103, 56 * q, 3);
+        ctx.font = `700 19px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(multText(ch.mult), xr, T + 18);
+        ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(xr - 56, T + 29, 56, 3);
+        ctx.fillStyle = AMBER; ctx.fillRect(xr - 56 * q, T + 29, 56 * q, 3);
         const age = hs.pop ? world.t - hs.pop.t : Infinity;
         if (age >= 0 && age < CHAIN.POP_S) {
-          ctx.globalAlpha = Math.min(1, (CHAIN.POP_S - age) / 0.3); ctx.font = `700 13px ${FONT}`; ctx.fillStyle = isHotWord(hs.pop.word) ? "#ff9a8f" : "#8fd694"; ctx.fillText(hs.pop.word, xr, 118); ctx.globalAlpha = 1;
+          ctx.globalAlpha = Math.min(1, (CHAIN.POP_S - age) / 0.3); ctx.font = `700 13px ${FONT}`; ctx.fillStyle = isHotWord(hs.pop.word) ? "#ff9a8f" : "#8fd694"; ctx.fillText(hs.pop.word, xr, hudRows(size).pop); ctx.globalAlpha = 1;
         }
       }
       ctx.textAlign = "center"; ctx.textBaseline = "top";
@@ -351,8 +351,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       const say = hs.said[hs.said.length - 1]?.text ?? "";
       ctx.font = `700 19px ${FONT}`;
       const bw = Math.min(size.w - 32, ctx.measureText(say).width + 32);
-      ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, 78, bw, 34, 17); ctx.fill();
-      ctx.fillStyle = AMBER; ctx.textBaseline = "middle"; ctx.fillText(say, size.w / 2, 95); ctx.textBaseline = "top";
+      ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, hudRows(size).top + 4, bw, 34, 17); ctx.fill();
+      ctx.fillStyle = AMBER; ctx.textBaseline = "middle"; ctx.fillText(say, size.w / 2, hudRows(size).top + 21); ctx.textBaseline = "top";
     }
     /* A RECKLESS DRIVER COMING UP BEHIND (hothead.js hotBehind): a red chevron low on the screen, just above the look row (glance.js warnRect), pushed to the side it is in, blinking faster the nearer it is; read from the world each frame,
        the last answer kept (`hotWarn`) only so a warning is held a moment rather than blinking off. */
@@ -368,11 +368,12 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
     if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t);
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
-    if (!nrOn) { const sp = speedSpot(size); drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, sp.x, sp.y, { maxW: size.w - 80 }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
+    if (!nrOn) { const sp = speedSpot(size), say = endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`; if (sp.panel) { ctx.font = "12px system-ui, sans-serif"; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(sp.x - 6, sp.y - 5, ctx.measureText(say).width + 12, 24, 8); ctx.fill(); } drawReadout(ctx, say, sp.x, sp.y, { maxW: size.w - 80 }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
     if (watchAt == null) {
     drawSlider(ctx, size, ctl.state.slider, car ? hudSpeed(car, me.v) : me.v, me.grade ?? 0, ahead.stop, follow, throttleTrack(size));   // the maintain band is drawn against the old car's T_MAX: a car's own speed is shown as the one that costs the same share
-    drawWheelBar(ctx, size, ctl.state.steer);
+    const sg = steerGaugeRect(size);
+    if (sg) drawSteerGauge(ctx, sg, ctl.state.steer, nrOn); else drawWheelBar(ctx, size, ctl.state.steer);   // upright the gauge stands where the signals stood (signalbuttons.js); sideways the wheel bar at the foot
     }
     const blink = Math.floor(now / 400) % 2 === 0;
     /* THE WATCH (watch.js): AGAIN and SCORE in the signals' row, faint until they take a tap; the signals, the horn, the pedal and the wheel are not drawn. */
@@ -431,12 +432,12 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (endless && hs.limit != null && !hs.end) {
       const left = Math.max(0, Math.ceil(hs.limit - (world.t - hs.t0))), got = (hs.chain?.best ?? 1) >= TEST_MULT - 1e-9;
       ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.font = `700 15px ${FONT}`; ctx.fillStyle = got ? "#8fd694" : AMBER;
-      ctx.fillText(`TEST DRIVE ${left} s · ${got ? `${multText(TEST_MULT)} reached` : `reach ${multText(TEST_MULT)}`}`, size.w / 2, 140);
+      ctx.fillText(`TEST DRIVE ${left} s · ${got ? `${multText(TEST_MULT)} reached` : `reach ${multText(TEST_MULT)}`}`, size.w / 2, hudRows(size).test);
     }
     /* THE GHOST'S READOUT (runghost.js gapOf): under the score and below the chain's word (which pops at 118 to 140 left of centre), ahead in green, behind in amber. */
     const gap = best && ghostShown && !hs.end ? gapOf(best, world.t - hs.t0, hs.dist) : null;
     if (gap) {
-      const col = gap.kind === "ahead" ? "#8fd694" : gap.kind === "behind" ? AMBER : "rgba(230,232,236,0.9)";
+      const GAP_Y = hudRows(size).gap, col = gap.kind === "ahead" ? "#8fd694" : gap.kind === "behind" ? AMBER : "rgba(230,232,236,0.9)";
       if (nrOn) { const gw = pixelWidth(gap.text, 2) + 12; ctx.fillStyle = NR.hud.panel; ctx.fillRect(Math.round((size.w - gw) / 2), GAP_Y, Math.round(gw), 22); drawPixelText(ctx, gap.text, size.w / 2, GAP_Y + 4, { px: 2, colour: gap.kind === "ahead" ? NR.hud.green : gap.kind === "behind" ? NR.hud.amber : NR.hud.ink, align: "center" }); }
       else {
         ctx.font = `600 13px ${FONT}`; const gw = ctx.measureText(gap.text).width + 20;
@@ -493,7 +494,21 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
 }
 
 /* THE RIVAL RACE ON SCREEN (race.js): `rs` the race state, `view` raceView's answer (null when no race is on), `t` the world clock. The moment a challenger comes past and the result are a
-   banner in the middle of the screen; the race itself a line under the score at RACE_Y, with a dot in the challenger's own colour. */
+   banner in the middle of the screen; the race itself a line under the score at layout.js hudRows' race, with a dot in the challenger's own colour. */
+/* THE STEERING GAUGE (signalbuttons.js steerGaugeRect; Jay, 21 December: "a visual steer indicator ... (how far left-right)"): a panel the buttons' size with a track across it, a tick at the centre and a fill from
+   the centre to the wheel's deflection, -1 full left to +1 full right (iso/controls.js), ending in a knob. Night Raster's square panel and colours with the raster look, the rounded one without. */
+function drawSteerGauge(ctx, r, steer, raster) {
+  const s = Math.max(-1, Math.min(1, steer || 0)), pad = 18, cx = r.x + r.w / 2, half = r.w / 2 - pad, cy = r.y + r.h / 2 + 6, fill = raster ? NR.hud.amber : AMBER;
+  if (raster) { ctx.fillStyle = NR.hud.border; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.fillStyle = NR.hud.panel; ctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4); }
+  else { ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke(); }
+  if (raster) drawPixelText(ctx, "STEER", cx, r.y + 7, { px: 1.5, colour: NR.hud.ink, align: "center" });
+  else { ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.font = `600 10px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText("STEER", cx, r.y + 6); }
+  ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fillRect(cx - half, cy - 3, 2 * half, 6);
+  ctx.fillStyle = "rgba(255,255,255,0.7)"; ctx.fillRect(cx - 1, cy - 10, 2, 20);
+  ctx.fillStyle = fill; ctx.fillRect(Math.min(cx, cx + s * half), cy - 3, Math.abs(s) * half, 6);
+  ctx.beginPath(); ctx.arc(cx + s * half, cy, 7, 0, Math.PI * 2); ctx.fill();
+}
+
 function drawRace(ctx, size, rs, view, t) {
   const colourOf = (name) => RIVALS.find((r) => r.name === name)?.colour ?? "#ff3b3b";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -502,9 +517,9 @@ function drawRace(ctx, size, rs, view, t) {
     const say = `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;
     ctx.font = `700 15px ${FONT}`;
     const bw = ctx.measureText(say).width + 44, x = (size.w - bw) / 2;
-    ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, RACE_Y, bw, 26, 13); ctx.fill();
-    ctx.fillStyle = colourOf(view.name); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, RACE_Y + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, size.w / 2 + 10, RACE_Y + 13);
+    ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, hudRows(size).race, bw, 26, 13); ctx.fill();
+    ctx.fillStyle = colourOf(view.name); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, hudRows(size).race + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, size.w / 2 + 10, hudRows(size).race + 13);
   }
   const show = rs.show;
   if (!show) { ctx.textBaseline = "top"; return; }

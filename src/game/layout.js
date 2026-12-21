@@ -24,5 +24,18 @@ export const throttleTrack = (size) => sliderTrack(size, THROTTLE_LEN);
 export const CLUSTER = Object.freeze({ gap: 12, bottom: 24, rowGap: 8 });
 export const clusterRight = (size) => size.w - SLIDER_W - CLUSTER.gap;
 
-/* THE SPEED'S PLACE (the km/h readout, smooth 3D and Night Raster alike): upright where it always was, over the look row at the left; sideways under the LOOK toggle and the frame counter (54 to 74 px down). */
-export const speedSpot = (size) => (sideways(size) ? { x: 12, y: 80 } : { x: 8, y: size.h - 132 });
+/* THE SPEED'S PLACE (the km/h readout, smooth 3D and Night Raster alike): upright where it always was, over the look row at the left; sideways under the LOOK toggle, on a panel of its own so it reads over the sky
+   (Jay, 21 December, after the first sideways build: "Hard to see"). `panel`: draw that panel. */
+export const speedSpot = (size) => (sideways(size) ? { x: 12, y: 58, panel: true } : { x: 8, y: size.h - 132, panel: false });
+
+/* THE HUD'S LINES, px from the top (Jay, 21 December, the first sideways build: the score, the wave, "LEVEL WITH BEST" and "SPEED UP" sat "right where the player needs to look"). Upright they stand where they always
+   stood. Sideways the score panel moves up into the top row between the LOOK toggle and PAUSE, and the lines under it follow in the sky, in a stack that never puts two of them on one line: the chain's word under the
+   multiplier, the pace word under the score, the ghost's readout (or the test drive's line, which never shows with a ghost) under that, and the rival race under that.
+   `top`: the score panel's top; `pop`: the chain's word; `pace`: the pace word; `gap`: the ghost's readout; `test`: the test drive's line; `race`: the rival race's line. */
+export const hudRows = (size) => (sideways(size) ? { top: 8, pop: 52, pace: 58, gap: 84, test: 84, race: 110 } : { top: 74, pop: 118, pace: 164, gap: 150, test: 140, race: 180 });
+/* THE FRAME COUNTER (HighwayRun: the median and 90th percentile of the last frames): upright under the LOOK toggle as before; sideways only while paused, since in a run it sat over the road (the same screenshot). */
+export const counterShown = (size, paused) => !sideways(size) || !!paused;
+
+/* FULL SCREEN, SIDEWAYS (the same screenshot: "the game isn't truly full screen in landscape"): a touch in a run held sideways asks the browser for the whole screen, once a run, when the page can have it and does not
+   already. A browser that refuses (the Claude app's page frame, an iPhone) leaves the page as it was. `doc`: the page's document. */
+export const wantsFullscreen = (size, doc) => !!(sideways(size) && doc && doc.fullscreenEnabled && !doc.fullscreenElement && doc.documentElement?.requestFullscreen);

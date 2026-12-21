@@ -9,7 +9,7 @@
    road behind it are in the frame. The look buttons and their toggle are not drawn in the watch: a finger dragged on the screen turns the camera instead (freelook.js; Jay, 15 December).
    Pure, no three, no React: HighwayRun.js draws it and takes the taps, and a check can read it here.
    ===================================================================== */
-import { SIGNAL_BUTTON, signalRowY } from "./signalbuttons.js";
+import { SIGNAL_BUTTON, signalRowY, bottomRowY } from "./signalbuttons.js";
 import { sideways, clusterRight } from "./layout.js";
 
 /* Which ends are watched: a crash. Leaving the highway by a ramp or off the pavement ends as before. */
@@ -27,9 +27,9 @@ export const WATCH = Object.freeze({
 
 /* The two buttons, in the signal buttons' row (signalbuttons.js), each over the 44 px floor. At 360 px wide the row ends at 264 px; the throttle slider's track starts at 296. */
 export const WATCH_BUTTON = Object.freeze({ w: 120 });
-/* Sideways (layout.js) they stand in the signals' row of the cluster beside the throttle, right-aligned to it. */
+/* Sideways (layout.js) they stand in the signals' row of the cluster beside the throttle, right-aligned to it; upright in the bottom row, where the signals stood before they moved to the middle of the left side. */
 export const watchRects = (size) => {
-  const x0 = sideways(size) ? clusterRight(size) - 2 * WATCH_BUTTON.w - SIGNAL_BUTTON.gap : SIGNAL_BUTTON.margin, y = signalRowY(size);
+  const x0 = sideways(size) ? clusterRight(size) - 2 * WATCH_BUTTON.w - SIGNAL_BUTTON.gap : SIGNAL_BUTTON.margin, y = sideways(size) ? signalRowY(size) : bottomRowY(size);
   return [["again", "AGAIN"], ["score", "SCORE"]].map(([kind, label], i) => ({ kind, label, x: x0 + i * (WATCH_BUTTON.w + SIGNAL_BUTTON.gap), y, w: WATCH_BUTTON.w, h: SIGNAL_BUTTON.h }));
 };
 

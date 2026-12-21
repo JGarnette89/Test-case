@@ -6,7 +6,7 @@
    ===================================================================== */
 import { NR } from "./palette.js";
 import { drawPixelText, pixelWidth } from "./pixelfont.js";
-import { speedSpot } from "../layout.js";
+import { speedSpot, hudRows } from "../layout.js";
 import { isHotWord } from "../chain.js";
 
 const H = NR.hud;
@@ -29,7 +29,7 @@ export function drawRasterHud(ctx, size, run) {
   const s = hudOf(run);
   ctx.save();
   ctx.globalAlpha = 1;
-  const sw = Math.max(pixelWidth(s.score, 3), pixelWidth(s.km, 1.5)) + 24, sx = (size.w - sw) / 2, top = 74;
+  const sw = Math.max(pixelWidth(s.score, 3), pixelWidth(s.km, 1.5)) + 24, sx = (size.w - sw) / 2, top = hudRows(size).top;   // layout.js: 74 upright, the top row sideways
   box(ctx, sx, top, sw, 44, H.panel, H.border);
   drawPixelText(ctx, s.score, size.w / 2, top + 5, { px: 3, colour: H.amber, align: "center", glow: H.glow });
   drawPixelText(ctx, s.km, size.w / 2, top + 30, { px: 1.5, colour: H.ink, align: "center" });
@@ -53,12 +53,12 @@ export function drawRasterHud(ctx, size, run) {
   }
   /* POINTS NEED PACE (game/pace.js): under the score, FLAT OUT in amber, or SPEED UP / TOO SLOW in red. */
   if (s.pace) {
-    const pw = pixelWidth(s.pace.word, 2) + 12, py = top + 90;   // below the last link's word (top + 44 to 66) and the test drive's line (HighwayRun, 140 to 155)
+    const pw = pixelWidth(s.pace.word, 2) + 12, py = hudRows(size).pace;   // below the last link's word (top + 44 to 66) and the test drive's line (HighwayRun, 140 to 155)
     box(ctx, (size.w - pw) / 2, py, pw, 22, s.pace.flat ? H.panel : H.red, s.pace.flat ? H.amber : H.dark);
     drawPixelText(ctx, s.pace.word, size.w / 2, py + 4, { px: 2, colour: s.pace.flat ? H.amber : "#ffffff", align: "center", glow: s.pace.flat ? H.glow : null });
   }
   /* the speed, where the readout was */
-  { const sp = speedSpot(size); drawPixelText(ctx, s.speed, sp.x + 2, sp.y, { px: 2, colour: H.ink }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
+  { const sp = speedSpot(size); if (sp.panel) box(ctx, sp.x - 4, sp.y - 5, pixelWidth(s.speed, 2) + 12, 24, H.panel, H.border); drawPixelText(ctx, s.speed, sp.x + 2, sp.y, { px: 2, colour: H.ink }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
   ctx.restore();
 }
 
