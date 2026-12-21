@@ -31,14 +31,14 @@ import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 import { zoomFor, LEAD_MAX } from "../iso/chase.js";
 import { groundAt, CENTRE_Y } from "../iso/freecam.js";
 import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf, isRig, carIn } from "./cars.js";
-import { weatherOf } from "./conditions.js";
+import { weatherOf, skyAt, mixWeather } from "./conditions.js";
 import { withRig } from "../sim/rig.js";
 import { newChainState, chainObserve, chainStep } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
 import { raceTick, newRaceState, RACE } from "./race.js";
-import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION } from "./sections.js";
+import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC } from "./sections.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -168,16 +168,23 @@ export const SHOULDER_PATCHES = {
   "loop-7": [["left", 600, 950], ["right", 1450, 1800], ["left", 1950, 2300]],
 };
 /* The loop with its trucks at `trucks`, shaped around the player, and its shoulder patches (the ramps have none). `sections`: the lane sections' loop (sections.js) and its own patches. */
-export function endlessMap(trucks = START_TRUCKS, { sections = false } = {}) {
-  const m = sections ? sectionsLoop() : testLoop(), patches = sections ? sectionShoulders() : SHOULDER_PATCHES;
+/* `lay`: the lane sections' layout (sections.js layoutOf: a different road every run); absent, the classic lap. */
+export function endlessMap(trucks = START_TRUCKS, { sections = false, lay = CLASSIC } = {}) {
+  const m = sections ? sectionsLoop(lay) : testLoop(), patches = sections ? sectionShoulders(lay) : SHOULDER_PATCHES;
   const shoulder = (id) => (patches[id] ?? []).map(([side, from, to]) => ({ side, from, to, width: SHOULDER, taper: SHOULDER_TAPER }));
   return { ...m, id: sections ? "game-endless-sections" : "game-endless", name: "Endless", sections: [], roads: m.roads.map((r) => (shoulder(r.id).length ? { ...r, shoulder: shoulder(r.id) } : r)), traffic: { ...m.traffic, trucks, shape: true } };
 }
 /* The run starts ON THE MAIN LINE (4 December: "every endless run should start with some traffic ahead of you"), as the highway round does since slice 23, not on a slip road at 36 km/h. */
 export const startRoad = () => "loop-1";
 
-export function endlessType({ sections = false } = {}) {
-  return { id: "endless", title: "Endless", task: "endless", endless: true, map: () => endlessMap(START_TRUCKS, { sections }), start: { road: sections ? sectionsStartRoad() : startRoad(), end: "end" }, skill: 0, cars: START_CARS, ...(sections ? { sections: true } : {}) };
+export function endlessType({ sections = false, lay = CLASSIC } = {}) {
+  return { id: "endless", title: "Endless", task: "endless", endless: true, map: () => endlessMap(START_TRUCKS, { sections, lay }), start: { road: sections ? sectionsStartRoad(lay) : startRoad(), end: "end" }, skill: 0, cars: START_CARS, ...(sections ? { sections: true } : {}) };
+}
+
+/* IN A WORK ZONE (sections.js ZONES): the road under the car, read as sectionNow reads it, is one of a zone's roads (a split road keeps its id's start, "#a" / "#b"). */
+export function inWorkZone(es, me) {
+  const L = es.world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route], id = String((p ? L.legs[me.s > p.clearAt ? p.to : p.from]?.road : null) ?? "").split("#")[0];
+  return (es.workZones ?? []).some((z) => z.roads.includes(id));
 }
 
 /* THE SECTION THE PLAYER IS IN (sections.js), read off the road under the car as onPaved reads it: the leg the path leaves until the box is cleared, the one it joins after. Null on a ramp or off the lane sections' loop. */
@@ -196,10 +203,13 @@ export function sectionNow(world, me) {
 /* `cond` (conditions.js conditionsFor, or null): THE RUN'S CONDITIONS, { time, season, weather } (Jay, 17 December: the road follows the real date and time). The weather reaches the traffic (world.weather, sim/traffic.js
    inWeather, from before the pre-roll) and the player's car (enTick, cars.js carIn); the time and season are the picture's (HighwayRun.js). Absent, the run is exactly as before. */
 /* `spec`: the car as driven when it is upgraded (upgrades.js tunedCar), kept on the run as `spec`; a stock car's run carries none and is exactly what it was. */
-export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false, reckless = false, pace = false, race = false, cond = null, spec = null } = {}) {
-  const def = { ...endlessType({ sections }), seed };
+/* `vary` (sections.js layoutOf; Jay, 20 December: "I'd definitely like the highway to vary between runs"): on the lane sections' road, the lap is the one the run's seed draws, kept on the run as `lay`; absent, the classic lap, exactly as before. */
+/* `sky` (conditions.js skyPlan; Jay, 20 December: "Dynamic weather within a run"): the weather's spells through the run; absent, the run's weather (cond.weather) holds all run, as before. */
+export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false, vary = false, reckless = false, pace = false, race = false, cond = null, sky = null, spec = null } = {}) {
+  const lay = sections && vary ? layoutOf(seed) : CLASSIC;
+  const def = { ...endlessType({ sections, lay }), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
-  const L = levelOf(wave, sections ? lanesOfSection(START_SECTION) : BASE_LANES);
+  const L = levelOf(wave, sections ? lanesOfSection(START_SECTION, lay) : BASE_LANES);
   const W = cond ? weatherOf(cond.weather) : null, wx = W && (W.pace !== 1 || W.gap !== 1) ? { pace: W.pace, gap: W.gap } : null;
   let world = { ...r.world, hornYield: true, aroundWrecks: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT, ...(wx ? { weather: wx } : {}) };
   let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
@@ -207,7 +217,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, se
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   const tuned = spec && spec !== CARS[car] ? spec : null;
   world = { ...placePlayer(world, me), shapeSight: sightFor(car, tuned ?? CARS[car]), shapeBehind: behindFor(sightFor(car, tuned ?? CARS[car])) };
-  return { def, world, me, car, ...(tuned ? { spec: tuned } : {}), ...(cond ? { cond } : {}), horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), ...(reckless ? { reckless: true } : {}), ...(race ? { race: newRaceState() } : {}), ...(pace ? { pace: true } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION } : {}) };
+  return { def, world, me, car, ...(tuned ? { spec: tuned } : {}), ...(cond ? { cond } : {}), horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), ...(reckless ? { reckless: true } : {}), ...(race ? { race: newRaceState() } : {}), ...(pace ? { pace: true } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION, workZones: zonesOf(lay), ...(lay !== CLASSIC ? { lay } : {}) } : {}), ...(sky ? { sky } : {}) };
 }
 
 /* THE WINDOW BEHIND FOLLOWS THE SIGHT (code review, 13 December). Shaping places a car behind the player only between the sight (world.shapeSight) and the window's back edge (world.shapeBehind; sim/shaping.js),
@@ -223,7 +233,7 @@ export const withLowCam = (es) => {
   if (!es.car) return es;
   const sight = lowSightFor(es.car, es.cond?.weather ?? null, es.spec);
   /* POTHOLES (potholes.js) on the lane sections' loop: only here, where the 3D stage draws them */
-  return { ...es, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) }, ...(es.sections ? { potholes: potholes(), holes: { in: [], n: 0, at: null, wheels: 0 } } : {}) };
+  return { ...es, lowSight: true, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) }, ...(es.sections ? { potholes: potholes(es.lay ?? CLASSIC), holes: { in: [], n: 0, at: null, wheels: 0 } } : {}) };
 };
 
 /* ON THE PAVED ROAD, as the sim's own grass judges it with the real position on (drive.js, DECISIONS 10.67): within the route's own road edges (half a lane of slack, as player.js; the shoulder
@@ -257,9 +267,21 @@ const asWreck = (me, world) => {
   return sl ? { ...me, slide: sl, v: 0, a: 0 } : me;
 };
 
+/* THE WEATHER THIS TICK, where the run's weather changes (newEndless `sky`, conditions.js skyPlan): the mix of the two through a change (conditions.js mixWeather), kept on the run as `wx` for the car's grip
+   and braking (carIn); the traffic's speed and gaps (world.weather, as newEndless sets it); with the low camera, new traffic placed beyond the farther of the two weathers' haze (lowcam.js lowSightFor), so
+   no car appears where either haze is thin; and `cond.weather` the one of the two that is the more (skyAt `now`), for whatever reads one weather. Without `sky`, the run as it was. */
+export function skyTick(es) {
+  if (!es.sky) return es;
+  const k = skyAt(es.sky, es.world.t - es.t0), W = k.f >= 1 ? weatherOf(k.to) : mixWeather(k.from, k.to, k.f);
+  const { weather: _, ...rest } = es.world, world = W.pace !== 1 || W.gap !== 1 ? { ...rest, weather: { pace: W.pace, gap: W.gap } } : rest;
+  if (es.lowSight && es.car) { const sight = Math.max(lowSightFor(es.car, k.from, es.spec), lowSightFor(es.car, k.to, es.spec)); world.shapeSight = sight; world.shapeBehind = behindFor(sight); }
+  return { ...es, world, wx: W, cond: k.now === es.cond?.weather ? es.cond : { ...es.cond, weather: k.now } };
+}
+
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
-  const myCar = es.car ? carIn(es.spec ?? CARS[es.car], es.cond?.weather ?? null) : null;   // the car as upgraded (es.spec) and as the run's weather lets it grip and brake (cars.js carIn): clear and stock, the car itself
+  es = skyTick(es);
+  const myCar = es.car ? carIn(es.spec ?? CARS[es.car], es.wx ?? es.cond?.weather ?? null) : null;   // the car as upgraded (es.spec) and as the run's weather lets it grip and brake (cars.js carIn): clear and stock, the car itself
   const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(myCar, es.me.v ?? 0, shaped), DT) : 0;
   let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(myCar, es.me.v ?? 0) : {}), ...(es.car ? { strafe } : {}) }, es.world, DT);
   /* THE HORN: the target is asked of the world as it stands before the tick, as the sim's own playerHonk is. */
@@ -284,7 +306,7 @@ export function enTick(es, inp) {
   const wave = es.fixedWave ?? (es.sections ? es.wave + (newSec ? 1 : 0) : waveAt(world.t - es.t0));
   /* THE RECKLESS DRIVERS (hothead.js): made and steered after the sim's step, before the chain reads the world, so a pass of one this tick is a pass of a hothead. None in a narrow section. */
   let hotAt = es.hotAt, hotN = es.hotN;
-  const narrow = !!es.sections && (lanesOfSection(sec) ?? Infinity) <= HOT.NARROW;
+  const narrow = !!es.sections && (lanesOfSection(sec, es.lay ?? CLASSIC) ?? Infinity) <= HOT.NARROW;
   if (es.reckless && !c.fresh?.length) ({ world, hotAt, hotN } = hotTick(es, world, wave, narrow));
   /* THE RIVAL RACE (race.js): after the reckless drivers, so a challenger is never taken for one; read against the metres driven to the end of this tick. */
   let race = es.race, raceEnd = null;
@@ -298,10 +320,10 @@ export function enTick(es, inp) {
   /* A LANE CHANGE CANCELS THE STALK, as a car's does and as hwTick's does (slice 31 review): Endless left it on, so one signal could pay GREAT SIGNAL on every later change the same way, and the traffic kept
      offering courtesy to a signal already spent. HighwayRun turns the button off when me.signal comes back null. */
   if (moved && me.signal === moved) me = { ...me, signal: null };   // only the signal for the move just made: one already put on the other way, for the next move, stays
-  if (wave !== es.wave || newSec) { const L = levelOf(wave, es.sections ? lanesOfSection(sec) : BASE_LANES); world = { ...world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead }; }
+  if (wave !== es.wave || newSec) { const L = levelOf(wave, es.sections ? lanesOfSection(sec, es.lay ?? CLASSIC) : BASE_LANES); world = { ...world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead }; }
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
-  else if (!onPaved(world, me)) end = { why: "road" };
+  else if (!onPaved(world, me)) end = { why: inWorkZone(es, me) ? "cones" : "road" };   // off the road in a work zone is into its barrels
   else if (es.limit != null && world.t - es.t0 >= es.limit - 1e-9) end = { why: "time" };   // the test drive's time is up (unlocks.js), with no contact on this tick
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
@@ -313,4 +335,4 @@ export function enTick(es, inp) {
 export const kmOf = (m) => Math.round(m / 100) / 10;
 /* The best kept: a longer distance replaces it, a shorter or equal one does not. */
 export const betterBest = (prev, m) => (Number.isFinite(prev) && prev >= m ? prev : m);
-export const END_WORDS = { contact: "You hit something.", edge: "You left the highway by an exit ramp.", road: "You left the paved road.", quit: "You ended the run.", time: "Time is up." };
+export const END_WORDS = { contact: "You hit something.", cones: "You drove into the construction barrels.", edge: "You left the highway by an exit ramp.", road: "You left the paved road.", quit: "You ended the run.", time: "Time is up." };

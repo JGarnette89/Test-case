@@ -46,6 +46,13 @@ export const GREY_SKY = { day: 0x9aa3ae, dusk: 0x55485e, night: 0x0d1018 };
 export const DIM_SUN = 0.6, WET_ROAD = { color: 0x8a8d95, roughness: 0.35 };
 const SHADOW_REACH = 70;   // m about the point the camera looks at [instrument: the frame is a few tens of metres across at the game's zoom]
 
+/* The road wet `wet` of the way (0 dry, as built; 1 WET_ROAD), its own colour and roughness kept the first time. */
+const WET_C = new THREE.Color(WET_ROAD.color);
+function wetRoad(A, wet) {
+  A.userData.dry ??= { color: A.color.clone(), roughness: A.roughness };
+  A.color.copy(A.userData.dry.color).lerp(WET_C, wet); A.roughness = A.userData.dry.roughness + (WET_ROAD.roughness - A.userData.dry.roughness) * wet;
+}
+
 export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) {   // `renderer`: a stand-in for a check in Node, which has no GPU (slice 30); the game never passes one
   let renderer;
   try { renderer = given ?? new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" }); } catch { return null; }
@@ -98,7 +105,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       if (world && cond) {
         const M = world.materials ?? {};
         if (M.ground) { M.ground.userData.map0 ??= M.ground.map; const tint = GROUND_TINT[cond.season]; M.ground.map = tint == null ? null : M.ground.userData.map0; M.ground.color.set(tint == null ? SNOW_GROUND : M.ground.userData.map0 ? tint : 0x56743a); M.ground.needsUpdate = true; }
-        if (M.asphalt && cond.weather === "rain") { M.asphalt.color.set(WET_ROAD.color); M.asphalt.roughness = WET_ROAD.roughness; }
+        if (M.asphalt) wetRoad(M.asphalt, cond.weather === "rain" ? 1 : 0);   // back to dry where the weather changes during a run (setWeather)
       }
       if (world) {
         world.group.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.emissiveMap) { m.userData.emi0 ??= m.emissiveIntensity; m.emissiveIntensity = L.windows ? m.userData.emi0 : 0; } });
@@ -115,6 +122,17 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       scene.add(world.group);
       actors = newActors(scene); actors.time = time;
       beams = newBeams(scene);
+    },
+    /* WEATHER THAT CHANGES DURING A RUN (game/conditions.js skyAt; Jay, 20 December): part way through a change, `k` = { from, to, f }, the sky's grey, the sun's dimming and the wet road are mixed f of the way
+       from the one weather to the other; between changes they are the weather's own, as setTime left them. Cheap: colours and two numbers, no walk of the world. setTime still sets the look's key (the
+       Night Raster dresses by it) when the weather that is the more changes. */
+    setWeather(k) {
+      if (!k || !cond) return;
+      const L = LOOKS[time], mix = (a, b) => a + (b - a) * k.f, o = mix(OVERCAST[k.from] ?? 0, OVERCAST[k.to] ?? 0), wet = mix(k.from === "rain" ? 1 : 0, k.to === "rain" ? 1 : 0);
+      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background);
+      sun.intensity = L.sunI * (1 - DIM_SUN * o);
+      const A = world?.materials?.asphalt;
+      if (A) wetRoad(A, wet);
     },
     /* p = { size: { w, h }, k, cam: { x, y, z }, rot, offset, actors, t, lights, beams, ghost }; with `low` = { heading, fogNear, fogFar } (slice 30) the frame is the low perspective camera at the car `cam`, and the haze is the car's own.
        With `low.raster` as well, the frame is NIGHT RASTER (nightraster/post.js): the world dressed once, the light trails, and the scene drawn small, hazed in steps and blown up; three's own fog is
