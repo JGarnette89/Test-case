@@ -4,8 +4,8 @@
      2. the scene's colour turned into the screen's (nightraster/post.js TONE: ACES and sRGB, as the stage does it, because a render target gets neither);
      3. glare: eight taps round the pixel, each brighter than DASH.glareCut adds its excess, most at night;
      4. the grade: some colour taken out, the blacks lifted, a faint green cast;
-     5. the corners darkened and the grain (new every frame) over it;
-     6. the dashboard: below dashcam.js dashEdge, a dark band, lighter toward its top edge, grained too.
+     5. the corners darkened and the grain (new every frame) over it.
+   The cockpit (cockpit.js) is part of the scene, so the pass is laid over it too.
    UPRIGHT (dashcam.js dashBand): the picture is a band across the middle and the rest is black; every sum above is made in the band's own coordinates, and the target is the band's size.
    If the pass cannot be compiled on a device, `ok` turns false and the stage draws as before (the caller asks it).
    ===================================================================== */
@@ -16,7 +16,7 @@ import { TONE, VERT } from "../nightraster/post.js";
 const FRAG = /* glsl */ `
 uniform sampler2D tColor;
 uniform vec2 res;
-uniform float bandLo, bandHi, aspect, barrel, fringe, exposure, glare, glareCut, saturation, lift, vignette, grain, seed, dash, dashRise;
+uniform float bandLo, bandHi, aspect, barrel, fringe, exposure, glare, glareCut, saturation, lift, vignette, grain, seed;
 uniform vec3 tint;
 varying vec2 vUv;
 ${TONE}
@@ -52,11 +52,6 @@ void main() {
   float rr = length(q) / sqrt(0.25 * (aspect * aspect + 1.0));
   col *= 1.0 - vignette * smoothstep(0.45, 1.05, rr);
   float n = hash(floor(b * res) + seed) - 0.5;
-  float ex = 2.0 * b.x - 1.0;   // pow() of a negative number is undefined in GLSL: square it by hand
-  float edge = dash + dashRise * (1.0 - ex * ex);
-  float px = 1.5 / res.y;
-  vec3 board = vec3(0.045, 0.047, 0.05) * (0.6 + 0.4 * smoothstep(0.0, edge, b.y)) + vec3(0.03) * smoothstep(edge - 6.0 * px, edge, b.y);
-  col = mix(col, board, 1.0 - smoothstep(edge - px, edge + px, b.y));
   col += n * grain;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
@@ -65,7 +60,7 @@ export function newDashcam(renderer) {
   const U = {
     tColor: { value: null }, bandLo: { value: 0 }, bandHi: { value: 1 }, res: { value: new THREE.Vector2(1, 1) }, aspect: { value: 1 }, barrel: { value: DASH.barrel }, fringe: { value: DASH.fringe }, exposure: { value: 1 },
     glare: { value: DASH.glare.day }, glareCut: { value: DASH.glareCut }, saturation: { value: DASH.saturation }, lift: { value: DASH.lift }, vignette: { value: DASH.vignette },
-    grain: { value: DASH.grain.day }, seed: { value: 0 }, dash: { value: DASH.dash }, dashRise: { value: DASH.dashRise }, tint: { value: new THREE.Vector3(...DASH.tint) },
+    grain: { value: DASH.grain.day }, seed: { value: 0 }, tint: { value: new THREE.Vector3(...DASH.tint) },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);

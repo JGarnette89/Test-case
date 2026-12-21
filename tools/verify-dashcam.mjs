@@ -4,18 +4,21 @@
      2. THE LENS: a phone held upright gets the widest picture the height allows, wider across than the low camera's; a wide screen gets DASH.hFov across.
      3. THE HAZE: through the dashcam's lens it starts and ends at the same places on the road as through the low camera's, for every car and the truck, in every weather.
      4. THE BULGE: the middle stays put, the corners stay at the corners, every point is drawn from inside the scene, farther out is drawn from farther out, and the middle is magnified; the shader does the same sum.
-     5. THE DASHBOARD: its edge is highest in the middle, the same sum in the shader.
+     5. THE COCKPIT (Jay: "more of a cockpit view ... More interior"): built in code inside the car's own outline, with the hood out to the nose; shown only from the seat looking ahead.
      6. THE STAMP: the date and the time from the device's clock, the speed in three digits, the REC dot blinking.
      7. THE LOOK BUTTON: three presses walk Night Raster, smooth 3D, Dashcam and back; Night Raster wins over a stored dashcam.
      8. THE WIRING (source text): the run asks for the dashcam only with the low camera and not Night Raster; the stage draws its pass only where it compiled; the camera takes the car's own heading until the watch; the player's car is left out only while the camera is inside it.
    Usage: node tools/verify-dashcam.mjs
    ===================================================================== */
 import { readFileSync } from "node:fs";
-import { DASH, DASH_CAM, DASH_RIG, dashFov, dashBand, dashLensFor, insideBody, shakeAt, bend, dashEdge, stampLines, recOn, lookOf, nextLook, LOOK_LABEL } from "../src/game/dashcam.js";
+import { DASH, DASH_CAM, DASH_RIG, dashFov, dashBand, cockpitFor, cockpitShown, COCKPIT_YAW, dashLensFor, insideBody, shakeAt, bend, stampLines, recOn, lookOf, nextLook, LOOK_LABEL } from "../src/game/dashcam.js";
 import { LOW_CAM, lowCamFor, fogFor, lowPitch, hazeFor } from "../src/game/lowcam.js";
 import { watchLens } from "../src/game/watch.js";
 import { glanceLens, YAW } from "../src/game/glance.js";
-import { CHOICE_IDS, RIG_ID } from "../src/game/cars.js";
+import { CHOICE_IDS, RIG_ID, CARS } from "../src/game/cars.js";
+import { RIG } from "../src/sim/rig.js";
+import { buildCockpit } from "../src/game/three/cockpit.js";
+import * as THREE from "three";
 
 let fails = 0, passes = 0;
 const check = (ok, what) => { if (ok) passes++; else { fails++; console.log("  FAIL", what); } };
@@ -31,8 +34,9 @@ console.log("1. the camera");
   check(insideBody(car, glanceLens(lens, lens.back)) && YAW.back === 180, "looking back, the camera stands where it did, turned round: still inside");
   const out = watchLens(lens, 5);
   check(!insideBody(car, out) && out.up > lens.up && out.back > lens.back, `five seconds into the watch the camera has risen out (up ${out.up.toFixed(1)} m, back ${out.back.toFixed(1)} m), so the wreck is drawn`);
-  check(lens.back < 0 && lens.back > -2.25 && lens.up > 0.9 && lens.up < 1.5, "the car's camera is ahead of the car's centre and at about a driver's eye");
-  check(DASH_RIG.back < 0 && DASH_RIG.back > -3.25, "the truck's is ahead of the cab's centre and behind its nose");
+  check(Math.abs(lens.back) < 1 && lens.up > 0.9 && lens.up < 1.4 && lens.side > 0 && lens.side < 0.9, "the car's camera is at a driver's eye in the left seat");
+  check(DASH_RIG.back < 0 && DASH_RIG.back > -3.25 && DASH_RIG.side > 0 && DASH_RIG.side < RIG.tractor.width / 2, "the truck's is in the cab's left seat, behind its nose");
+  check(lens.near < 0.45, `it draws from ${lens.near} m, nearer than the wheel`);
   let worst = 0; for (let t = 0; t < 10; t += 0.013) worst = Math.max(worst, Math.abs(shakeAt(t, 40)), Math.abs(shakeAt(t, 400)));
   check(worst <= DASH.shake * 2 + 1e-12 && shakeAt(1.3, 0) === 0, `the shake is at most ${(DASH.shake * 2 * 100).toFixed(1)} cm, and none standing still (worst ${(worst * 100).toFixed(2)} cm)`);
 }
@@ -95,11 +99,30 @@ console.log("4. the bulge");
   check(/import \{ TONE, VERT \} from "\.\.\/nightraster\/post\.js";/.test(post) && /\$\{TONE\}/.test(post) && !/vec3 aces\(/.test(post), "the shader turns the scene's colour into the screen's with Night Raster's own functions, not a copy");
 }
 
-console.log("5. the dashboard");
+console.log("5. the cockpit");
 {
-  check(dashEdge(0.5) === DASH.dash + DASH.dashRise && dashEdge(0) === DASH.dash && dashEdge(1) === DASH.dash && dashEdge(0.25) > DASH.dash && dashEdge(0.25) < dashEdge(0.5), "its edge is highest in the middle and lowest at the sides");
-  check(dashEdge(0.5) < 0.15, "it takes less than 15% of the screen's height");
-  check(src("../src/game/three/dashpost.js").includes("float ex = 2.0 * b.x - 1.0;") && src("../src/game/three/dashpost.js").includes("float edge = dash + dashRise * (1.0 - ex * ex);"), "the shader does the same sum (source text)");
+  for (const id of [CHOICE_IDS.find((i) => i !== RIG_ID), RIG_ID]) {
+    const lens = dashLensFor(id, 800, 450), spec = cockpitFor(id, lens, CARS[id].colour), half = id === RIG_ID ? RIG.tractor.length / 2 : 2.25, made = buildCockpit(spec);
+    made.group.matrixAutoUpdate = true; made.group.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(made.group);
+    console.log(`  ${id}: reach ${spec.reach.toFixed(2)} m, x ${box.min.x.toFixed(2)} to ${box.max.x.toFixed(2)}, y ${box.min.y.toFixed(2)} to ${box.max.y.toFixed(2)}, z ${box.min.z.toFixed(2)} to ${box.max.z.toFixed(2)}`);
+    check(Math.abs(spec.reach - (half + lens.back)) < 1e-12, `${id}: the eye to the nose is the body's front less the seat's place`);
+    check(box.min.x >= spec.side - spec.width / 2 - 1e-9 && box.max.x <= spec.side + spec.width / 2 + 1e-9, `${id}: every part is within the body's width, the car's middle ${spec.side} m right of the eye`);
+    check(box.min.z >= -spec.reach - 0.02 && box.min.z <= -spec.reach + 0.05, `${id}: the hood reaches the nose and no further`);
+    check(box.max.z < 0 && box.min.y > -lens.up && box.max.y < (id === RIG_ID ? RIG.tractor.height : 1.5) - lens.up, `${id}: all of it is ahead of the eye, above the road and under the roof`);
+    let paint = false; made.group.traverse((o) => { if (o.isMesh && o.material.color?.getHexString() === new THREE.Color(spec.paint).getHexString()) paint = true; });
+    check(paint, `${id}: the hood is in the car's own paint`);
+    made.dispose();
+  }
+  const lens = dashLensFor(CHOICE_IDS[0], 800, 450);
+  check(cockpitShown(CHOICE_IDS[0], lens, 0, false) && cockpitShown(CHOICE_IDS[0], lens, COCKPIT_YAW - 1, false), "from the seat looking ahead, the cockpit is shown");
+  check(!cockpitShown(CHOICE_IDS[0], lens, 75, false) && !cockpitShown(CHOICE_IDS[0], lens, 180, false), "a glance to the side or back takes it away");
+  check(!cockpitShown(CHOICE_IDS[0], lens, 0, true) && !cockpitShown(CHOICE_IDS[0], watchLens(lens, 5), 0, false), "the watch takes it away");
+  const run = src("../src/game/HighwayRun.js"), stage = src("../src/game/three/stage.js"), view = src("../src/game/three/view.js");
+  check(/const cockpit = dashOn && cockpitShown\(hs0\.car, lensNow, gl8\.yaw, watchAt != null\) \? cockpitFor\(hs0\.car, lensNow, car\.colour\) : null;/.test(run) && /band: bandOf\(size\), cockpit, lens:/.test(run), "the run asks for it only with the dashcam, from the seat");
+  check(/\(cockpit \?\?= newCockpit\(scene\)\)\.update\(lowCamera, dc \? low\.cockpit \?\? null : null, time === "night"\)/.test(stage), "the stage lays it on the camera, and hides it where the dashcam's pass is not drawn");
+  check(/camera\.near = lens\.near \?\? 0\.5;/.test(view) && /if \(lens\.side\) camera\.translateX\(-lens\.side\);/.test(view), "the camera draws from the lens's own near and sits in the seat");
+  check(!/dashRise|float edge/.test(src("../src/game/three/dashpost.js")), "the painted dashboard is gone: the cockpit's own stands in its place");
 }
 
 console.log("6. the stamp");
@@ -124,7 +147,7 @@ console.log("8. the wiring");
   const run = src("../src/game/HighwayRun.js"), stage = src("../src/game/three/stage.js"), game = src("../src/game/Game.jsx");
   check(/const dashOn = lowOn && !!dash && !nrOn;/.test(run), "the run draws it only with the low camera, and never with Night Raster");
   check(/dash: useLow && dash && !raster, looks:/.test(game), "the game asks for it only with the low camera and without Night Raster");
-  check(/raster: nrOn, dash: dashOn, band: bandOf\(size\), lens: glanceLens\(lens0, gl8\.back\)/.test(run), "the stage is told, with the band");
+  check(/raster: nrOn, dash: dashOn, band: bandOf\(size\), cockpit, lens: glanceLens\(lens0, gl8\.back\)/.test(run), "the stage is told, with the band and the cockpit");
   check(/const nr = !!\(low && low\.raster\), dc = !!\(low && low\.dash && !nr\);/.test(stage) && /else if \(dc && dash\.ok\) dash\.render\(scene, lowCamera,/.test(stage) && /else renderer\.render\(scene, low \? lowCamera : camera\)/.test(stage), "the stage draws the pass only for a low frame that asks, and as before where it did not compile");
   check(/mount = dashOn && watchAt == null \? \(\(\(\(p\.heading - \(UP_HEADING - chase\.rot\)\) % 360\) \+ 540\) % 360\) - 180 : 0;/.test(run) && /heading: UP_HEADING - chase\.rot \+ gl8\.yaw \+ free\.yaw \+ mount/.test(run), "the camera takes the car's own heading until the watch");
   check(/const allJ = dashOn && insideBody\(hs0\.car, lensNow\) \? allJ0\.filter\(\(a\) => !a\.player\) : allJ0;/.test(run) && /actors: allJ, t,/.test(run), "the player's car is left out only while the camera stands inside it");

@@ -16,6 +16,7 @@ import { buildLamps } from "./lamps.js";
 import { newBeams, updateBeams, DRAW_M } from "./beams.js";
 import { newRaster } from "../nightraster/post.js";
 import { newDashcam } from "./dashpost.js";
+import { newCockpit } from "./cockpit.js";
 import { newTrails } from "../nightraster/trails.js";
 import { dressWorld, undress } from "../nightraster/dress.js";
 import { newFarCars } from "../nightraster/far.js";
@@ -74,7 +75,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
   scene.add(sun, sun.target);
   let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
-  let dash = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js): made the first time a low frame asks for it
+  let dash = null, cockpit = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
   const sunAt = L0.at.clone();
   const size = { w: 0, h: 0 };
   const api = {
@@ -135,6 +136,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       if (low) {
         lowCamera ??= newLowCamera();
         applyLowView(lowCamera, { car: p.cam, heading: low.heading, size: dc && low.band ? { w, h: low.band.h } : size, far: low.fogFar + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}) });
+        if (low.cockpit || cockpit) (cockpit ??= newCockpit(scene)).update(lowCamera, dc ? low.cockpit ?? null : null, time === "night");   // the cockpit rides on the camera, shown only when asked
         scene.fog.near = nr && raster.ok ? 1e6 : low.fogNear; scene.fog.far = nr && raster.ok ? 1e6 + 1 : low.fogFar;
       } else {
         applyView(camera, { k: p.k, cam: p.cam, rot: p.rot, size, offset: p.offset });
@@ -155,7 +157,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
     },
-    dispose() { dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
