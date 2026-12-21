@@ -6,6 +6,7 @@
    ===================================================================== */
 import { NR } from "./palette.js";
 import { drawPixelText, pixelWidth } from "./pixelfont.js";
+import { speedSpot } from "../layout.js";
 import { isHotWord } from "../chain.js";
 
 const H = NR.hud;
@@ -57,7 +58,7 @@ export function drawRasterHud(ctx, size, run) {
     drawPixelText(ctx, s.pace.word, size.w / 2, py + 4, { px: 2, colour: s.pace.flat ? H.amber : "#ffffff", align: "center", glow: s.pace.flat ? H.glow : null });
   }
   /* the speed, where the readout was */
-  drawPixelText(ctx, s.speed, 10, size.h - 132, { px: 2, colour: H.ink });
+  { const sp = speedSpot(size); drawPixelText(ctx, s.speed, sp.x + 2, sp.y, { px: 2, colour: H.ink }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
   ctx.restore();
 }
 

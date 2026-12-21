@@ -25,6 +25,7 @@ import { withRigDrawn } from "./rigdraw.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects, hornRect } from "./signalbuttons.js";
+import { THROTTLE_LEN, throttleTrack, speedSpot } from "./layout.js";
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
@@ -102,7 +103,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, hotWarn = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
   /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
-  const body = newBody(), ctl = controls(), held = new Set(), btnIds = new Set(), glance = newGlance(), free = newFree();   // `glance`: look left, right and back (glance.js), the low camera only; `free`: the finger's turn of the camera in the watch (freelook.js)
+  const body = newBody(), ctl = controls({ maxLen: THROTTLE_LEN }), held = new Set(), btnIds = new Set(), glance = newGlance(), free = newFree();   // `glance`: look left, right and back (glance.js), the low camera only; `free`: the finger's turn of the camera in the watch (freelook.js)
   const taping = racesGhost(hs0), tape = taping ? newTape() : null, best = taping ? ghost : null;   // no ghost for the truck or a test drive (runghost.js)
   let ghostShown = !!ghostOn;
   if (tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
@@ -324,10 +325,10 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
     if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t);
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
-    if (!nrOn) drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
+    if (!nrOn) { const sp = speedSpot(size); drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, sp.x, sp.y, { maxW: size.w - 80 }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
     if (watchAt == null) {
-    drawSlider(ctx, size, ctl.state.slider, car ? hudSpeed(car, me.v) : me.v, me.grade ?? 0, ahead.stop, follow);   // the maintain band is drawn against the old car's T_MAX: a car's own speed is shown as the one that costs the same share
+    drawSlider(ctx, size, ctl.state.slider, car ? hudSpeed(car, me.v) : me.v, me.grade ?? 0, ahead.stop, follow, throttleTrack(size));   // the maintain band is drawn against the old car's T_MAX: a car's own speed is shown as the one that costs the same share
     drawWheelBar(ctx, size, ctl.state.steer);
     }
     const blink = Math.floor(now / 400) % 2 === 0;

@@ -184,7 +184,7 @@ const laneOf = (h) => { const m = new Map(h.world.actors.map((a) => [a.id, a]));
   /* 3.5 THE FOLLOW MARK: the target the throttle draws is followTarget's for the car ahead in the lane, and none where nobody is. */
   {
     const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
-    check(/export const followFor = \(me, world, ahead = [^)]*\)\) => \(ahead\.stop \? null : followTarget\(me, headwayOf\(me, world\)\)\)/.test(src) && /drawSlider\(ctx, size, ctl\.state\.slider, (?:me\.v|car \? hudSpeed\(car, me\.v\) : me\.v), me\.grade \?\? 0, ahead\.stop, follow\)/.test(src) && /follow = followFor\(me, world, ahead\)/.test(src), "(REVISED slice 25: Endless's car shows its own speed on the maintain band, hudSpeed; the rounds still pass me.v) HighwayRun passes drawSlider ahead.stop and followFor(me, world, ahead), which is ahead.stop ? null : followTarget(me, headwayOf(me, world)), MapRoad's own line (source text)");
+    check(/export const followFor = \(me, world, ahead = [^)]*\)\) => \(ahead\.stop \? null : followTarget\(me, headwayOf\(me, world\)\)\)/.test(src) && /drawSlider\(ctx, size, ctl\.state\.slider, (?:me\.v|car \? hudSpeed\(car, me\.v\) : me\.v), me\.grade \?\? 0, ahead\.stop, follow(?:, throttleTrack\(size\))?\)/.test(src) && /follow = followFor\(me, world, ahead\)/.test(src), "(REVISED slice 25: Endless's car shows its own speed on the maintain band, hudSpeed; the rounds still pass me.v; REVISED 21 December: the track's ends from layout.js throttleTrack, verify-layout) HighwayRun passes drawSlider ahead.stop and followFor(me, world, ahead), which is ahead.stop ? null : followTarget(me, headwayOf(me, world)), MapRoad's own line (source text)");
     let withCar = 0, none = 0, same = 0, bad = 0;
     runHighway(defOf("hard", seedH), oracle(), { maxS: 40, hook: (h) => {
       const hw = headwayOf(h.me, h.world), ft = followTarget(h.me, hw);
@@ -230,7 +230,9 @@ console.log("\n4. THE SIGNAL YOU CAN FIND, AND THE FORGIVING RULE: A CHANGE IS M
   const hintBox = (sz) => ({ x: 18, y: sz.h - 22 - 8 - 10 - 2, w: Math.min(180, sz.w * 0.4) + 12, h: 8 + 10 + 4 + 2 + 2 });
   const sizes = [[360, 640], [390, 760], [412, 915], [768, 1024], [844, 390]];
   const hits = sizes.flatMap(([w, h]) => { const hb = hintBox({ w, h }); return signalRects({ w, h }).filter((r) => r.x < hb.x + hb.w && hb.x < r.x + r.w && r.y < hb.y + hb.h && hb.y < r.y + r.h).map((r) => `${w}x${h} ${r.kind}`); });
-  check(sizes.every(([w, h]) => { const hb = hintBox({ w, h }); return signalRects({ w, h }).some((r) => r.x < hb.x + hb.w && hb.x < r.x + r.w); }), "the case arose: on every screen tried, a button stands over the hint's columns, so only height keeps them apart");
+  /* Sideways the buttons moved into the cluster beside the throttle (src/game/layout.js; Jay, 21 December), off the hint's columns altogether (tools/verify-layout.mjs holds that), so the case is stated on the upright screens. */
+  const upright = sizes.filter(([w, h]) => w <= h);
+  check(upright.length === 4 && upright.every(([w, h]) => { const hb = hintBox({ w, h }); return signalRects({ w, h }).some((r) => r.x < hb.x + hb.w && hb.x < r.x + r.w); }), "the case arose: on every upright screen tried, a button stands over the hint's columns, so only height keeps them apart");
   check(hits.length === 0, `neither button covers the steering hint ("steer: drag here") on any of ${sizes.length} screens${hits.length ? `: ${hits.join(", ")}` : ""}`);
   const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
   check(/for \(const r of signalRects\(size\)\) \{[\s\S]{0,400}roundRect\(r\.x, r\.y, r\.w, r\.h/.test(src) && /signalRects\(size\)\.find\(\(r\) => inRect\(r, q\.x, q\.y\)\)[\s\S]{0,120}ctl\.signal\(b\.kind\)/.test(src), "HighwayRun draws every rectangle signalRects gives, lit and blinking, and a tap inside one toggles the stalk (source text)");

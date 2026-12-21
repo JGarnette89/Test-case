@@ -30,9 +30,19 @@ export const SIGNAL_ZONE = { w: 96, h: 72 };
 export const HORN_ZONE = { w: 88, h: 72 };
 export const SLIDER_TOP = SIGNAL_ZONE.h + 12;
 const TAP_MS = 350, TAP_PX = 12;
+/* THE TRACK'S ENDS (Jay, 21 December, holding the phone sideways: the shorter track "actually helps a lot with making quick speed changes"): the track runs from SLIDER_TOP to `SLIDER_MARGIN` above the foot, or,
+   given `maxLen`, only that many px up from its foot, so it stays under the thumb on a tall screen. With no `maxLen` it is the full height, as it always was (the map screen and the developer app's screens).
+   One implementation: the pointer, the value and the drawing all read their ends here. */
+export const SLIDER_MARGIN = 24;
+export const SLIDER_GRAB = 24;   // px above a shortened track's top that still take the slider; above that the right edge is the wheel's [invented]
+export const sliderTrack = (box, maxLen = Infinity) => {
+  const bottom = box.h - SLIDER_MARGIN;
+  return { top: Math.max(SLIDER_TOP, bottom - maxLen), bottom };
+};
 
-export function controls({ spring = false } = {}) {
+export function controls({ spring = false, maxLen = Infinity } = {}) {
   const state = { steer: 0, slider: 0, signal: null, horn: 0, spring, touches: {} };
+  const track = (box) => sliderTrack(box, maxLen);
   return {
     state,
     /* `kind` is down | move | up; `id` the pointer; (x, y) in canvas
@@ -42,14 +52,14 @@ export function controls({ spring = false } = {}) {
       const t = state.touches;
       if (kind === "down") {
         const zone = y < SIGNAL_ZONE.h ? (x < SIGNAL_ZONE.w ? "left" : x > box.w - SIGNAL_ZONE.w ? "right" : Math.abs(x - box.w / 2) < HORN_ZONE.w / 2 ? "horn" : null) : null;
-        const onSlider = !zone && x >= box.w - SLIDER_W;
+        const onSlider = !zone && x >= box.w - SLIDER_W && (maxLen === Infinity || y >= track(box).top - SLIDER_GRAB);
         t[id] = onSlider ? { role: "slider" } : { role: "steer", x0: x, y0: y, at: now, zone };
-        if (onSlider) state.slider = sliderValue(y, box);
+        if (onSlider) state.slider = sliderValue(y, box, SLIDER_MARGIN, track(box));
       } else if (kind === "move" && t[id]) {
         if (t[id].role === "steer") {
           if (t[id].zone && Math.hypot(x - t[id].x0, y - t[id].y0) > TAP_PX) t[id].zone = null;   // a drag, not a tap
           state.steer = clamp((x - t[id].x0) / STEER_TRAVEL);
-        } else state.slider = sliderValue(y, box);
+        } else state.slider = sliderValue(y, box, SLIDER_MARGIN, track(box));
       } else if (kind === "up" && t[id]) {
         if (t[id].role === "steer") {
           state.steer = 0;
@@ -81,9 +91,9 @@ export function controls({ spring = false } = {}) {
 }
 
 /* The slider's value from a height on the track: the track spans the
-   canvas with a margin, top is +1, bottom is -1. */
-export function sliderValue(y, box, margin = 24) {
-  const top = SLIDER_TOP, bottom = box.h - margin;
+   canvas with a margin (or the `track` sliderTrack gives), top is +1, bottom is -1. */
+export function sliderValue(y, box, margin = SLIDER_MARGIN, track = null) {
+  const { top, bottom } = track ?? { top: SLIDER_TOP, bottom: box.h - margin };
   return clamp(1 - (2 * (y - top)) / (bottom - top));
 }
 

@@ -11,6 +11,8 @@
    Every number [invented, for Jay].
    ===================================================================== */
 import { SLIDER_W } from "../iso/controls.js";
+import { sideways, clusterRight, CLUSTER } from "./layout.js";
+import { signalRowY } from "./signalbuttons.js";
 export const YAW = Object.freeze({ left: -75, right: 75, back: 180 });   // degrees from the car's heading
 export const TAU = 0.1;           // s: the turn's time constant (95% of the way in 0.3 s)
 export const TAP_MS = 300;        // ms: a press shorter than this is a tap
@@ -24,15 +26,23 @@ export const LOOK_BUTTON = Object.freeze({ w: 80, h: 48, gap: 8, margin: 16, bot
    the Wagon, the Hatch and the rig]. Pushed toward the side the car is on, `across` m (+ to the right), at most WARN_SHIFT of the width, and kept clear of the throttle slider. The box holds the two chevrons and the words under them. */
 export const WARN_BOX = Object.freeze({ w: 110, h: 50, gap: 12 });   // px [invented]
 export const WARN_SHIFT = 0.22;
+/* SIDEWAYS (layout.js): the look row is right-aligned in the cluster, and above it on a phone held sideways is the score's band (74 to 140 px down), so the box stands beside the row, on its left at its height,
+   leaning WARN_LEAN px toward the car's side. */
+export const WARN_LEAN = 30;   // px [invented]
+const lookRowW = 3 * LOOK_BUTTON.w + 2 * LOOK_BUTTON.gap;
+export const lookRowY = (size) => (sideways(size) ? signalRowY(size) - CLUSTER.rowGap - LOOK_BUTTON.h : size.h - LOOK_BUTTON.bottom);
 export const warnRect = (size, across) => {
-  const want = size.w / 2 + Math.max(-1, Math.min(1, across / 7)) * size.w * WARN_SHIFT, y = size.h - LOOK_BUTTON.bottom - WARN_BOX.gap - WARN_BOX.h;
+  const lean = Math.max(-1, Math.min(1, across / 7)), y = lookRowY(size) - WARN_BOX.gap - WARN_BOX.h;
+  if (sideways(size)) { const cx = clusterRight(size) - lookRowW - WARN_BOX.gap - WARN_LEAN - WARN_BOX.w / 2 + lean * WARN_LEAN; return { kind: "warn", x: cx - WARN_BOX.w / 2, y: lookRowY(size), w: WARN_BOX.w, h: WARN_BOX.h, cx }; }
+  const want = size.w / 2 + lean * size.w * WARN_SHIFT;
   /* ...and never onto the throttle slider's track at the right edge (iso/controls.js SLIDER_W) or off the left. */
   const cx = Math.max(WARN_BOX.gap + WARN_BOX.w / 2, Math.min(size.w - SLIDER_W - WARN_BOX.gap - WARN_BOX.w / 2, want));
   return { kind: "warn", x: cx - WARN_BOX.w / 2, y, w: WARN_BOX.w, h: WARN_BOX.h, cx };
 };
-export const lookRects = (size) => [["left", "◀ LOOK"], ["back", "BACK"], ["right", "LOOK ▶"]].map(([kind, label], i) => ({
-  kind, label, x: LOOK_BUTTON.margin + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y: size.h - LOOK_BUTTON.bottom, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h,
-}));
+export const lookRects = (size) => {
+  const x0 = sideways(size) ? clusterRight(size) - lookRowW : LOOK_BUTTON.margin, y = lookRowY(size);
+  return [["left", "◀ LOOK"], ["back", "BACK"], ["right", "LOOK ▶"]].map(([kind, label], i) => ({ kind, label, x: x0 + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h }));
+};
 export const LOOK_KEYS = Object.freeze({ z: "left", x: "back", c: "right" });
 
 /* THE TOGGLE (Jay, 15 December: "hide them behind a toggle that's somewhere in the top left corner for all vehicles by default"): a LOOK button in the top left, lit while the three buttons are shown. They start hidden, for
