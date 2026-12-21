@@ -83,3 +83,17 @@ export function faceTexture(kind, o = {}) {
   FACES.set(key, t);
   return t;
 }
+
+/* A WORK ZONE'S SIGN (game/sections.js ZONES): an orange diamond with black words, `lines` of them, centred; null with no document (a check in Node), and the board keeps a flat orange. */
+export const WORK_SIGN = 256;
+export function workSign(lines) {
+  return make(WORK_SIGN, WORK_SIGN, (g, w, h) => {
+    g.save(); g.translate(w / 2, h / 2); g.rotate(Math.PI / 4);
+    const s = w / Math.SQRT2 - 6;
+    g.fillStyle = "#111"; g.fillRect(-s / 2 - 3, -s / 2 - 3, s + 6, s + 6);
+    g.fillStyle = "#ff7a12"; g.fillRect(-s / 2 + 4, -s / 2 + 4, s - 8, s - 8);
+    g.restore();
+    g.fillStyle = "#111"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 34px sans-serif";
+    lines.forEach((t, i) => g.fillText(t, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 38));
+  }, { repeat: false });
+}

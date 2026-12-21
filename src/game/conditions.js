@@ -12,6 +12,7 @@
    PURE: no React, no three, no storage. Every number Jay may want to change is in this file, and each is marked.
    ===================================================================== */
 import { unitOf } from "./daynight.js";
+import { rng } from "../core/rng.js";
 
 export const TIMES_OF_DAY = ["day", "dusk", "night"];
 export const SEASONS = ["winter", "spring", "summer", "fall"];
@@ -27,7 +28,8 @@ export const WEATHER = Object.freeze({
   snow: Object.freeze({ grip: 0.6, brake: 0.6, haze: 0.6, pace: 0.85, gap: 1.5 }),
   fog: Object.freeze({ grip: 1, brake: 1, haze: 0.33, pace: 1, gap: 1 }),
 });
-export const weatherOf = (w) => WEATHER[w] ?? WEATHER.clear;
+/* A weather's name gives its row; a row itself (mixWeather, below: a change of weather part way through) is given back as it is. */
+export const weatherOf = (w) => (w && typeof w === "object" ? w : WEATHER[w] ?? WEATHER.clear);
 
 /* THE ODDS OF EACH WEATHER IN EACH SEASON, the rest clear [invented, for Jay: the plan's, 17 December]. */
 export const ODDS = Object.freeze({
@@ -125,3 +127,59 @@ export function conditionsFor(seed, lock = LOCK0, date = new Date(), tz = zoneNa
 
 /* THE KEY the looks are cached by (nightraster/palette.js timeLook, three/stage.js): "time|season|weather". */
 export const lookKey = (c) => `${c.time}|${c.season}|${c.weather}`;
+
+/* =====================================================================
+   WEATHER THAT CHANGES DURING A RUN (Jay, 20 December 2026: "Dynamic weather within a run would be ideal too"). Where the weather is the real one (not locked on the car choice), a run's weather is a
+   string of SPELLS: the first is the run's own draw (weatherDraw, as before), and each spell lasts SKY.spell s of the run before the next comes in, drawn from the season's odds (ODDS) among the
+   weathers other than the one it follows, so every spell is a change. A new spell takes SKY.blend s to come in: through it everything the weather sets moves from the old to the new together
+   (mixWeather: the grip and braking of your car, the traffic's speed and gaps, the haze), and the picture's sky, wet road, rain and snow fade across. Locked weather never changes.
+   The same seed in the same season always gives the same spells. Every number in SKY [invented, for Jay].
+   ===================================================================== */
+export const SKY = Object.freeze({ spell: [45, 110], blend: 12, upTo: 1800 });   // s: a spell's length, the change's, and how far into a run spells are drawn (30 minutes)
+
+/* The next weather after `w` in a season: the season's odds among the others, clear taking what the odds leave. */
+export function nextWeather(u, season, w) {
+  const odds = ODDS[season] ?? {}, rest = 1 - Object.values(odds).reduce((a, b) => a + b, 0);
+  const opts = WEATHERS.filter((x) => x !== w).map((x) => [x, x === "clear" ? rest : odds[x] ?? 0]).filter(([, p]) => p > 0);
+  if (!opts.length) return w;
+  const total = opts.reduce((a, [, p]) => a + p, 0);
+  let acc = 0;
+  for (const [x, p] of opts) { acc += p / total; if (u < acc) return x; }
+  return opts[opts.length - 1][0];
+}
+
+/* THE RUN'S SPELLS from its seed, its season and its first weather: { spells: [{ at (s into the run), w }], blend }. */
+export function skyPlan(seed, season, first) {
+  const r = rng(((Number(seed) | 0) ^ 0x3c6ef372) >>> 0), spells = [{ at: 0, w: first }];
+  let t = 0, w = first;
+  while (t < SKY.upTo) {
+    t += SKY.spell[0] + r() * (SKY.spell[1] - SKY.spell[0]);
+    const next = nextWeather(r(), season, w);
+    if (next === w) break;
+    spells.push({ at: Math.round(t), w: next });
+    w = next;
+  }
+  return Object.freeze({ spells: Object.freeze(spells), blend: SKY.blend });
+}
+
+/* THE WEATHER `rt` s into the run: { from, to, f } where f runs 0 to 1 through a change and is 1 between them (from = to then); `now` is whichever of the two is the more, for whatever has to pick one. */
+export function skyAt(sky, rt) {
+  const S = sky.spells;
+  let i = 0;
+  while (i + 1 < S.length && S[i + 1].at <= rt) i++;
+  const f = i === 0 ? 1 : Math.min(1, Math.max(0, (rt - S[i].at) / sky.blend));
+  const from = f < 1 ? S[i - 1].w : S[i].w, to = S[i].w;
+  return { from, to, f, now: f < 0.5 ? from : to };
+}
+
+/* A change part way: each of the weather's numbers (WEATHER) moved f of the way from `a` to `b`. */
+export function mixWeather(a, b, f) {
+  const A = weatherOf(a), B = weatherOf(b);
+  if (f <= 0 || A === B) return A;
+  if (f >= 1) return B;
+  const out = {};
+  for (const k of Object.keys(A)) out[k] = A[k] + (B[k] - A[k]) * f;
+  return out;
+}
+/* The weather's row at a point of the run: the one weather between changes, the mix through one. */
+export const weatherNow = (sky, rt) => { const k = skyAt(sky, rt); return k.f >= 1 ? weatherOf(k.to) : mixWeather(k.from, k.to, k.f); };
