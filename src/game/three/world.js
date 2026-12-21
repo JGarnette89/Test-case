@@ -127,6 +127,81 @@ function potholesOf(list, add) {
   return list.length;
 }
 
+/* WORK ZONES (game/sections.js ZONES; Jay, 20 December: "Build construction zones"): on each zone's roads, the closed lane's pavement beside the open road where the road has narrowed (measured between the lanes' own edges, `edgeL` / `edgeR`, so a shoulder is no lane) (its own
+   asphalt, so it looks coned off and not gone), orange and white barrels along the open road's edge every BARREL_EVERY m from where the closing lane starts to narrow, and the signs: ROAD WORK
+   ahead SIGN_BEFORE m before the zone, its limit LIMIT_AFTER m into it where the limit starts, RIGHT LANE CLOSED CLOSED_BEFORE m before the lane starts to narrow, and END ROAD WORK where the lane opens again. Answers { barrels, signs, zones }. */
+export const BARREL_EVERY = 12, BARREL_OUT = 0.45, BARREL_R = 0.32, BARREL_H = 1.0, SIGN_BEFORE = 150, LIMIT_AFTER = 20, CLOSED_BEFORE = 300;   // m [invented, for the look]
+function zonesDrawn(zones, roads, mat, add, S_ASPH) {
+  const out = { barrels: 0, signs: 0, zones: zones.length };
+  if (!zones.length) return out;
+  const byId = new Map(roads.map((r) => [r.id, r])), spots = [], pos = [], uv = [];
+  const LANE_W = 3.6;
+  for (const z of zones) {
+    const full = (z.lanes + 1) * LANE_W;
+    let since = Infinity;
+    for (const id of z.roads) {
+      const r = byId.get(id); if (!r) continue;
+      for (let i = 0; i < r.pts.length; i++) {
+        const L = r.edgeL?.[i] ?? r.left[i], R = r.edgeR?.[i] ?? r.right[i], w = Math.hypot(R.x - L.x, R.y - L.y), ax = (R.x - L.x) / w, ay = (R.y - L.y) / w, gap = full - w, zz = r.pts[i].z ?? 0;
+        if (i > 0 && gap > 0.05) {   // the closed lane's pavement, R out to the full width, as a quad from the point before
+          const L0 = r.edgeL?.[i - 1] ?? r.left[i - 1], R0 = r.edgeR?.[i - 1] ?? r.right[i - 1], w0 = Math.hypot(R0.x - L0.x, R0.y - L0.y), bx = (R0.x - L0.x) / w0, by = (R0.y - L0.y) / w0, z0 = r.pts[i - 1].z ?? 0;
+          const ra = R0.z ?? z0, rb = R.z ?? zz, A = [R0.x, ra, R0.y], B = [L0.x + bx * full, ra, L0.y + by * full], C = [L.x + ax * full, rb, L.y + ay * full], D = [R.x, rb, R.y];   // at the road's own height, sharing its edge: a lift shows as dots along it in the Night Raster outline
+          for (const v of [A, B, C, A, C, D]) { pos.push(...v); uv.push(v[0] * S_ASPH, v[2] * S_ASPH); }
+        }
+        const s = r.at[i];   // the barrels close together along the taper, BARREL_EVERY apart after it
+        if (gap > 0.3 && (since === Infinity || s - since >= (gap < LANE_W - 0.1 ? 4 : BARREL_EVERY) || s < since)) { spots.push({ x: R.x + ax * BARREL_OUT, y: R.y + ay * BARREL_OUT, z: zz }); since = s; }
+      }
+      since = since === Infinity ? Infinity : -Infinity;
+    }
+  }
+  if (pos.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat.asphalt); m.receiveShadow = true; m.userData = { kind: "work-lane" }; add(m);
+  }
+  if (spots.length) {
+    const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(BARREL_R * 0.9, BARREL_R, BARREL_H, 10), new THREE.MeshStandardMaterial({ color: 0xff6a13, roughness: 0.6 }), spots.length);
+    const band = new THREE.InstancedMesh(new THREE.CylinderGeometry(BARREL_R * 0.97, BARREL_R * 0.97, 0.18, 10), new THREE.MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.5, emissive: 0x333333 }), spots.length * 2);
+    const M = new THREE.Matrix4();
+    spots.forEach((p, i) => {
+      body.setMatrixAt(i, M.makeTranslation(p.x, p.z + BARREL_H / 2, p.y));
+      band.setMatrixAt(2 * i, M.makeTranslation(p.x, p.z + BARREL_H * 0.42, p.y)); band.setMatrixAt(2 * i + 1, M.makeTranslation(p.x, p.z + BARREL_H * 0.72, p.y));
+    });
+    body.castShadow = true; body.userData = { kind: "barrels", n: spots.length, at: spots }; band.userData = { kind: "barrel-bands" };
+    add(body); add(band); out.barrels = spots.length;
+  }
+  /* the signs, at the right of the road, facing the traffic */
+  const signAt = (u, lines, speed) => {
+    const hit = zoneRoadAt(byId, zones[0].along ?? [], u);
+    if (!hit) return;
+    const { x, y, z, h, right } = hit, sx = right.x + Math.cos(h + Math.PI / 2) * 1.6, sy = right.y + Math.sin(h + Math.PI / 2) * 1.6, top = 2.6;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, top, 8), mat.post); post.position.set(sx, z + top / 2, sy); add(post);
+    const t = speed ? TX.faceTexture("speed-limit", { kmh: speed }) : TX.workSign(lines), size = speed ? 1.4 : 1.9;
+    const fm = t ? new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: speed ? 0xf4f4ee : 0xff7a12, side: THREE.DoubleSide });
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(size, speed ? size * (TX.FACE_H / TX.FACE_W) : size), fm);
+    pl.position.set(sx - Math.cos(h) * 0.06, z + top - size / 2 + 0.3, sy - Math.sin(h) * 0.06); pl.rotation.y = Math.atan2(-Math.cos(h), -Math.sin(h));
+    pl.userData = { kind: "work-sign", text: speed ? String(speed) : lines.join(" ") }; add(pl); out.signs++;
+  };
+  for (const z of zones) {
+    const shut = z.u0 + z.open;   // where the closed lane starts to narrow
+    signAt(z.u0 - SIGN_BEFORE, ["ROAD", "WORK", "AHEAD"]);
+    signAt(z.u0 + LIMIT_AFTER, null, z.kmh);   // where the limit starts (the zone's roads post it)
+    signAt(shut - CLOSED_BEFORE, ["RIGHT", "LANE", "CLOSED"]);
+    signAt(z.u1 + 20, ["END", "ROAD", "WORK"]);
+  }
+  return out;
+}
+/* Where u is on the loop: the point of the road there and its right edge, from the table [{ id, u0 }]. */
+function zoneRoadAt(byId, table, u) {
+  for (let k = table.length - 1; k >= 0; k--) {
+    if (table[k].u0 > u) continue;
+    const r = byId.get(table[k].id); if (!r) return null;
+    const s = u - table[k].u0; let i = 1; while (i < r.at.length - 1 && r.at[i] < s) i++;
+    const a = r.pts[i - 1], b = r.pts[i];
+    return { x: a.x, y: a.y, z: a.z ?? 0, h: Math.atan2(b.y - a.y, b.x - a.x), right: r.right[i - 1] };
+  }
+  return null;
+}
+
 export function buildWorld(sc, opts = {}) {
   const group = new THREE.Group(), world = { group, roads: [], junctions: [], heads: [], sigLines: [], sidewalks: [], props: [], trees: [], signs: [], stats: {} };
   const texAsphalt = TX.asphalt(), texConcrete = TX.concrete(), texGrass = TX.grass();
@@ -335,6 +410,7 @@ export function buildWorld(sc, opts = {}) {
 
   /* ---- the world around the road (slice 18): the road ends gone on, the frontage, the corners; drawing only, seeded by the map ---- */
   world.potholes = potholesOf(sc.potholes ?? [], add);
+  world.workZones = zonesDrawn(sc.workZones ?? [], roads, mat, add, S_ASPH);
   world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
   add(world.surroundings.group);
 

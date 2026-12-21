@@ -43,16 +43,17 @@ export function stepWeatherFx(fx, dt, v = 0) {
   return fx;
 }
 
-/* Draw onto `ctx` (CSS px) over a frame `size` { w, h }. `low`: the perspective (the low camera); otherwise the top-down drift. `px`: the Night Raster look's pixel in CSS px (0: smooth). `v`: the car's speed, m/s. */
-export function drawWeatherFx(ctx, fx, size, { low = true, px = 0, v = 0 } = {}) {
-  if (!fx) return;
-  const { F, p } = fx, B = FX.box, rain = fx.weather === "rain";
+/* Draw onto `ctx` (CSS px) over a frame `size` { w, h }. `low`: the perspective (the low camera); otherwise the top-down drift. `px`: the Night Raster look's pixel in CSS px (0: smooth). `v`: the car's speed, m/s.
+   `amount` (0 to 1): the share of the flakes or drops drawn, so a weather coming in or going out during a run (conditions.js skyAt) thickens or thins; 1, all of them, as before. */
+export function drawWeatherFx(ctx, fx, size, { low = true, px = 0, v = 0, amount = 1 } = {}) {
+  if (!fx || !(amount > 0)) return;
+  const { F, p } = fx, B = FX.box, rain = fx.weather === "rain", upTo = Math.round(Math.min(1, amount) * F.n) * 4;
   const f = size.h * FX.focal, cx = size.w / 2, cy = size.h * FX.horizon;
   const snap = (q) => (px ? Math.round(q / px) * px : q);
   ctx.save();
   ctx.fillStyle = F.colour; ctx.strokeStyle = F.colour; ctx.lineWidth = px || 1.2; ctx.lineCap = "butt";
   if (rain) ctx.beginPath();
-  for (let i = 0; i < p.length; i += 4) {
+  for (let i = 0; i < upTo; i += 4) {
     let x, y, s, x2, y2;
     if (low) {
       const z = p[i + 2];

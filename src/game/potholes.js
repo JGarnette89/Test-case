@@ -9,7 +9,7 @@
        down the middle of the lane hits it with one wheel and moving over by half a car's width misses it.
    Pure: no canvas, no clock. The sim's step (endless.js enTick) asks `holeHits`, the stage draws `potholes()` (three/world.js), and HighwayRun bounces the camera and the car with `joltOf`.
    ===================================================================== */
-import { sectionsLoop, junctions, LAP } from "./sections.js";
+import { sectionsLoop, junctions, LAP, zonesOf, CLASSIC, roadSeedOf } from "./sections.js";
 import { loadMap } from "../map/load.js";
 import { rng } from "../core/rng.js";
 
@@ -23,15 +23,17 @@ export const CAR_LEN = 4.5, CAR_WID = 1.8; // m: the player's wheels are at the 
 const SEED = 0x9e3779b9;
 
 
-let memo = null;
-/* Every pothole on the loop: { id, road, s, u, lane, side, x, y, z, h (radians: the road's heading), g (the road's grade there) }. Worked out once. */
-export function potholes() {
-  if (memo) return memo;
-  const map = sectionsLoop(), L = loadMap(map), J = junctions(), rand = rng(SEED), out = [];
+const memo = new WeakMap();
+/* Every pothole on the loop: { id, road, s, u, lane, side, x, y, z, h (radians: the road's heading), g (the road's grade there) }. Worked out once a layout.
+   `lay` (sections.js layoutOf; Jay, 20 December: a different road every run): the potholes of that road, drawn from its own seed; absent, the classic lap's, as before. */
+export function potholes(lay = CLASSIC) {
+  if (memo.has(lay)) return memo.get(lay);
+  const map = sectionsLoop(lay), L = loadMap(map), J = junctions(lay), zones = zonesOf(lay), rand = rng(lay.seed == null ? SEED : (SEED ^ roadSeedOf(lay.seed)) >>> 0), out = [];
   const nearJunction = (u) => J.some((j) => { const d = Math.abs(((u - j.u) % LAP + LAP * 1.5) % LAP - LAP / 2); return d < CLEAR; });
   for (let u0 = EVERY / 2; u0 < LAP; u0 += EVERY) {
     const u = u0 + (rand() * 2 - 1) * JITTER, pickLane = rand(), pickSide = rand();
     if (nearJunction(u)) continue;
+    if (zones.some((z) => u > z.u0 - CLEAR && u < z.u1 + CLEAR)) continue;   // none in a work zone (sections.js ZONES): its barrels and its merge are the hazard there
     const i = J.findIndex((j, n) => j.u <= u && u < (n + 1 < J.length ? J[n + 1].u : J[0].u + LAP));
     if (i < 0) continue;
     const road = L.roads.find((r) => r.id === map.roads[i].id), s = u - J[i].u;
@@ -47,7 +49,7 @@ export function potholes() {
     const h = Math.atan2(b.y - a.y, b.x - a.x), run = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     out.push({ id: `pot-${out.length}`, road: road.id, s, u, lane, side, lanes, x: left.x + ax * across, y: left.y + ay * across, z: c.z, h, g: ((b.z ?? 0) - (a.z ?? 0)) / run });
   }
-  memo = out;
+  memo.set(lay, out);
   return out;
 }
 
