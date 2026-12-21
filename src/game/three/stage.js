@@ -134,7 +134,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       if (trails) trails.mesh.visible = far.points.visible = nr && raster.ok;
       if (low) {
         lowCamera ??= newLowCamera();
-        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size, far: low.fogFar + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}) });
+        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size: dc && low.band ? { w, h: low.band.h } : size, far: low.fogFar + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}) });
         scene.fog.near = nr && raster.ok ? 1e6 : low.fogNear; scene.fog.far = nr && raster.ok ? 1e6 + 1 : low.fogFar;
       } else {
         applyView(camera, { k: p.k, cam: p.cam, rot: p.rot, size, offset: p.offset });
@@ -152,7 +152,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null); else updateBeams(beams, null, [], 0, p.cam);
       setLights(world, p.t, p.lights);
       if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, time: key }); }
-      else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time });
+      else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
     },
     dispose() { dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },

@@ -36,6 +36,7 @@ export const DASH = Object.freeze({
   lift: 0.035,      // the blacks lifted, as a cheap sensor's are
   tint: [0.97, 1.0, 0.96],   // a faint green cast
   shake: 0.012,     // m: the camera's vibration at 100 km/h, more with speed
+  band: 16 / 9,     // UPRIGHT (Jay, 20 December: "much better in landscape than portrait", then "Try it"): on a screen taller than wide the picture is a band this wide for its height, as a dashcam's video is, across the middle
 });
 
 /* The vertical fov, degrees, for a screen `w` by `h`: DASH.hFov across where that fits under DASH.vFovMax up and down. */
@@ -44,7 +45,13 @@ export function dashFov(w, h) {
   const v = (2 * Math.atan(Math.tan(half) / aspect) * 180) / Math.PI;
   return Math.min(DASH.vFovMax, v);
 }
-/* The lens for a vehicle on a screen: the camera's place, and the fov. */
+/* THE BAND on a screen held upright: { y, h } in px from the top, the picture's own height and where it starts, centred; null on a screen as wide as it is tall or wider (the picture fills it). */
+export function dashBand(w, h) {
+  if (!(w > 0 && h > 0) || w >= h) return null;
+  const bh = Math.min(h, Math.round(w / DASH.band));
+  return { y: Math.round((h - bh) / 2), h: bh };
+}
+/* The lens for a vehicle on a screen: the camera's place, and the fov. `h` is the picture's height: the band's, upright. */
 export const dashLensFor = (id, w, h) => ({ ...(id != null && isRig(id) ? DASH_RIG : DASH_CAM), fov: dashFov(w, h) });
 
 /* The player's body, for "is the camera inside it": half its length and its height [D: the car is 4.5 m long (lowcam.js HALF_LEN), 1.5 m covers every car's roof; the truck's cab, rig.js]. */

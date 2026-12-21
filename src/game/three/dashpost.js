@@ -6,6 +6,7 @@
      4. the grade: some colour taken out, the blacks lifted, a faint green cast;
      5. the corners darkened and the grain (new every frame) over it;
      6. the dashboard: below dashcam.js dashEdge, a dark band, lighter toward its top edge, grained too.
+   UPRIGHT (dashcam.js dashBand): the picture is a band across the middle and the rest is black; every sum above is made in the band's own coordinates, and the target is the band's size.
    If the pass cannot be compiled on a device, `ok` turns false and the stage draws as before (the caller asks it).
    ===================================================================== */
 import * as THREE from "three";
@@ -15,7 +16,7 @@ import { TONE, VERT } from "../nightraster/post.js";
 const FRAG = /* glsl */ `
 uniform sampler2D tColor;
 uniform vec2 res;
-uniform float aspect, barrel, fringe, exposure, glare, glareCut, saturation, lift, vignette, grain, seed, dash, dashRise;
+uniform float bandLo, bandHi, aspect, barrel, fringe, exposure, glare, glareCut, saturation, lift, vignette, grain, seed, dash, dashRise;
 uniform vec3 tint;
 varying vec2 vUv;
 ${TONE}
@@ -29,7 +30,9 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 void main() {
-  vec2 uv = bend(vUv, barrel);
+  if (vUv.y < bandLo || vUv.y > bandHi) { gl_FragColor = vec4(0.015, 0.015, 0.017, 1.0); return; }
+  vec2 b = vec2(vUv.x, (vUv.y - bandLo) / (bandHi - bandLo));   // the band's own coordinates (the whole screen where there is no band)
+  vec2 uv = bend(b, barrel);
   vec2 off = (uv - 0.5) * fringe * 2.0;
   vec3 src = vec3(texture2D(tColor, uv + off).r, texture2D(tColor, uv).g, texture2D(tColor, uv - off).b);
   vec3 col = toSRGB(aces(src));
@@ -45,22 +48,22 @@ void main() {
   }
   col = mix(vec3(luma(col)), col, saturation);
   col = (lift + col * (1.0 - lift)) * tint;
-  vec2 q = vec2((vUv.x - 0.5) * aspect, vUv.y - 0.5);
+  vec2 q = vec2((b.x - 0.5) * aspect, b.y - 0.5);
   float rr = length(q) / sqrt(0.25 * (aspect * aspect + 1.0));
   col *= 1.0 - vignette * smoothstep(0.45, 1.05, rr);
-  float n = hash(floor(vUv * res) + seed) - 0.5;
-  float ex = 2.0 * vUv.x - 1.0;   // pow() of a negative number is undefined in GLSL: square it by hand
+  float n = hash(floor(b * res) + seed) - 0.5;
+  float ex = 2.0 * b.x - 1.0;   // pow() of a negative number is undefined in GLSL: square it by hand
   float edge = dash + dashRise * (1.0 - ex * ex);
   float px = 1.5 / res.y;
-  vec3 board = vec3(0.045, 0.047, 0.05) * (0.6 + 0.4 * smoothstep(0.0, edge, vUv.y)) + vec3(0.03) * smoothstep(edge - 6.0 * px, edge, vUv.y);
-  col = mix(col, board, 1.0 - smoothstep(edge - px, edge + px, vUv.y));
+  vec3 board = vec3(0.045, 0.047, 0.05) * (0.6 + 0.4 * smoothstep(0.0, edge, b.y)) + vec3(0.03) * smoothstep(edge - 6.0 * px, edge, b.y);
+  col = mix(col, board, 1.0 - smoothstep(edge - px, edge + px, b.y));
   col += n * grain;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
 export function newDashcam(renderer) {
   const U = {
-    tColor: { value: null }, res: { value: new THREE.Vector2(1, 1) }, aspect: { value: 1 }, barrel: { value: DASH.barrel }, fringe: { value: DASH.fringe }, exposure: { value: 1 },
+    tColor: { value: null }, bandLo: { value: 0 }, bandHi: { value: 1 }, res: { value: new THREE.Vector2(1, 1) }, aspect: { value: 1 }, barrel: { value: DASH.barrel }, fringe: { value: DASH.fringe }, exposure: { value: 1 },
     glare: { value: DASH.glare.day }, glareCut: { value: DASH.glareCut }, saturation: { value: DASH.saturation }, lift: { value: DASH.lift }, vignette: { value: DASH.vignette },
     grain: { value: DASH.grain.day }, seed: { value: 0 }, dash: { value: DASH.dash }, dashRise: { value: DASH.dashRise }, tint: { value: new THREE.Vector3(...DASH.tint) },
   };
@@ -85,15 +88,18 @@ export function newDashcam(renderer) {
 
   return {
     get ok() { return ok; },
-    /* One frame: `scene` through the perspective `camera` into the target, then the pass to the screen. `time` day, dusk or night sets the grain and the glare. */
-    render(scene0, camera, { w, h, time = "day" }) {
-      fit(w, h);
+    /* One frame: `scene` through the perspective `camera` into the target, then the pass to the screen. `time` day, dusk or night sets the grain and the glare; `band` (dashcam.js dashBand) is the picture's
+       { y, h } on a screen held upright, null where it fills the screen. The camera's aspect is the picture's (three/stage.js). */
+    render(scene0, camera, { w, h, time = "day", band = null }) {
+      const ph = band ? band.h : h;
+      fit(w, ph);
       renderer.setRenderTarget(rt);
       renderer.clear();
       renderer.render(scene0, camera);
       renderer.setRenderTarget(null);
       const pr = renderer.getPixelRatio?.() ?? 1, t = time === "night" || time === "dusk" ? time : "day";
-      U.res.value.set(w * pr, h * pr); U.aspect.value = w / h;
+      U.res.value.set(w * pr, ph * pr); U.aspect.value = w / ph;
+      U.bandLo.value = band ? 1 - (band.y + band.h) / h : 0; U.bandHi.value = band ? 1 - band.y / h : 1;
       U.exposure.value = renderer.toneMappingExposure;
       U.grain.value = DASH.grain[t]; U.glare.value = DASH.glare[t];
       U.seed.value = (frameN++ % 64) * 17.0;

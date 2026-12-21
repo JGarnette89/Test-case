@@ -50,7 +50,7 @@ import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
 import { joltOf } from "./potholes.js";
-import { dashLensFor, insideBody, shakeAt, stampLines, recOn } from "./dashcam.js";
+import { dashLensFor, dashBand, insideBody, shakeAt, stampLines, recOn } from "./dashcam.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -97,7 +97,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   let counter = "";
   const nrOn = lowOn && !!raster;
   const dashOn = lowOn && !!dash && !nrOn;
-  const lensOf = (size) => (dashOn ? dashLensFor(hs0.car, size.w, size.h) : lowCamFor(hs0.car));   // the dashcam's fov follows the screen's shape
+  const bandOf = (size) => (dashOn ? dashBand(size.w, size.h) : null);   // upright, the dashcam's picture is a band across the middle (dashcam.js)
+  const lensOf = (size) => (dashOn ? dashLensFor(hs0.car, size.w, bandOf(size)?.h ?? size.h) : lowCamFor(hs0.car));   // the dashcam's fov follows the picture's shape
   const haze = lowOn ? (dashOn ? fogFor(hs0.car, lensOf({ w: 1, h: 1 }), wx, car) : lowFog(hs0.car, wx, car)) : null;   // the same haze on the road, measured through the lens that sees it (lowcam.js)
   const sound = endless ? carSound(car) : null;   // the make's engine and horn (sound.js, audio.js); the sound button is on the pause screen and M mutes
   const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
@@ -228,7 +229,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const lensNow = lowOn ? glanceLens(lens0, gl8.back) : null, mount = dashOn && watchAt == null ? ((((p.heading - (UP_HEADING - chase.rot)) % 360) + 540) % 360) - 180 : 0;
     const camDz = dashOn ? jz + (watchAt == null && !paused ? shakeAt(t, me.v ?? 0) : 0) : jz * 0.5;
     const allJ = dashOn && insideBody(hs0.car, lensNow) ? allJ0.filter((a) => !a.player) : allJ0;
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: (p.z ?? 0) + camDz }, rot: cam.rot, offset: null, actors: allJ, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw + mount, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, dash: dashOn, lens: glanceLens(lens0, gl8.back) }, ghost: ghostA });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: (p.z ?? 0) + camDz }, rot: cam.rot, offset: null, actors: allJ, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, haze.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw + mount, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, dash: dashOn, band: bandOf(size), lens: glanceLens(lens0, gl8.back) }, ghost: ghostA });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) }, ghost: ghostA }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
@@ -281,16 +282,20 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
 
     /* THE WEATHER (weatherfx.js): over the picture, under the HUD; in Night Raster on the look's own pixel grid. */
+    const band = bandOf(size);
+    if (fx && band) { ctx.save(); ctx.beginPath(); ctx.rect(0, band.y, size.w, band.h); ctx.clip(); }   // upright, the dashcam's rain and snow fall only in its picture
     if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0, v: me.v ?? 0 }); }
-    /* THE DASHCAM'S STAMP (dashcam.js stampLines): the device's date and time, the speed and a blinking REC, white on a dark outline at the top, between the look toggle and PAUSE. */
+    if (fx && band) ctx.restore();
+    /* THE DASHCAM'S STAMP (dashcam.js stampLines): the device's date and time, the speed and a blinking REC, white on a dark outline at the top of the picture: between the look toggle and PAUSE, or upright inside the band's top. */
     if (dashOn) {
+      const sy = band ? band.y + 8 : 12;
       const [l1, l2] = stampLines(new Date(), (me.v ?? 0) * 3.6), mono = "ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace";
       ctx.font = `700 12px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.fillStyle = "rgba(255,255,255,0.92)";
-      ctx.strokeText(l1, size.w / 2, 12); ctx.fillText(l1, size.w / 2, 12);
-      ctx.strokeText(l2, size.w / 2 + 14, 30); ctx.fillText(l2, size.w / 2 + 14, 30);
+      ctx.strokeText(l1, size.w / 2, sy); ctx.fillText(l1, size.w / 2, sy);
+      ctx.strokeText(l2, size.w / 2 + 14, sy + 18); ctx.fillText(l2, size.w / 2 + 14, sy + 18);
       const lw = ctx.measureText(l2).width;
-      ctx.textAlign = "right"; ctx.fillStyle = "#ff3b30"; ctx.strokeText("REC", size.w / 2 + 14 - lw / 2 - 8, 30); ctx.fillText("REC", size.w / 2 + 14 - lw / 2 - 8, 30);
-      if (recOn(now)) { ctx.beginPath(); ctx.arc(size.w / 2 + 14 - lw / 2 - 8 - ctx.measureText("REC").width - 9, 36.5, 4.5, 0, Math.PI * 2); ctx.fill(); }
+      ctx.textAlign = "right"; ctx.fillStyle = "#ff3b30"; ctx.strokeText("REC", size.w / 2 + 14 - lw / 2 - 8, sy + 18); ctx.fillText("REC", size.w / 2 + 14 - lw / 2 - 8, sy + 18);
+      if (recOn(now)) { ctx.beginPath(); ctx.arc(size.w / 2 + 14 - lw / 2 - 8 - ctx.measureText("REC").width - 9, sy + 24.5, 4.5, 0, Math.PI * 2); ctx.fill(); }
     }
     /* THE HUD, on the canvas. */
     if (lowOn && counter) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)

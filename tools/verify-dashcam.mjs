@@ -11,7 +11,7 @@
    Usage: node tools/verify-dashcam.mjs
    ===================================================================== */
 import { readFileSync } from "node:fs";
-import { DASH, DASH_CAM, DASH_RIG, dashFov, dashLensFor, insideBody, shakeAt, bend, dashEdge, stampLines, recOn, lookOf, nextLook, LOOK_LABEL } from "../src/game/dashcam.js";
+import { DASH, DASH_CAM, DASH_RIG, dashFov, dashBand, dashLensFor, insideBody, shakeAt, bend, dashEdge, stampLines, recOn, lookOf, nextLook, LOOK_LABEL } from "../src/game/dashcam.js";
 import { LOW_CAM, lowCamFor, fogFor, lowPitch, hazeFor } from "../src/game/lowcam.js";
 import { watchLens } from "../src/game/watch.js";
 import { glanceLens, YAW } from "../src/game/glance.js";
@@ -45,6 +45,20 @@ console.log("2. the lens");
   check(across(phone, 412, 915) >= 1.8 * across(LOW_CAM.fov, 412, 915), "and at least 1.8 times the low camera's view across");
   check(Math.abs(across(wide, 1920, 1080) - DASH.hFov) < 1e-9, `a wide screen gets ${DASH.hFov} degrees across`);
   check(dashLensFor(RIG_ID, 400, 800).fov === dashFov(400, 800), "the truck's lens is as wide");
+}
+
+console.log("2b. upright, a band");
+{
+  const b = dashBand(412, 915), lens = dashLensFor(CHOICE_IDS[0], 412, b.h);
+  console.log(`  412 x 915: a band ${b.h} px high from ${b.y} px, ${across(lens.fov, 412, b.h).toFixed(1)} deg across`);
+  check(Math.abs(412 / b.h - DASH.band) < 0.01 && Math.abs(b.y + b.h / 2 - 915 / 2) <= 1, "upright the picture is a 16:9 band across the middle");
+  check(Math.abs(across(lens.fov, 412, b.h) - DASH.hFov) < 1e-9, `and in it the lens covers the full ${DASH.hFov} degrees across, as in landscape`);
+  check(dashBand(1920, 1080) === null && dashBand(800, 800) === null, "landscape and square screens have no band: the picture fills them");
+  check(dashBand(400, 401).h === 225 && dashBand(400, 401).y === 88, "a screen just taller than wide gets the same band, centred");
+  const run = src("../src/game/HighwayRun.js"), stage = src("../src/game/three/stage.js"), post = src("../src/game/three/dashpost.js");
+  check(/const lensOf = \(size\) => \(dashOn \? dashLensFor\(hs0\.car, size\.w, bandOf\(size\)\?\.h \?\? size\.h\)/.test(run), "the run's lens takes the band's shape");
+  check(/size: dc && low\.band \? \{ w, h: low\.band\.h \} : size/.test(stage) && /band: low\.band \?\? null/.test(stage), "the stage's camera takes the band's shape and the pass is told the band");
+  check(post.includes("U.bandLo.value = band ? 1 - (band.y + band.h) / h : 0; U.bandHi.value = band ? 1 - band.y / h : 1;") && post.includes("if (vUv.y < bandLo || vUv.y > bandHi)") && post.includes("U.aspect.value = w / ph;"), "the pass draws black outside the band and its sums in the band's own shape (source text)");
 }
 
 console.log("3. the haze");
@@ -85,7 +99,7 @@ console.log("5. the dashboard");
 {
   check(dashEdge(0.5) === DASH.dash + DASH.dashRise && dashEdge(0) === DASH.dash && dashEdge(1) === DASH.dash && dashEdge(0.25) > DASH.dash && dashEdge(0.25) < dashEdge(0.5), "its edge is highest in the middle and lowest at the sides");
   check(dashEdge(0.5) < 0.15, "it takes less than 15% of the screen's height");
-  check(src("../src/game/three/dashpost.js").includes("float ex = 2.0 * vUv.x - 1.0;") && src("../src/game/three/dashpost.js").includes("float edge = dash + dashRise * (1.0 - ex * ex);"), "the shader does the same sum (source text)");
+  check(src("../src/game/three/dashpost.js").includes("float ex = 2.0 * b.x - 1.0;") && src("../src/game/three/dashpost.js").includes("float edge = dash + dashRise * (1.0 - ex * ex);"), "the shader does the same sum (source text)");
 }
 
 console.log("6. the stamp");
@@ -110,7 +124,7 @@ console.log("8. the wiring");
   const run = src("../src/game/HighwayRun.js"), stage = src("../src/game/three/stage.js"), game = src("../src/game/Game.jsx");
   check(/const dashOn = lowOn && !!dash && !nrOn;/.test(run), "the run draws it only with the low camera, and never with Night Raster");
   check(/dash: useLow && dash && !raster, looks:/.test(game), "the game asks for it only with the low camera and without Night Raster");
-  check(/raster: nrOn, dash: dashOn, lens: glanceLens\(lens0, gl8\.back\)/.test(run), "the stage is told");
+  check(/raster: nrOn, dash: dashOn, band: bandOf\(size\), lens: glanceLens\(lens0, gl8\.back\)/.test(run), "the stage is told, with the band");
   check(/const nr = !!\(low && low\.raster\), dc = !!\(low && low\.dash && !nr\);/.test(stage) && /else if \(dc && dash\.ok\) dash\.render\(scene, lowCamera,/.test(stage) && /else renderer\.render\(scene, low \? lowCamera : camera\)/.test(stage), "the stage draws the pass only for a low frame that asks, and as before where it did not compile");
   check(/mount = dashOn && watchAt == null \? \(\(\(\(p\.heading - \(UP_HEADING - chase\.rot\)\) % 360\) \+ 540\) % 360\) - 180 : 0;/.test(run) && /heading: UP_HEADING - chase\.rot \+ gl8\.yaw \+ free\.yaw \+ mount/.test(run), "the camera takes the car's own heading until the watch");
   check(/const allJ = dashOn && insideBody\(hs0\.car, lensNow\) \? allJ0\.filter\(\(a\) => !a\.player\) : allJ0;/.test(run) && /actors: allJ, t,/.test(run), "the player's car is left out only while the camera stands inside it");
