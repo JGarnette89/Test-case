@@ -305,19 +305,20 @@ if (on(7)) {
   const btn = /<button[^>]*>[^<]*(?:<svg[\s\S]*?<\/svg>)?\s*Endless/.exec(html)?.[0] ?? "";
   check(/min-height:48px/.test(btn), `the Endless button is at least 44 px tall (${/min-height:(\d+)px/.exec(btn)?.[1] ?? "?"} px)`);
   /* SLICE 26: the car choice mounts: five tier rows of three cards, each 44 px or more, each the car's name, top speed and 0-100, three bars and its own best */
-  const choice = renderToStaticMarkup(createElement(mod.CarChoice, { bests: { gt: 9100 }, last: "fastback", onPick() {}, onBack() {} }));
+  /* REVISED for the garage (Jay, 22 December): a region's cars in two columns; with every car open (`all`), the three regions' grids hold all twenty-four cards. */
+  const choice = ["america", "europe", "asia"].map((region) => renderToStaticMarkup(createElement(mod.CarChoice, { bests: { gt: 9100 }, last: "fastback", region, all: true, onPick() {}, onBack() {} }))).join("");
   const buttons = [...choice.matchAll(/<button[^>]*style="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].map((x) => ({ h: Number(/min-height:(\d+)px/.exec(x[1])?.[1] ?? 0), text: x[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(), html: x[2] }));
   const carBtns = buttons.filter((b) => CAR_IDS.some((id) => b.text.startsWith(CARS[id].name + " ")));
-  const rows = (choice.match(/grid-template-columns:repeat\(3/g) ?? []).length;
+  const rows = (choice.match(/grid-template-columns:repeat\(2/g) ?? []).length;
   /* REVISED slice 34: a sixth row holds the truck's one card, so 15 car cards, the truck and Back make 17 buttons */
   const rigBtns = buttons.filter((b) => b.text.startsWith(CARS[RIG_ID].name + " "));
-  check(carBtns.length === 15 && rigBtns.length === 1 && buttons.length === 17 && rows === 6, `the case arose: the car choice renders ${carBtns.length} car cards and ${rigBtns.length} truck card in ${rows} rows of three, and one more button (${buttons.length} in all)`);
+  check(carBtns.length === CAR_IDS.length && rigBtns.length === 0 && buttons.length === CAR_IDS.length + 3 && rows === 3, `the case arose: the three regions render ${carBtns.length} car cards in ${rows} grids of two columns (the truck under the regions), and a Regions button each (${buttons.length} in all)`);
   check(carBtns.every((b) => b.h >= 44), `each car card is at least 44 px tall (${[...new Set(carBtns.map((b) => b.h))].join(", ")} px)`);
   check(CAR_IDS.every((id) => carBtns.some((b) => b.text.startsWith(CARS[id].name + " ") && b.text.includes(`${Math.round(CARS[id].top * 3.6)} km/h`) && b.text.includes(`0-100 in ${CARS[id].t100.toFixed(1)} s`))), "each card shows the car's name, its top speed in km/h and its 0-100 time");
   check(carBtns.every((b) => /SPD/.test(b.text) && /BRK/.test(b.text) && /HND/.test(b.text) && (b.html.match(/width:\d+%/g) ?? []).length === 3), "and three bars each, speed, braking and handling");
   check(carBtns.some((b) => b.text.includes("best 9,100")) && carBtns.filter((b) => b.text.includes("best")).length === 1, "and a car's own best score, only where it has one (REVISED slice 31: a score, not km)");
   /* the choice fits a 360 px phone: a 16 px gutter each side leaves 328 px, three cards and two 6 px gaps is 105 px a card; the longest name at 13 px bold wraps inside it, and no card sets a width past its column */
-  check(!/(?:^|;)width:\d{3,}px/.test(carBtns.map((b) => b.html).join("")) && /minmax\(0, 1fr\)/.test(choice), "the cards are three equal columns that may shrink (minmax(0, 1fr)): they fit 360 px");
+  check(!/(?:^|;)width:\d{3,}px/.test(carBtns.map((b) => b.html).join("")) && /minmax\(0, 1fr\)/.test(choice), "the cards are two equal columns that may shrink (minmax(0, 1fr)): they fit 360 px");
 }
 
 /* ---------------------------------------------------------------- 8 (slices 25 and 26: the cars) */
@@ -328,6 +329,10 @@ const ROWS = {   // restated from SCOPE-endless-vehicles.md (Jay, 6 December), n
   wingedhatch: [2, "speed", 255, 5.5, 8.25, 6.75], bigbrake: [2, "braking", 220, 7.0, 9.0, 6.75], widebody: [2, "handling", 220, 7.0, 8.25, 7.5],
   gt: [3, "speed", 310, 3.7, 9.25, 7.75], midengine: [3, "braking", 265, 4.9, 10.0, 7.75], roadster: [3, "handling", 265, 4.9, 9.25, 8.5],
   longtail: [4, "speed", 370, 2.4, 10.25, 8.75], airbrake: [4, "braking", 325, 3.0, 11.0, 8.75], aero: [4, "handling", 325, 3.0, 10.25, 9.5],
+  /* the nine cars the garage added (Jay, 22 December; restated from the lineup he took: class, lead, top, 0-100, brake, grip)   [invented, for Jay] */
+  stingray: [1, "handling", 195, 8.8, 7.25, 6.5], cobra: [2, "handling", 235, 5.2, 8.25, 7.5], hellcat: [3, "speed", 300, 3.9, 9.0, 7.5],
+  quattro: [1, "handling", 190, 9.0, 7.5, 6.5], countach: [3, "speed", 295, 4.2, 9.25, 7.75], mclarenf1: [4, "speed", 360, 2.6, 10.25, 8.75],
+  miata: [0, "handling", 150, 13.0, 6.75, 5.75], rx7: [2, "speed", 240, 6.0, 8.25, 7.25], supra: [3, "speed", 290, 4.2, 9.0, 7.75],
 };
 const ROW_IDS = Object.keys(ROWS);
 const FLAT = { length: 1e7, headingAt: () => 0, edges: { left: -50, right: 50 }, lane: 3.6 };
@@ -384,7 +389,7 @@ if (on(8) || on(12)) {
       console.log(`      ${id}: 0-100 ${x.t100.toFixed(2)} s (row ${t100}), top ${x.top.toFixed(1)} km/h (row ${top}), stop ${x.stop.toFixed(1)} m (v^2/2a ${(V100 * V100 / (2 * brake)).toFixed(1)} m = ${(100 * x.stop / (V100 * V100 / (2 * brake))).toFixed(1)}%; with the road's own drag ${stopD(CARS[id].drag, brake).toFixed(1)} m), grip ${x.grip.toFixed(2)} m/s^2 (row ${grip}), lane change ${x.lane.toFixed(2)} s right, ${x.laneL.toFixed(2)} s left  [M, this run]`);
     }
     check(ROW_IDS.every((id) => m[id].t100 != null && m[id].top > 100 && Number.isFinite(m[id].lane) && m[id].stop > 10 && m[id].grip > 1), "the case arose: every car, driven flat out for 120 s, reached 100 km/h and kept going, stopped from 100 km/h, held a yaw rate at full steer, and completed a bang-bang lane change");
-    check(ROW_IDS.length === 15 && CAR_IDS.length === 15 && ROW_IDS.every((id) => CAR_IDS.includes(id)), "the case arose: the game has exactly the table's fifteen cars (CAR_IDS)");
+    check(ROW_IDS.length === 24 && CAR_IDS.length === 24 && ROW_IDS.every((id) => CAR_IDS.includes(id)), "the case arose: the game has exactly the table's twenty-four cars (CAR_IDS; the garage, 22 December)");
     check(ROW_IDS.every((id) => Math.abs(m[id].t100 - ROWS[id][3]) <= 0.1 * ROWS[id][3]), `LINE 1a: 0-100 within 10% of its row: ${ROW_IDS.map((id) => `${id} ${m[id].t100.toFixed(2)} of ${ROWS[id][3]} (${(100 * (m[id].t100 / ROWS[id][3] - 1)).toFixed(1)}%)`).join("; ")}  [M, this run]`);
     check(ROW_IDS.every((id) => Math.abs(m[id].top - ROWS[id][2]) <= 0.03 * ROWS[id][2]), `LINE 1b: top within 3% of its row: ${ROW_IDS.map((id) => `${id} ${m[id].top.toFixed(1)} of ${ROWS[id][2]}`).join(", ")}  [M, this run]`);
     check(ROW_IDS.every((id) => Math.abs(m[id].stop - stopD(CARS[id].drag, ROWS[id][4])) <= 0.05 * stopD(CARS[id].drag, ROWS[id][4])), `LINE 1c (REVISED, see below): the stop from 100 within 5% of the closed form with the road's own drag: ${ROW_IDS.map((id) => `${id} ${m[id].stop.toFixed(1)} of ${stopD(CARS[id].drag, ROWS[id][4]).toFixed(1)}`).join(", ")}  [M, this run; D: the closed form]`);
@@ -394,16 +399,18 @@ if (on(8) || on(12)) {
     const BASE = [{ top: 140, brake: 6.5, grip: 5.0 }, { top: 180, brake: 7.5, grip: 6.0 }, { top: 220, brake: 8.5, grip: 7.0 }, { top: 265, brake: 9.5, grip: 8.0 }, { top: 325, brake: 10.5, grip: 9.0 }];   // [invented, for Jay]: each tier's base (its non-lead car's top; the brake and grip steps of 1.0 from today's 7.5 and 6.0)
     const catOf = { speed: (id) => m[id].top, braking: (id) => -m[id].stop, handling: (id) => m[id].grip };
     const tierOf = (id) => ROWS[id][0], leadOf = (id) => ROWS[id][1];
-    check(ROW_IDS.every((id) => ROW_IDS.filter((q) => tierOf(q) === tierOf(id)).length === 3) && ["speed", "braking", "handling"].every((l) => ROW_IDS.filter((id) => leadOf(id) === l).length === 5), "the case arose: every tier has three cars and every lead is five cars, so each lead car has two tier-mates to beat");
+    /* The garage (Jay, 22 December) has no tiers and holds no car to a standard: LINE 2 holds the order of the fifteen cars of the old table only, which keep their stats. */
+    const OLD15 = ROW_IDS.slice(0, 15);
+    check(OLD15.every((id) => OLD15.filter((q) => tierOf(q) === tierOf(id)).length === 3) && ["speed", "braking", "handling"].every((l) => OLD15.filter((id) => leadOf(id) === l).length === 5), "the case arose: every tier has three cars and every lead is five cars, so each lead car has two tier-mates to beat");
     const bad = [];
-    for (const id of ROW_IDS) for (const q of ROW_IDS) if (q !== id && tierOf(q) === tierOf(id) && !(catOf[leadOf(id)](id) > catOf[leadOf(id)](q))) bad.push(`${id}/${q}`);
+    for (const id of OLD15) for (const q of OLD15) if (q !== id && tierOf(q) === tierOf(id) && !(catOf[leadOf(id)](id) > catOf[leadOf(id)](q))) bad.push(`${id}/${q}`);
     check(bad.length === 0, `LINE 2a: every lead car beats its tier's other two in its lead category (speed by top, braking by the shorter stop, handling by grip), measured; failing: ${bad.join(", ") || "none"}  [M, this run]`);
     const over = [];
-    for (const id of ROW_IDS) { const t = tierOf(id), l = leadOf(id); if (t >= 4) continue; const nb = BASE[t + 1]; if (l === "speed" && !(m[id].top < nb.top)) over.push(id); if (l === "braking" && !(m[id].stop > (V100 * V100) / (2 * nb.brake) * 0.92)) over.push(id); if (l === "handling" && !(m[id].grip < nb.grip)) over.push(id); }
+    for (const id of OLD15) { const t = tierOf(id), l = leadOf(id); if (t >= 4) continue; const nb = BASE[t + 1]; if (l === "speed" && !(m[id].top < nb.top)) over.push(id); if (l === "braking" && !(m[id].stop > (V100 * V100) / (2 * nb.brake) * 0.92)) over.push(id); if (l === "handling" && !(m[id].grip < nb.grip)) over.push(id); }
     check(over.length === 0, `LINE 2b: no car reaches the next tier's base in its lead (a speed car's top under the next tier's base top, a braking car's measured stop not under the next base's stop (the next base 's v^2/2a less the road's 8%), a handling car's grip under the next base's): reaching it: ${over.join(", ") || "none"}  [M, this run; the bases stated here]`);
     const rises = [];
     for (let t = 1; t < 5; t++) for (const k of ["top", "brake", "grip"]) if (!(BASE[t][k] > BASE[t - 1][k])) rises.push(`${t}:${k}`);
-    const nonLead = (t, l) => ROW_IDS.filter((id) => tierOf(id) === t && leadOf(id) !== l);
+    const nonLead = (t, l) => OLD15.filter((id) => tierOf(id) === t && leadOf(id) !== l);
     const measuredRises = [];
     for (let t = 1; t < 5; t++) for (const [l, key] of [["speed", "top"], ["braking", "stop"], ["handling", "grip"]]) { const base = (tt) => { const o = nonLead(tt, l)[0]; return key === "stop" ? -m[o].stop : m[o][key]; }; if (!(base(t) > base(t - 1))) measuredRises.push(`${t}:${key}`); }
     check(rises.length === 0 && measuredRises.length === 0, `LINE 2c: each tier's base rises in all three categories, stated (${rises.join(", ") || "none failing"}) and measured on each tier's non-lead cars (${measuredRises.join(", ") || "none failing"})  [M, this run]`);
@@ -457,14 +464,14 @@ if (on(10)) {
   /* REVISED slice 31: the best is a SCORE, under yourturn.endless.score.<car>; the fifteen km keys of slice 26 are old keys now, deleted with the six before them. */
   const keys = CAR_IDS.map(scoreKeyOf), KM15 = CAR_IDS.map((id) => `yourturn.endless.best.${id}`);
   const OLD = ["yourturn.endless.best", "yourturn.endless.best.economy", "yourturn.endless.best.sedan", "yourturn.endless.best.tuner", "yourturn.endless.best.sports", "yourturn.endless.best.hyper"];   // restated: slice 22's single best and slice 25's five
-  check(new Set(keys).size === 15 && keys.every((k) => k.startsWith("yourturn.endless.score.") && !OLD.includes(k)) && BEST_KEY === scoreKeyOf(DEFAULT_CAR) && DEFAULT_CAR === "fastback", `fifteen keys, each its own, none an old key, and the default car (the Sedan Fastback) holds BEST_KEY: ${keys.slice(0, 4).join(", ")} ...`);
+  check(new Set(keys).size === CAR_IDS.length && keys.every((k) => k.startsWith("yourturn.endless.score.") && !OLD.includes(k)) && BEST_KEY === scoreKeyOf(DEFAULT_CAR) && DEFAULT_CAR === "fastback", `${CAR_IDS.length} keys, each its own, none an old key, and the default car (the Sedan Fastback) holds BEST_KEY: ${keys.slice(0, 4).join(", ")} ...`);
   /* THE FRESH START: write the six old keys and two new bests, open the choice's deletion, read back through a reloaded adapter */
   for (const k of [...keys, LAST_CAR_KEY, ...OLD]) await C1.writeJSON(k, null);
   for (const k of OLD) await C1.writeJSON(k, 12345);
   await C1.writeJSON(scoreKeyOf("gt"), 4000);
   check((await Promise.all(OLD.map((k) => C2.readJSON(k, 0)))).every((v) => v === 12345) && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 4000, "the case arose: the six old keys and a new best are stored, and read back through a reloaded adapter");
   await dropOldBests(C1.Storage);
-  check((await Promise.all(OLD.map((k) => C2.readJSON(k, 0)))).every((v) => v === 0) && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 4000 && OLD_BEST_KEYS.length === 21 && [...OLD, ...KM15].every((k) => OLD_BEST_KEYS.includes(k)), "the old keys are gone after the choice opens (dropOldBests), the six and the fifteen km keys among the 21, and a car's new best is left");
+  check((await Promise.all(OLD.map((k) => C2.readJSON(k, 0)))).every((v) => v === 0) && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 4000 && OLD_BEST_KEYS.length === 6 + CAR_IDS.length && [...OLD, ...KM15].every((k) => OLD_BEST_KEYS.includes(k)), "the old keys are gone after the choice opens (dropOldBests), the six and the km keys among the ${OLD_BEST_KEYS.length}, and a car's new best is left");
   const bests = {}, finish = async (id, m) => { const prev = await C1.readJSON(scoreKeyOf(id), 0), nb = betterBest(Number.isFinite(prev) ? prev : 0, m); if (nb !== prev) await C1.writeJSON(scoreKeyOf(id), nb); };
   await C1.writeJSON(scoreKeyOf("gt"), null);
   await finish("hatch", 5200); await finish("fastback", 7400); await finish("gt", 9100);
@@ -508,7 +515,7 @@ if (on(11)) {
   }
   check(Math.abs(widest - SIGHT_HYPER) < 1e-6 && SIGHT_GAME >= widest && SIGHT_GAME < widest + 5, `SIGHT_GAME (${SIGHT_GAME} m) exceeds the camera's widest at the game's zoom rule, ${widest.toFixed(1)} m, by under 5 m  [D: endlessZoom at each car's top over the screens above]`);
   /* the road at each car's top: pinned at 90% of the top, the swimmer steering, no contact judged */
-  const SECS = 60, rows = {}, RUN_IDS = ROW_IDS.filter((id) => ROWS[id][1] === "speed");   // REVISED slice 26: the speed-held runs are the five speed cars, one a tier, as slice 25's five were; the camera and the zoom above are all fifteen
+  const SECS = 60, rows = {}, RUN_IDS = ROW_IDS.slice(0, 15).filter((id) => ROWS[id][1] === "speed");   // the garage (22 December): still the five speed cars of the old table, one a class   // REVISED slice 26: the speed-held runs are the five speed cars, one a tier, as slice 25's five were; the camera and the zoom above are all fifteen
   for (const id of RUN_IDS) {
     const r = { met: 0, T: 0, held: 0, n: 0, placed: [], ahead: 0 };
     for (const seed of [1, 2, 3, 4]) {
@@ -621,9 +628,9 @@ if (on(14)) {
   const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255); };
   const fam = [0, 1, 2, 3, 4].map((t) => CAR_IDS.filter((id) => CARS[id].tier === t).map((id) => CARS[id].colour));
   const spread = fam.map((f) => Math.max(...f.map(hue)) - Math.min(...f.map(hue)));
-  check(new Set(CAR_IDS.map((id) => CARS[id].colour)).size === 15 && fam.every((f) => new Set(f).size === 3), "the case arose: fifteen distinct paints, three distinct shades in each tier");
-  const mean = fam.map((f) => f.map(hue).reduce((x, y) => x + y, 0) / 3), gaps = mean.flatMap((h, i) => mean.slice(i + 1).map((g) => Math.min(Math.abs(h - g), 360 - Math.abs(h - g))));
-  check(spread.every((x) => x < 30) && Math.min(...gaps) > 25 && fam.every((f) => f.map(lum).sort((x, y) => x - y).every((v, i, a) => i === 0 || v - a[i - 1] > 15)), `a colour family per tier: the three shades of a tier are within ${Math.max(...spread).toFixed(0)} degrees of hue (under 30) and differ in lightness, and the tiers' hues are at least ${Math.min(...gaps).toFixed(0)} degrees apart (over 25)  [instrument: hue and luma of the hex]`);
+  /* REVISED for the garage (22 December): with no tiers, the class families go; every car has its own paint, so two cars drawn with one body never look alike. */
+  check(new Set(CAR_IDS.map((id) => CARS[id].colour)).size === CAR_IDS.length && CAR_IDS.every((a) => CAR_IDS.every((b) => a === b || CARS[a].body !== CARS[b].body || CARS[a].colour !== CARS[b].colour)), `the case arose: ${CAR_IDS.length} distinct paints, and no two cars on one body share one`);
+  void spread; void lum;
 }
 
 /* ---------------------------------------------------------------- 15 (slice 27: the horn that clears the road; its lines are in tools/lib/slice27-check.mjs, which runs alone as tools/lib/slice27-run.mjs) */

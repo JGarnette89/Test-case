@@ -19,7 +19,7 @@
 
    OPEN EVERYTHING FOR TESTING: the page opened with ?cars=all keeps every vehicle open on that device (stored), ?cars=locked puts the ladder back.
    ===================================================================== */
-import { CARS, CAR_IDS, TIERS, isRig } from "./cars.js";
+import { CARS, CAR_IDS, BODY_IDS, TIERS, isRig } from "./cars.js";
 import { waveAt } from "./endless.js";
 
 export const PACE = 1850;                     // points a minute at the traffic's pace [M: see above]
@@ -28,7 +28,8 @@ export const ROUND_TO = 500;                  // [invented]
 /* Jay, 17 December, having played it ("I was able to unlock sedans and tuners sequentially, within just a few minutes without having to try especially hard"), picking
    "Mix, option 3": the marks about three times higher, and the test drive's chain x3 for x2. SCALE multiplies the marks only: the test drive's wave stays GATE_MIN's. */
 export const SCALE = 3;                       // [Jay]
-const SPEED_CAR = TIERS.map((_, ti) => CAR_IDS.find((id) => CARS[id].tier === ti && CARS[id].lead === "speed"));
+/* Since the garage (22 December) the ladder only reads old saves (garage.js): its cars are the fifteen before it (cars.js BODY_IDS, the same ids). */
+const SPEED_CAR = TIERS.map((_, ti) => BODY_IDS.find((id) => CARS[id].tier === ti && CARS[id].lead === "speed"));
 const REF_TOP = CARS[SPEED_CAR[0]].topKmh;
 /* The mark of each tier, by index (Economy's is 0: open from the start). */
 export const MARKS = TIERS.map((_, ti) => (ti === 0 ? 0 : Math.round((SCALE * GATE_MIN[ti] * PACE * CARS[SPEED_CAR[ti - 1]].topKmh / REF_TOP) / ROUND_TO) * ROUND_TO));

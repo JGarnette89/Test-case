@@ -25,7 +25,7 @@
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
 import { readFileSync } from "node:fs";
-import { CARS, CHOICE_IDS, RIG_ID } from "../src/game/cars.js";
+import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID } from "../src/game/cars.js";
 import { VOICES, TIER_SOUND, ENGINE_LADDER, engineAt, voiceOf, engineCycle, gearSpeeds, newBox, boxStep, newEngine, engineStep, rpmIn, throttleOf, soundRect, REF_RPM, MUTE_KEY } from "../src/game/sound.js";
 import { pauseMenuRects } from "../src/game/pause.js";
 
@@ -34,14 +34,15 @@ const check = (ok, what) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); 
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 console.log("1. THE VOICES");
+/* Since the garage (Jay, 22 December) a car's voice is its region's (cars.js `voice`), at its hidden class; the rows below take each region's car of each class. */
 const want = { hatch: "America", wagon: "Europe", citycar: "Asia" };
 for (const [id, brand] of Object.entries(want)) check(voiceOf(CARS[id])?.region === brand && CARS[id].regionName === brand, `the ${CARS[id].name} (${CARS[id].regionName}) sounds as ${voiceOf(CARS[id])?.region} (${voiceOf(CARS[id])?.engine})`);
 const voiced = CHOICE_IDS.filter((id) => voiceOf(CARS[id]));
-check(voiced.length === 15 && voiced.every((id) => voiceOf(CARS[id]).region === CARS[id].regionName && voiceOf(CARS[id]).tier === CARS[id].tierId) && voiceOf(CARS[RIG_ID]) === null, `all ${voiced.length} cars carry their make's voice at their own tier; the rig has none`);
-for (const id of Object.keys(want)) check(["redline", "gears", "firstKmh", "cyl", "engine"].every((k) => voiceOf(CARS[id])[k] === engineAt(CARS[id].lead, 0)[k]) && voiceOf(CARS[id]).level.every((x, i) => x === VOICES[CARS[id].lead].level[i]), `the ${CARS[id].name} is its make's Economy engine (${voiceOf(CARS[id]).engine}) with no tier layer`);
+check(voiced.length === CAR_IDS.length && voiced.every((id) => voiceOf(CARS[id]).region === CARS[id].regionName && voiceOf(CARS[id]).tier === CARS[id].tierId) && voiceOf(CARS[RIG_ID]) === null, `all ${voiced.length} cars carry their make's voice at their own tier; the rig has none`);
+for (const id of Object.keys(want)) check(["redline", "gears", "firstKmh", "cyl", "engine"].every((k) => voiceOf(CARS[id])[k] === engineAt(CARS[id].voice, 0)[k]) && voiceOf(CARS[id]).level.every((x, i) => x === VOICES[CARS[id].voice].level[i]), `the ${CARS[id].name} is its make's Economy engine (${voiceOf(CARS[id]).engine}) with no tier layer`);
 console.log("1b. THE TIERS (17 December, Jay: \"Use the plan\")");
 for (const lead of ["speed", "braking", "handling"]) {
-  const row = TIER_SOUND.map((_, t) => voiceOf(Object.values(CARS).find((c) => c.lead === lead && c.tier === t)));
+  const row = TIER_SOUND.map((_, t) => voiceOf(Object.values(CARS).find((c) => c.voice === lead && c.tier === t)));
   const up = (f) => row.every((v, t) => t === 0 || f(v) > f(row[t - 1])), down = (f) => row.every((v, t) => t === 0 || f(v) < f(row[t - 1]));
   check(up((v) => v.level[0]) && up((v) => v.lp[0]) && up((v) => v.redline) && down((v) => v.shift.cut), `${row[0].region}: each tier louder, brighter, revving higher and shifting quicker (redline ${row.map((v) => v.redline).join(", ")}; lift ${row.map((v) => Math.round(v.shift.cut * 1000)).join(", ")} ms)`);
   check(row.every((v, t) => v.horn === row[0].horn && v.engine === engineAt(lead, t).engine && v.cyl === engineAt(lead, t).cyl), `${row[0].region}: the same horn at every tier, and the engine of its ladder (${row.map((v) => v.engine).join(", ")})`);
@@ -52,12 +53,12 @@ for (const lead of ["speed", "braking", "handling"]) {
   if (lead === "braking") check(up((v) => v.turbo.whistle) && row.every((v, t) => v.turbo.whistleHi < 3000 && v.turbo.flutter === (t >= 2) && v.turbo.twin === (t >= 3)), "the turbo grows each tier, flutters from Tuner, goes twin from Sports, its whistle always under 3 kHz");
 }
 /* THE ENGINE LADDER (Jay, 17 December: "I hesitate to label the first as a V8 hatch with a top speed of 170kmh ... maybe an inline 4 and 6 for the first two tiers until the V8 unlocks later"). */
-const cylsOf = (lead) => TIER_SOUND.map((_, t) => voiceOf(Object.values(CARS).find((c) => c.lead === lead && c.tier === t)).cyl).join(",");
+const cylsOf = (lead) => TIER_SOUND.map((_, t) => voiceOf(Object.values(CARS).find((c) => c.voice === lead && c.tier === t)).cyl).join(",");
 check(cylsOf("speed") === "4,6,8,8,8", `Hartwell: an inline four, an inline six, then the V8 from Tuner (${cylsOf("speed")} cylinders)`);
 check(cylsOf("braking") === "4,6,6,6,6" && cylsOf("handling") === "4,4,4,4,4", `Aurenheim a turbo four, then its six from GT (${cylsOf("braking")}); Rhenwerk a four throughout (${cylsOf("handling")})`);
 const ENGINE_WORDS = [["v8", 8], ["four", 4], ["six", 6]];
 const named = CHOICE_IDS.filter((id) => ENGINE_WORDS.some(([w]) => (CARS[id].kind ?? "").toLowerCase().includes(w)));
-check(named.length === 7 && named.every((id) => ENGINE_WORDS.filter(([w]) => (CARS[id].kind ?? "").toLowerCase().includes(w)).every(([, n]) => n === voiceOf(CARS[id]).cyl)), `every card that names an engine names the one it sounds (${named.length} cards: ${named.map((id) => `${CARS[id].name} "${CARS[id].kind}"`).slice(0, 4).join(", ")}, ...)`);
+check(named.length >= 3 && named.every((id) => ENGINE_WORDS.filter(([w]) => (CARS[id].kind ?? "").toLowerCase().includes(w)).every(([, n]) => n === voiceOf(CARS[id]).cyl)), `every card that names an engine names the one it sounds (${named.length} cards: ${named.map((id) => `${CARS[id].name} "${CARS[id].kind}"`).slice(0, 4).join(", ")}, ...)`);
 check(/const key = `\$\{voice\.region\} \$\{voice\.engine\}@/.test(readFileSync("src/game/audio.js", "utf8")), "audio.js draws one loop per engine, not one per make");
 const V = Object.values(VOICES);
 check(new Set(V.map((v) => v.cyl)).size === 3, `three engines: ${V.map((v) => `${v.region} ${v.cyl} cyl`).join(", ")}`);

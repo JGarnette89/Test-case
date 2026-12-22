@@ -1,6 +1,7 @@
 /* =====================================================================
    THE UPGRADES' CHECK (Jay, 17 December: the chosen car "expand and show stats before the game itself starts ... where the user spends points/currency to upgrade their car at the
    current tier and can see the change in appearance clearly"; the plan he approved: Engine, Brakes and Handling, three levels each, every level a part you can see).
+     (Revised 22 December for the garage: no tiers; the ceiling is a set gain over the car's own stock; the garage fits parts and the parts shop sells them.)
      1. THE NUMBERS (upgrades.js): every level makes its slot better; a fully upgraded car stays under the next tier's base in every slot (Jay, 6 December), and its specialist
         keeps its lead in its own tier; the Hypercars' top speed never passes the 370 km/h the camera is measured to; a stock car is cars.js's own.
      2. THE PURSE: the prices rise by level and by tier; a run's credits; buying takes the price, refuses what the purse cannot pay, a full slot, the truck; stored junk is cleaned.
@@ -25,7 +26,7 @@ import * as THREE from "three";
 import path from "node:path";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { CARS, CAR_IDS, TIERS, RIG_ID, inputsOf } from "../src/game/cars.js";
+import { CARS, CAR_IDS, RIG_ID, inputsOf } from "../src/game/cars.js";
 import * as U from "../src/game/upgrades.js";
 import { newEndless, enTick, sightFor } from "../src/game/endless.js";
 import { lowSightFor } from "../src/game/lowcam.js";
@@ -35,21 +36,10 @@ import { setCarModels, newActors, updateActors, UP_DROP } from "../src/game/thre
 let failed = 0;
 const check = (ok, what) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
 const MAX = { engine: U.LEVELS, brakes: U.LEVELS, handling: U.LEVELS };
-const of = (tier, lead) => CARS[CAR_IDS.find((id) => CARS[id].tier === tier && CARS[id].lead === lead)];
-/* THE CEILING (Jay, 18 December: "The car needs to be closer to the tier above when fully upgraded"): just under its own make's car in the tier above in every slot, and at least
-   CLOSE of the way there (so an upgrade is never again a 170 to 178 km/h); the Hypercars, under the camera's 370 km/h. */
-const CLOSE = 0.8;
-function underNext(c) {
-  const n = U.nextOf(c.id);
-  if (!n) return c.topKmh <= U.MAX_TOP;
-  return c.topKmh < n.topKmh && c.t100 > n.t100 && c.brake < n.brake && c.grip < n.grip;
-}
-function closeToNext(c) {
-  const n = U.nextOf(c.id), s = CARS[c.id];
-  if (!n) return true;
-  const way = (x, x0, x1) => (x - x0) / (x1 - x0);
-  return way(c.topKmh, s.topKmh, n.topKmh) >= CLOSE && way(c.t100, s.t100, n.t100) >= CLOSE && way(c.brake, s.brake, n.brake) >= CLOSE && way(c.grip, s.grip, n.grip) >= CLOSE;
-}
+/* THE CEILING (the garage, Jay, 22 December: no tiers): a fully fitted car is its stock self plus upgrades.js ENGINE_GAIN on the top (held to the camera's 370 km/h) and off the 0-100, and BRAKE_GAIN
+   and GRIP_GAIN on its brakes and grip. (Before, it stopped just under its make's car in the tier above.) */
+const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
+const asSet = (c) => { const s = CARS[c.id]; return near(c.topKmh, Math.min(U.MAX_TOP, s.topKmh * (1 + U.ENGINE_GAIN))) && near(c.stated, s.stated * (1 - U.ENGINE_GAIN)) && c.t100 < s.t100 && near(c.brake, s.brake + U.BRAKE_GAIN) && near(c.grip, s.grip + U.GRIP_GAIN); };
 
 console.log("1. the numbers");
 check(CAR_IDS.every((id) => U.tunedCar(id, U.noUps()) === CARS[id] && U.tunedCar(id, null) === CARS[id]), "a stock car is cars.js's own object");
@@ -61,19 +51,15 @@ for (const id of CAR_IDS) for (const slot of U.SLOTS) for (let n = 0; n < U.LEVE
 }
 check(better, "every level of every slot makes the car better in that slot (an engine level: a quicker 0-100, and a faster top below the Hyper tier)");
 const maxed = CAR_IDS.map((id) => U.tunedCar(id, MAX));
-check(maxed.every(underNext), `fully upgraded, every car stays under its make's car in the tier above in every slot (${maxed.filter((c) => !underNext(c)).map((c) => c.id).join(", ") || "all fifteen"})`);
-check(maxed.every(closeToNext), `and gets at least ${CLOSE * 100}% of the way there in every slot (the Hatch: ${CARS.hatch.topKmh} to ${Math.round(maxed[0].topKmh)} km/h against the Fastback's ${CARS.fastback.topKmh}; short: ${maxed.filter((c) => !closeToNext(c)).map((c) => c.id).join(", ") || "none"})`);
-check(TIERS.every((_, t) => ["speed", "braking", "handling"].every((lead) => {
-  const m = U.tunedCar(of(t, lead).id, MAX), others = CAR_IDS.filter((id) => CARS[id].tier === t && CARS[id].lead !== lead).map((id) => U.tunedCar(id, MAX));
-  return others.every((o) => (lead === "speed" ? m.topKmh > o.topKmh : lead === "braking" ? m.brake > o.brake : m.grip > o.grip));
-})), "fully upgraded alike, each tier's specialist keeps its lead");
-check(CAR_IDS.filter((id) => CARS[id].tier === 4).every((id) => { const m = U.tunedCar(id, MAX); return m.topKmh <= U.MAX_TOP && m.t100 < CARS[id].t100 && m.brake > CARS[id].brake; }) && U.tunedCar("longtail", MAX).topKmh === U.MAX_TOP, `a Hyper engine never passes the ${U.MAX_TOP} km/h the camera is measured to (the Longtail's top stays; its launch quickens)`);
+check(maxed.every(asSet), `fully fitted, every car gains the set share in every slot (the Gust: ${CARS.hatch.topKmh} to ${Math.round(maxed[0].topKmh)} km/h; off: ${maxed.filter((c) => !asSet(c)).map((c) => c.id).join(", ") || "none"})`);
+check(maxed.every((c) => c.topKmh <= U.MAX_TOP) && maxed.some((c) => CARS[c.id].topKmh * (1 + U.ENGINE_GAIN) > U.MAX_TOP), `no car fully fitted passes the ${U.MAX_TOP} km/h the camera is measured to, though some would without the hold`);
+check(U.tunedCar("longtail", MAX).topKmh === U.MAX_TOP && U.tunedCar("longtail", MAX).t100 < CARS.longtail.t100, `the Supercell, already at ${U.MAX_TOP} km/h, keeps its top and quickens its launch`);
 check(maxed.every((c) => c.exact !== undefined && Number.isFinite(c.A0) && Number.isFinite(c.P)), "an upgraded engine is derived again (cars.js deriveCar)");
 
 console.log("2. the purse");
 const p = (id, slot, n) => U.priceOf(id, { ...U.noUps(), [slot]: n }, slot);
 check(CAR_IDS.every((id) => p(id, "engine", 0) < p(id, "engine", 1) && p(id, "engine", 1) < p(id, "engine", 2) && p(id, "engine", 3) === null), "prices rise by level, and a full slot has none");
-check(TIERS.every((_, t) => t === 0 || p(of(t, "speed").id, "brakes", 0) > p(of(t - 1, "speed").id, "brakes", 0)), `and by tier (${TIERS.map((_, t) => p(of(t, "speed").id, "brakes", 0)).join(", ")} credits for a first level)`);
+check(p("longtail", "brakes", 0) > p("hatch", "brakes", 0), `and by the car's hidden class (${p("hatch", "brakes", 0)} to ${p("longtail", "brakes", 0)} credits for a first level; the game sells parts now, parts.js)`);
 check(U.creditsFromSearch("?cars=all&credits=5000") === 5000 && U.creditsFromSearch("?credits=999999") === 100000 && U.creditsFromSearch("?credits=-5") === null && U.creditsFromSearch("") === null, "?credits=N tops the purse up for testing, at most 100,000");
 check(U.creditsFor(5432) === 543 && U.creditsFor(0) === 0 && U.creditsFor(NaN) === 0 && U.creditsFor(-3) === 0, "a run's credits: 1 for every 10 points");
 const b1 = U.buy({}, 1000, "hatch", "engine");
@@ -118,7 +104,7 @@ for (const slot of U.SLOTS) for (let n = 1; n <= U.LEVELS; n++) {
 }
 check(adds, "on the Hatch, every engine, brakes and handling level adds a part you can see (handling 1 is the lower stance)");
 const br = built("hatch", { engine: 0, brakes: 1, handling: 0 });
-const wheels = []; br.look.traverse((o) => { if (o.name === "hatch+brakes1") wheels.push(o); });
+const wheels = []; br.look.traverse((o) => { if (o.name === `${CARS.hatch.body}+brakes1`) wheels.push(o); });
 const stockWheels = [...s0.names].filter((n) => /~wheel_/.test(n));
 check(wheels.length === 4 && ![...br.names].some((n) => /~wheel_/.test(n)) && new Set(wheels.map((w) => Math.sign(w.scale.z))).size === 2, `brakes 1 puts four upgraded wheels where the stock ones were, two of them mirrored (${wheels.length} wheels; stock ${stockWheels.length || "whole model"})`);
 const hd = built("hatch", { engine: 0, brakes: 0, handling: 1 });
@@ -126,7 +112,7 @@ const bodyY = []; hd.look.traverse((o) => { if (o.isGroup && o.position.y < 0) b
 check(bodyY.some((y) => Math.abs(y + U.LEVELS * 0 + UP_DROP) < 1e-9), `handling 1 lowers the body ${UP_DROP * 100} cm on its wheels`);
 const fits = CAR_IDS.map((id) => { const m = built(id, MAX), s = m.b.getSize(new THREE.Vector3()); return { id, ok: s.x <= 4.5 + 0.1 && s.z <= 1.8 + 0.01 && m.b.min.y >= -0.001, s }; });
 check(fits.every((f) => f.ok), `fully upgraded, every car is drawn inside 4.5 by 1.8 m (widest ${Math.max(...fits.map((f) => f.s.z)).toFixed(3)} m)${fits.filter((f) => !f.ok).map((f) => ` ${f.id}`).join("")}`);
-check(built("hatch", null).meshes === s0.meshes && s0.names.has("hatch"), "a stock car is drawn from its whole model, as before");
+check(built("hatch", null).meshes === s0.meshes && s0.names.has(CARS.hatch.body), "a stock car is drawn from its whole body model, as before");
 
 console.log("5. the screens");
 const { build } = await import("vite");
@@ -141,26 +127,28 @@ const btns = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)
 /* Since 22 December the showcase sells parts (parts.js): the Hatch with engine 1 and handling 3 as an old save turns into parts. */
 const P = await import("../src/game/parts.js");
 const hatchParts = P.migrate({ hatch: { engine: 1, brakes: 0, handling: 3 } });
-const poor = renderToStaticMarkup(createElement(mod.Showcase, { id: "hatch", parts: hatchParts, credits: 100, onBuy() {}, onFit() {}, onTakeOff() {}, onDrive() {}, onBack() {} }));
-const rich = renderToStaticMarkup(createElement(mod.Showcase, { id: "hatch", parts: hatchParts, credits: 5000, onBuy() {}, onFit() {}, onTakeOff() {}, onDrive() {}, onBack() {} }));
+/* THE GARAGE (Jay, 22 December): the car's own parts, fitted or on the shelf, and no selling: parts are bought in the shop (PartsShop). */
+const poor = renderToStaticMarkup(createElement(mod.Showcase, { id: "hatch", parts: hatchParts, credits: 100, onFit() {}, onTakeOff() {}, onShop() {}, onDrive() {}, onBack() {} }));
 const t1 = U.tunedCar("hatch", { engine: 1, brakes: 0, handling: 3 });
-check(poor.includes(`${Math.round(t1.topKmh)} km/h`) && poor.includes(`${t1.t100.toFixed(1)} s`) && /Stop from 100/.test(poor) && /Grip/.test(poor), "the showcase shows the car's numbers as upgraded");
-const buyPoor = btns(poor).filter((b) => /^Buy/.test(b.text)), buyRich = btns(rich).filter((b) => /^Buy/.test(b.text));
-const offs = btns(poor).filter((b) => b.text === "Take off");
-check(buyPoor.length >= 4 && buyPoor.every((b) => b.off) && offs.length === 2 && /Fitted: Intake and exhaust/.test(poor) && /Fitted: Economy race suspension/.test(poor), `the parts the Hatch has are fitted and can come off (${offs.length}); with 100 credits, all ${buyPoor.length} Buy buttons are off`);
-check(buyRich.length === buyPoor.length && buyRich.every((b) => !b.off && b.h >= 44) && btns(rich).some((b) => b.text === "Drive" && b.h >= 44), `with 5,000, every Buy is on, 44 px or more, beside Drive (${buyRich.map((b) => b.text).join(", ")})`);
-const choice = renderToStaticMarkup(createElement(mod.CarChoice, { bests: {}, last: "hatch", upgrades: { hatch: { engine: 3, brakes: 0, handling: 0 } }, credits: 1234, onPick() {}, onBack() {} }));
+check(poor.includes(`${Math.round(t1.topKmh)} km/h`) && poor.includes(`${t1.t100.toFixed(1)} s`) && /Stop from 100/.test(poor) && /Grip/.test(poor), "the garage shows the car's numbers as fitted");
+const gb = btns(poor), offs = gb.filter((b) => b.text === "Take off"), fitB = gb.filter((b) => b.text === "Fit");
+check(offs.length === 2 && fitB.length === 2 && gb.every((b) => !/^Buy/.test(b.text)) && /Fitted: Intake and exhaust/.test(poor) && /Fitted: Splitter and wing/.test(poor) && /no brakes parts for this car yet/.test(poor), `the garage shows the Gust's own parts: two fitted (Take off), two on the shelf (Fit), none sold here, and a slot with none says so`);
+check([...offs, ...fitB].every((b) => b.h >= 44) && gb.some((b) => b.text === "Drive" && b.h >= 44) && gb.some((b) => /Parts shop/.test(b.text)), "its buttons are 44 px or more, beside Drive and the way to the parts shop");
+const shopPoor = renderToStaticMarkup(createElement(mod.PartsShop, { parts: hatchParts, credits: 100, owned: ["hatch", "wagon", "citycar"], onBuy() {}, onBack() {} }));
+const shopRich = renderToStaticMarkup(createElement(mod.PartsShop, { parts: hatchParts, credits: 5000, owned: ["hatch", "wagon", "citycar"], onBuy() {}, onBack() {} }));
+const sp = btns(shopPoor).filter((b) => /^Buy/.test(b.text)), sr = btns(shopRich).filter((b) => /^Buy/.test(b.text));
+check(sp.length === P.PARTS.length && sp.every((b) => b.off) && sr.every((b) => !b.off && b.h >= 44), `the parts shop sells all ${P.PARTS.length} parts: with 100 credits every Buy is off, with 5,000 every one is on, 44 px or more`);
+check(/Fits every car/.test(shopRich) && shopRich.includes(`${CARS.hatch.name} (yours)`) && /1 owned/.test(shopRich), "each part lists the cars it fits, the player's own marked, and how many the player owns");
+const choice = renderToStaticMarkup(createElement(mod.CarChoice, { bests: {}, last: "hatch", region: "america", upgrades: { hatch: { engine: 3, brakes: 0, handling: 0 } }, credits: 1234, onPick() {}, onBack() {} }));
 const card = btns(choice).find((b) => b.text.startsWith(`${CARS.hatch.name} `));
 check(!!card && card.text.includes(`${Math.round(U.tunedCar("hatch", { engine: 3, brakes: 0, handling: 0 }).topKmh)} km/h`) && /Upgraded 3 of 9/.test(card.text) && /Credits: 1,234/.test(choice), "the car choice shows a car as upgraded, and the purse");
 /* 18 December (Jay: the bar should "show how much it improves relatively to its stock self as the bar fills, with a visable indicator showing where the next tier starts", in "three visable chunks"). */
 const gains = CAR_IDS.flatMap((id) => U.SLOTS.map((slot) => ({ id, slot, g: U.gainOf(id, slot) })));
-check(gains.length === 45 && gains.every(({ g }) => g.steps.length === U.LEVELS && g.steps.every((x, k) => x - (k ? g.steps[k - 1] : 0) >= 0.2)), `every slot's bar starts at the car's stock number and fills in three chunks of a fifth of the bar or more (smallest ${Math.min(...gains.flatMap(({ g }) => g.steps.map((x, k) => x - (k ? g.steps[k - 1] : 0)))).toFixed(2)}, ${gains.length} bars)`);
-const below = gains.filter(({ g }) => g.next != null), top = gains.filter(({ g }) => g.next == null);
-check(below.length === 36 && below.every(({ id, g }) => Math.abs(g.next - U.NEXT_AT) < 1e-9 && g.steps[2] < g.next && g.nextCar === U.nextOf(id)), `below the Hyper tier, the next tier's car stands at ${U.NEXT_AT} of every bar and a fully upgraded car stops short of it (closest ${Math.max(...below.map(({ g }) => g.steps[2])).toFixed(2)})`);
-check(top.length === 9 && top.every(({ g }) => Math.abs(g.steps[2] - 1) < 1e-9), "on a Hypercar, with no tier above, fully upgraded fills the bar");
+check(gains.length === CAR_IDS.length * 3 && gains.every(({ g }) => g.steps.length === U.LEVELS && g.steps.every((x, k) => x - (k ? g.steps[k - 1] : 0) >= 0.2)), `every slot's bar starts at the car's stock number and fills in three chunks of a fifth of the bar or more (smallest ${Math.min(...gains.flatMap(({ g }) => g.steps.map((x, k) => x - (k ? g.steps[k - 1] : 0)))).toFixed(2)}, ${gains.length} bars)`);
+check(gains.every(({ g }) => g.next == null && Math.abs(g.steps[2] - 1) < 1e-9), "with no tiers, every bar runs from the car as it came to fully fitted, which fills it");
 const chunks = (html) => [...html.matchAll(/data-chunk="(\w+)"/g)].map((x) => x[1]);
 const ch = chunks(poor);
-check(ch.length === 9 && ch.filter((x) => x === "bought").length === 4 && (poor.match(/data-next=""/g) ?? []).length === 3 && poor.includes(`next tier: ${U.nextOf("hatch").name}`), `the showcase draws three chunks a slot, ${ch.filter((x) => x === "bought").length} of them bought for engine 1 and handling 3, and the next tier's line on each bar, named`);
+check(ch.length === 9 && ch.filter((x) => x === "bought").length === 4 && !/data-next=""/.test(poor) && /fully fitted/.test(poor), `the garage draws three chunks a slot, ${ch.filter((x) => x === "bought").length} of them filled for engine 1 and handling 3, with no next tier's line`);
 rmSync(tmp, { recursive: true, force: true });
 
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");

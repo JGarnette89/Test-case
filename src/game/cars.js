@@ -27,44 +27,56 @@ export const TIERS = [
   { id: "sports", name: "Sports", drag: 0.00025, brake: 9.5, grip: 8.0, paint: ["#f08a8a", "#d63a3a", "#9c1f1f"] },
   { id: "hyper", name: "Hyper", drag: 0.0002, brake: 10.5, grip: 9.0, paint: ["#c9a0ee", "#8a3ad6", "#5a1f9c"] },
 ];
-/* The fifteen [invented, for Jay]: the stated 0-100 s, top km/h, brake and grip (m/s^2), the card's line under the name (the engine and the body, after the real car it is drawn from), and where its engine sits.
-   THE NAMES (Jay, 17 December: "Each car should have it's own name, bringing the brand identity to the description of the type of vehicle ... I want a player to eventually find their
-   favorite car and brand"; "Great names" on the plan): one name family per make that climbs with the tier, so a car's rank reads from its name. Hartwell, storms that grow;
-   Aurenheim, Alpine passes, each one higher; Rhenwerk, falcons from smallest to largest [invented, for Jay]. Ids stay as they were, so stored bests and unlocks carry over.
-   The engine in the line follows sound.js ENGINE_LADDER (Jay: no V8 at 170 km/h; the V8 arrives at Tuner). */
+/* THE GARAGE (Jay, 22 December: "get away from the tiers entirely and strictly just gate cars behind the user spending credits. Better cars can cost more without being forced to meet a certain
+   standard ... offer as many as possible and let them grind directly towards them"; "Garage first" on the plan). Twenty-four cars, eight a region, each with its own stats and its own price in credits;
+   the cheapest car of each region is free. Each is drawn from a car "coveted by car guys" (Jay), never named or copied in the game [invented, for Jay: the lineup he took].
+   `tier` is kept, HIDDEN: a car's class (0 to 4), which only sets its drag, its sound's layers (sound.js) and the rival's car (race.js). Nothing is grouped, shown or opened by it.
+   Ids of the fifteen cars before the garage are kept for fifteen of the twenty-four, so stored bests and upgrades carry over; a car bought before (unlocks.js) stays owned (garage.js).
+   `body` is the Blender model each car is drawn with until its own is built (tools/blender/build_cars.py, a later step); `engine` is its engine family for the parts (parts.js): "big" (V8 and up)
+   or "small"; `layout` where the engine sits. Columns: id, region, lead (its strength), name, the card's line, class, stated 0-100 s, top km/h, brake and grip (m/s^2), layout, engine, body, price. */
 const ROWS = [
-  ["hatch", 0, "speed", "Gust", 11.5, 170, 6.25, 4.75, "inline-four hot hatch", "front"],
-  ["wagon", 0, "braking", "Grimsel", 15.0, 140, 7.0, 4.75, "turbo-four hatch", "front"],
-  ["citycar", 0, "handling", "Kestrel", 15.0, 140, 6.25, 5.5, "five-door hatch", "front"],
-  ["fastback", 1, "speed", "Squall", 7.8, 210, 7.25, 5.75, "inline-six pony car", "front"],
-  ["estate", 1, "braking", "Julier", 9.6, 180, 8.0, 5.75, "turbo hot hatch", "front"],
-  ["sportsedan", 1, "handling", "Merlin", 9.6, 180, 7.25, 6.5, "rally sedan", "front"],
-  ["wingedhatch", 2, "speed", "Gale", 5.5, 255, 8.25, 6.75, "V8 pony car", "front"],
-  ["bigbrake", 2, "braking", "Albula", 7.0, 220, 9.0, 6.75, "turbo-six coupe", "front"],
-  ["widebody", 2, "handling", "Lanner", 7.0, 220, 8.25, 7.5, "winged hot hatch", "front"],
-  ["gt", 3, "speed", "Thunderhead", 3.7, 310, 9.25, 7.75, "mid-engine V8", "mid"],
-  ["midengine", 3, "braking", "Furka", 4.9, 265, 10.0, 7.75, "rear-engine coupe", "rear"],
-  ["roadster", 3, "handling", "Peregrine", 4.9, 265, 9.25, 8.5, "twin-turbo coupe", "front"],
-  ["longtail", 4, "speed", "Supercell", 2.4, 370, 10.25, 8.75, "hybrid V8 longtail", "mid"],
-  ["airbrake", 4, "braking", "Iseran", 3.0, 325, 11.0, 8.75, "hybrid air-brake hyper", "mid"],
-  ["aero", 4, "handling", "Gyrfalcon", 3.0, 325, 10.25, 9.5, "hybrid front-engine coupe", "front"],
+  // AMERICA: Fox-body Mustang, Grand National, Corvette C2, '69 Camaro, Cobra, Hellcat, Viper, Ford GT
+  ["hatch", "america", "speed", "Gust", "eighties pony coupe", 0, 11.5, 170, 6.25, 4.75, "front", "big", "fastback", 0],
+  ["fastback", "america", "speed", "Squall", "turbo coupe", 1, 7.8, 210, 7.25, 5.75, "front", "small", "sportsedan", 3000],
+  ["stingray", "america", "handling", "Downburst", "split-window coupe", 1, 8.8, 195, 7.25, 6.5, "front", "big", "bigbrake", 3500],
+  ["wingedhatch", "america", "speed", "Gale", "V8 muscle coupe", 2, 5.5, 255, 8.25, 6.75, "front", "big", "wingedhatch", 7000],
+  ["cobra", "america", "handling", "Derecho", "V8 roadster", 2, 5.2, 235, 8.25, 7.5, "front", "big", "roadster", 8000],
+  ["hellcat", "america", "speed", "Hailstone", "supercharged V8 muscle car", 3, 3.9, 300, 9.0, 7.5, "front", "big", "fastback", 14000],
+  ["gt", "america", "speed", "Thunderhead", "big-engine sports car", 3, 3.7, 310, 9.25, 7.75, "front", "big", "gt", 16000],
+  ["longtail", "america", "speed", "Supercell", "mid-engine supercar", 4, 2.4, 370, 10.25, 8.75, "mid", "small", "longtail", 32000],
+  // EUROPE: Golf GTI Mk2, E30 M3, Audi Quattro, 190E Evo, 911, Countach, F40, McLaren F1
+  ["wagon", "europe", "braking", "Grimsel", "boxy hot hatch", 0, 15.0, 140, 7.0, 4.75, "front", "small", "wagon", 0],
+  ["estate", "europe", "braking", "Julier", "box-flared sport coupe", 1, 9.6, 180, 8.0, 5.75, "front", "small", "bigbrake", 3000],
+  ["quattro", "europe", "handling", "Spluga", "rally coupe", 1, 9.0, 190, 7.5, 6.5, "front", "small", "estate", 3500],
+  ["bigbrake", "europe", "braking", "Albula", "winged sport sedan", 2, 7.0, 220, 9.0, 6.75, "front", "small", "sportsedan", 7000],
+  ["midengine", "europe", "braking", "Furka", "rear-engine coupe", 3, 4.9, 265, 10.0, 7.75, "rear", "small", "midengine", 13000],
+  ["countach", "europe", "speed", "Gavia", "wedge supercar", 3, 4.2, 295, 9.25, 7.75, "mid", "big", "airbrake", 15000],
+  ["airbrake", "europe", "braking", "Iseran", "twin-turbo supercar", 4, 3.0, 325, 11.0, 8.75, "mid", "big", "gt", 28000],
+  ["mclarenf1", "europe", "speed", "Bernina", "three-seat hypercar", 4, 2.6, 360, 10.25, 8.75, "mid", "big", "longtail", 35000],
+  // ASIA: AE86, Miata, Lancer Evo, Impreza 22B, RX-7, Skyline GT-R, Supra, NSX
+  ["citycar", "asia", "handling", "Kestrel", "eighties rear-drive coupe", 0, 15.0, 140, 6.25, 5.5, "front", "small", "citycar", 0],
+  ["miata", "asia", "handling", "Hobby", "pop-up-lamp roadster", 0, 13.0, 150, 6.75, 5.75, "front", "small", "roadster", 1500],
+  ["sportsedan", "asia", "handling", "Merlin", "turbo rally sedan", 1, 9.6, 180, 7.25, 6.5, "front", "small", "sportsedan", 3000],
+  ["widebody", "asia", "handling", "Lanner", "widebody rally coupe", 2, 7.0, 220, 8.25, 7.5, "front", "small", "widebody", 7000],
+  ["rx7", "asia", "speed", "Laggar", "rotary coupe", 2, 6.0, 240, 8.25, 7.25, "front", "small", "aero", 7500],
+  ["roadster", "asia", "handling", "Peregrine", "twin-turbo coupe", 3, 4.9, 265, 9.25, 8.5, "front", "small", "roadster", 13000],
+  ["supra", "asia", "speed", "Barbary", "long-nose turbo coupe", 3, 4.2, 290, 9.0, 7.75, "front", "small", "fastback", 14000],
+  ["aero", "asia", "handling", "Gyrfalcon", "mid-engine coupe", 4, 3.0, 325, 10.25, 9.5, "mid", "small", "aero", 28000],
 ];
 const LEADS = ["speed", "braking", "handling"];
-/* THE THREE REGIONS (Jay, 22 December: "Instead of three brands, let's do regions. America, Europe and Asia ... we just put the cars we like, rather than create brands ... we can pick and choose
-   inspiration from each tier from whatever real cars we want"; "Your picks" on the plan). They replace the three made-up makes of 14 December. Each region has one car in every tier, and each tier keeps
-   one speed, one braking and one handling car; on Jay's "Your picks" America holds speed, Europe braking and Asia handling, as the makes did, so every stat is unchanged.
-   The real cars each one is drawn from (looks only, never a real make or model name in the game) [invented, for Jay: the plan he took]:
-   AMERICA  Economy Fiesta ST, GT Mustang EcoBoost, Tuner Mustang GT, Sports Corvette C8, Hyper Ford GT.
-   EUROPE   Economy Golf, GT Golf GTI, Tuner M2, Sports 911, Hyper McLaren P1.
-   ASIA     Economy Civic hatch, GT WRX, Tuner Civic Type R, Sports GT-R, Hyper Lexus LFA.
-   `layout` is where the engine sits (front, mid, rear), which the shared parts read (parts.js). Each region's look is built in tools/blender/build_cars.py. */
+/* THE THREE REGIONS (Jay, 22 December: "Instead of three brands, let's do regions. America, Europe and Asia"). Each region keeps the voice its make had (sound.js VOICES: America the V8 line,
+   Europe the turbo six, Asia the high-revving four); `voice` is that key. */
 export const REGIONS = Object.freeze([
-  Object.freeze({ id: "america", name: "America", lead: "speed" }),
-  Object.freeze({ id: "europe", name: "Europe", lead: "braking" }),
-  Object.freeze({ id: "asia", name: "Asia", lead: "handling" }),
+  Object.freeze({ id: "america", name: "America", voice: "speed" }),
+  Object.freeze({ id: "europe", name: "Europe", voice: "braking" }),
+  Object.freeze({ id: "asia", name: "Asia", voice: "handling" }),
 ]);
-export const REGION_OF_LEAD = Object.freeze(Object.fromEntries(REGIONS.map((r) => [r.lead, r])));
-const SPEC = ROWS.map(([id, tier, lead, name, stated, topKmh, brake, grip, kind, layout]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, region: REGION_OF_LEAD[lead].id, regionName: REGION_OF_LEAD[lead].name, name, kind, layout, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: TIERS[tier].paint[LEADS.indexOf(lead)] }));
+export const REGION = Object.freeze(Object.fromEntries(REGIONS.map((r) => [r.id, r])));
+/* The fifteen models built in Blender before the garage (tools/blender/build_cars.py); each car is drawn with one of them (`body`). */
+export const BODY_IDS = Object.freeze(["hatch", "fastback", "wingedhatch", "gt", "longtail", "wagon", "estate", "bigbrake", "midengine", "airbrake", "citycar", "sportsedan", "widebody", "roadster", "aero"]);
+/* Each car's own paint [invented, for Jay]: the class's shades where they were, a colour of its own for the nine new cars, so no two cars on one body share a look. */
+const PAINT = { stingray: "#c9302c", cobra: "#2f5fb3", hellcat: "#3a3d42", quattro: "#d8d2c4", countach: "#e8c21a", mclarenf1: "#ff7a1a", miata: "#cf2b2b", rx7: "#e9e9e6", supra: "#f08a24" };
+const SPEC = ROWS.map(([id, region, lead, name, kind, tier, stated, topKmh, brake, grip, layout, engine, body, price]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, region, regionName: REGION[region].name, voice: REGION[region].voice, name, kind, layout, engine, body, price, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: PAINT[id] ?? TIERS[tier].paint[LEADS.indexOf(lead)] }));
 
 /* The drive per unit mass at speed v, m/s^2. */
 export const driveAt = (A0, P, v) => Math.min(A0, P / Math.max(v, 1e-6));

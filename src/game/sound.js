@@ -123,8 +123,9 @@ export function tierVoice(lead, tier, topKmh) {
 /* The voice of a car of cars.js, or null where it has none (the rig). One per car, made once. */
 const voices = new Map();
 export function voiceOf(car) {
-  if (!car || car.rig || !VOICED_TIERS.includes(car.tierId) || !VOICES[car.lead]) return null;
-  if (!voices.has(car.id)) voices.set(car.id, tierVoice(car.lead, VOICED_TIERS.indexOf(car.tierId), car.topKmh));
+  const key = car?.voice ?? car?.lead;   // the region's voice (cars.js REGIONS), at the car's hidden class
+  if (!car || car.rig || !VOICED_TIERS.includes(car.tierId) || !VOICES[key]) return null;
+  if (!voices.has(car.id)) voices.set(car.id, tierVoice(key, VOICED_TIERS.indexOf(car.tierId), car.topKmh));
   return voices.get(car.id);
 }
 

@@ -19,22 +19,21 @@
    THE TRUCK has no upgrades (it is no tier's car).
 
    SINCE 22 DECEMBER THE PLAYER BUYS PARTS, not levels (parts.js; Jay: "players can instead buy parts that fit specific slots shared on some cars"): a fitted part's grade is the slot's level here,
-   so the ceiling, the run and the looks are unchanged. priceOf and buy stay for the arithmetic and its check; the game no longer calls them.
+   so the run and the looks are unchanged. priceOf and buy stay for the arithmetic and its check; the game no longer calls them.
+   SINCE THE GARAGE (Jay, 22 December, no tiers): the ceiling is the car's own stock self plus ENGINE_GAIN, BRAKE_GAIN and GRIP_GAIN, not its make's next car.
    Not built yet (in the plan, later): the cross-tier bonus of 7 December and selling an upgrade.
    ===================================================================== */
-import { CARS, CAR_IDS, TIERS, deriveCar, t100Of } from "./cars.js";
+import { CARS, CAR_IDS, deriveCar, t100Of } from "./cars.js";
 
 export const SLOTS = ["engine", "brakes", "handling"];
 export const SLOT_NAMES = { engine: "Engine", brakes: "Brakes", handling: "Handling" };
 export const LEVELS = 3;
-export const TOP_GAP = 5;              // km/h a maxed engine stays under its make's next car [invented, for Jay]
-export const T100_GAP = 0.05;          // a maxed engine's 0-100 stays this share of its make's next car's over it, and 0.1 s at least [invented, for Jay]
-export const BRAKE_GAP = 0.1;          // m/s^2 maxed brakes stay under its make's next car's [invented, for Jay]
-export const GRIP_GAP = 0.1;           // m/s^2 maxed handling stays under its make's next car's grip [invented, for Jay]
-export const HYPER_TOP = 25;           // km/h a maxed Hyper engine adds, up to MAX_TOP [invented, for Jay]
+/* WITHOUT TIERS (Jay, 22 December: "get away from the tiers entirely"), a fully fitted car gains a set share over its stock self in each slot, not a step toward a next tier's car [invented, for Jay;
+   about what the old ceiling gave: the Hatch's engine ran 170 to 205 km/h, 21%]: */
+export const ENGINE_GAIN = 0.18;       // share a fully fitted engine adds to the top (up to MAX_TOP) and takes off the 0-100 [invented, for Jay]
+export const BRAKE_GAIN = 0.9;         // m/s^2 fully fitted brakes add [invented, for Jay]
+export const GRIP_GAIN = 0.9;          // m/s^2 fully fitted handling adds [invented, for Jay]
 export const MAX_TOP = 370;            // km/h: the Longtail's, to which the low camera and the haze are measured (lowcam.js)
-export const HYPER_T100 = 0.3;         // s a maxed Hyper engine takes off the 0-100 [invented, for Jay]
-export const HYPER_GAIN = 0.9;         // m/s^2 of brake or grip maxed Hyper brakes or handling add, as a tier's step less the gap [invented, for Jay]
 export const PRICE = [150, 300, 450];  // credits for levels 1, 2, 3 in the Economy tier [invented, for Jay]
 export const TIER_PRICE = [1, 1.5, 2, 3, 4];   // [invented, for Jay]
 export const CREDIT_PER = 10;          // points of score for one credit [invented, for Jay]
@@ -42,16 +41,13 @@ export const CREDIT_PER = 10;          // points of score for one credit [invent
 export const UPGRADES_KEY = "yourturn.upgrades";   // { [car id]: { engine, brakes, handling } }, through src/storage.js
 export const CREDITS_KEY = "yourturn.credits";     // a whole number, through src/storage.js
 
-const carOf = (tier, lead) => CARS[CAR_IDS.find((id) => CARS[id].tier === tier && CARS[id].lead === lead)];
-/* A car fully upgraded in every slot: its make's next car less the gaps, or for a Hypercar, one more step. */
+/* A car fully fitted in every slot: its stock self and the gains, the top held to MAX_TOP. */
 export function ceilingOf(id) {
   const base = CARS[id];
-  if (base.tier >= TIERS.length - 1) return { topKmh: Math.min(MAX_TOP, base.topKmh + HYPER_TOP), stated: base.stated - HYPER_T100, brake: base.brake + HYPER_GAIN, grip: base.grip + HYPER_GAIN };
-  const next = carOf(base.tier + 1, base.lead);
-  return { topKmh: next.topKmh - TOP_GAP, stated: next.stated + Math.max(0.1, T100_GAP * next.stated), brake: next.brake - BRAKE_GAP, grip: next.grip - GRIP_GAP };
+  return { topKmh: Math.min(MAX_TOP, base.topKmh * (1 + ENGINE_GAIN)), stated: base.stated * (1 - ENGINE_GAIN), brake: base.brake + BRAKE_GAIN, grip: base.grip + GRIP_GAIN };
 }
-/* The car's next-tier counterpart, or null for a Hypercar (the check holds a maxed car under it). */
-export const nextOf = (id) => (CARS[id].tier >= TIERS.length - 1 ? null : carOf(CARS[id].tier + 1, CARS[id].lead));
+/* No next tier any more: kept for the bars (gainOf), which run from stock to fully fitted. */
+export const nextOf = () => null;
 
 export const upgradable = (id) => CAR_IDS.includes(id);
 export const noUps = () => ({ engine: 0, brakes: 0, handling: 0 });

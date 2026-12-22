@@ -33,9 +33,10 @@ import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { conditionsFor, skyPlan, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS } from "./conditions.js";
-import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig } from "./cars.js";
+import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, REGIONS, REGION, BODY_IDS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig } from "./cars.js";
+import { OWNED_KEY, FREE_IDS, carsOf, cleanOwned, ownedFromOld, owns, buyCar } from "./garage.js";
 import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
-import { PARTS_KEY, PART, GRADE_NAMES, emptyParts, cleanParts, upgradesOf, migrate, partsFor, onSale, passedDown, ownedOf, whereIs, fittedIn, fit, takeOff, buyPart } from "./parts.js";
+import { PARTS_KEY, PARTS, PART, GRADE_NAMES, FAMILY_WORDS, emptyParts, cleanParts, upgradesOf, migrate, partsFor, ownedOf, whereIs, fittedIn, fit, takeOff, buyPart } from "./parts.js";
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
 import { pointsText, multText } from "./chain.js";
@@ -601,11 +602,34 @@ export function ConditionsPicker({ lock = LOCK0, onLock, open = false, onOpen = 
   );
 }
 
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open = null, goal = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, dash = false, onDash = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
-  /* One car's card (slice 34: the fifteen's tier rows and the truck's own row share it). With upgrades (upgrades.js; Jay, 7 December: "Having one fully upgraded car sitting beside a base
-     looking one will encourage them to play both") the card shows the car as upgraded: its numbers and bars, its levels bought, and its picture (three/showroom.js thumbsOf) where there is one. */
+/* A LOCKED CAR (Jay, 22 December: "blacked out like a locked character when not available, with only a dark outline showing the shape of the car until the user unlocks them"): its own
+   picture turned black with a faint rim of light, or, with no picture (no WebGL, or before the pictures are drawn), a car's side drawn the same way. */
+const SILHOUETTE = { filter: "brightness(0) drop-shadow(0 0 1px rgba(230,232,236,0.75)) drop-shadow(0 0 4px rgba(230,232,236,0.25))" };
+const CarShape = () => (
+  <svg viewBox="0 0 240 132" style={{ width: "100%", aspectRatio: "240 / 132", margin: "2px 0" }} aria-hidden="true">
+    <path d="M18 92 L24 70 L70 62 L98 40 L160 38 L196 62 L224 68 L226 92 Z" fill="#000" stroke="rgba(230,232,236,0.6)" strokeWidth="1.5" />
+    <circle cx="62" cy="94" r="16" fill="#000" stroke="rgba(230,232,236,0.6)" strokeWidth="1.5" /><circle cx="186" cy="94" r="16" fill="#000" stroke="rgba(230,232,236,0.6)" strokeWidth="1.5" />
+  </svg>
+);
+/* THE CAR CHOICE IS A GARAGE (Jay, 22 December: "I want the player to choose a region, and then see all the cars from that region"; cars bought with credits, garage.js). With no `region`
+   it asks for one (America, Europe, Asia, each with how many of its cars are owned, and the truck below); with one it shows all that region's cars, cheapest first: an owned car as it is
+   fitted, its numbers, bars and best, which opens it in the garage (Showcase); a locked one as a black silhouette with its price and a Buy button, on only when the purse can pay. */
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, region = null, onRegion = () => {}, owned = null, all = false, onBuyCar = null, onShop = null, open = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, dash = false, onDash = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
+  const has = (id) => (isRig(id) ? (open ? open(id) : true) : owns(owned ?? FREE_IDS, id, all));
   const cardOf = (id) => {
-    const ups = upsOf(upgrades, id), tuned = !isStock(ups), c = tuned ? tunedCar(id, ups) : CARS[id], b = bests[id] ?? 0, bars = tuned ? tunedBars(c) : barsOf(c), shut = open ? !open(id) : false;   // `open` (unlocks.js): absent, every car is open
+    const ups = upsOf(upgrades, id), tuned = !isStock(ups), c = tuned ? tunedCar(id, ups) : CARS[id], b = bests[id] ?? 0, bars = tuned ? tunedBars(c) : barsOf(c);
+    if (!has(id) && !isRig(id)) {
+      const can = credits != null && credits >= c.price;
+      return (
+        <div key={id} data-locked={id} style={{ ...S.btnGhost, minHeight: 96, minWidth: 0, padding: "6px 6px", flexDirection: "column", justifyContent: "flex-start", alignItems: "stretch", gap: 2, textAlign: "left", fontSize: 12, cursor: "default" }}>
+          <span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15, opacity: 0.8 }}>Locked</span>
+          {thumbs[id] ? <img src={thumbs[id]} alt="" style={{ width: "100%", aspectRatio: "240 / 132", objectFit: "contain", margin: "2px 0", ...SILHOUETTE }} /> : <CarShape />}
+          <span style={{ fontSize: 12, fontWeight: 700 }}>{c.price.toLocaleString("en-US")} credits</span>
+          {onBuyCar && <button style={{ ...(can ? S.btn : S.btnGhost), minHeight: 44, padding: "0 8px", fontSize: 13, ...(can ? {} : { opacity: 0.5 }) }} disabled={!can} onClick={() => onBuyCar(id)}>Buy</button>}
+        </div>
+      );
+    }
+    const shut = isRig(id) && !has(id);
     return (
       <button key={id} disabled={shut} style={{ ...(id === last && !shut ? S.btn : S.btnGhost), ...(shut ? { opacity: 0.4 } : {}), minHeight: 96, minWidth: 0, padding: "6px 6px", flexDirection: "column", justifyContent: "flex-start", alignItems: "stretch", gap: 2, textAlign: "left", fontSize: 12 }} onClick={() => { if (!shut) onPick(id); }} aria-pressed={id === last && !shut}>
         <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}><span style={{ width: 9, height: 9, borderRadius: 2, flex: "none", background: c.colour, border: "1px solid rgba(0,0,0,0.5)" }} />{c.name}{shut ? " · locked" : ""}</span>
@@ -623,25 +647,23 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open
       </button>
     );
   };
-  return (
+  const purse = credits != null && <div style={{ ...S.sub, fontSize: 14 }}>Credits: {credits.toLocaleString("en-US")}</div>;
+  const shop = onShop && <button style={S.btnGhost} onClick={onShop}><Wrench size={18} /> Parts shop</button>;
+  if (!region) return (
     <div style={{ ...S.card, maxWidth: 460, gap: 8 }}>
-      <div style={{ ...S.big, fontSize: 28 }}>Choose your car</div>
-      <div style={{ ...S.dim, fontSize: 13 }}>Every tier has a car from America (speed), Europe (braking) and Asia (handling). Each car keeps its own best. Pick one to see it and fit parts.</div>
-      {credits != null && <div style={{ ...S.sub, fontSize: 14 }}>Credits: {credits.toLocaleString("en-US")}</div>}
-      {open && goal && <div style={{ ...S.hint, fontSize: 13 }}>Score {pointsText(goal.mark)} in one run with {/^[AEIOU]/.test(goal.from) ? "an" : "a"} {goal.from} car to open the {goal.name}s. After any run you can also try a {TEST_S}-second test drive to open them sooner.</div>}
+      <div style={{ ...S.big, fontSize: 28 }}>Choose a region</div>
+      <div style={{ ...S.dim, fontSize: 13 }}>Each region has its own cars. Earn credits in every run and spend them on the car you want.</div>
+      {purse}
+      {REGIONS.map((r) => {
+        const list = carsOf(r.id), n = list.filter(has).length;
+        return <button key={r.id} data-region={r.id} style={{ ...S.btn, minHeight: 64, justifyContent: "space-between", fontSize: 20 }} onClick={() => onRegion(r.id)}><span>{r.name}</span><span style={{ fontSize: 13, fontWeight: 600, opacity: 0.85 }}>{n} of {list.length} owned</span></button>;
+      })}
+      {shop}
       {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
       {onLowCam && lowCam && onRaster && onDash && (() => { const lk = lookOf(raster, dash); return <button style={lk !== "smooth" ? S.btn : S.btnGhost} onClick={() => { const n = nextLook(lk); onRaster(n.raster); onDash(n.dash); }}>Look: {LOOK_LABEL[lk]}</button>; })()}
       {onCond && <ConditionsPicker lock={cond} onLock={onCond} open={condOpen} onOpen={onCondOpen} />}
       {onRoad && <RoadPicker road={road} onRoad={onRoad} />}
-      {TIERS.map((t, ti) => (
-        <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>{t.name.toUpperCase()}{open && ti > 0 && !open(CAR_IDS.find((id) => CARS[id].tier === ti)) ? (goal?.tier === ti ? ` · LOCKED: ${pointsText(goal.best)} of ${pointsText(goal.mark)} with ${/^[AEIOU]/.test(goal.from) ? "an" : "a"} ${goal.from} car` : ` · LOCKED: ${pointsText(MARKS[ti])} with ${/^[AEIOU]/.test(TIERS[ti - 1].name) ? "an" : "a"} ${TIERS[ti - 1].name} car`) : ""}</div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
-            {CAR_IDS.filter((id) => CARS[id].tier === ti).map(cardOf)}
-          </div>
-        </div>
-      ))}
-      {/* SLICE 34: the truck's own row under the tiers, "Truck: 53-ft rig", on the same bars' scales (cars.js barsOf, BAR_FLOOR) and with its own best (scoreKeyOf("rig")). */}
+      {/* SLICE 34: the truck's own row, "Truck: 53-ft rig", on the same bars' scales (cars.js barsOf, BAR_FLOOR) and with its own best (scoreKeyOf("rig")). It is not bought: a Hard Learn to drive set opens it. */}
       <div key="truck" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>TRUCK</div>
         {open && !open(RIG_ID) && <div style={{ fontSize: 12, color: DIM, textAlign: "left" }}>LOCKED: {TRUCK_STARS} stars on a Hard Learn to drive set</div>}
@@ -650,6 +672,17 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, open
         {onTruckModel && <button style={truckModel ? S.btn : S.btnGhost} onClick={() => onTruckModel(!truckModel)} aria-pressed={truckModel}>Truck look: {truckModel ? "Blender model" : "simple boxes"}</button>}
       </div>
       <button style={S.btnGhost} onClick={onBack}>Title</button>
+    </div>
+  );
+  const list = carsOf(region);
+  return (
+    <div style={{ ...S.card, maxWidth: 460, gap: 8 }}>
+      <div style={{ ...S.big, fontSize: 28 }}>{REGION[region]?.name}</div>
+      <div style={{ ...S.dim, fontSize: 13 }}>{list.filter(has).length} of {list.length} owned. Pick a car to fit parts and drive it.</div>
+      {purse}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }}>{list.map(cardOf)}</div>
+      {shop}
+      <button style={S.btnGhost} onClick={() => onRegion(null)}><ChevronLeft size={18} /> Regions</button>
     </div>
   );
 }
@@ -691,16 +724,17 @@ function GainBar({ g, n, words }) {
   );
 }
 const PIP = { width: 12, height: 12, borderRadius: 3, border: `1px solid ${AMBER}` };
-/* A part's row in a slot: what it does on this car, and what pressing does (parts.js): take it off, fit a spare copy, move one here from another car, buy it, or wait for its tier. */
-function partRow(id, slot, p, parts, credits, open, car, u) {
+/* A part's row in the garage (parts.js): an owned part that fits this car's slot, what it does on this car, and what pressing does: take it off, fit a spare copy, or move one here from another car. */
+function partRow(id, slot, p, parts, car, u) {
   const here = fittedIn(parts, id, slot)?.part === p.id, copies = ownedOf(parts, p.id), spare = copies.find((o) => !whereIs(parts, o.uid));
   const away = !spare && copies.length ? whereIs(parts, copies[0].uid) : null;
-  const sale = onSale(p.id, open), can = sale && credits >= p.price;
   const words = p.grade === u[slot] ? "the level fitted now" : nextWords(slot, car, tunedCar(id, { ...u, [slot]: p.grade }));
-  const act = here ? { label: "Take off", kind: "off" } : spare ? { label: "Fit", kind: "fit", uid: spare.uid } : away ? { label: "Move here", kind: "fit", uid: copies[0].uid } : sale ? { label: `Buy · ${p.price.toLocaleString("en-US")}`, kind: "buy", off: !can } : { label: `Opens with ${TIERS[p.tier].name}`, kind: "none", off: true };
-  return { key: p.id, here, act, words, note: [GRADE_NAMES[p.grade], passedDown(p.id, id) ? `from the ${TIERS[p.tier].name} tier` : null, away ? `on the ${CARS[away.car].name} now` : null, copies.length > 1 ? `${copies.length} owned` : null].filter(Boolean).join(" · ") };
+  const act = here ? { label: "Take off", kind: "off" } : spare ? { label: "Fit", kind: "fit", uid: spare.uid } : { label: "Move here", kind: "fit", uid: copies[0].uid };
+  return { key: p.id, here, act, words, note: [GRADE_NAMES[p.grade], away ? `on the ${CARS[away.car].name} now` : null, copies.length > 1 ? `${copies.length} owned` : null].filter(Boolean).join(" · ") };
 }
-export function Showcase({ id, parts = emptyParts(), credits = 0, open = null, onBuy, onFit, onTakeOff, onDrive, onBack, gl = false, carLook = true }) {
+/* THE GARAGE (Jay, 22 December: "The car select screen should feel more like a garage, where the player can make adjustments and fit parts"): the car turning, its numbers as fitted, and its
+   three slots, each with the part in it and the parts the player owns that fit it; parts are bought in the parts shop (PartsShop), not here. */
+export function Showcase({ id, parts = emptyParts(), credits = 0, onFit, onTakeOff, onShop = null, onDrive, onBack, gl = false, carLook = true }) {
   const base = CARS[id], u = upsOf(upgradesOf(parts), id), car = tunedCar(id, u), st = statsOf(car);
   const canvasRef = useRef(null), roomRef = useRef(null);
   /* the turntable: started once, given the car again whenever its parts change */
@@ -715,7 +749,7 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, open = null, o
   useEffect(() => { roomRef.current?.show(id, u, base.colour); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
   return (
     <div style={{ ...S.card, maxWidth: 460, gap: 10 }}>
-      <div style={S.dim}>{base.tierName} · {base.regionName}{base.kind ? ` ${base.kind}` : ""}</div>
+      <div style={S.dim}>Garage · {base.regionName}{base.kind ? ` ${base.kind}` : ""}</div>
       <div style={{ ...S.big, fontSize: 30, marginTop: -6 }}>{base.name}</div>
       {gl && <canvas ref={canvasRef} style={{ width: "100%", height: 220, display: "block", touchAction: "pan-y", borderRadius: 12, background: "radial-gradient(ellipse at 50% 65%, #3a404c 0%, #1f2228 70%)" }} aria-label={`${base.name}, turning`} />}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6 }}>
@@ -726,30 +760,31 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, open = null, o
         ))}
       </div>
       {upgradable(id) && SLOTS.map((slot) => {
-        const n = u[slot], g = gainOf(id, slot), now = fittedIn(parts, id, slot);
+        const n = u[slot], g = gainOf(id, slot), now = fittedIn(parts, id, slot), mine = partsFor(id, slot).filter((p) => ownedOf(parts, p.id).length > 0), fitting = partsFor(id, slot).length;
         return (
           <div key={slot} data-slot={slot} style={{ display: "flex", flexDirection: "column", gap: 4, textAlign: "left", padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 15, fontWeight: 700, color: TEXT, flex: 1 }}>{SLOT_NAMES[slot]}{base.lead === BAR_OF[slot] ? " (its strength)" : ""}</span>
               <span style={{ display: "flex", gap: 3 }} aria-label={`level ${n} of ${UP_LEVELS}`}>{Array.from({ length: UP_LEVELS }, (_, i) => <span key={i} style={{ ...PIP, background: i < n ? AMBER : "transparent" }} />)}</span>
             </div>
-            <GainBar g={g} n={n} words={g.nextCar ? `next tier: ${g.nextCar.name}` : "top tier"} />
+            <GainBar g={g} n={n} words="fully fitted" />
             <span style={{ fontSize: 12, color: TEXT }}>{now ? `Fitted: ${PART[now.part].name}` : "Stock"}</span>
-            {partsFor(id, slot).map((p) => partRow(id, slot, p, parts, credits, open, car, u)).map((r) => (
+            {mine.length === 0 && <span style={{ fontSize: 12, color: DIM }}>You have no {SLOT_NAMES[slot].toLowerCase()} parts for this car yet. {fitting} in the parts shop fit it.</span>}
+            {mine.map((p) => partRow(id, slot, p, parts, car, u)).map((r) => (
               <div key={r.key} data-part={r.key} style={{ display: "flex", alignItems: "center", gap: 8, paddingTop: 4, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
                 <span style={{ display: "flex", flexDirection: "column", flex: 1, gap: 1, lineHeight: 1.25 }}>
                   <span style={{ fontSize: 13, fontWeight: 700, color: r.here ? AMBER : TEXT }}>{PART[r.key].name}</span>
                   <span style={{ fontSize: 11, color: DIM }}>{r.note}</span>
                   <span style={{ fontSize: 11, color: DIM }}>{r.words}</span>
                 </span>
-                <button style={{ ...(r.act.off || r.act.kind === "off" ? S.btnGhost : S.btn), minHeight: 44, padding: "0 10px", fontSize: 13, ...(r.act.off ? { opacity: 0.5 } : {}) }} disabled={!!r.act.off}
-                  onClick={() => { if (r.act.kind === "buy") onBuy?.(r.key); else if (r.act.kind === "fit") onFit?.(r.act.uid); else if (r.act.kind === "off") onTakeOff?.(slot); }}>{r.act.label}</button>
+                <button style={{ ...(r.act.kind === "off" ? S.btnGhost : S.btn), minHeight: 44, padding: "0 10px", fontSize: 13 }} onClick={() => { if (r.act.kind === "fit") onFit?.(r.act.uid); else onTakeOff?.(slot); }}>{r.act.label}</button>
               </div>
             ))}
           </div>
         );
       })}
-      {upgradable(id) && <div style={{ ...S.dim, fontSize: 12 }}>Credits: <b style={{ color: TEXT }}>{credits.toLocaleString("en-US")}</b>. You earn 1 for every {CREDIT_PER} points in a run. A part you buy is yours: fit it to any car it suits, one car at a time, and move it for free. Race parts open with their tier and also fit the tier below. The white line is the next tier's car, and a fully fitted car stops just short of it.</div>}
+      {upgradable(id) && <div style={{ ...S.dim, fontSize: 12 }}>A part you own fits any car it suits, one car at a time, and moving it is free. Each bar starts at this car as it came and ends fully fitted.</div>}
+      {upgradable(id) && onShop && <button style={S.btnGhost} onClick={onShop}><Wrench size={18} /> Parts shop · {credits.toLocaleString("en-US")} credits</button>}
       <div style={S.row}>
         <button style={S.btnGhost} onClick={onBack}><ChevronLeft size={18} /> Cars</button>
         <button style={S.btn} onClick={onDrive}><Play size={18} /> Drive</button>
@@ -758,10 +793,44 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, open = null, o
   );
 }
 
+/* THE PARTS SHOP (Jay, 22 December: "a specific part bought from a parts screen (that will show compatible vehicles) separate from the car selection screen"). Every part, by slot: its grade,
+   price, how many the player owns, and the cars it fits, the owned ones first and marked. A part bought here goes on the shelf and is fitted in the garage. */
+export function PartsShop({ parts = emptyParts(), credits = 0, owned = null, all = false, onBuy, onBack }) {
+  const has = (id) => owns(owned ?? FREE_IDS, id, all);
+  return (
+    <div style={{ ...S.card, maxWidth: 460, gap: 10 }}>
+      <div style={{ ...S.big, fontSize: 28 }}>Parts shop</div>
+      <div style={{ ...S.sub, fontSize: 14 }}>Credits: {credits.toLocaleString("en-US")}</div>
+      <div style={{ ...S.dim, fontSize: 12 }}>Buy a part once and fit it in the garage to any car it suits. Street parts fit every car; sport and race parts fit a family of cars.</div>
+      {SLOTS.map((slot) => (
+        <div key={slot} style={{ display: "flex", flexDirection: "column", gap: 6, textAlign: "left" }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: DIM, letterSpacing: 0.5 }}>{SLOT_NAMES[slot].toUpperCase()}</div>
+          {PARTS.filter((p) => p.slot === slot).map((p) => {
+            const can = credits >= p.price, mine = ownedOf(parts, p.id).length, cars = [...p.fits].sort((a, b) => has(b) - has(a));
+            return (
+              <div key={p.id} data-shop={p.id} style={{ display: "flex", flexDirection: "column", gap: 4, padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ display: "flex", flexDirection: "column", flex: 1, lineHeight: 1.25 }}>
+                    <span style={{ fontSize: 14, fontWeight: 700, color: TEXT }}>{p.name}</span>
+                    <span style={{ fontSize: 11, color: DIM }}>{GRADE_NAMES[p.grade]}{p.family ? ` · for ${FAMILY_WORDS[p.family]}` : " · fits every car"}{mine ? ` · ${mine} owned` : ""}</span>
+                  </span>
+                  <button style={{ ...(can ? S.btn : S.btnGhost), minHeight: 44, padding: "0 10px", fontSize: 13, ...(can ? {} : { opacity: 0.5 }) }} disabled={!can} onClick={() => onBuy?.(p.id)}>Buy · {p.price.toLocaleString("en-US")}</button>
+                </div>
+                <span style={{ fontSize: 11, color: DIM, lineHeight: 1.35 }}>Fits {p.fits.length === CAR_IDS.length ? "every car" : cars.map((id) => (has(id) ? `${CARS[id].name} (yours)` : CARS[id].name)).join(", ")}</span>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      <button style={S.btnGhost} onClick={onBack}><ChevronLeft size={18} /> Back</button>
+    </div>
+  );
+}
+
 export default function Game() {
   const canvasRef = useRef(null);
   const frozen = useRef(null);                      // the frozen round the loop starts from
-  const [phase, setPhase] = useState("title");      // title | learnmenu | carchoice | showcase | building | round | result | replay | summary | endresult
+  const [phase, setPhase] = useState("title");      // title | learnmenu | carchoice | showcase | shop | building | round | result | replay | summary | endresult
   /* THE "LEARN" SWITCH (slice 13), labelled "Reasoning" since 14 December: draws the game's reasoning live. Stored through src/storage.js, read once on mount, changed on the Learn to drive menu only. */
   const [learn, setLearn] = useState(false);
   /* THE LOOK (slice 16): 3D or Classic, chosen on the title screen and remembered through src/storage.js, 3D by default. `glOk` is whether the device can make a WebGL context (null until asked, once, on mount); where it cannot, the game is Classic and the title says so. */
@@ -894,12 +963,32 @@ export default function Game() {
     readJSON(CREDITS_KEY, 0).then((was) => { const now = cleanCredits(was) + n; setCredits(now); return writeJSON(CREDITS_KEY, now); }).catch(() => {});
   };
   /* Buying a part for car `id` (it is fitted at once); fitting an owned part; taking one off. */
-  const buyOn = (id, partId) => {
+  const buyOn = (partId) => {
     Promise.all([readParts(), readJSON(CREDITS_KEY, 0)]).then(([p, c]) => {
-      const r = buyPart(p, cleanCredits(c), partId, id, unlocksOk ? (x) => isOpen(x, bests, unlocks) : null);
+      const r = buyPart(p, cleanCredits(c), partId);
       if (!r) { setParts(p); setCredits(cleanCredits(c)); return null; }
       setParts(r.parts); setCredits(r.credits);
       return Promise.all([writeJSON(PARTS_KEY, r.parts), writeJSON(CREDITS_KEY, r.credits)]);
+    }).catch(() => {});
+  };
+  /* THE CARS OWNED (garage.js), through src/storage.js: read once; a device with none stored yet gets the cars its old ladder had opened (its stored bests and unlocks, read here). */
+  const [owned, setOwned] = useState(FREE_IDS);
+  const [region, setRegion] = useState(null);
+  const [shopBack, setShopBack] = useState("carchoice");
+  const readOwned = () => readJSON(OWNED_KEY, null).then((v) => (v != null ? cleanOwned(v) : Promise.all([readJSON(UNLOCKS_KEY, null), ...BODY_IDS.map((id) => readJSON(scoreKeyOf(id), 0))]).then(([u, ...sc]) => ownedFromOld(Object.fromEntries(BODY_IDS.map((id, i) => [id, Number.isFinite(sc[i]) ? sc[i] : 0])), cleanUnlocks(u)))));
+  useEffect(() => {
+    let off = false;
+    readJSON(OWNED_KEY, null).then((v) => (v != null ? (off ? null : setOwned(cleanOwned(v))) : readOwned().then((o) => { if (!off) setOwned(o); return writeJSON(OWNED_KEY, o); }))).catch(() => {});
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* Buying a car: the stored list and purse read again first, as for parts. */
+  const buyCarOn = (id) => {
+    Promise.all([readOwned(), readJSON(CREDITS_KEY, 0)]).then(([o, c]) => {
+      const r = buyCar(o, cleanCredits(c), id);
+      if (!r) { setOwned(o); setCredits(cleanCredits(c)); return null; }
+      setOwned(r.owned); setCredits(r.credits);
+      return Promise.all([writeJSON(OWNED_KEY, r.owned), writeJSON(CREDITS_KEY, r.credits)]);
     }).catch(() => {});
   };
   const changeParts = (f) => { readParts().then((p) => { const n = f(p); if (!n) { setParts(p); return null; } setParts(n); return writeJSON(PARTS_KEY, n); }).catch(() => {}); };
@@ -916,7 +1005,8 @@ export default function Game() {
   }, [phase, glOk, carModels, JSON.stringify(upgrades)]);
   const openFn = unlocksOk ? (id) => isOpen(id, bests, unlocks) : null;
   /* A stored last car that is still locked (a new player's default, or ?cars=locked after ?cars=all) gives way to the first open one. */
-  useEffect(() => { if (unlocksOk && (phase === "title" || phase === "carchoice" || phase === "showcase") && !isOpen(car, bests, unlocks)) setCar(fallbackCar(bests, unlocks)); }, [unlocksOk, phase, car, bests, unlocks]);
+  const hasCar = (id) => (isRig(id) ? isOpen(id, bests, unlocks) : owns(owned, id, unlocks.all));
+  useEffect(() => { if (unlocksOk && (phase === "title" || phase === "carchoice" || phase === "showcase") && !hasCar(car)) setCar(CAR_IDS.find(hasCar) ?? FREE_IDS[0]); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [unlocksOk, phase, car, bests, unlocks, owned]);
   useEffect(() => {
     let off = false;
     readJSON(LAST_CAR_KEY, DEFAULT_CAR).then((v) => { if (!off && CARS[v]) setCar(v); }).catch(() => {});
@@ -982,7 +1072,7 @@ export default function Game() {
         }
         v = { ...v, road: rd, roadBest: roadGhostsRef.current[rkey]?.score ?? null };
         const nb = betterBest(best, v.score);
-        const opened = newlyOpen(openTierOf(bests, unlocks), openTierOf({ ...bests, [car]: nb }, unlocks));   // the best is the SCORE (slice 31, chain.js)
+        const opened = [];   // no tiers open any more (the garage, 22 December): cars are bought with credits
         /* THE STORED BEST IS READ AGAIN BEFORE IT IS WRITTEN (code review, 13 December): `best` is 0 when the read on mount failed, and a lower score then overwrote the real best. A read that fails now writes nothing. */
         /* The run's path goes with its best (runghost.js): held at once, so AGAIN races it straight away, and stored only where the score is, so the stored ghost is always the stored best's. */
         if (nb !== best) {
@@ -1039,7 +1129,7 @@ export default function Game() {
         <div style={S.card}>
           <div style={S.big}>{GAME_NAME}</div>
           {road && <div style={S.hint}>Road {road.code} is ready to race{isDaily(road) ? " (today's daily road)" : ""}. Pick a car in Endless.</div>}
-          <button style={S.btn} onClick={() => setPhase("carchoice")}><InfinityIcon size={18} /> Endless</button>
+          <button style={S.btn} onClick={() => { setRegion(null); setPhase("carchoice"); }}><InfinityIcon size={18} /> Endless</button>
           <div style={S.dim}>Swim through the traffic until you crash. Endless is not graded as driving.</div>
           <div style={S.row} role="group" aria-label="Look">
             {[["3d", "3D"], ["classic", "Classic"]].map(([v, name]) => <button key={v} style={{ ...(look === v ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLook(v)} aria-pressed={look === v}>Look: {name}</button>)}
@@ -1067,9 +1157,10 @@ export default function Game() {
         </div>
       )}
 
-      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} open={openFn} onBuy={(partId) => buyOn(car, partId)} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onDrive={() => playEndless(car)} onBack={() => setPhase("carchoice")} gl={glOk === true} carLook={carModels} />}
+      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} onBack={() => { setRegion(CARS[car]?.region ?? null); setPhase("carchoice"); }} gl={glOk === true} carLook={carModels} />}
+      {phase === "shop" && <PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} onBuy={buyOn} onBack={() => setPhase(shopBack)} />}
 
-      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} goal={openFn ? nextGoal(bests, unlocks) : null} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} dash={dash} onDash={glOk === true ? pickDash : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} road={road} onRoad={setRoad} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
+      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} dash={dash} onDash={glOk === true ? pickDash : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} road={road} onRoad={setRoad} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
@@ -1089,19 +1180,15 @@ export default function Game() {
           {endRes.credits > 0 && <div style={S.sub}>+{endRes.credits.toLocaleString("en-US")} credits · {credits.toLocaleString("en-US")} to spend</div>}
           {endRes.opened?.map((n) => <div key={n} style={{ ...S.praise, fontSize: 20, fontWeight: 700 }}>The {n}s are open.</div>)}
           {(() => {
-            /* PROGRESS AND THE TEST DRIVE OFFER (unlocks.js): how far this tier's best is from the next mark, and one 90-second try at it after each regular run. */
-            const g = unlocksOk ? nextGoal(bests, unlocks) : null;
-            if (!g || endRes.test || endRes.opened?.length) return null;
-            const ids = CAR_IDS.filter((id) => CARS[id].tier === g.tier);
-            return (<>
-              <div style={S.dim}>{pointsText(Math.max(0, g.mark - g.best))} more in one run with {/^[AEIOU]/.test(g.from) ? "an" : "a"} {g.from} car opens the {g.name}s.</div>
-              {testReady && <div style={S.hint}>Or test drive a {g.name.toLowerCase()} now: last {TEST_S} seconds in heavy traffic and reach {multText(TEST_MULT)} once. One try.</div>}
-              {testReady && <div style={S.row}>{ids.map((id) => <button key={id} style={S.btnGhost} onClick={() => testDrive(g.tier, id)}>Test {CARS[id].name}</button>)}</div>}
-            </>);
+            /* THE NEXT CAR (the garage, 22 December): the cheapest car not owned yet, and how many credits it still needs. */
+            const next = CAR_IDS.filter((id) => !hasCar(id)).sort((a, b) => CARS[a].price - CARS[b].price)[0];
+            if (!next || endRes.test) return null;
+            const short = CARS[next].price - credits;
+            return <div style={S.dim}>{short > 0 ? `${short.toLocaleString("en-US")} more credits buys the ${CARS[next].name} (${CARS[next].regionName}).` : `You can buy the ${CARS[next].name} (${CARS[next].regionName}) now.`}</div>;
           })()}
           <div style={S.row}>
-            <button style={S.btnGhost} onClick={() => setPhase("carchoice")}>Change car</button>
-            {upgradable(car) && isOpen(car, bests, unlocks) && <button style={S.btnGhost} onClick={() => showcase(car)}><Wrench size={18} /> Parts</button>}
+            <button style={S.btnGhost} onClick={() => { setRegion(CARS[car]?.region ?? null); setPhase("carchoice"); }}>Change car</button>
+            {upgradable(car) && hasCar(car) && <button style={S.btnGhost} onClick={() => showcase(car)}><Wrench size={18} /> Garage</button>}
             <button style={S.btn} onClick={() => playEndless(car)}><RotateCcw size={18} /> {endRes.test && !endRes.test.passed ? `Drive the ${CARS[car].name}` : road ? "Same road" : "Again"}</button>
           </div>
           {/* SEED RACES (seedrace.js): race this road again with its ghost, send it to a friend, or go back to a new road every run. */}
