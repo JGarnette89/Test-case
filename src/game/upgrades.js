@@ -18,6 +18,8 @@
    (chain.js), banked at every run's end, test drives included. One purse for all the cars. Credits never open a tier; the score gates (unlocks.js) do.
    THE TRUCK has no upgrades (it is no tier's car).
 
+   SINCE 22 DECEMBER THE PLAYER BUYS PARTS, not levels (parts.js; Jay: "players can instead buy parts that fit specific slots shared on some cars"): a fitted part's grade is the slot's level here,
+   so the ceiling, the run and the looks are unchanged. priceOf and buy stay for the arithmetic and its check; the game no longer calls them.
    Not built yet (in the plan, later): the cross-tier bonus of 7 December and selling an upgrade.
    ===================================================================== */
 import { CARS, CAR_IDS, TIERS, deriveCar, t100Of } from "./cars.js";

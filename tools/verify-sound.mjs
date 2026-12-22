@@ -34,20 +34,20 @@ const check = (ok, what) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); 
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 console.log("1. THE VOICES");
-const want = { hatch: "Hartwell", wagon: "Aurenheim", citycar: "Rhenwerk" };
-for (const [id, brand] of Object.entries(want)) check(voiceOf(CARS[id])?.brand === brand && CARS[id].brand === brand, `the ${CARS[id].name} (${CARS[id].brand}) sounds as ${voiceOf(CARS[id])?.brand} (${voiceOf(CARS[id])?.engine})`);
+const want = { hatch: "America", wagon: "Europe", citycar: "Asia" };
+for (const [id, brand] of Object.entries(want)) check(voiceOf(CARS[id])?.region === brand && CARS[id].regionName === brand, `the ${CARS[id].name} (${CARS[id].regionName}) sounds as ${voiceOf(CARS[id])?.region} (${voiceOf(CARS[id])?.engine})`);
 const voiced = CHOICE_IDS.filter((id) => voiceOf(CARS[id]));
-check(voiced.length === 15 && voiced.every((id) => voiceOf(CARS[id]).brand === CARS[id].brand && voiceOf(CARS[id]).tier === CARS[id].tierId) && voiceOf(CARS[RIG_ID]) === null, `all ${voiced.length} cars carry their make's voice at their own tier; the rig has none`);
+check(voiced.length === 15 && voiced.every((id) => voiceOf(CARS[id]).region === CARS[id].regionName && voiceOf(CARS[id]).tier === CARS[id].tierId) && voiceOf(CARS[RIG_ID]) === null, `all ${voiced.length} cars carry their make's voice at their own tier; the rig has none`);
 for (const id of Object.keys(want)) check(["redline", "gears", "firstKmh", "cyl", "engine"].every((k) => voiceOf(CARS[id])[k] === engineAt(CARS[id].lead, 0)[k]) && voiceOf(CARS[id]).level.every((x, i) => x === VOICES[CARS[id].lead].level[i]), `the ${CARS[id].name} is its make's Economy engine (${voiceOf(CARS[id]).engine}) with no tier layer`);
 console.log("1b. THE TIERS (17 December, Jay: \"Use the plan\")");
 for (const lead of ["speed", "braking", "handling"]) {
   const row = TIER_SOUND.map((_, t) => voiceOf(Object.values(CARS).find((c) => c.lead === lead && c.tier === t)));
   const up = (f) => row.every((v, t) => t === 0 || f(v) > f(row[t - 1])), down = (f) => row.every((v, t) => t === 0 || f(v) < f(row[t - 1]));
-  check(up((v) => v.level[0]) && up((v) => v.lp[0]) && up((v) => v.redline) && down((v) => v.shift.cut), `${row[0].brand}: each tier louder, brighter, revving higher and shifting quicker (redline ${row.map((v) => v.redline).join(", ")}; lift ${row.map((v) => Math.round(v.shift.cut * 1000)).join(", ")} ms)`);
-  check(row.every((v, t) => v.horn === row[0].horn && v.engine === engineAt(lead, t).engine && v.cyl === engineAt(lead, t).cyl), `${row[0].brand}: the same horn at every tier, and the engine of its ladder (${row.map((v) => v.engine).join(", ")})`);
-  check(row.every((v) => v.level.reduce((a, b) => a + b, 0) < 0.45), `${row[0].brand}: the engine's loudest stays under 0.45 at every tier (Hyper ${row[4].level.reduce((a, b) => a + b, 0).toFixed(2)})`);
-  check(row.every((v, t) => t < 3 || v.pops?.bark >= 1), `${row[0].brand}: a bang on a hard upshift from Sports up`);
-  check(row.every((v, t) => !!v.hybrid === (t === 4)), `${row[0].brand}: the hybrid's motor only at Hyper`);
+  check(up((v) => v.level[0]) && up((v) => v.lp[0]) && up((v) => v.redline) && down((v) => v.shift.cut), `${row[0].region}: each tier louder, brighter, revving higher and shifting quicker (redline ${row.map((v) => v.redline).join(", ")}; lift ${row.map((v) => Math.round(v.shift.cut * 1000)).join(", ")} ms)`);
+  check(row.every((v, t) => v.horn === row[0].horn && v.engine === engineAt(lead, t).engine && v.cyl === engineAt(lead, t).cyl), `${row[0].region}: the same horn at every tier, and the engine of its ladder (${row.map((v) => v.engine).join(", ")})`);
+  check(row.every((v) => v.level.reduce((a, b) => a + b, 0) < 0.45), `${row[0].region}: the engine's loudest stays under 0.45 at every tier (Hyper ${row[4].level.reduce((a, b) => a + b, 0).toFixed(2)})`);
+  check(row.every((v, t) => t < 3 || v.pops?.bark >= 1), `${row[0].region}: a bang on a hard upshift from Sports up`);
+  check(row.every((v, t) => !!v.hybrid === (t === 4)), `${row[0].region}: the hybrid's motor only at Hyper`);
   if (lead === "speed") check(up((v) => v.supercharger.gain) && row.every((v) => v.supercharger.ratio * v.redline < 2000), `the whine grows each tier and never passes 2 kHz (Hyper ${Math.round(row[4].supercharger.ratio * row[4].redline)} Hz at its redline)`);
   if (lead === "braking") check(up((v) => v.turbo.whistle) && row.every((v, t) => v.turbo.whistleHi < 3000 && v.turbo.flutter === (t >= 2) && v.turbo.twin === (t >= 3)), "the turbo grows each tier, flutters from Tuner, goes twin from Sports, its whistle always under 3 kHz");
 }
@@ -58,11 +58,11 @@ check(cylsOf("braking") === "4,6,6,6,6" && cylsOf("handling") === "4,4,4,4,4", `
 const ENGINE_WORDS = [["v8", 8], ["four", 4], ["six", 6]];
 const named = CHOICE_IDS.filter((id) => ENGINE_WORDS.some(([w]) => (CARS[id].kind ?? "").toLowerCase().includes(w)));
 check(named.length === 7 && named.every((id) => ENGINE_WORDS.filter(([w]) => (CARS[id].kind ?? "").toLowerCase().includes(w)).every(([, n]) => n === voiceOf(CARS[id]).cyl)), `every card that names an engine names the one it sounds (${named.length} cards: ${named.map((id) => `${CARS[id].name} "${CARS[id].kind}"`).slice(0, 4).join(", ")}, ...)`);
-check(/const key = `\$\{voice\.brand\} \$\{voice\.engine\}@/.test(readFileSync("src/game/audio.js", "utf8")), "audio.js draws one loop per engine, not one per make");
+check(/const key = `\$\{voice\.region\} \$\{voice\.engine\}@/.test(readFileSync("src/game/audio.js", "utf8")), "audio.js draws one loop per engine, not one per make");
 const V = Object.values(VOICES);
-check(new Set(V.map((v) => v.cyl)).size === 3, `three engines: ${V.map((v) => `${v.brand} ${v.cyl} cyl`).join(", ")}`);
+check(new Set(V.map((v) => v.cyl)).size === 3, `three engines: ${V.map((v) => `${v.region} ${v.cyl} cyl`).join(", ")}`);
 check(VOICES.handling.redline > VOICES.braking.redline && VOICES.braking.redline > VOICES.speed.redline, `redlines: Rhenwerk ${VOICES.handling.redline}, Aurenheim ${VOICES.braking.redline}, Hartwell ${VOICES.speed.redline}`);
-check(new Set(V.map((v) => v.horn.tones.join("+") + v.horn.wave + v.horn.toots.length)).size === 3, `three horns: ${V.map((v) => `${v.brand} ${v.horn.tones.join("+")} Hz ${v.horn.wave} x${v.horn.toots.length}`).join("; ")}`);
+check(new Set(V.map((v) => v.horn.tones.join("+") + v.horn.wave + v.horn.toots.length)).size === 3, `three horns: ${V.map((v) => `${v.region} ${v.horn.tones.join("+")} Hz ${v.horn.wave} x${v.horn.toots.length}`).join("; ")}`);
 check(V.every((v) => v.amps.length === v.cyl && v.offsets.length === v.cyl), "each voice has a strength and a timing for every cylinder");
 
 console.log("2. THE CYCLE");
@@ -79,13 +79,13 @@ function lumpiness(voice) {
   }
   return { share: off / all, seam: Math.abs(d[0] - d[N - 1]), finite: d.every(Number.isFinite), peak: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) };
 }
-const L = Object.fromEntries(V.map((v) => [v.brand, lumpiness(v)]));
+const L = Object.fromEntries(V.map((v) => [v.region, lumpiness(v)]));
 for (const [b, l] of Object.entries(L)) console.log(`     ${b}: ${(l.share * 100).toFixed(1)}% of the cycle's energy off the firing orders [M, DFT], seam ${l.seam.toFixed(4)}`);
-check(L.Hartwell.share > 4 * L.Aurenheim.share && L.Hartwell.share > 0.15, "the V8 is lumpy: its off-firing share is over four times the six's and over 15%");
-check(L.Aurenheim.share < 0.08, "the six is even: under 8% off its firing orders");
+check(L.America.share > 4 * L.Europe.share && L.America.share > 0.15, "the V8 is lumpy: its off-firing share is over four times the six's and over 15%");
+check(L.Europe.share < 0.08, "the six is even: under 8% off its firing orders");
 const LS = Object.fromEntries(["i4", "i6", "t4"].map((k, i) => [k, lumpiness(engineAt(["speed", "speed", "braking"][i], k === "i6" ? 1 : 0))]));
 for (const [k, l] of Object.entries(LS)) console.log(`     ${k}: ${(l.share * 100).toFixed(1)}% off the firing orders [M, DFT]`);
-check(Object.values(LS).every((l) => l.share * 4 < L.Hartwell.share && l.finite && l.seam < 0.05), "the inline four and six and the turbo four are even beside the V8 (each under a quarter of its off-firing share)");
+check(Object.values(LS).every((l) => l.share * 4 < L.America.share && l.finite && l.seam < 0.05), "the inline four and six and the turbo four are even beside the V8 (each under a quarter of its off-firing share)");
 check(Object.values(L).every((l) => l.finite && Math.abs(l.peak - 0.9) < 1e-6 && l.seam < 0.05), "every loop is finite, normalised and has no seam");
 
 console.log("3. THE GEARBOX (every car)");
@@ -94,7 +94,7 @@ for (const id of voiced) {
   const car = CARS[id], voice = voiceOf(car), sp = gearSpeeds(voice, car.top);
   let box = newBox(), lo = Infinity, hi = 0, gearDown = false, last = 0, rpm = 0;
   for (let v = 0; v <= car.top; v += 0.05) { const s = boxStep(box, voice, sp, v, 1, DT); if (s.box.gear < last) gearDown = true; last = s.box.gear; box = s.box; rpm = s.rpm; lo = Math.min(lo, s.rpm); hi = Math.max(hi, s.rpm); }
-  check(lo >= voice.idle && hi <= voice.redline && !gearDown && box.shifts === voice.gears - 1 && box.gear === voice.gears - 1, `${voice.brand}: full throttle to ${car.topKmh} km/h, revs ${Math.round(lo)} to ${Math.round(hi)} (idle ${voice.idle}, redline ${voice.redline}), up through all ${voice.gears} gears once`);
+  check(lo >= voice.idle && hi <= voice.redline && !gearDown && box.shifts === voice.gears - 1 && box.gear === voice.gears - 1, `${voice.region}: full throttle to ${car.topKmh} km/h, revs ${Math.round(lo)} to ${Math.round(hi)} (idle ${voice.idle}, redline ${voice.redline}), up through all ${voice.gears} gears once`);
   check(rpm / voice.redline > 0.85 && rpm / voice.redline < 0.95, `at the top, ${Math.round(rpm)} rpm, ${Math.round((100 * rpm) / voice.redline)}% of the redline`);
   for (const kmh of [60, 100, 130]) {
     let b = newBox(), before = 0;
@@ -113,22 +113,22 @@ for (const id of voiced) {
     if (open) { open.minLoad = Math.min(open.minLoad, s.load); open.minRpm = Math.min(open.minRpm, s.rpm); open.t += 1 / 60; if (open.t > voice.shift.cut + 6 * voice.shift.drop) { ups.push(open); open = null; } }
     prev = s; v += Math.min(car.A0, car.P / Math.max(v, 1)) * 0.55 / 60;
   }
-  check(ups.length >= voice.gears - 2 && ups.every((u) => u.minLoad < 0.1 && u.minRpm < 0.85 * u.from), `${voice.brand} ${voice.tier}: ${ups.length} upshifts heard on the way up, each with the throttle cut (lowest ${ups.map((u) => u.minLoad.toFixed(2)).join(", ")}) and the revs falling ${ups.map((u) => Math.round(100 * (1 - u.minRpm / u.from)) + "%").join(", ")}`);
+  check(ups.length >= voice.gears - 2 && ups.every((u) => u.minLoad < 0.1 && u.minRpm < 0.85 * u.from), `${voice.region} ${voice.tier}: ${ups.length} upshifts heard on the way up, each with the throttle cut (lowest ${ups.map((u) => u.minLoad.toFixed(2)).join(", ")}) and the revs falling ${ups.map((u) => Math.round(100 * (1 - u.minRpm / u.from)) + "%").join(", ")}`);
   /* cruise at 100 km/h, then floor it */
   e = newEngine(); let s0 = null;
   for (let n = 0; n < 300; n++) s0 = engineStep(e, voice, sp, 100 / 3.6, 0.3, 1 / 60);
   let down = false, peak = 0;
   for (let n = 0; n < 30; n++) { const s = engineStep(e, voice, sp, 100 / 3.6, 1, 1 / 60); down ||= s.events.some((x) => x.kind === "down"); peak = Math.max(peak, s.rpm); }
-  check(down && peak > 1.15 * s0.rpm, `${voice.brand} ${voice.tier} floored at a 100 km/h cruise kicks down: ${Math.round(s0.rpm)} rpm in gear ${s0.gear + 1} to a peak of ${Math.round(peak)}`);
+  check(down && peak > 1.15 * s0.rpm, `${voice.region} ${voice.tier} floored at a 100 km/h cruise kicks down: ${Math.round(s0.rpm)} rpm in gear ${s0.gear + 1} to a peak of ${Math.round(peak)}`);
   /* a lift at high revs */
   e = newEngine(); let pops = 0, hiss = 0, sizes = [];
   for (let n = 0; n < 120; n++) engineStep(e, voice, sp, 120 / 3.6, 1, 1 / 60);
   for (let n = 0; n < 120; n++) { const s = engineStep(e, voice, sp, 120 / 3.6, 0, 1 / 60); for (const x of s.events) { if (x.kind === "pop") { pops++; sizes.push(x.size); } if (x.kind === "hiss") hiss++; } }
-  if (voice.turbo) check(hiss >= 1 && (voice.pops || pops === 0), `${voice.brand} ${voice.tier}: a lift under boost hisses (${hiss})${voice.pops ? `, with ${pops} bangs` : " and does not pop"}`);
-  else check(pops >= 4 && hiss === 0, `${voice.brand} ${voice.tier}: a lift at speed pops ${pops} times in two seconds`);
+  if (voice.turbo) check(hiss >= 1 && (voice.pops || pops === 0), `${voice.region} ${voice.tier}: a lift under boost hisses (${hiss})${voice.pops ? `, with ${pops} bangs` : " and does not pop"}`);
+  else check(pops >= 4 && hiss === 0, `${voice.region} ${voice.tier}: a lift at speed pops ${pops} times in two seconds`);
   e = newEngine(); let quiet = 0;
   for (let n = 0; n < 240; n++) quiet += engineStep(e, voice, sp, 100 / 3.6, 0.3, 1 / 60).events.filter((x) => x.kind === "pop" || x.kind === "hiss").length;
-  check(quiet === 0, `${voice.brand} ${voice.tier}: a steady cruise makes no pops or hisses`);
+  check(quiet === 0, `${voice.region} ${voice.tier}: a steady cruise makes no pops or hisses`);
 }
 check(VOICES.handling.pops.rate > VOICES.speed.pops.rate && VOICES.handling.pops.hz > 4 * VOICES.speed.pops.hz && VOICES.speed.pops.dur > 2 * VOICES.handling.pops.dur, "Rhenwerk crackles quicker and higher, Hartwell bangs lower and longer");
 check(!!VOICES.speed.supercharger && !VOICES.braking.supercharger && !VOICES.handling.supercharger && !!VOICES.braking.turbo && !VOICES.speed.turbo && !VOICES.handling.turbo && !!VOICES.handling.cam && !VOICES.speed.cam && !VOICES.braking.cam, "the supercharger is Hartwell's, the turbo Aurenheim's, the cam Rhenwerk's");

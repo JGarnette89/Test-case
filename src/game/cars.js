@@ -27,33 +27,44 @@ export const TIERS = [
   { id: "sports", name: "Sports", drag: 0.00025, brake: 9.5, grip: 8.0, paint: ["#f08a8a", "#d63a3a", "#9c1f1f"] },
   { id: "hyper", name: "Hyper", drag: 0.0002, brake: 10.5, grip: 9.0, paint: ["#c9a0ee", "#8a3ad6", "#5a1f9c"] },
 ];
-/* The fifteen [invented, for Jay]: the stated 0-100 s, top km/h, brake and grip (m/s^2), and the card's line under the name (the make's engine and the body).
+/* The fifteen [invented, for Jay]: the stated 0-100 s, top km/h, brake and grip (m/s^2), the card's line under the name (the engine and the body, after the real car it is drawn from), and where its engine sits.
    THE NAMES (Jay, 17 December: "Each car should have it's own name, bringing the brand identity to the description of the type of vehicle ... I want a player to eventually find their
    favorite car and brand"; "Great names" on the plan): one name family per make that climbs with the tier, so a car's rank reads from its name. Hartwell, storms that grow;
    Aurenheim, Alpine passes, each one higher; Rhenwerk, falcons from smallest to largest [invented, for Jay]. Ids stay as they were, so stored bests and unlocks carry over.
    The engine in the line follows sound.js ENGINE_LADDER (Jay: no V8 at 170 km/h; the V8 arrives at Tuner). */
 const ROWS = [
-  ["hatch", 0, "speed", "Gust", 11.5, 170, 6.25, 4.75, "inline-four hatch"],
-  ["wagon", 0, "braking", "Grimsel", 15.0, 140, 7.0, 4.75, "turbo-four wagon"],
-  ["citycar", 0, "handling", "Kestrel", 15.0, 140, 6.25, 5.5, "city car"],
-  ["fastback", 1, "speed", "Squall", 7.8, 210, 7.25, 5.75, "inline-six fastback"],
-  ["estate", 1, "braking", "Julier", 9.6, 180, 8.0, 5.75, "turbo-six estate"],
-  ["sportsedan", 1, "handling", "Merlin", 9.6, 180, 7.25, 6.5, "sport sedan"],
-  ["wingedhatch", 2, "speed", "Gale", 5.5, 255, 8.25, 6.75, "winged V8 hatch"],
-  ["bigbrake", 2, "braking", "Albula", 7.0, 220, 9.0, 6.75, "big-brake coupe"],
-  ["widebody", 2, "handling", "Lanner", 7.0, 220, 8.25, 7.5, "widebody"],
-  ["gt", 3, "speed", "Thunderhead", 3.7, 310, 9.25, 7.75, "V8 grand tourer"],
-  ["midengine", 3, "braking", "Furka", 4.9, 265, 10.0, 7.75, "twin-turbo mid-engine"],
-  ["roadster", 3, "handling", "Peregrine", 4.9, 265, 9.25, 8.5, "roadster"],
-  ["longtail", 4, "speed", "Supercell", 2.4, 370, 10.25, 8.75, "hybrid V8 longtail"],
-  ["airbrake", 4, "braking", "Iseran", 3.0, 325, 11.0, 8.75, "hybrid air-brake hyper"],
-  ["aero", 4, "handling", "Gyrfalcon", 3.0, 325, 10.25, 9.5, "hybrid aero hyper"],
+  ["hatch", 0, "speed", "Gust", 11.5, 170, 6.25, 4.75, "inline-four hot hatch", "front"],
+  ["wagon", 0, "braking", "Grimsel", 15.0, 140, 7.0, 4.75, "turbo-four hatch", "front"],
+  ["citycar", 0, "handling", "Kestrel", 15.0, 140, 6.25, 5.5, "five-door hatch", "front"],
+  ["fastback", 1, "speed", "Squall", 7.8, 210, 7.25, 5.75, "inline-six pony car", "front"],
+  ["estate", 1, "braking", "Julier", 9.6, 180, 8.0, 5.75, "turbo hot hatch", "front"],
+  ["sportsedan", 1, "handling", "Merlin", 9.6, 180, 7.25, 6.5, "rally sedan", "front"],
+  ["wingedhatch", 2, "speed", "Gale", 5.5, 255, 8.25, 6.75, "V8 pony car", "front"],
+  ["bigbrake", 2, "braking", "Albula", 7.0, 220, 9.0, 6.75, "turbo-six coupe", "front"],
+  ["widebody", 2, "handling", "Lanner", 7.0, 220, 8.25, 7.5, "winged hot hatch", "front"],
+  ["gt", 3, "speed", "Thunderhead", 3.7, 310, 9.25, 7.75, "mid-engine V8", "mid"],
+  ["midengine", 3, "braking", "Furka", 4.9, 265, 10.0, 7.75, "rear-engine coupe", "rear"],
+  ["roadster", 3, "handling", "Peregrine", 4.9, 265, 9.25, 8.5, "twin-turbo coupe", "front"],
+  ["longtail", 4, "speed", "Supercell", 2.4, 370, 10.25, 8.75, "hybrid V8 longtail", "mid"],
+  ["airbrake", 4, "braking", "Iseran", 3.0, 325, 11.0, 8.75, "hybrid air-brake hyper", "mid"],
+  ["aero", 4, "handling", "Gyrfalcon", 3.0, 325, 10.25, 9.5, "hybrid front-engine coupe", "front"],
 ];
 const LEADS = ["speed", "braking", "handling"];
-/* THE THREE MAKES (Jay, 14 December: "a few brands ... that carry a distinctive look and personality through the tiers"; the brand plan he approved): one make per lead, so a make's five
-   cars run Economy to Hyper. The names are invented; each make's look is built in tools/blender/build_cars.py [invented, for Jay]. */
-export const BRANDS = { speed: "Hartwell", braking: "Aurenheim", handling: "Rhenwerk" };
-const SPEC = ROWS.map(([id, tier, lead, name, stated, topKmh, brake, grip, kind]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, brand: BRANDS[lead], name, kind, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: TIERS[tier].paint[LEADS.indexOf(lead)] }));
+/* THE THREE REGIONS (Jay, 22 December: "Instead of three brands, let's do regions. America, Europe and Asia ... we just put the cars we like, rather than create brands ... we can pick and choose
+   inspiration from each tier from whatever real cars we want"; "Your picks" on the plan). They replace the three made-up makes of 14 December. Each region has one car in every tier, and each tier keeps
+   one speed, one braking and one handling car; on Jay's "Your picks" America holds speed, Europe braking and Asia handling, as the makes did, so every stat is unchanged.
+   The real cars each one is drawn from (looks only, never a real make or model name in the game) [invented, for Jay: the plan he took]:
+   AMERICA  Economy Fiesta ST, GT Mustang EcoBoost, Tuner Mustang GT, Sports Corvette C8, Hyper Ford GT.
+   EUROPE   Economy Golf, GT Golf GTI, Tuner M2, Sports 911, Hyper McLaren P1.
+   ASIA     Economy Civic hatch, GT WRX, Tuner Civic Type R, Sports GT-R, Hyper Lexus LFA.
+   `layout` is where the engine sits (front, mid, rear), which the shared parts read (parts.js). Each region's look is built in tools/blender/build_cars.py. */
+export const REGIONS = Object.freeze([
+  Object.freeze({ id: "america", name: "America", lead: "speed" }),
+  Object.freeze({ id: "europe", name: "Europe", lead: "braking" }),
+  Object.freeze({ id: "asia", name: "Asia", lead: "handling" }),
+]);
+export const REGION_OF_LEAD = Object.freeze(Object.fromEntries(REGIONS.map((r) => [r.lead, r])));
+const SPEC = ROWS.map(([id, tier, lead, name, stated, topKmh, brake, grip, kind, layout]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, region: REGION_OF_LEAD[lead].id, regionName: REGION_OF_LEAD[lead].name, name, kind, layout, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: TIERS[tier].paint[LEADS.indexOf(lead)] }));
 
 /* The drive per unit mass at speed v, m/s^2. */
 export const driveAt = (A0, P, v) => Math.min(A0, P / Math.max(v, 1e-6));

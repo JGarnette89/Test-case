@@ -42,7 +42,7 @@ function noise(c) {
 }
 const cycles = new Map();   // a voice's cycle, drawn once a sample rate
 function cycleBuffer(c, voice) {
-  const key = `${voice.brand} ${voice.engine}@${c.sampleRate}`;   // one loop per engine: a make has several (sound.js ENGINE_LADDER)
+  const key = `${voice.region} ${voice.engine}@${c.sampleRate}`;   // one loop per engine: a make has several (sound.js ENGINE_LADDER)
   if (!cycles.has(key)) { const d = engineCycle(voice, c.sampleRate), b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d); cycles.set(key, b); }
   return cycles.get(key);
 }

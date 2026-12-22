@@ -121,7 +121,7 @@ const names = CAR_IDS.map((id) => CARS[id].name);
 check(names.length === 15 && new Set(names).size === 15, `fifteen different car names (${names.join(", ")})`);
 const tierNames = new Set(CAR_IDS.map((id) => CARS[id].tierName.toLowerCase()));
 check(names.every((n) => !n.toLowerCase().split(/\s+/).some((w) => tierNames.has(w))), "no car name holds a tier's name");
-check(CAR_IDS.every((id) => CARS[id].brand && CARS[id].kind && cardOf(id)?.text.includes(`${CARS[id].brand} ${CARS[id].kind}`)), "every car's card shows its make and its kind, as \"Hartwell inline-four hatch\"");
+check(CAR_IDS.every((id) => CARS[id].regionName && CARS[id].kind && cardOf(id)?.text.includes(`${CARS[id].regionName} ${CARS[id].kind}`)), "every car's card shows its region and its kind, as \"America inline-four hot hatch\"");
 const free = renderToStaticMarkup(createElement(mod.CarChoice, { bests, last: "fastback", onPick() {}, onBack() {} }));
 check(!/disabled|LOCKED/.test(free), "with no locks given, the choice is as before: nothing disabled, nothing locked");
 

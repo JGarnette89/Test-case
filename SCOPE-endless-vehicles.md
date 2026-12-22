@@ -217,3 +217,8 @@ Slice 25 builds the five cars, which differ by power and top speed only. This fi
 5. **The merge round's forgiving noSignal rule:** "Leave this for now."
 
 **Next slice after 26 (slice 27):** the horn that clears the road, traffic held up with speed, and dusk.
+
+## 22 December 2026: regions and shared parts
+
+- **Regions replace the makes** (Jay: "Instead of three brands, let's do regions. America, Europe and Asia ... we just put the cars we like, rather than create brands"; "Your picks" on the plan). One car per region per tier; America keeps speed, Europe braking, Asia handling, so every stat is unchanged. Each car is drawn from a real one (looks only; no real make or model name in the game): America Fiesta ST, Mustang EcoBoost, Mustang GT, Corvette C8, Ford GT; Europe Golf, Golf GTI, M2, 911, McLaren P1; Asia Civic hatch, WRX, Civic Type R, GT-R, Lexus LFA. Model names (Gust, Grimsel ...) and ids kept. cars.js REGIONS, build_cars.py.
+- **Shared parts replace bought levels** (Jay: "players can instead buy parts that fit specific slots shared on some cars. For example, a turbo could fit on a few different cars"; "I'd like to see some parts passed down ... when it makes sense"). parts.js: street parts fit all, sport parts fit a family (engine, wheel size, engine position), race parts are made for a tier and also fit the tier below, on sale once their tier is open. Owned once, one car at a time, moved free. A part's grade is the slot's level, so the ceiling holds. Old levels become parts. All prices [invented, for Jay].

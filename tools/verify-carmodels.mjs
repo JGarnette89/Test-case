@@ -3,7 +3,7 @@
    15 December: "Truck's good, start cars"). No GPU: the model file and the cars actors.js builds from it.
      1. THE FILE: src/game/three/models/cars.glb (and cars.glb.js, its bytes as the game imports them) holds all fifteen cars of cars.js and the three traffic bodies, each built to the
         sim's car (4.5 by 1.8 m, within 1 cm), its origin at its centre on the road, few enough triangles for a phone, the materials the game swaps in named, its lamp places written,
-        and each car carrying its make (cars.js BRANDS by its lead).
+        and each car carrying its region (cars.js REGIONS; Jay, 22 December, the makes became America, Europe and Asia).
      2. IN THE GAME: with the models handed to actors.js, the player's car is built from its own model at the pose's size and in its paint, with tail lamps that light; a traffic car is
         built from one of the everyday bodies and keeps it; switched off, or with no models loaded, every car is the boxes again; trucks, buses and walkers never use them.
      3. THE WHEELS SHOW (Jay, 18 December, after the showcase's close view: "you can see the wheels through the rest of the car"): every wheel of every body sits in an arch, so
@@ -21,7 +21,7 @@
 import fs from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { CARS, CAR_IDS, BRANDS } from "../src/game/cars.js";
+import { CARS, CAR_IDS, REGIONS } from "../src/game/cars.js";
 import { newActors, updateActors, setCarModels, setCarModelsOn, carModelFor, carModelIdOf, TRAFFIC_MODEL_IDS, CAR_MODEL_IDS } from "../src/game/three/actors.js";
 import { loadCarModels } from "../src/game/three/carmodels.js";
 import CARS_B64 from "../src/game/three/models/cars.glb.js";
@@ -60,14 +60,14 @@ for (const id of CAR_MODEL_IDS) {
   const okOrigin = near(b.min.y, 0, 0.02) && near((b.min.x + b.max.x) / 2, 0, 0.02) && near((b.min.z + b.max.z) / 2, 0, 0.02);
   const okMats = ["Paint", "Glass", "Tire", "Head", "Tail"].every((k) => m.has(k));
   const okLamps = Array.isArray(ud.head) && Array.isArray(ud.tail) && ud.head[0] > 1.8 && ud.tail[0] < -1.8 && Array.isArray(ud.size) && near(ud.size[1], s.y, 0.03);
-  const okBrand = car ? ud.brand === BRANDS[car.lead] : Object.values(BRANDS).includes(ud.brand);
+  const okBrand = car ? ud.region === car.regionName : REGIONS.some((r) => r.name === ud.region);
   check(okSize && okOrigin && okMats && okLamps && okBrand && t <= BUDGET,
-    `${id}: ${s.x.toFixed(2)} by ${s.z.toFixed(2)}, ${s.y.toFixed(2)} high, bottom ${b.min.y.toFixed(3)}; ${t} triangles; ${ud.brand}${okMats ? "" : `; materials ${[...m].join(", ")}`}${okLamps ? "" : "; lamp places missing"}`);
+    `${id}: ${s.x.toFixed(2)} by ${s.z.toFixed(2)}, ${s.y.toFixed(2)} high, bottom ${b.min.y.toFixed(3)}; ${t} triangles; ${ud.region}${okMats ? "" : `; materials ${[...m].join(", ")}`}${okLamps ? "" : "; lamp places missing"}`);
 }
 check(total <= BUDGET * CAR_MODEL_IDS.length, `all eighteen: ${total} triangles`);
-for (const lead of Object.keys(BRANDS)) {
-  const tiers = Object.values(CARS).filter((c) => c.lead === lead).map((c) => c.tier).sort();
-  check(tiers.join() === "0,1,2,3,4", `${BRANDS[lead]} has a car in every tier`);
+for (const r of REGIONS) {
+  const tiers = Object.values(CARS).filter((c) => c.region === r.id).map((c) => c.tier).sort();
+  check(tiers.join() === "0,1,2,3,4", `${r.name} has a car in every tier`);
 }
 
 /* 3. Nine looks at each wheel straight from its side (its hub and eight points round 0.85 of its radius), from outside the car: the first thing each meets must be the tyre or the rim. */
