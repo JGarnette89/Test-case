@@ -6,8 +6,9 @@
      3. RIDE AND ROOF by type: muscle cars 128 to 134 cm roof, sports cars 12 to 15 cm ride; supercars 105 to 118 cm roof, 9 to 11 cm ride.
      4. GREENHOUSE: the glass and roof are 0.28 to 0.40 of the height above the sill.
      5. LAYOUT: a front-engine car's windscreen base sits at least 0.22 of the wheelbase behind the front axle; a mid- or rear-engine car's at most 0.18 (cab forward).
-   Not held here: the phone's triangle budget (section 11), which is checked on the in-game export when the cars go into the game.
-   SABOTAGE (run 22 December): gale-stock's arch_gap set to 7 in hero-measure.json FAILED the arch-gap line; put back, all ok.
+     6. THE PHONE'S BUDGET (section 11): at most 9,000 triangles, counted on the shapes the game draws (not the renders' bevel, not the engine bay).
+   SABOTAGE (run 22 December): gale-stock's arch_gap set to 7 in hero-measure.json FAILED the arch-gap line; supercell-race's tris set to 9,400 FAILED the budget line;
+   put back, all ok.
    Run: node tools/verify-hero.mjs   (after: python3 tools/blender/hero_cars.py OUT_DIR, then copy OUT_DIR/measure.json to tools/blender/hero-measure.json)
    ===================================================================== */
 // check-input: ./blender/hero-measure.json
@@ -35,6 +36,7 @@ for (const n of names) {
     if (n.endsWith("-stock")) check(within(m.ride, ...t.ride), `ride ${m.ride} cm for a ${m.kind}`);
   }
   check(within(m.greenhouse, 0.28, 0.40), `greenhouse ${m.greenhouse}`);
+  check(m.tris <= 9000, `${m.tris} triangles`);
   check(m.layout === "front" ? m.dash_share >= 0.22 : m.dash_share <= 0.18, `${m.layout} engine, windscreen base ${m.dash_to_axle} cm behind the front axle (${m.dash_share} of the wheelbase)`);
 }
 console.log(failed ? `\n${failed} FAILED` : "\nALL PASSED");

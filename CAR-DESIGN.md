@@ -15,6 +15,7 @@ Numbers below marked `[guide]` are the targets the builder and its check hold ev
 3. **No construction:** no panel gaps, no door handles, no lamp internals, no grille mesh. Real cars are made of parts, and the seams show it.
 4. **Materials:** one glossy coat on everything. Real cars have paint, satin black trim, matte rubber, tinted glass with a black frame, brushed or painted wheels; each reflects light differently.
 5. **The camera:** a wide lens close to the car exaggerates the nearest corner, which is how toys are photographed. Cars are shown from farther back with a longer lens.
+6. **Jelly** (Jay, 22 December: "modern design draws mostly hard angles. The jelly car looks like it belongs to CGI from 30 years ago"): the second samples were smoothed all over by a subdivision surface, so every panel swelled into the next and the wheel openings melted into the body. Modern cars are drawn with flat or gently curved panels that meet at hard lines. So the bodies are no longer smoothed: see section 3.
 
 ## 2. Proportion (the first and most important step)
 
@@ -27,11 +28,13 @@ Numbers below marked `[guide]` are the targets the builder and its check hold ev
 
 ## 3. The body's surfaces
 
+**Hard surfaces.** A body is built from flat or gently curved panels that meet at crisp lines, never from one smoothed blob. Each cross-section has its own named lines: the rocker, the sill line, a lower door set in a little, the character line (the widest point), the shoulder, the belt edge, then the glass and the roof. Where two panels meet at more than 30 degrees the edge is hard, and the sill, character and belt lines are always hard; the renders give those edges a half-centimetre bevel so they catch a thin line of light, as a pressed steel edge does. Shading is smooth only within a panel.
+
 - **Plan view:** the body is not a box from above. It narrows at both ends (the corners are rounded off), it is widest over the wheels (the haunches over the rear wheels of a rear-drive car are its strongest feature), and it pinches in at the doors (the "Coke bottle" of a '60s muscle car) where the type calls for it.
 - **Section:** the side is not vertical. From the sill it leans out to the widest point, then turns in at the shoulder; the glass leans in further (the tumblehome). The sill tucks under, so the body casts a shadow line at the bottom.
-- **Character lines:** one strong line along the side, usually the shoulder, runs front to back unbroken. It is crisp; the surfaces either side of it are soft. Never more than two lines on one side.
+- **Character lines:** one strong line along the side runs front to back unbroken, with the shoulder above it. Both are crisp. Never more than two lines on one side.
 - **Highlights:** a car is designed by how light runs along it. Long, calm surfaces with one or two crisp breaks reflect long highlights; lumpy surfaces scatter them, which reads as cheap.
-- **Arches:** an arch has a lip, a defined edge where the body turns in to the wheel well. A flared arch (rally cars, widebodies) stands out from the side as its own volume.
+- **Arches:** an arch has a lip, a defined edge where the body turns in to the wheel well: a return about 2.5 cm wide standing a little proud of the side, with the dark well behind it. A flared arch (rally cars, widebodies) stands out from the side as its own volume.
 
 ## 4. Graphics: the glass and the openings
 
@@ -94,6 +97,11 @@ THE RULES FOR PARTS:
 - **Parts stay inside the sim's 4.5 by 1.8 m car,** as the bodies do.
 - **Stock parts are part of the car's identity** (the '69's cowl bulge and lip spoiler, the Ford GT's intakes) and are kept when no part replaces them.
 
+THE ENGINE BAY (Jay, 22 December: "something to show where the turbo gets attached would be nice even if it's just for now a single engine for each of the different types"). Each engine type is built once (`tools/blender/hero_engines.py`) and each car names its own: inline 4, inline 6, V6, V8, V10, V12, flat 4, flat 6, and the twin-rotor rotary. Every engine is built the way the real one goes together: block and oil pan, a cylinder head and cam cover per bank, the intake (plenum, runners, a throttle body at the front) and the exhaust (a header pipe from each cylinder to a collector). Inside the bay, the floor, the inner fenders and strut towers, the firewall, and on a front-engine car the radiator.
+- **Turbo:** it bolts to the exhaust collector, one per bank on a V or flat engine. A stock engine shows the bare flange there (brass, so it is easy to see). With the Turbo kit or the race engine, the turbo sits on it: the turbine on the hot side, the compressor beside it, an air filter, a charge pipe forward to the intercooler (seen through the grille on a front-engine car), and a downpipe.
+- **Supercharger:** it sits on the intake: in the valley of a V or a flat engine, beside the head of an inline one. A Roots blower on its case, driven by a pulley at the front, with a scoop on top. On a front-engine car the scoop comes up through the hood.
+- With the hood (or a mid-engine car's engine cover) taken off, the garage can show the bay; the engine is not counted in the car's driving budget (section 11).
+
 CUSTOMIZATION (later, on these same mounts): paint color and finish, wheel design and color, the spoiler or wing choice, stripes, and the ride height within what the suspension allows. Customization changes looks only; parts change both looks and numbers.
 
 ## 10. Showing the car
@@ -103,7 +111,7 @@ CUSTOMIZATION (later, on these same mounts): paint color and finish, wheel desig
 
 ## 11. The phone's budget
 
-- The player's car: up to about 9,000 triangles `[guide]`. Traffic keeps the light models it has. The two samples are about 13,000 to 15,000 as rendered; the in-game export trims them (fewer stations along the body, simpler wheels from the chase camera's distance) before they go in.
+- The player's car: up to about 9,000 triangles `[guide]`, counted on the shapes the game draws (the renders' small bevel is not part of it). Traffic keeps the light models it has. The engine and its bay are drawn only in the garage, with the lid off, and are not counted here.
 - Detail that the chase camera cannot see from behind and above (the underbody, the far side's inner arch) is spent sparingly.
 
 ## 12. Each car's sheet
