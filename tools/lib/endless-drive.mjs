@@ -83,7 +83,7 @@ export function swimmer({ flatOut = false, bias = 0, car = null, aimOfTop = 0.9,
     const kappa = ((((h1 - h0 + 180) % 360) + 360) % 360 - 180) * Math.PI / 180 / 15;
     const err = (me.off ?? 0) - lateral;
     ei = Math.max(-2, Math.min(2, ei + err * DT));   // an integral term, for what the feedforward does not know of the lane's own arc [instrument]
-    const steer = Math.max(-1, Math.min(1, (kappa * Math.max(me.v, 5)) / wmax - err * kp - ei * kp * WN * 0.3 - (me.psi ?? 0) * kd));
+    const steer = Math.max(-1, Math.min(1, (kappa * Math.max(me.v, 5)) / wmax - err * kp - ei * kp * WN * 0.3 - ((me.psi ?? 0) - (es.slip ?? 0)) * kd));   // the way it goes, which on snow isn't the way it points (endless.js snowSteer)
     return { steer: bias && t - (policy.t0 ??= t) > BIAS_AT ? Math.max(-1, Math.min(1, steer + bias)) : steer, slider: flatOut ? 1 : car && !follow ? sliderFor(Math.max(-1.5, Math.min(1.2, (aim - me.v) * 0.6)), me.v, me.grade ?? 0, inputsOf(car, me.v).power, car.drag) : speedSlider(me, world, aim / posted, null, drives), signal };
   };
   policy.closeCalls = closeCalls;
