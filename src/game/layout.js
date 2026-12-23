@@ -15,10 +15,10 @@ import { SLIDER_W, sliderTrack } from "../iso/controls.js";
 /* Sideways: wider than tall. A square screen counts as upright, as it always did. */
 export const sideways = (size) => size.w > size.h;
 
-/* THE THROTTLE'S LENGTH, both ways up: at most this many px of track above its foot. Sideways on a phone 368 px tall or less this is the whole track Jay played (SLIDER_TOP to 24 px above the foot);
-   upright it keeps that feel instead of spanning the screen. */
+/* THE THROTTLE'S LENGTH. Sideways at most this many px of track above its foot: on a phone 368 px tall or less the whole track Jay played (SLIDER_TOP to 24 px above the foot). Upright the full height again
+   (Jay, 23 December: "Make the portrait throttle long again, it's quicker to go from full gas to full brake, but everything in-between gets lost"); it was this short there from 21 to 23 December. */
 export const THROTTLE_LEN = 260;
-export const throttleTrack = (size) => sliderTrack(size, THROTTLE_LEN);
+export const throttleTrack = (size) => (sideways(size) ? sliderTrack(size, THROTTLE_LEN) : sliderTrack(size));
 
 /* THE SIDEWAYS CLUSTER: its right edge stands `gap` px left of the throttle's column, its lowest row `bottom` px above the foot, its rows `rowGap` apart. */
 export const CLUSTER = Object.freeze({ gap: 12, bottom: 24, rowGap: 8 });

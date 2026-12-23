@@ -5,7 +5,8 @@
      2. THE VIEW: it looks back along the car's own heading, from behind the car's tail (past the truck's trailer for the truck) and above the road, at a point further back; with hills it stands over the land.
      3. THE RIGHT WAY ROUND, through a real three PerspectiveCamera aimed by three/mirror.js aimMirror and the flip of its texture: the main low camera sees a car in the lane to the left on the left of the screen (the
         frames agree); through the mirror's camera alone that car behind would show on the right, and after the flip it shows on the left of the glass, as in a car's mirror; the lane to the right the other way.
-     4. THE SCREEN (source text): HighwayRun sets size.mirror from mirrorShown, hands the stage the strip and the view, and draws the frame; the stage draws it last, only where the renderer can; hudRows moves the
+     4. THE SCREEN (source text): HighwayRun sets size.mirror from mirrorShown, hands the stage the strip and the view, and draws the frame; the stage aims it before the scenery and the fleet pick what to draw
+        and counts its camera among their eyes, so what only the mirror sees is drawn; it draws it last, only where the renderer can; hudRows moves the
         sideways lines down with the mirror.
    SABOTAGE (23 December): the texture's flip taken out (repeat 1, offset 0): section 3's two mirror lines failed.
    Usage: node tools/verify-mirror.mjs
@@ -75,7 +76,8 @@ console.log("4. THE SCREEN (source text)");
 {
   const run = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8"), st = readFileSync(new URL("../src/game/three/stage.js", import.meta.url), "utf8"), lay = readFileSync(new URL("../src/game/layout.js", import.meta.url), "utf8");
   check(/size\.mirror = mirrorShown\(lowOn, watchAt != null\)/.test(run) && /mirror: size\.mirror \? \{ rect: mirrorRect\(size\), \.\.\.mirrorView\(/.test(run) && /if \(size\.mirror\) \{ const mr = mirrorRect\(size\);[^}]*roundRect\(mr\.x - 2, mr\.y - 2/.test(run), "HighwayRun sets size.mirror, hands the stage the strip and the view, and draws the frame round it");
-  check(/if \(low && p\.mirror && canMirror\(renderer\)\) \(mirror \?\?= newMirror\(renderer\)\)\.render\(/.test(st) && st.indexOf("canMirror(renderer)") > st.indexOf("else renderer.render(scene, low ? lowCamera : camera);"), "the stage draws it after the main picture, where the renderer can");
+  const aimAt = st.indexOf("if (mirrorOn) (mirror ??= newMirror(renderer)).aim(p.mirror);"), eyesAt = st.indexOf("...(mirrorOn ? [mirror.camera] : [])"), fleetAt = st.indexOf("actors.fleet?.begin(eyes"), sceneryAt = st.indexOf("scenery?.show(low ? eyes"), drawAt = st.indexOf("if (mirrorOn) mirror.render(scene,"), mainAt = st.indexOf("else renderer.render(scene, low ? lowCamera : camera);");
+  check(/const mirrorOn = !!\(low && p\.mirror && canMirror\(renderer\)\);/.test(st) && aimAt > 0 && aimAt < eyesAt && eyesAt < sceneryAt && eyesAt < fleetAt && drawAt > mainAt, "the stage aims the mirror before the scenery and the fleet choose what to draw, counts its camera among their eyes (phone speed, 23 December), and draws it after the main picture, where the renderer can");
   check(!canMirror({ render() {} }) && /size\.mirror \? MIRROR_ROWS/.test(lay), "a stand-in renderer is passed over; hudRows takes the mirror's rows sideways");
 }
 

@@ -25,7 +25,7 @@ import { withRigDrawn } from "./rigdraw.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects, hornRect, steerGaugeRect } from "./signalbuttons.js";
-import { THROTTLE_LEN, throttleTrack, speedSpot, hudRows, counterShown, wantsFullscreen } from "./layout.js";
+import { throttleTrack, speedSpot, hudRows, counterShown, wantsFullscreen } from "./layout.js";
 import { mirrorShown, mirrorRect, mirrorView } from "./mirror.js";
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
@@ -94,7 +94,8 @@ export function exitSigns(world, ex) {
 /* THE DASHCAM (dashcam.js): with `dash` as well as the low camera (and not Night Raster, which wins), the low camera is on the windshield, fixed to the car, the stage draws dashpost.js's picture, and the stamp is drawn at the top. */
 export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
-  const stage = gl ? makeStage(gl) : null, over = overlayContext(ctx);
+  const small = !!(low && endless && car && (raster || dash));   // Night Raster and the dashcam draw the scene into a target of their own and lay it over the screen, so the screen itself needs no smoothed edges (they had none in the picture, and the phone paid for them)
+  const stage = gl ? makeStage(gl, { smooth: !small }) : null, over = overlayContext(ctx);
   const cond = endless ? hs0.cond ?? null : null, wx = cond ? cond.weather : null;   // THE RUN'S CONDITIONS (conditions.js, endless.js newEndless): the real clock's and date's, or the player's lock; absent, the seed's own time as before
   const lowOn = !!(low && stage && endless && car), frames = [];   // `frames`: the last 90 frame times in ms (the counter)
   let counter = "";
@@ -117,7 +118,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   let tickN = 0, hornQ = false, hs = hs0, owed = 0, lastAt = 0, handle = 0, endAt = null, watchAt = null, hotWarn = null, leave = null, stopped = false, chase = null, hzCanvas = null, mem = new Map(), cueDone = new Map();
   /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
-  const body = newBody(), ctl = controls({ maxLen: THROTTLE_LEN }), held = new Set(), btnIds = new Set(), glance = newGlance(), free = newFree();   // `glance`: look left, right and back (glance.js), the low camera only; `free`: the finger's turn of the camera in the watch (freelook.js)
+  const body = newBody(), ctl = controls({ trackOf: throttleTrack }), held = new Set(), btnIds = new Set(), glance = newGlance(), free = newFree();   // `glance`: look left, right and back (glance.js), the low camera only; `free`: the finger's turn of the camera in the watch (freelook.js)
   const taping = racesGhost(hs0), tape = taping ? newTape() : null, best = taping ? ghost : null;   // no ghost for the truck or a test drive (runghost.js)
   let ghostShown = !!ghostOn;
   if (tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
@@ -225,7 +226,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const gAt = gAt0 && hs.sections && (best.road ?? null) !== (hs.lay?.seed ?? null) ? { ...gAt0, z: heightAt(uOf(gAt0.x, gAt0.y), hs.lay ?? CLASSIC) } : gAt0;
     const ghostA = gAt ? { id: "best-ghost", kind: "car", x: gAt.x, y: gAt.y, z: gAt.z, heading: gAt.heading, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(mineA?.length ? { length: mineA.length, width: mineA.width } : {}), runGhost: { alpha: ghostAlpha(Math.hypot(gAt.x - p.x, gAt.y - p.y)) } } : null;
     const byId = new Map(world.actors.map((a) => [a.id, a]));
-    const vs = viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
+    const vs = lowOn ? { live: all, poly: null, ghosts: [], mem } : viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
     mem = vs.mem;
     const shown = vs.live, shownC = withCues(shown, world, byId, cueDone), allC = withCues(all, world, byId, cueDone);   // slice 35: the horn's answer on the poses that have one (hornCue.js)
     chase = chase ? chaseStep(chase, { ...p, ...(me.slide ? { heading: me.slide.h0 } : {}), v: me.v }, dt, { rotate: true }) : newChase({ x: p.x, y: p.y, z: p.z ?? 0 }, p.heading);   // a wreck that spins (sim/wreck.js): the camera keeps the way the car pointed when it hit
@@ -400,8 +401,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
       ctx.fillStyle = lit ? "#1a1c20" : "#ffffff"; ctx.font = `700 ${r.label.length === 1 ? 24 : 15}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);   // upright the arrow alone, larger
     }
-    /* LOOK LEFT, RIGHT AND BACK (glance.js): three buttons above the signals, the low camera only, lit while that way is being looked; the sides shown only while the toggle in the top left is on, BACK always (shownLooks), and never in the watch,
-       where a finger turns the camera (freelook.js). */
+    /* LOOK LEFT AND RIGHT (glance.js): two buttons, the low camera only, lit while that way is being looked; shown only while the toggle in the top left is on (shownLooks; BACK left the screen 23 December for the
+       rear-view mirror, mirror.js), and never in the watch, where a finger turns the camera (freelook.js). */
     if (lowOn && watchAt == null) {
       const r = lookToggleRect();
       if (nrOn) drawRasterButton(ctx, r, r.label, looksOn ? "armed" : "off");
@@ -414,7 +415,6 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (lowOn && watchAt == null) {
       for (const r of shownLooks(size, looksOn)) {
         const on = gl8?.kind === r.kind;
-        if (r.kind === "back") { drawMirrorButton(ctx, r, on, nrOn); continue; }   // a picture of a mirror (glance.js BACK_LABEL)
         if (nrOn) { drawRasterButton(ctx, r, r.label, on ? "lit" : "off"); continue; }
         ctx.fillStyle = on ? AMBER : "rgba(20,22,26,0.72)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
@@ -502,20 +502,6 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
    banner in the middle of the screen; the race itself a line under the score at layout.js hudRows' race, with a dot in the challenger's own colour. */
 /* THE STEERING GAUGE (signalbuttons.js steerGaugeRect; Jay, 21 December: "a visual steer indicator ... (how far left-right)"): a panel the buttons' size with a track across it, a tick at the centre and a fill from
    the centre to the wheel's deflection, -1 full left to +1 full right (iso/controls.js), ending in a knob. Night Raster's square panel and colours with the raster look, the rounded one without. */
-/* THE MIRROR BUTTON (glance.js; Jay, 23 December: BACK "should maybe just be a picture of a rearview mirror"): the button, a rear-view mirror drawn in it (a wide rounded glass on a short stem from the top, the
-   road behind as two lines converging in the glass), and its word small under it. Lit amber while looking back. */
-function drawMirrorButton(ctx, r, on, raster) {
-  const cx = r.x + r.w / 2, gw = Math.min(r.w - 20, 52), gh = 15, gx = cx - gw / 2, gy = r.y + 11, ink = on ? "#1a1c20" : raster ? NR.hud.ink : "#ffffff";
-  if (raster) drawRasterButton(ctx, r, "", on ? "lit" : "off");
-  else { ctx.fillStyle = on ? AMBER : "rgba(20,22,26,0.72)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke(); }
-  ctx.fillStyle = ink; ctx.fillRect(cx - 1.5, r.y + 5, 3, 6);   // the stem
-  ctx.fillStyle = on ? "rgba(26,28,32,0.25)" : "rgba(160,190,220,0.35)"; ctx.beginPath(); ctx.roundRect(gx, gy, gw, gh, 6); ctx.fill();   // the glass
-  ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(gx, gy, gw, gh, 6); ctx.stroke();
-  ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - 9, gy + gh - 2); ctx.lineTo(cx - 2, gy + 4); ctx.moveTo(cx + 9, gy + gh - 2); ctx.lineTo(cx + 2, gy + 4); ctx.stroke();   // the road behind
-  if (raster) drawPixelText(ctx, r.label, cx, r.y + r.h - 13, { px: 1.5, colour: on ? NR.hud.dark : NR.hud.ink, align: "center" });
-  else { ctx.fillStyle = ink; ctx.font = `700 10px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, cx, r.y + r.h - 9); }
-}
-
 function drawSteerGauge(ctx, r, steer, raster) {
   const s = Math.max(-1, Math.min(1, steer || 0)), pad = 18, cx = r.x + r.w / 2, half = r.w / 2 - pad, cy = r.y + r.h / 2 + 6, fill = raster ? NR.hud.amber : AMBER;
   if (raster) { ctx.fillStyle = NR.hud.border; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.fillStyle = NR.hud.panel; ctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4); }

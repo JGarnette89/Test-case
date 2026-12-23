@@ -44,6 +44,9 @@ export function newMirror(renderer) {
       renderer.render(flat, ortho);
       renderer.setScissorTest(false); renderer.setViewport(0, 0, size.w, size.h); renderer.autoClear = clear;
     },
+    camera: cam,
+    /* Aim the camera for this frame's view (three/stage.js does it before the fleet and the scenery pick what is drawn, so the mirror's camera is among their eyes). */
+    aim(m) { return aimMirror(cam, m, m.rect); },
     texture: tex,   // for a check: the flip is its repeat and offset
     dispose() { target.dispose(); quad.geometry.dispose(); quad.material.dispose(); },
   };

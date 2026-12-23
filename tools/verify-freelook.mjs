@@ -7,11 +7,12 @@
      3. THE GAME'S OWN LOOP (src/game/HighwayRun.js bundled by vite, run in Node with a stand-in canvas and renderer, as slice 35's check does), on a car and the truck:
         a. while the toggle is off, the start for every vehicle, BACK alone is drawn and turns the camera, and the two sides are not drawn and do not take a press (REVISED 16 December, Jay, with
            reckless drivers: "Return the look back button to the default screen, but not the left and right");
-        b. a press on the toggle shows the sides, tells the screen (onLooks), and they then turn the camera; a second press hides them again, BACK staying;
+        b. a press on the toggle shows the sides, tells the screen (onLooks), and they then turn the camera; a second press hides them again; BACK is never drawn (revised 23 December: the rear-view mirror took its job);
         c. after a crash, neither the toggle nor the look buttons are drawn, a press where they were turns nothing, and a finger dragged on the road turns the camera and lifts it, by the drag's own amounts.
      4. THE SCREEN (source text): Game.jsx keeps the choice through src/storage.js, off unless a stored true, in a ref (never React state from the loop), and hands it to the run.
    Sabotaged when written (16 December): the look buttons drawn in the watch, the drag's sign flipped, and the buttons shown from the start; each was caught (8, 8 and 10 lines). Revised the same day for BACK
-   on the default screen: glance.js shownLooks showing nothing with the toggle off was caught (6 lines).
+   on the default screen: glance.js shownLooks showing nothing with the toggle off was caught (6 lines). Revised 23 December: nothing with the toggle off is now the rule; shownLooks
+   put back to show BACK with the toggle off: the two start and second-press lines fail.
    Usage: node tools/verify-freelook.mjs
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -134,24 +135,24 @@ for (const [name, car] of [["car", DEFAULT_CAR], ["truck", RIG_ID]]) {
   const run = await play(hs0, false), size = { w: W, h: H }, back = lookRects(size).find((r) => r.kind === "back"), left = lookRects(size).find((r) => r.kind === "left"), tg = lookToggleRect();
   /* a. off at the start: BACK alone */
   let f = run.frame(); f = run.frame();
-  check(showsToggle(f.text) && showsBack(f.text) && !showsSides(f.text), `${name}: at the start the toggle and BACK are drawn and the sides are not`);
+  check(showsToggle(f.text) && !showsBack(f.text) && !showsSides(f.text), `${name}: at the start the toggle is drawn and no look is (BACK left the screen 23 December for the rear-view mirror)`);
   const h0 = f.low.heading;
   run.ptr("pointerdown", 4, centre(left)); for (let i = 0; i < 8; i++) f = run.frame();
   check(Math.abs(turn(h0, f.low.heading)) < 20, `${name}: a press where LOOK left would be turns nothing while the sides are hidden (${turn(h0, f.low.heading).toFixed(0)} degrees)`);
   run.ptr("pointerup", 4, centre(left)); for (let i = 0; i < 12; i++) f = run.frame();
   const h0b = f.low.heading;
   run.ptr("pointerdown", 5, centre(back)); for (let i = 0; i < 8; i++) f = run.frame();
-  check(Math.abs(turn(h0b, f.low.heading)) > 150, `${name}: BACK turns the camera with the toggle off (${turn(h0b, f.low.heading).toFixed(0)} degrees)`);
+  check(Math.abs(turn(h0b, f.low.heading)) < 20, `${name}: a press where BACK was turns nothing with the toggle off (${turn(h0b, f.low.heading).toFixed(0)} degrees; revised 23 December, the rear-view mirror took its job)`);
   run.ptr("pointerup", 5, centre(back)); for (let i = 0; i < 12; i++) f = run.frame();
   /* b. the toggle */
   run.ptr("pointerdown", 6, centre(tg)); run.ptr("pointerup", 6, centre(tg)); f = run.frame();
   check(showsSides(f.text) && run.told.join() === "true", `${name}: a press on the toggle shows the sides and tells the screen (${run.told.join()})`);
   const h1 = f.low.heading;
   run.ptr("pointerdown", 7, centre(back)); for (let i = 0; i < 8; i++) f = run.frame();
-  check(Math.abs(turn(h1, f.low.heading)) > 150, `${name}: shown, BACK turns the camera (${turn(h1, f.low.heading).toFixed(0)} degrees)`);
+  check(Math.abs(turn(h1, f.low.heading)) < 20, `${name}: with the sides shown, a press where BACK was still turns nothing (${turn(h1, f.low.heading).toFixed(0)} degrees)`);
   run.ptr("pointerup", 7, centre(back));
   run.ptr("pointerdown", 8, centre(tg)); run.ptr("pointerup", 8, centre(tg)); f = run.frame();
-  check(!showsSides(f.text) && showsBack(f.text) && run.told.join() === "true,false", "a second press hides the sides again, BACK staying");
+  check(!showsSides(f.text) && !showsBack(f.text) && run.told.join() === "true,false", "a second press hides the sides again");
   run.ptr("pointerdown", 9, centre(tg)); run.ptr("pointerup", 9, centre(tg));
   /* c. the watch */
   let watching = false;

@@ -40,9 +40,9 @@ export const sliderTrack = (box, maxLen = Infinity) => {
   return { top: Math.max(SLIDER_TOP, bottom - maxLen), bottom };
 };
 
-export function controls({ spring = false, maxLen = Infinity } = {}) {
+export function controls({ spring = false, maxLen = Infinity, trackOf = null } = {}) {
   const state = { steer: 0, slider: 0, signal: null, horn: 0, spring, touches: {} };
-  const track = (box) => sliderTrack(box, maxLen);
+  const track = (box) => (trackOf ? trackOf(box) : sliderTrack(box, maxLen));   // `trackOf(box)`: the track's ends for a screen, where they depend on which way up it is (game/layout.js throttleTrack)
   return {
     state,
     /* `kind` is down | move | up; `id` the pointer; (x, y) in canvas
@@ -52,7 +52,7 @@ export function controls({ spring = false, maxLen = Infinity } = {}) {
       const t = state.touches;
       if (kind === "down") {
         const zone = y < SIGNAL_ZONE.h ? (x < SIGNAL_ZONE.w ? "left" : x > box.w - SIGNAL_ZONE.w ? "right" : Math.abs(x - box.w / 2) < HORN_ZONE.w / 2 ? "horn" : null) : null;
-        const onSlider = !zone && x >= box.w - SLIDER_W && (maxLen === Infinity || y >= track(box).top - SLIDER_GRAB);
+        const onSlider = !zone && x >= box.w - SLIDER_W && y >= track(box).top - SLIDER_GRAB;   // the full track's top less the grab is above the corner zones, so with it the whole edge is the slider's as before
         t[id] = onSlider ? { role: "slider" } : { role: "steer", x0: x, y0: y, at: now, zone };
         if (onSlider) state.slider = sliderValue(y, box, SLIDER_MARGIN, track(box));
       } else if (kind === "move" && t[id]) {

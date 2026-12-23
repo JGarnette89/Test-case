@@ -5,7 +5,8 @@
         "a visual steer indicator in the place of where they are now") stands exactly where the signals stood, and HighwayRun draws it upright in place of the wheel bar. The signals (Jay, 23 December, the space he
         circled) stand right of BACK, beside it, above the horn and left of the throttle, 44 to 96 px wide, clear of every other button, the warning, the speed and the gauge; ◀ LOOK and LOOK ▶ a row above BACK, clear of
         them; the warning clear of all of these; the ghost's readout left-aligned under the LOOK toggle, above the score, clear of the pace word (the case arose: where it stood it ran across it).
-     2. THE THROTTLE: both ways up the track is at most THROTTLE_LEN px and ends 24 px above the foot; sideways on a screen 368 px tall or less it is the whole track Jay played (SLIDER_TOP to the foot's margin);
+     2. THE THROTTLE: upright the whole track again (Jay, 23 December: "Make the portrait throttle long again"); sideways at most THROTTLE_LEN px, ending 24 px above the foot, and on a screen 368 px tall or less the
+        whole track Jay played (SLIDER_TOP to the foot's margin). The pointer reads the same ends, and follows the screen when it turns. What follows in this paragraph is the 21 December text:
         upright on a tall phone it is shorter than the old full-height track (the case arose). The pointer reads the same ends: the track's top is full throttle, its foot full brake, its middle neutral; upright a
         touch at the right edge well above the shortened track steers and does not move the throttle; sideways a touch at the top of the track takes it.
      3. SIDEWAYS, on seven screens from 667 x 320 to 1024 x 768: the left 45% of the screen holds no button but the LOOK toggle in its top corner, so the left thumb only steers; every button (the signals, the horn,
@@ -13,7 +14,7 @@
         AGAIN and SCORE stand in the signals' row; the warning, the car anywhere across, is on the screen and clear of every button, the throttle's column, the toggle and PAUSE; on screens 340 px tall or more no
         button and no warning reaches into the score's band (on 667 x 320 the look row comes up to 120 px and is not held clear of it); the speed is under the toggle and the frame counter and clear of every button.
      4. THE SCREEN (source text): HighwayRun gives the pointer THROTTLE_LEN and draws the slider on throttleTrack; both HUDs draw the speed at speedSpot, on its panel sideways; both draw the score, the pace word, the
-        chain's word, the ghost's readout, the test drive's line and the race at hudRows; the frame counter is drawn only where counterShown; the ghost's readout at hudRows' gap and gapX, not while paused; BACK as a mirror; a touch asks for full screen through wantsFullscreen, once a run.
+        chain's word, the ghost's readout, the test drive's line and the race at hudRows; the frame counter is drawn only where counterShown; the ghost's readout at hudRows' gap and gapX, not while paused; BACK off the screen; a touch asks for full screen through wantsFullscreen, once a run.
      5. SIDEWAYS HUD (the same day: the score, "LEVEL WITH BEST" and "SPEED UP" were "right where the player needs to look", and the timing line sat over the road): on every sideways screen the HUD's lines all end in the
         top half; no two that can show together share a line (the chain's word and the pace word are side by side, apart); the score panel, at the widest the game draws it, is clear of the LOOK toggle and PAUSE; the
         frame counter shows only while paused; full screen is asked for sideways only, only where the page can have it and does not already. The case arose: on phones 400 px tall or less the upright lines would reach past the top half.
@@ -75,23 +76,26 @@ for (const size of UP) {
 
 console.log("2. THE THROTTLE");
 const SIDE = [{ w: 667, h: 320 }, { w: 740, h: 340 }, { w: 800, h: 360 }, { w: 844, h: 390 }, { w: 915, h: 412 }, { w: 932, h: 430 }, { w: 1024, h: 768 }];
-for (const size of [...UP, ...SIDE]) {
+for (const size of UP) {
   const t = throttleTrack(size), full = sliderTrack(size);
-  check(t.bottom === size.h - 24 && t.bottom - t.top <= THROTTLE_LEN && t.top >= SLIDER_TOP, `${size.w} x ${size.h}: the track runs ${t.top} to ${t.bottom} px, ${t.bottom - t.top} px long (at most ${THROTTLE_LEN})`);
-  if (sideways(size) && size.h <= 368) check(t.top === full.top && t.bottom === full.bottom, "  sideways and 368 px tall or less: the whole track, as Jay played it");
+  check(t.top === full.top && t.bottom === full.bottom && t.top === SLIDER_TOP && t.bottom === size.h - 24, `${size.w} x ${size.h} upright: the whole track again, ${t.top} to ${t.bottom} px (Jay, 23 December)`);
 }
-check(UP.filter((s) => s.h >= 640).every((s) => throttleTrack(s).top > sliderTrack(s).top), "the case arose: upright on every phone tried the track is shorter than the old full-height one");
+for (const size of SIDE) {
+  const t = throttleTrack(size), full = sliderTrack(size);
+  check(t.bottom === size.h - 24 && t.bottom - t.top <= THROTTLE_LEN && t.top >= SLIDER_TOP, `${size.w} x ${size.h} sideways: the track runs ${t.top} to ${t.bottom} px, ${t.bottom - t.top} px long (at most ${THROTTLE_LEN})`);
+  if (size.h <= 368) check(t.top === full.top && t.bottom === full.bottom, "  368 px tall or less: the whole track, as Jay played it");
+}
+check(SIDE.some((s) => throttleTrack(s).top > sliderTrack(s).top), "the case arose: on a tall sideways screen the track is shorter than the full one");
 {
-  const size = { w: 412, h: 915 }, t = throttleTrack(size), c = controls({ maxLen: THROTTLE_LEN }), x = size.w - SLIDER_W / 2;
-  const at = (y) => { c.pointer("down", 1, x, y, size, 0); const v = c.state.slider, role = c.state.touches[1]?.role; c.pointer("up", 1, x, y, size, 50); return { v, role }; };
-  const top = at(t.top), foot = at(t.bottom), mid = at((t.top + t.bottom) / 2);
-  check(top.v === 1 && foot.v === -1 && Math.abs(mid.v) < 1e-9 && top.role === "slider", `upright: the track's top is full throttle (${top.v}), its foot full brake (${foot.v}), its middle neutral (${mid.v.toFixed(3)})`);
+  const size = { w: 412, h: 915 }, t = throttleTrack(size), c = controls({ trackOf: throttleTrack }), x = size.w - SLIDER_W / 2;
+  const at = (y, box = size) => { c.pointer("down", 1, x - size.w + box.w, y, box, 0); const v = c.state.slider, role = c.state.touches[1]?.role; c.pointer("up", 1, x - size.w + box.w, y, box, 50); return { v, role }; };
+  const top = at(t.top), foot = at(t.bottom), mid = at((t.top + t.bottom) / 2), high = at(200);
+  check(top.v === 1 && foot.v === -1 && Math.abs(mid.v) < 1e-9 && top.role === "slider" && high.role === "slider", `upright: the track's top is full throttle (${top.v}), its foot full brake (${foot.v}), its middle neutral (${mid.v.toFixed(3)}), and the right edge 200 px down is the throttle's`);
+  /* The same controls turned sideways mid-run (the phone rotated): the track's ends follow the screen. */
+  const s2 = { w: 1024, h: 768 }, t2 = throttleTrack(s2);
   c.state.slider = 0.4;
-  const high = at(200);
-  check(high.role === "steer" && c.state.slider === 0.4, "upright: a touch at the right edge 200 px down, far above the track, steers and leaves the throttle where it was");
-  const s2 = { w: 800, h: 360 }, c2 = controls({ maxLen: THROTTLE_LEN }), t2 = throttleTrack(s2);
-  c2.pointer("down", 2, s2.w - SLIDER_W / 2, t2.top, s2, 0);
-  check(c2.state.touches[2]?.role === "slider" && c2.state.slider === 1, "sideways: a touch at the top of the track takes the throttle, full");
+  const top2 = at(t2.top, s2), above = at(200, s2);
+  check(top2.role === "slider" && top2.v === 1 && above.role === "steer" && c.state.slider === 1, `turned sideways, the same controls read the short track: its top (${t2.top} px) is full throttle, and a touch at the right edge 200 px down, far above it, steers`);
 }
 
 console.log("3. SIDEWAYS");
@@ -117,14 +121,14 @@ for (const size of SIDE) {
 console.log("4. THE SCREEN (source text)");
 {
   const run = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8"), nr = readFileSync(new URL("../src/game/nightraster/hud.js", import.meta.url), "utf8");
-  check(/controls\(\{ maxLen: THROTTLE_LEN \}\)/.test(run) && /drawSlider\([^;]*throttleTrack\(size\)\);/.test(run), "HighwayRun gives the pointer THROTTLE_LEN and draws the slider on throttleTrack");
+  check(/controls\(\{ trackOf: throttleTrack \}\)/.test(run) && /drawSlider\([^;]*throttleTrack\(size\)\);/.test(run), "HighwayRun gives the pointer throttleTrack and draws the slider on it");
   check(/const sp = speedSpot\(size\), say = [\s\S]{0,300}if \(sp\.panel\) \{[^}]*roundRect\(sp\.x - 6, sp\.y - 5,[\s\S]{0,80}drawReadout\(ctx, say, sp\.x, sp\.y/.test(run) && /const sp = speedSpot\(size\); if \(sp\.panel\) box\(ctx, sp\.x - 4, sp\.y - 5,[^;]*; drawPixelText\(ctx, s\.speed, sp\.x \+ 2, sp\.y/.test(nr), "both HUDs draw the speed at speedSpot, on its panel where speedSpot asks");
   check(/T = hudRows\(size\)\.top/.test(run) && /roundRect\(\(size\.w - bw\) \/ 2, T \+ 4,/.test(run) && /fillText\(pw, size\.w \/ 2, hudRows\(size\)\.pace\)/.test(run) && /fillText\(hs\.pop\.word, xr, hudRows\(size\)\.pop\)/.test(run) && /size\.w \/ 2, hudRows\(size\)\.test\)/.test(run) && /const GAP_Y = hudRows\(size\)\.gap/.test(run) && (run.match(/hudRows\(size\)\.race/g) || []).length === 3 && ![", 78,", ", 91)", ", 92)", ", 95)", ", 103,", ", 104)", ", 118)", ", 164)"].some((t) => run.slice(run.indexOf("} else if (endless) {"), run.indexOf("A RECKLESS DRIVER")).includes(t)),
     "HighwayRun draws the score, its wave and multiplier, the pace word, the chain's word, the test drive, the ghost's readout and the race at hudRows, with none of the old fixed heights left in the score's block");
   check(/top = hudRows\(size\)\.top;/.test(nr) && /py = hudRows\(size\)\.pace;/.test(nr), "the Night Raster HUD draws its score panel and pace word at hudRows");
   check(/if \(lowOn && counter && counterShown\(size, paused\)\)/.test(run), "the frame counter is drawn only where counterShown");
   check(/const gap = best && ghostShown && !hs\.end && !paused \?/.test(run) && /bx = gx \?\? \(size\.w - gw\) \/ 2;[\s\S]{0,60}fillRect\(Math\.round\(bx\), GAP_Y/.test(run) && /const bx = gx \?\? \(size\.w - gw\) \/ 2;[\s\S]{0,90}roundRect\(bx, GAP_Y/.test(run), "the ghost's readout is drawn at hudRows' gap and gapX in both looks, and not while paused");
-  check(/if \(r\.kind === "back"\) \{ drawMirrorButton\(ctx, r, on, nrOn\); continue; \}/.test(run) && /function drawMirrorButton\(ctx, r, on, raster\)/.test(run), "BACK is drawn as a mirror");
+  check(!/drawMirrorButton/.test(run) && /export const shownLooks = \(size, looksOn\) => \(looksOn \? lookRects\(size\)\.filter\(\(r\) => r\.kind !== "back"\) : \[\]\);/.test(readFileSync(new URL("../src/game/glance.js", import.meta.url), "utf8")), "BACK is off the screen (Jay, 23 December, with the rear-view mirror): no look shown with the toggle off, the two sides with it on");
   check(/if \(!askedFull && wantsFullscreen\(size, win\?\.document\)\) \{ askedFull = true; win\.document\.documentElement\.requestFullscreen\([^)]*\)\.catch\(/.test(run) && /let paused = false, pauseLeave = null, askedFull = false;/.test(run), "a touch asks for full screen through wantsFullscreen, once a run, and a refusal is caught");
   check(/const sg = steerGaugeRect\(size\);\s*if \(sg\) drawSteerGauge\(ctx, sg, ctl\.state\.steer, nrOn\); else drawWheelBar\(ctx, size, ctl\.state\.steer\);/.test(run), "upright the run draws the steering gauge, from the wheel's own deflection, in place of the wheel bar");
 }

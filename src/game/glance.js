@@ -42,11 +42,9 @@ export const warnRect = (size, across) => {
   const cx = Math.max(WARN_BOX.gap + WARN_BOX.w / 2, Math.min(size.w - SLIDER_W - WARN_BOX.gap - WARN_BOX.w / 2, want));
   return { kind: "warn", x: cx - WARN_BOX.w / 2, y, w: WARN_BOX.w, h: WARN_BOX.h, cx };
 };
-/* BACK's label (Jay, 23 December: "it should maybe just be a picture of a rearview mirror, the word 'back' itself isnt very clear upon first discovery"): HighwayRun draws a mirror with this word small under it. */
-export const BACK_LABEL = "MIRROR";
 export const lookRects = (size) => {
   const x0 = sideways(size) ? clusterRight(size) - lookRowW : LOOK_BUTTON.margin, y = lookRowY(size);
-  const row = [["left", "◀ LOOK"], ["back", BACK_LABEL], ["right", "LOOK ▶"]].map(([kind, label], i) => ({ kind, label, x: x0 + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h }));
+  const row = [["left", "◀ LOOK"], ["back", "BACK"], ["right", "LOOK ▶"]].map(([kind, label], i) => ({ kind, label, x: x0 + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h }));
   if (sideways(size)) return row;
   const up = sideRowY(size);
   return [{ ...row[0], y: up }, row[1], { ...row[2], x: size.w - SLIDER_W - CLUSTER.rowGap - LOOK_BUTTON.w, y: up }];
@@ -54,12 +52,13 @@ export const lookRects = (size) => {
 export const LOOK_KEYS = Object.freeze({ z: "left", x: "back", c: "right" });
 
 /* THE TOGGLE (Jay, 15 December: "hide them behind a toggle that's somewhere in the top left corner for all vehicles by default"): a LOOK button in the top left, lit while the three buttons are shown. They start hidden, for
-   every vehicle, BACK apart since 16 December (shownLooks, below); the choice is kept between runs through src/storage.js (Game.jsx LOOKS_KEY). The keys Z, X and C look whether the buttons are shown or not. In the watch after a crash (watch.js) neither the toggle nor
+   every vehicle (BACK was apart from 16 to 23 December; shownLooks, below); the choice is kept between runs through src/storage.js (Game.jsx LOOKS_KEY). The keys Z, X and C look whether the buttons are shown or not. In the watch after a crash (watch.js) neither the toggle nor
    the buttons are drawn: a finger turns the camera instead (freelook.js). 76 by 44 px, on the 44 px floor; the score's top is 74 px down and the frame counter sits under the toggle. */
 export const LOOK_TOGGLE = Object.freeze({ x: 12, y: 8, w: 76, h: 44 });
-/* BACK STAYS OUT (Jay, 16 December, with reckless drivers: "Return the look back button to the default screen, but not the left and right. So I can spot the car approaching easier"): with the toggle off,
-   BACK alone is shown and taken, where it always sits; the toggle adds the two sides. */
-export const shownLooks = (size, looksOn) => (looksOn ? lookRects(size) : lookRects(size).filter((r) => r.kind === "back"));
+/* BACK STAYED OUT from 16 December (Jay, with reckless drivers: "Return the look back button to the default screen ... So I can spot the car approaching easier") until the mirror took its job:
+   BACK OFF THE SCREEN (Jay, 23 December, after the always-on rear-view mirror, mirror.js: "Mirror works great ... We can remove the mirror/look back button entirely"): no button looks back now; the toggle shows
+   the two sides, and the X key still looks back on a keyboard. BACK's rectangle is kept only as the place the signals are set beside (signalbuttons.js UPRIGHT_SIGNALS). */
+export const shownLooks = (size, looksOn) => (looksOn ? lookRects(size).filter((r) => r.kind !== "back") : []);
 export const lookToggleRect = () => ({ kind: "toggle", label: "LOOK", ...LOOK_TOGGLE });
 
 export const newGlance = () => ({ yaw: 0, back: null, holds: new Map(), tap: null });
