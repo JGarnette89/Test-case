@@ -19,7 +19,7 @@
    ===================================================================== */
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
-import { LANE_BEFORE, KINDS, KIND_IDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, FOLLOW, piecesOf, planOf, buildSide } from "./sideroads.js";
+import { LANE_BEFORE, KINDS, KIND_IDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, piecesOf, planOf, buildSide } from "./sideroads.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
 export const STRAIGHT = 7000, BEND_R = 600;   // a lap of 17.8 km, the old loop's 10.4
@@ -688,10 +688,11 @@ function draftSides(rand, seed, want) {   // `want`: what the seed asks for whil
     if (!plan) throw new Error("side road: its bends do not fit");
     plans.push(plan);
     if (i && sides[i - 1].exits === 2 && !twinsApart(plan, s.fork, plans[i - 1], sides[i - 1].fork)) throw new Error("side road: a pair too near each other");
-    const S = plan[plan.length - 1].s, p = planAt(plan, FOLLOW), q = planAt(plan, S - FOLLOW), a = s.fork + p.X, b = s.fork + q.X;
-    const line = climbsAlong(rand, s.kind, S, { z0: heightAt(a, lay), g0: gradeAtU(a, lay) * p.slope, z1: heightAt(b, lay), g1: gradeAtU(b, lay) * q.slope }, { SAG_R, CREST_R });
+    const follow = followOf(plan); if (!follow) throw new Error("side road: never clear of the highway");
+    const S = plan[plan.length - 1].s, p = planAt(plan, follow[0]), q = planAt(plan, S - follow[1]), a = s.fork + p.X, b = s.fork + q.X;
+    const line = climbsAlong(rand, s.kind, S, { z0: heightAt(a, lay), g0: gradeAtU(a, lay) * p.slope, z1: heightAt(b, lay), g1: gradeAtU(b, lay) * q.slope }, follow, { SAG_R, CREST_R });
     if (!line) throw new Error("side road: its climbs do not fit");
-    return { ...s, length: S, leaves: p.X, climbs: line };
+    return { ...s, length: S, leaves: p.X, follow, climbs: line };
   });
   return lay;
 }

@@ -97,7 +97,7 @@ if (on(2)) {
 function drive(seed, i, kmh) {
   const es0 = alone(newEndless(seed, { sections: true, vary: true, sides: true, pace: true, car: DEFAULT_CAR })), f = forkOf(es0.world.course, `lanes-10${i}-0`);
   let es = { ...es0, me: { ...es0.me, k: f.k, route: f.route, s: f.p.stopAt - 100, off: 0, v: kmh / 3.6, psi: 0 } };
-  const pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: kmh / 3.6 }, aimOfTop: 1, follow: false }), log = { kind: es0.lay.sides[i].kind, drivers: es0.lay.sides[i].drivers, skill: [], jump: 0, on: null, off: null, pays: [], world: null };
+  const pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: kmh / 3.6 }, aimOfTop: 1, follow: false }), log = { kind: es0.lay.sides[i].kind, drivers: es0.lay.sides[i].drivers, extra: es0.lay.sides[i].extra, skill: [], jump: 0, on: null, off: null, pays: [], world: null };
   es = enTick(es, { steer: 0, slider: 0 });
   let wave = es.wave, side = false;
   for (let t = 0; t < 230 && !es.end && !log.off; t += DT) {
@@ -128,7 +128,7 @@ if (on(3) || on(4)) {
   console.log(`     case arose: drivers ${[...new Set(runs.map((r) => r.drivers))].join(" and ")}`);
   check(new Set(runs.map((r) => r.drivers)).size === 2 && runs.every((r) => r.skill[r.skill.length - 1] === DRIVERS[r.drivers].skill) && runs.every((r) => r.jump <= 0.05 + 1e-9), "each road has its drivers' skill, and the dial gets there in steps of 0.05 or less, so no car in view twitches");
   const bad = runs.filter((r) => !r.pays.length || r.pays.some((p) => Math.abs(p - payFor(r)) > 1e-6) || !r.plain?.length || r.plain.some((p) => Math.abs(p - 1) > 1e-6));
-  check(bad.length === 0, `a metre scores its road's and its drivers' pay there (${runs.filter((r) => r.kmh === 120).map((r) => `${r.kind}, ${r.drivers} drivers ×${r.pays[0]?.toFixed(2)}`).join(", ")}) and 1 on the loop`);
+  check(bad.length === 0, `a metre scores its road's and its drivers' pay there (${runs.filter((r) => r.kmh === 120).map((r) => `${r.kind}, ${r.drivers} drivers${r.extra ? `, ${r.extra}` : ""} ×${r.pays[0]?.toFixed(2)}`).join(", ")}) and 1 on the loop`);
 }
 
 if (on(5)) {
@@ -210,6 +210,8 @@ if (on(8)) {
 
 if (on(9)) {
   console.log("9. THE CLIMBS");
+  /* REVISED 23 December 2026 (two exits at one point): a pair's roads are shorter and keep the loop's height until they are clear of it (sideroads.js followOf), so level and steep are counted over the climbs of their own;
+     and a road that swings away while it still follows the loop bends down a little tighter than the loop does (4236 m against 4800: 0.27 m/s² at 120 km/h, a thirty-sixth of g), so the bound is 4200, was 4300. */
   const steepOf = { ridge: [], trucks: [], express: [] }, levels = [], tight = [];
   let off = 0, offAt = "", step = 0, stepAt = "", n = 0, sag = 0;
   for (const s of SEEDS.slice(0, 12)) {
@@ -220,17 +222,18 @@ if (on(9)) {
         const P = r.pts, own = [];
         for (let k = 3; k < P.length; k++) own.push({ g: (P[k].z - P[k - 3].z) / (r.at[k] - r.at[k - 3]), at: r.at[k] });
         for (let k = 6; k < own.length; k++) { const c = (own[k - 6].g - own[k].g) / (own[k].at - own[k - 6].at); if (c > 0) tight.push(1 / c); }   // a brow's radius, over about 24 m
-        g.push(...own);
+        g.push(...own.filter((q) => { const s0 = Number(r.id.split("-")[2]) === 0 ? 0 : Number(r.id.split("-")[2]) === 1 ? 120 : 200, s = s0 + q.at; return s > side.follow[0] && s < side.length - side.follow[1]; }));
       }
       steepOf[side.kind].push(g.filter((q) => Math.abs(q.g) > 0.05).length / g.length); levels.push(g.filter((q) => Math.abs(q.g) < 0.005).length / g.length);
     });
-    const g = graphOf(L), near = (x, y) => { let best = Infinity, z = 0; for (const r of raw.roads) for (let k = 1; k < r.points.length; k++) { const a = r.points[k - 1], b = r.points[k]; if (Math.abs(a.x - x) > 40 || Math.abs(a.y - y) > 40) continue; const dx = b.x - a.x, dy = b.y - a.y, q = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), first = k === 1, last = k === r.points.length - 1; if ((first && q < -2) || (last && q > 3)) continue; const f = Math.max(first ? -2 : 0, Math.min(last ? 3 : 1, q)), d = Math.hypot(a.x + dx * f - x, a.y + dy * f - y); if (d < best) { best = d; z = a.z + (b.z - a.z) * f; } } return z; };
+    const g = graphOf(L), near = (x, y, ids) => { let best = Infinity, z = 0; for (const r of raw.roads) if (ids.includes(String(r.id))) for (let k = 1; k < r.points.length; k++) { const a = r.points[k - 1], b = r.points[k]; if (Math.abs(a.x - x) > 40 || Math.abs(a.y - y) > 40) continue; const dx = b.x - a.x, dy = b.y - a.y, q = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), first = k === 1, last = k === r.points.length - 1; if ((first && q < -2) || (last && q > 3)) continue; const f = Math.max(first ? -2 : 0, Math.min(last ? 3 : 1, q)), d = Math.hypot(a.x + dx * f - x, a.y + dy * f - y); if (d < best) { best = d; z = a.z + (b.z - a.z) * f; } } return z; };
     if (s <= 4) for (const spot of g.at) for (const [id, p] of Object.entries(spot.layout?.paths ?? {})) {
       if (!isSideRoad(String(spot.layout.legs[p.to].road)) && !isSideRoad(String(spot.layout.legs[p.from].road))) continue;
+      const ids = [p.from, p.to].map((q) => String(spot.layout.legs[q].road));   // its own two roads: at a pair's second fork the other side road is nearer than the highway's middle
       for (let k = 1; k < p.pts.length; k++) {
         const a = p.pts[k - 1], b = p.pts[k], d = p.at[k] - p.at[k - 1], q = Math.abs(b.z - a.z) - 0.09 * d; n++;
         if (q > step) { step = q; stepAt = `seed ${s}, ${id}`; }
-        const e = Math.abs((a.z + b.z) / 2 - near((a.x + b.x) / 2, (a.y + b.y) / 2)); if (e > off) { off = e; offAt = `seed ${s}, ${id} at ${p.at[k].toFixed(0)} m`; }
+        const e = Math.abs((a.z + b.z) / 2 - near((a.x + b.x) / 2, (a.y + b.y) / 2, ids)); if (e > off) { off = e; offAt = `seed ${s}, ${id} at ${p.at[k].toFixed(0)} m`; }
       }
     }
   }
@@ -238,11 +241,11 @@ if (on(9)) {
   check(Math.max(...levels) <= 0.12, `hardly ever level (at most ${(100 * Math.max(...levels)).toFixed(0)}% of a side road is)`);
   check(mean(steepOf.ridge) >= 0.25 && mean(steepOf.ridge) > 1.5 * mean(steepOf.trucks), `the ridge is steep for ${(100 * mean(steepOf.ridge)).toFixed(0)}% of its way, the truck route for ${(100 * mean(steepOf.trucks)).toFixed(0)}%`);
   console.log(`     case arose: ${tight.length} places the road bends down`);
-  check(Math.min(...tight) >= 4300, `no brow is tighter than the loop's own (${Math.min(...tight).toFixed(0)} m radius against 4800)`);
+  check(Math.min(...tight) >= 4200, `no brow is tighter than the loop's own, but for a little where a side road follows the loop's at an angle (${Math.min(...tight).toFixed(0)} m radius against 4800)`);
   console.log(`     case arose: ${n} pieces of path on and off side roads`);
   check(n > 1000 && step <= 0.06, `no path steps (at most ${(100 * step).toFixed(1)} cm past an even grade${stepAt ? `, ${stepAt}` : ""})`);
   check(off <= 0.05, `every path is at its road's height (furthest ${(100 * off).toFixed(1)} cm, ${offAt})`);
-  for (const s of [1, 2, 4, 6]) {
+  for (const s of [1, 2, 6, 7]) {
     const L = loadMap(endlessMap(0.1, { sections: true, lay: layoutOf(s, { sides: true }) })), W = buildWorld({ loaded: L, ground: groundFor(L, { cell: 20 }), roads: L.roads.map((road) => ({ road, cars: [] })), junctions: junctionsOf(graphOf(L)), sidewalks: [], stops: [], props: [] });
     const ground = W.group.children.find((o) => o.userData?.kind === "ground"), pos = ground.geometry.attributes.position, G = ground.geometry.parameters, nx = G.widthSegments + 1, cw = G.width / G.widthSegments, cd = G.height / G.heightSegments, ox = ground.position.x - G.width / 2, oy = ground.position.z - G.height / 2;
     const drawn = (x, y) => { const u = (x - ox) / cw, v = (y - oy) / cd, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j, q = (a, b) => pos.getY(b * nx + a), a = q(i, j), b = q(i + 1, j), c = q(i, j + 1), d = q(i + 1, j + 1); return fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy); };

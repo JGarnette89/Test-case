@@ -137,13 +137,16 @@ export function twinsApart(a, fa, b, fb, S = 260) {
   return true;
 }
 
-/* THE CLIMBS OF A SIDE ROAD `S` m long: the loop's own kind of line (sections.js climbZ: grades joined by vertical curves), drawn by the kind's numbers in `climb`. Over its first FOLLOW m, beside the loop and through its
-   own first junctions, and over its last, it is at the loop's height; between, it rises and falls by turns, leaving the one at the loop's grade there and meeting the other at the loop's. `ends` = { z0, g0, z1, g1 }: the
-   loop's height and grade FOLLOW m in and FOLLOW m from the end. Returns the grades [{ at, g }], `at` counted from LEAD m before the side road so the line never closes on itself; null where none fits. */
+/* THE CLIMBS OF A SIDE ROAD `S` m long: the loop's own kind of line (sections.js climbZ: grades joined by vertical curves), drawn by the kind's numbers in `climb`. Over its first FOLLOW m or more (followOf), beside the
+   loop and through its own first junctions, and over its last, it is at the loop's height; between, it rises and falls by turns, leaving the one at the loop's grade there and meeting the other at the loop's. `ends` = { z0, g0, z1, g1 }: the
+   loop's height and grade where it stops and starts following. Returns the grades [{ at, g }], `at` counted from LEAD m before the side road so the line never closes on itself; null where none fits. */
 export const FOLLOW = 240;          // m: past the add and the split (piecesOf), with room for their joins
+export const BESIDE = 65;           // m from the loop's line: nearer than this the side road keeps the loop's height, so there is room for the land between them to rise or fall [invented: the loop's far edge is up to 20 m out, each road's bed 8 m more, and 25 m of slope are left]
+/* How far in from each end side road plan `plan` keeps the loop's height: FOLLOW m, and on until it is BESIDE m out. */
+export const followOf = (plan) => { const S = plan[plan.length - 1].s, a = plan.find((p) => p.s >= FOLLOW && p.Y >= BESIDE), b = [...plan].reverse().find((p) => S - p.s >= FOLLOW && p.Y >= BESIDE); return a && b && a.s < b.s ? [a.s, S - b.s] : null; };
 const LEAD = 1000, HOLLOW = 40;     // m; and a hollow's room from a join (sections.js JOIN_BOX)
-export function climbsAlong(rand, kind, S, ends, { SAG_R, CREST_R }) {
-  const { grade, steady } = KINDS[kind].climb, a = FOLLOW, b = S - FOLLOW, joins = piecesOf(kind, S).map((p) => p.from), most = 0.085;
+export function climbsAlong(rand, kind, S, ends, [f0, f1], { SAG_R, CREST_R }) {
+  const { grade, steady } = KINDS[kind].climb, a = f0, b = S - f1, joins = piecesOf(kind, S).map((p) => p.from), most = 0.085;
   const T = (x, y) => (Math.abs(y - x) * (y > x ? SAG_R : CREST_R)) / 2;
   for (let t = 0; t < 400; t++) {
     const g = []; let dir = rand() < 0.5 ? 1 : -1, room = b - a;
@@ -171,8 +174,9 @@ export function climbsAlong(rand, kind, S, ends, { SAG_R, CREST_R }) {
 }
 /* The height at point `p` ({ X, s }) of side road `side`'s plan, `S` m long; `loop(u)` the loop's height at u. Beside the loop it is the loop's height straight across from it, so the ground between the two is level. */
 export function sideZ(side, p, S, loop, climbZ) {
-  if (p.s <= FOLLOW || !side.climbs || p.s >= S - FOLLOW) return loop(side.fork + p.X);
-  return loop(side.fork + side.leaves) + climbZ(LEAD + p.s, side.climbs) - climbZ(LEAD + FOLLOW, side.climbs);
+  const [f0, f1] = side.follow ?? [];
+  if (!side.climbs || p.s <= f0 || p.s >= S - f1) return loop(side.fork + p.X);
+  return loop(side.fork + side.leaves) + climbZ(LEAD + p.s, side.climbs) - climbZ(LEAD + f0, side.climbs);
 }
 /* Where a plan is `s` m along: { X, slope: metres along the loop for each metre of it }. */
 export function planAt(plan, s) {
@@ -240,8 +244,9 @@ export const CARD = Object.freeze({ w: 236, h: 64, h2: 92, top: 214, track: 64, 
 export const cardRect = (size, rows = 1) => {
   const h = rows > 1 ? CARD.h2 : CARD.h;
   if (size.w <= size.h) return { x: Math.round((size.w - CARD.track - CARD.w) / 2), y: CARD.top, w: CARD.w, h };
+  /* held sideways there is no room for two full rows over the score's lines: the same rows, set small (drawSideCard) */
   const right = size.w - CARD.track - 16, w = Math.min(CARD.w, right - (size.w / 2 + CARD.beside));
-  return { x: Math.round(right - w), y: CARD.side, w: Math.round(w), h };
+  return { x: Math.round(right - w), y: CARD.side, w: Math.round(w), h: CARD.h };
 };
 
 /* THE BIG SIGNS OVER THE ROAD (drawn by three/world.js): where each stands and what it says. `at(u, right)`: the point of the loop's line u m round, `right` m to its right, with its heading (sections.js). */

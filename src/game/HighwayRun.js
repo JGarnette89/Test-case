@@ -49,7 +49,7 @@ import { NR, RASTER } from "./nightraster/palette.js";
 import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
 import { skyAt } from "./conditions.js";
 import { heightAt, uOf, offLoop, sideSigns, CLASSIC } from "./sections.js";
-import { cardRect, payText, payOf } from "./sideroads.js";
+import { CARD, cardRect, payText, payOf } from "./sideroads.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
@@ -507,14 +507,14 @@ function drawSideCard(ctx, r, card) {
   ctx.fillStyle = "rgba(8,92,52,0.92)"; ctx.strokeStyle = card.lit ? AMBER : "#ffffff"; ctx.lineWidth = card.lit ? 3 : 2;
   ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 9); ctx.fill(); ctx.stroke();
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  const two = card.rows.length > 1;
-  ctx.font = `700 ${two ? 11 : 12}px ${FONT}`; ctx.fillStyle = card.lit && !two ? AMBER : "rgba(255,255,255,0.85)"; ctx.fillText(card.head, r.x + 14, r.y + (two ? 11 : 14), r.w - 28);
+  const two = card.rows.length > 1, z = r.h < CARD.h2;   // z: held sideways, two rows in one's room
+  ctx.font = `700 ${two ? (z ? 9 : 11) : 12}px ${FONT}`; ctx.fillStyle = card.lit && !two ? AMBER : "rgba(255,255,255,0.85)"; ctx.fillText(card.head, r.x + 14, r.y + (two ? (z ? 7 : 11) : 14), r.w - 28);
   card.rows.forEach((q, i) => {
-    const y = r.y + (two ? 27 + i * 36 : 32), pw = q.pay ? (two ? 62 : 74) : 0;   // the pay's room at the right
-    if (two && q.lit) { ctx.fillStyle = "rgba(242,184,75,0.28)"; ctx.fillRect(r.x + 4, y - 9, r.w - 8, 33); }
-    ctx.textAlign = "left"; ctx.font = `800 ${two ? 15 : 19}px ${FONT}`; ctx.fillStyle = q.lit ? AMBER : "#ffffff"; ctx.fillText(q.name, r.x + 14, y, r.w - 28 - pw);
-    ctx.font = `600 ${two ? 11 : 12}px ${FONT}`; ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillText(q.say, r.x + 14, y + (two ? 15 : 19), r.w - 28);
-    if (q.pay) { ctx.font = `800 ${two ? 19 : 26}px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(payText(q.pay), r.x + r.w - 14, two ? y : r.y + 25, pw); }
+    const y = r.y + (two ? (z ? 19 + i * 25 : 27 + i * 36) : 32), pw = q.pay ? (two ? 62 : 74) : 0;   // the pay's room at the right
+    if (two && q.lit) { ctx.fillStyle = "rgba(242,184,75,0.28)"; ctx.fillRect(r.x + 4, y - (z ? 6 : 9), r.w - 8, z ? 24 : 33); }
+    ctx.textAlign = "left"; ctx.font = `800 ${two ? (z ? 12 : 15) : 19}px ${FONT}`; ctx.fillStyle = q.lit ? AMBER : "#ffffff"; ctx.fillText(q.name, r.x + 14, y, r.w - 28 - pw);
+    ctx.font = `600 ${two ? (z ? 9 : 11) : 12}px ${FONT}`; ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillText(q.say, r.x + 14, y + (two ? (z ? 11 : 15) : 19), r.w - 28);
+    if (q.pay) { ctx.font = `800 ${two ? (z ? 14 : 19) : 26}px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(payText(q.pay), r.x + r.w - 14, two ? y : r.y + 25, pw); }
   });
   ctx.textAlign = "left"; ctx.textBaseline = "top";
 }
