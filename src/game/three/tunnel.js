@@ -75,11 +75,12 @@ export function buildTunnels({ site, of, ground, plantTop, seed = 1 }) {
       const A = profile(site, u0), cx = (A[0][0] + A[A.length - 1][0]) / 2, out = ([x, z]) => { if (z <= WALL + 1e-6) return [x < cx ? l : r, z]; const dx = x - cx, dz = z - WALL, k = Math.min(Math.abs(dx) > 1e-6 ? ((dx < 0 ? cx - l : r - cx) / Math.abs(dx)) : Infinity, dz > 1e-6 ? (HEAD - WALL) / dz : Infinity); return [cx + dx * k, WALL + dz * k]; };
       const grow = ([x, z], k) => [cx + (x - cx) * (1 + k / (r - cx)), z > WALL ? z + k * Math.min(1, (z - WALL) / 2) : z];
       for (let i = 0; i + 1 < A.length; i++) {
-        const o0 = out(A[i]), o1 = out(A[i + 1]), g0 = grow(A[i], 0.8), g1 = grow(A[i + 1], 0.8), q = [g0, g1, o1, o0], uv = (...k) => k.flatMap((m) => [q[m][0] / 5, q[m][1] / 3.2]);
-        P.tri(W(U, ...q[0]), W(U, ...q[1]), W(U, ...q[2]), 0xc3bbae, LAYER.concrete, uv(0, 1, 2)); P.tri(W(U, ...q[0]), W(U, ...q[2]), W(U, ...q[3]), 0xc3bbae, LAYER.concrete, uv(0, 2, 3));
-        if (o0[1] < HEAD - 0.01 !== o1[1] < HEAD - 0.01) P.tri(W(U, ...o0), W(U, ...o1), W(U, o0[0] < cx ? l : r, HEAD), 0xc3bbae, LAYER.concrete, [o0[0] / 5, o0[1] / 3.2, o1[0] / 5, o1[1] / 3.2, l / 5, HEAD / 3.2]);   // the corner between two of the fan's
-        P.quad(W(U, ...A[i]), W(U, ...A[i + 1]), W(U, ...g1), W(U, ...g0), i % 2 ? 0xf2ebdc : 0xddd5c6, LAYER.concrete);   // the ring lies flush: standing proud, Night Raster drew a dot at every joint of it
+        const o0 = out(A[i]), o1 = out(A[i + 1]), g0 = grow(A[i], 0.8), g1 = grow(A[i + 1], 0.8), q = [g0, g1, o1, o0], uv = (...k) => k.flatMap((m) => [q[m][0] / 5, q[m][1] / HEAD]);
+        P.tri(W(U, ...q[0]), W(U, ...q[1]), W(U, ...q[2]), 0xc3bbae, LAYER.portal, uv(0, 1, 2)); P.tri(W(U, ...q[0]), W(U, ...q[2]), W(U, ...q[3]), 0xc3bbae, LAYER.portal, uv(0, 2, 3));
+        if (o0[1] < HEAD - 0.01 !== o1[1] < HEAD - 0.01) P.tri(W(U, ...o0), W(U, ...o1), W(U, o0[0] < cx ? l : r, HEAD), 0xc3bbae, LAYER.portal, [o0[0] / 5, o0[1] / HEAD, o1[0] / 5, o1[1] / HEAD, (o0[0] < cx ? l : r) / 5, 1]);   // the corner between two of the fan's
+        P.quad(W(U, ...A[i]), W(U, ...A[i + 1]), W(U, ...g1), W(U, ...g0), i % 2 ? 0xf2ebdc : 0xddd5c6, LAYER.ring);   // the ring lies flush: standing proud, Night Raster drew a dot at every joint of it
       }
+      for (const [p, q] of [[l, A[0][0]], [A[A.length - 1][0], r]]) P.quad(W(U, p, -2), W(U, q, -2), W(U, q, 0), W(U, p, 0), 0xc3bbae, LAYER.portal, p / 5, 0, q / 5, 0.01);   // its feet, down into the bank
       /* the top and the sides */
       P.quad(W(U, l, HEAD), W(U, r, HEAD), W(u0 - s * 1, r, HEAD), W(u0 - s * 1, l, HEAD), 0xb5ad9f, LAYER.concrete);
       for (const x of [l, r]) P.quad(W(U, x, -2), W(u0 - s * 1, x, -2), W(u0 - s * 1, x, HEAD), W(U, x, HEAD), 0xa89f92, LAYER.concrete);

@@ -162,6 +162,22 @@ if (on(9)) {
     }
   }
   console.log(`     case arose: ${n} signs on 3 laps`);
+  /* nothing stands between a driver and a sign beside the road: the way to its middle from the right lane 60, 40 and 20 m before it (a power pole stood across "TUNNEL 500 m", seed 4 at u 2183, seen drawn 23 December) */
+  let across = 0, looks = 0, what = "";
+  for (const s of [4, 7, 9]) {
+    const lay = layoutOf(s), ld = loadMap(endlessMap(0.12, { sections: true, lay })), W = buildWorld({ lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] }), S = W.places.site, faces = [];
+    W.places.group.traverse((o) => { if (o.userData?.kind === "board") { const q = S.unroll(o.position.x, o.position.z); if (q.off > S.edge(q.u) && o.geometry.parameters.width > 2) faces.push({ x: o.position.x, y: o.position.z, z: o.position.y, u: q.u }); } });
+    const solid = W.places.trees.filter((t) => t.h > 3).map((t) => [t.x, t.z, t.y, 0.5, 99]);
+    for (const c of W.places.chunks) { const p = c.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) { const y = [0, 1, 2].map((k) => p.getY(i + k)); solid.push([(p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, Math.min(...y), (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3, 0.3, Math.max(...y)]); } }
+    for (const f of faces) {
+      const near = solid.filter((q) => Math.abs(q[0] - f.x) < 70 && Math.abs(q[2] - f.y) < 70);
+      for (const d of [60, 40, 20]) {
+        const p = lapAt(mod(f.u - d), lay), o = S.edge(f.u) - 1.8, ex = p.x - Math.sin(p.h) * o - f.x, ey = p.y + Math.cos(p.h) * o - f.y, ez = heightAt(mod(f.u - d), lay) + 2 - f.z, l = ex * ex + ey * ey; looks++;
+        if (near.some(([x, lo, y, r, hi]) => { const dx = x - f.x, dy = y - f.y, k = (dx * ex + dy * ey) / l, z = f.z + ez * k, hit = k * Math.sqrt(l) > 1.5 && k < 0.95 && Math.hypot(dx - ex * k, dy - ey * k) < r && lo < z && hi > z; if (hit) what = `seed ${s}, u ${f.u.toFixed(0)}, ${d} m before`; return hit; })) across++;
+      }
+    }
+  }
+  check(looks > 20 && across === 0, `nothing stands across a sign beside the road as it is driven up to (${across} of ${looks} looks${what && ", " + what})`);
   check(n > 20 && empty === 0 && wrong === 0 && order === 0, `every sign names a kind of road that begins where it says, the nearer first (${wrong} wrong, ${order} out of order, ${empty} with nothing to say)`);
 }
 

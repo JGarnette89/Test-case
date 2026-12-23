@@ -458,7 +458,7 @@ export function buildWorld(sc, opts = {}) {
   world.workZones = zonesDrawn(sc.workZones ?? [], roads, mat, add, S_ASPH);
   world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
   add(world.surroundings.group);
-  if (site && land) { world.places = buildPlaces(sc, { site, Buf, mat, S_ASPH, add, ground: land.drawn }); add(world.places.group); shadeRoads(site, group, [mat.asphalt, mat.white, mat.yellow]); }
+  if (site && land) { world.places = buildPlaces(sc, { site, Buf, mat, S_ASPH, add, ground: land.drawn, signs: group.children.filter((o) => /sign/.test(o.userData?.kind ?? "") && o.geometry?.parameters?.width) }); add(world.places.group); shadeRoads(site, group, [mat.asphalt, mat.white, mat.yellow]); }
 
   world.extent = { x0, y0, x1, y1 };
   world.stats = { roads: world.roads.length, junctions: world.junctions.length, heads: world.heads.length, props: world.props.length, trees: world.trees.length, ...world.surroundings.stats, signs: world.signs.length };

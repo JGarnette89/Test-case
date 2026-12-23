@@ -277,7 +277,7 @@ export function buildPlaces(sc, ctx) {
   }
   /* a back road's poles and wires, and its wire fence; the country's turbines */
   const wires = [], mids = [];
-  for (const [side, d] of [[1, 2.4]]) {
+  for (const [side, d] of [[1, 8.8]]) {   // outside every sign beside the road, so that no pole stands across one as it is driven up to
     let last = null;
     for (let u = 20; u < LAP; u += 46) {
       const q = beside(u, side, d), ok = share("rural", u) > 0.5 && site.ramp(q.x, q.y) > 5; if (!ok) { last = null; continue; }
@@ -317,11 +317,9 @@ export function buildPlaces(sc, ctx) {
   const bores = buildTunnels({ site, of, ground, seed: (sc.lay.seed ?? 1) * 31 + 7, plantTop: (u, off, h, kind) => { const p = spot(u, off); trees.push({ x: p.x, y: p.y, z: site.top(u, off) - 0.6, h, kind, wide: 1.1, tint: R(), turn: R() * 6.28 }); } });
   for (const o of bores) group.add(o);
   for (const t of site.lay.tunnels ?? []) for (const back of [500, 460, 540, 420]) {
-    const far = wrap(t.at - back), poles = share("rural", far) > 0.3, u = poles ? 16 + 46 * Math.round((far - 16) / 46) : far, d = poles ? 5.4 : 3.2, q = stand(u, 1, d, Math.max(Z(u) - 0.4, beside(u, 1, d).land));   // on a back road, just before a pole of its line and outside it, so none stands across the words
-    if (site.ramp(q.x, q.y) < 14 || cuts.some(([a, b, s]) => s === 1 && u > a - 30 && u < b + 5)) continue;
+    const u = wrap(t.at - back), q = stand(u, 1, 3.2, Math.max(Z(u) - 0.4, beside(u, 1, 3.2).land)); if (site.ramp(q.x, q.y) < 14 || cuts.some(([a, b, s]) => s === 1 && u > a - 30 && u < b + 5)) continue;
     for (const x of [-1.7, 1.7]) box(of(u), { ...q, c: Math.cos(q.q.h + Math.PI / 2), s: Math.sin(q.q.h + Math.PI / 2) }, x, -1, 0, 0.16, 4.6, 0.16, 0x8a7a63, { roof: null });
     board(q.x - Math.cos(q.q.h) * 0.15, q.y - Math.sin(q.q.h) * 0.15, q.z + 2.6, q.q.h, 4.6, 2, ["TUNNEL", "500 m"], "green");
-    for (let i = trees.length - 1; i >= 0; i--) { const t = site.unroll(trees[i].x, trees[i].y), d = wrap(u - t.u); if ((d < 70 || d > LAP - 6) && t.off > 0 && t.off < site.edge(u) + 13) trees.splice(i, 1); }   // nothing in front of it
     break;
   }
 
@@ -338,6 +336,16 @@ export function buildPlaces(sc, ctx) {
   }
 
   for (const l of lamps) { const g = (Z(l.u + 6) - Z(l.u - 6)) / 12, h = spot(l.u, 0).h; l.pz = Z(l.u); l.gx = g * Math.cos(h); l.gy = g * Math.sin(h); }
+
+  /* NOTHING IN FRONT OF A SIGN: the trees whose boughs cross the way to one from the lanes, over the last SEEN m before it, are taken out */
+  const SEEN = 90, faces = [...group.children.filter((o) => o.userData.kind === "board").map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: o.geometry.parameters.width / 2 })), ...(ctx.signs ?? []).map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: 0.7 }))].map((b) => ({ ...b, ...site.unroll(b.x, b.y) })).filter((b) => b.off > 0 && b.off < 60);
+  for (const b of faces) {
+    const eyes = [SEEN, 45, 20].flatMap((d) => [-1.8, -5.4].map((o) => spot(wrap(b.u - d), site.edge(b.u) + o)));
+    for (let i = trees.length - 1; i >= 0; i--) {
+      const t = trees[i], dx = t.x - b.x, dy = t.y - b.y, r = t.h * 0.3 * (t.wide ?? 1) + b.w; if (dx * dx + dy * dy > (SEEN + 20) ** 2 || t.z > b.z + 2) continue;
+      if (eyes.some((e) => { const ex = e.x - b.x, ey = e.y - b.y, l = ex * ex + ey * ey, k = (dx * ex + dy * ey) / l; return k > -0.02 && k < 1 && Math.hypot(dx - ex * k, dy - ey * k) < r * (1 - k * 0.5); })) trees.splice(i, 1);
+    }
+  }
 
   /* ---- pour each chunk, the wires, and the packed things ---- */
   const kit = kitMaterial(), kids = [];

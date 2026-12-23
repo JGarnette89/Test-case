@@ -105,6 +105,13 @@ export const SKINS = {
   gravel: { w: 1, h: 1, paint(g) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); } },
   apron: { w: 6, h: 3, paint(g, l, r) { SKINS.concrete.paint(g, l, r); } },
   thin: { w: 1, h: 1, paint(g) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); } },
+  /* A TUNNEL'S STONE FRONT (tunnel.js), under lamps along its coping, from its foot (v 0) to its top: a pool of light every 5 m, going out towards the road; and the ring round its mouth, which the lamps inside light evenly */
+  portal: { w: 5, h: 9.6, paint(g, lit, r) {
+    g.save(); g.scale(1, 1 / 3); for (let k = 0; k < 3; k++) { SKINS.concrete.paint(g, lit, r); g.translate(0, PX); } g.restore();
+    const k = lit.createLinearGradient(0, 0, 0, PX); k.addColorStop(0, "#a8a8a8"); k.addColorStop(0.5, "#6c6c6c"); k.addColorStop(1, "#3c3c3c"); lit.fillStyle = k; lit.fillRect(0, 0, PX, PX);
+    const p = lit.createRadialGradient(PX / 2, 0, 0, PX / 2, 0, PX * 0.6); p.addColorStop(0, "rgba(255,255,255,0.8)"); p.addColorStop(1, "rgba(255,255,255,0)"); lit.fillStyle = p; lit.fillRect(0, 0, PX, PX);
+  } },
+  ring: { w: 6, h: 3, paint(g, lit, r) { SKINS.concrete.paint(g, lit, r); lit.fillStyle = "#a0a0a0"; lit.fillRect(0, 0, PX, PX); } },
   /* a lamp, a beacon: all lit */
   lamp: { w: 1, h: 1, paint(g, lit) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); lit.fillStyle = "#fff"; lit.fillRect(0, 0, PX, PX); } },
 };
@@ -145,7 +152,7 @@ export const quiet = (m, inTunnel = 0x6b6b6e) => {   // `inTunnel`: its colour u
     s.uniforms.uTunSky = TUN.sky; s.uniforms.uTunGate = TUN.gate; s.uniforms.uTunRoad = road;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 tun;\nvarying vec3 vTun;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvTun = tun;");
     s.fragmentShader = tunFog(s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vTun;\nuniform vec3 uTunRoad;\n${TUN_GLSL}`)
-      .replace("#include <opaque_fragment>", "float tm = vTun.y - 1000.0, tin = smoothstep(-3.0, 0.0, tm);\nif (tin > 0.001) outgoingLight = mix(outgoingLight, uTunRoad * tunLight(vec3(vTun.x, exp(-max(tm, 0.0) / 16.0), 1.0)), tin);\n#include <opaque_fragment>")
+      .replace("#include <opaque_fragment>", "float tm = vTun.y - 1000.0, tin = smoothstep(-3.0, 0.0, tm);\noutgoingLight += uTunRoad * vec3(1.0, 0.80, 0.54) * 0.5 * exp(min(tm, 0.0) / 7.0);\nif (tin > 0.001) outgoingLight = mix(outgoingLight, uTunRoad * tunLight(vec3(vTun.x, exp(-max(tm, 0.0) / 16.0), 1.0)), tin);\n#include <opaque_fragment>")
       .replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = vTun.y > 999.0 ? ${RASTER.tunnelAlpha.toFixed(2)} : ${QUIET};`), "vTun.y > 999.0");
   };
   m.customProgramCacheKey = () => "quiet"; return m;
@@ -171,7 +178,7 @@ export function kitMaterial() {
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 { float k = floor(vSkin.z + 0.5);
   if (k == ${LAYER.thin}.0) gl_FragColor.a = ${THIN};
-  else if (k == ${LAYER.turf}.0 || k == ${LAYER.gravel}.0 || k == ${LAYER.apron}.0 || k == ${LAYER.rows}.0) gl_FragColor.a = ${QUIET}; }`)
+  else if (k == ${LAYER.turf}.0 || k == ${LAYER.gravel}.0 || k == ${LAYER.apron}.0 || k == ${LAYER.ring}.0 || k == ${LAYER.rows}.0) gl_FragColor.a = ${QUIET}; }`)
         .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vec3(1.0, 0.72, 0.40) * vColor * (uLit * skinT.a * skinT.a * 1.5) * (floor(vSkin.z + 0.5) == %P%.0 ? pow(skinT.rgb, vec3(2.2)) * vec3(0.9, 1.2, 2.1) : vec3(1.0));".replace("%P%", LAYER.poster));
     };
     m.customProgramCacheKey = () => "kit-skins";
