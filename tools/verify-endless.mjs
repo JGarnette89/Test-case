@@ -430,8 +430,8 @@ if (on(9)) {
   const ends = readFileSync(new URL("endless.js", dir), "utf8");
   /* REVISED 17 December 2026 (the showcase, verify-upgrades): the car is the run's upgraded car where it has one (es.spec), else the car's row, in the run's weather, still only where the run has a car. */
   /* REVISED 20 December 2026 (weather that changes during a run, verify-vary): the run's weather is the mix of the two through a change (es.wx, endless.js skyTick) where it has one. */
-  /* REVISED 23 December: on a road under snow the weather is what the tracks there leave of it (sim/tracks.js) */
-  check(/es\.car \? inputsOf\(myCar,/.test(ends) && /wx = es\.wx \?\? es\.cond\?\.weather \?\? null;/.test(ends) && /const myCar = es\.car \? carIn\(es\.spec \?\? CARS\[es\.car\], held \? onTracks\(weatherOf\(wx\), held\) : wx\)/.test(ends) && /es\.car \? shapeSteer\(/.test(ends), "Endless passes a car's inputs (as upgraded, where it is), and shapes the steering, only where the run has a car (es.car)");
+  /* REVISED 23 December: on a road under snow the weather is what the tracks there leave of it (sim/tracks.js), and in heavy rain what the cars in front have cleared (onCleared) */
+  check(/es\.car \? inputsOf\(myCar,/.test(ends) && /W = weatherOf\(es\.wx \?\? es\.cond\?\.weather \?\? null\)/.test(ends) && /const myCar = es\.car \? carIn\(es\.spec \?\? CARS\[es\.car\], held \? onTracks\(W, held\) : onCleared\(W, clear\)\)/.test(ends) && /es\.car \? shapeSteer\(/.test(ends), "Endless passes a car's inputs (as upgraded, where it is), and shapes the steering, only where the run has a car (es.car)");
   const { runHighway, oracle } = await import("./lib/highway-drive.mjs");
   const { highwayType } = await import("../src/game/highway.js");
   const hw = runHighway({ ...highwayType("easy"), seed: 1 }, oracle(), { maxS: 60 });

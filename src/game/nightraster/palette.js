@@ -6,6 +6,8 @@
    THIS FILE IS EVERY COLOUR AND EVERY NUMBER OF THE LOOK, in one place, so Jay can change the picture without reading the rest [all invented, for Jay, from the mock-ups on
    the design canvas of 12 December]. Nothing here is read by the sim.
    ===================================================================== */
+import { isWet } from "../conditions.js";
+
 export const NR = Object.freeze({
   /* the road and the land */
   asphalt: "#191d2b", line: "#4a5168", yellow: "#6b5626",
@@ -65,7 +67,7 @@ export const LAND = Object.freeze({
   winter: Object.freeze({ day: "#dfe5ec", dusk: "#7a6a86", night: "#323b52" }),
 });
 export const GREY = Object.freeze({ day: "#8e98a6", dusk: "#4a3f52", night: "#14171f" });
-export const OVERCAST = Object.freeze({ rain: 0.6, snow: 0.55, fog: 0.8 });
+export const OVERCAST = Object.freeze({ rain: 0.6, snow: 0.55, fog: 0.8, heavy: 0.75 });
 export const WET = 0.35, SLUSH = 0.18;
 
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
@@ -85,8 +87,8 @@ export const timeLook = (time) => {
     sky: B.sky.map((c) => mix(c, g, o)), haze: mix(B.haze, g, o), star: null, disc: null, discShade: null, clouds: null,
     skylineFar: mix(B.skylineFar, g, o), skyline: mix(B.skyline, g, o * 0.7),
   });
-  if (weather === "rain") Object.assign(L, { asphalt: mix(B.asphalt, "#000000", WET), specks: B.specks.map((c) => mix(c, "#000000", WET)), line: mix(B.line, B.asphalt, 0.3) });
-  if (weather === "snow" || season === "winter" && weather !== "rain") Object.assign(L, { asphalt: mix(L.asphalt, land, SLUSH), specks: L.specks.map((c) => mix(c, land, SLUSH * 2)), line: mix(L.line, land, 0.25) });
+  if (isWet(weather)) Object.assign(L, { asphalt: mix(B.asphalt, "#000000", WET), specks: B.specks.map((c) => mix(c, "#000000", WET)), line: mix(B.line, B.asphalt, 0.3) });
+  if (weather === "snow" || season === "winter" && !isWet(weather)) Object.assign(L, { asphalt: mix(L.asphalt, land, SLUSH), specks: L.specks.map((c) => mix(c, land, SLUSH * 2)), line: mix(L.line, land, 0.25) });
   L = Object.freeze(L);
   looks.set(time, L);
   return L;

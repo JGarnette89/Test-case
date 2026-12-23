@@ -52,7 +52,8 @@ const isClose = (f, v, gap) => !!f && f.clear < 1.4 * soundGap(v, gap) && Math.a
 const run = (seed, keep) => withLowCam(newEndless(seed, { car: "gt", sections: true, vary: true, sides: true, reckless: true, pace: true, keep }));
 
 /* the recorded drives: the chain given on the first tick close behind somebody */
-const drives = [1, 3, 5].map((seed) => {
+/* REVISED 23 December (rain and the wide road redrew the laps): seed 2 for 3, whose follow now meets its next link at 24 s. */
+const drives = [1, 2, 5].map((seed) => {
   const go = (keep) => {
     let es = run(seed, keep), from = null; const pol = thumb(seed), rows = [];
     for (let i = 0; i < 75 / DT && !es.end; i++) {

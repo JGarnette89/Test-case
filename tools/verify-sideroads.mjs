@@ -40,7 +40,7 @@ import { placeOn, middleOf, bareHold } from "../src/sim/bare.js";
 import { TRACKS, packedAt, packedUnder, oldLine, holdOf, darkOf, gaugeOf } from "../src/sim/tracks.js";
 import { lateralOf } from "../src/sim/lanechange.js";
 import { weatherOf } from "../src/game/conditions.js";
-import { newSnowTracks, PIECES } from "../src/game/three/snowtracks.js";
+import { newSnowTracks, PIECES, DEEP_T } from "../src/game/three/snowtracks.js";
 import { LANE } from "../src/map/format.js";
 import { speedSlider } from "./lib/highway-drive.mjs";
 import { CARS, DEFAULT_CAR, inputsOf } from "../src/game/cars.js";
@@ -60,7 +60,7 @@ const want = process.argv.slice(2).filter((a) => /^\d+$/.test(a)).map(Number);
 const on = (n) => want.length === 0 || want.includes(n);
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);   // [instrument]
-const PAY = { ridge: 2, trucks: 1.5, express: 1.5 }, EXTRA = { snow: 0.5, racers: 0.5, deep: 1 }, AGAIN = 0.25, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay + (EXTRA[s.extra] ?? 0), LANES = { ridge: 2, trucks: 3, express: 2 };   // [restated: sideroads.js KINDS, DRIVERS]
+const PAY = { ridge: 2, trucks: 1.5, express: 1.5, wide: 1.5 }, EXTRA = { snow: 0.5, racers: 0.5, deep: 1, rain: 0.25, heavy: 0.5, fast: 0.5 }, AGAIN = 0.25, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay + (EXTRA[s.extra] ?? 0), LANES = { ridge: 2, trucks: 3, express: 2, wide: 4 };   // [restated: sideroads.js KINDS, DRIVERS]
 const EARLY = 1000, APART = [1900, 4000];   // m: how soon a run meets its first fork, and how far apart the points where roads leave are, all the way round [Jay, 23 December: "They should be recurring throughout the run, whether the user takes the ramp or not"; the coordinator's target, every 2 to 3 km and none over about 4]
 const isSideRoad = (id) => /^lanes-1\d\d-/.test(String(id));
 const roadUnder = (w, a) => { const L = w.course.at[a.k ?? 0]?.layout, p = L?.paths?.[a.route]; return p ? String(L.legs[a.s > p.clearAt ? p.to : p.from]?.road) : ""; };
@@ -325,17 +325,20 @@ if (on(10)) {
   console.log(`     case arose: ${joins} joins`);
   check(joins >= 24 && wrong === 0 && hits === 0, "at each, every lane of both roads goes on into a lane of its own, all the highway's lanes are fed, and no two paths conflict");
   /* two ridges, an express and a truck route with their lanes in sight, and one under snow, whose drivers go slower all along it (sim/bare.js paceOf): there the traffic is held to its own pace earlier on the road */
-  const flow = [], every = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))), pick = (n, t) => every.filter(t).slice(0, n).map((q) => [q.sd, q.i, q.extra === "snow"]);
-  for (const [seed, i, snow] of [...pick(2, (q) => q.kind === "ridge" && !q.extra), ...pick(1, (q) => q.kind === "express" && !q.extra), ...pick(1, (q) => q.kind === "trucks" && !q.extra), ...pick(1, (q) => q.kind === "ridge" && q.extra === "snow")]) {
+  let snowSeen = false; const flow = [], every = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))), pick = (n, t) => every.filter(t).slice(0, n).map((q) => [q.sd, q.i, q.extra === "snow"]);
+  for (const [seed, i, snow] of [...pick(2, (q) => q.kind === "ridge" && !q.extra), ...pick(1, (q) => q.kind === "express" && !q.extra), ...pick(1, (q) => q.kind === "trucks" && !q.extra), ...pick(5, (q) => q.kind === "ridge" && q.extra === "snow" && q.i > 0)]) {
+    if (snow && snowSeen) continue;
     const pace = [[], []];
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), pol = swimmer(), post = { ridge: 80, trucks: 100, express: 120 }[kind], len = es.lay.sides[i].length;
     es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: 20, off: 0, v: 28, psi: 0 } };
     let slow = 0, n = 0, at0 = null, off = null;
     for (let t = 0; t < 190 && !es.end && !(off != null && t - off > 15); t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && at0 == null) at0 = es.dist; if (es.sec < 100 && at0 != null && off == null) off = t; if (at0 != null && es.dist - at0 > len - 1000) { n++; if (es.me.v * 3.6 < 0.75 * post) slow++; }
       if (snow && es.sec >= 100 && at0 != null && es.dist - at0 > 300 && Math.round(t * 20) % 20 === 0) for (const a of es.world.actors) if (!a.player && !a.crash && String(roadUnder(es.world, a)).startsWith(`lanes-10${i}-`) && Math.abs(a.s - es.me.s) < 200) pace[es.dist - at0 > len - 1000 ? 1 : 0].push(a.v); }
-    if (snow) { const m = (v) => v.reduce((x, y) => x + y, 0) / (v.length || 1); console.log(`     case arose: on the snow, ${pace[0].length} and ${pace[1].length} looks at the traffic, ${(m(pace[0]) * 3.6).toFixed(0)} km/h and then ${(m(pace[1]) * 3.6).toFixed(0)} in the last kilometre`); check(pace[0].length > 50 && pace[1].length > 50 && m(pace[1]) > 0.85 * m(pace[0]), "on a snow road the traffic keeps its pace to the join"); continue; }
+    if (snow && off == null) continue;   // it swam past its exit, or crashed before the join: the next one
+    if (snow) { snowSeen = true; const m = (v) => v.reduce((x, y) => x + y, 0) / (v.length || 1); console.log(`     case arose: on the snow, ${pace[0].length} and ${pace[1].length} looks at the traffic, ${(m(pace[0]) * 3.6).toFixed(0)} km/h and then ${(m(pace[1]) * 3.6).toFixed(0)} in the last kilometre`); check(pace[0].length > 50 && pace[1].length > 50 && m(pace[1]) > 0.85 * m(pace[0]), "on a snow road the traffic keeps its pace to the join"); continue; }
     flow.push({ seed, kind, n, slow: slow / (n || 1), end: es.end?.why ?? null });
   }
+  check(snowSeen, "a snow road was driven");
   console.log(`     case arose: ${flow.map((r) => `${r.kind} ${(r.n * DT).toFixed(0)} s, ${(100 * r.slow).toFixed(0)}% of it slow${r.end ? ` (${r.end})` : ""}`).join("; ")}`);
   check(flow.filter((r) => r.n * DT > 25).length >= 2 && flow.every((r) => r.slow <= 0.15), "through the last kilometre and the join at wave 6, a driver is hardly ever under three quarters of the limit");
 }
@@ -345,8 +348,8 @@ if (on(11)) {
   const lays = SEEDS.map((s) => [s, layoutOf(s, { sides: true })]), find = (t) => { for (const [s, l] of lays) { const i = l.sides.findIndex(t); if (i >= 0) return [s, i]; } return null; };
   const enter = (seed, i, o = {}) => { const es = newEndless(seed, { sections: true, vary: true, sides: true, car: DEFAULT_CAR, race: true, cond: { time: "day", season: "summer", weather: "clear" }, ...o }), f = forkOf(es.world.course, `lanes-10${i}-0`); return { ...es, me: { ...es.me, k: f.k, route: f.route, s: f.p.stopAt - 60, off: 0, v: 28, psi: 0 } }; };
   /* snow: the driver of these checks steers by how far off its line it is and knows no snow, so here it steers as much more as the grip is less, as a person does; without that it runs wide in the bends of the split */
-  { const [seed, i] = find((s) => s.extra === "snow" && s.kind !== "ridge"); let es = enter(seed, i), pol = swimmer(), inAt = null, outAt = null, wx = [], after = [], before = null, first = null;
-    for (let t = 0; t < 240 && !es.end; t += DT) { const q = pol(es); es = enTick(alone(es), { ...q, steer: Math.max(-1, Math.min(1, q.steer / tame(es))) }); const side = es.sec >= 100; if (!side && inAt == null) before = es.wx?.grip ?? 1; if (side && inAt == null) { inAt = t; first = es.wx?.grip ?? 1; } if (inAt != null && side && t - inAt > 6) wx.push(es.wx.grip); if (inAt != null && !side) { outAt ??= t; if (t - outAt > 7) { after.push(es.wx.grip); if (after.length > 20) break; } } }
+  { const [seed, i] = find((s) => s.extra === "snow" && s.kind !== "ridge"); let es = enter(seed, i), pol = swimmer(), inAt = null, outAt = null, back = false, wx = [], after = [], before = null, first = null;
+    for (let t = 0; t < 240 && !es.end; t += DT) { const q = pol(es); es = enTick(alone(es), { ...q, steer: Math.max(-1, Math.min(1, q.steer / tame(es))) }); const side = es.sec >= 100; if (!side && inAt == null) before = es.wx?.grip ?? 1; if (side && inAt == null) { inAt = t; first = es.wx?.grip ?? 1; } if (side && outAt != null) { outAt = null; back = true; }   /* over the line by the join and back again, as it may */ if (inAt != null && side && t - inAt > 6  && !back) wx.push(es.wx.grip); if (inAt != null && !side) { outAt ??= t; if (t - outAt > 7) { after.push(es.wx.grip); if (after.length > 20) break; } } }
     console.log(`     case arose: seed ${seed}, ${wx.length} ticks on a snow road, ${after.length} after it`);
     check(wx.length > 400 && before === 1 && first > 0.95 && wx.every((g) => Math.abs(g - 0.6) < 1e-9) && after.length > 0 && after.every((g) => g === 1), "it snows on a snow road only: the grip goes from 1 to 0.6 over a few seconds, and is back after it"); }
   /* a street racer */
@@ -390,11 +393,11 @@ if (on(12)) {
 if (on(13)) {
   console.log("13. THE NAMES");
   /* what each word promises [restated: sideroads.js WORDS], held against the road as drawn */
-  const steepest = (s) => s.up, HAS = [[/^(Blizzard|Whiteout|Frozen|Icy) /, (s) => s.extra === "snow"], [/^(Racer|Rival|Outlaw|Showdown) /, (s) => s.extra === "racers"], [/^(Deep Snow|Snowdrift|Buried|Snowed In) /, (s) => s.extra === "deep"], [/^(Steep|Sheer|Towering) /, (s) => s.kind === "ridge" && steepest(s) >= 0.073], [/^(Winding|Twisty|Crooked) /, (s) => s.kind === "ridge" && steepest(s) < 0.077], [/^(Rolling|Hilly) /, (s) => s.kind !== "ridge" && steepest(s) >= 0.053], [/^(Heavy|Loaded|Big Rig) /, (s) => s.kind === "trucks"], [/^(Fast|Open|Full Speed) /, (s) => s.kind === "express"],
-    [/ (Ridge|Summit|Peak) /, (s) => s.kind === "ridge"], [/ (Truck|Freight|Cargo) /, (s) => s.kind === "trucks"], [/ (Express|Freeway) /, (s) => s.kind === "express"], [/ (Chaos|Gamble|Mayhem|Scramble)$/, (s) => s.drivers === "bad"], [/ (Drive|Cruise|Stroll)$/, (s) => s.drivers === "good"]];
+  const steepest = (s) => s.up, HAS = [[/^(Blizzard|Whiteout|Frozen|Icy) /, (s) => s.extra === "snow"], [/^(Racer|Rival|Outlaw|Showdown) /, (s) => s.extra === "racers"], [/^(Deep Snow|Snowdrift|Buried|Snowed In) /, (s) => s.extra === "deep"], [/^(Rainy|Wet|Drizzle) /, (s) => s.extra === "rain"], [/^(Downpour|Stormy|Flooded) /, (s) => s.extra === "heavy"], [/^(Rushing|Flying|Hurried) /, (s) => s.extra === "fast"], [/^(Steep|Sheer|Towering) /, (s) => s.kind === "ridge" && steepest(s) >= 0.073], [/^(Winding|Twisty|Crooked) /, (s) => s.kind === "ridge" && steepest(s) < 0.077], [/^(Rolling|Hilly) /, (s) => s.kind !== "ridge" && steepest(s) >= 0.053], [/^(Heavy|Loaded|Big Rig) /, (s) => s.kind === "trucks"], [/^(Fast|Open|Full Speed) /, (s) => s.kind === "express" || s.kind === "wide"],
+    [/ (Ridge|Summit|Peak) /, (s) => s.kind === "ridge"], [/ (Truck|Freight|Cargo) /, (s) => s.kind === "trucks"], [/ (Express|Freeway) /, (s) => s.kind === "express"], [/ (Speedway|Strip) /, (s) => s.kind === "wide"], [/ (Chaos|Gamble|Mayhem|Scramble)$/, (s) => s.drivers === "bad"], [/ (Drive|Cruise|Stroll)$/, (s) => s.drivers === "good"]];
   const lays = SEEDS.map((s) => layoutOf(s, { sides: true })), all = lays.flatMap((l) => { const m = sectionsLoop(l); return l.sides.map((s, i) => { const P = m.roads.find((r) => r.id === `lanes-10${i}-0`).points, at = [0]; for (let k = 1; k < P.length; k++) at.push(at[k - 1] + Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y)); return { ...s, up: Math.max(...P.slice(6).map((p, k) => Math.abs(p.z - P[k].z) / (at[k + 6] - at[k]))) }; }); }), seen = HAS.map(() => 0);
   let wrong = "";
-  for (const s of all) { let n = 0; HAS.forEach(([re, is], i) => { if (re.test(s.name)) { n++; seen[i]++; if (!is(s)) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; } }); if (n !== 3 || (s.extra === "snow") !== HAS[0][0].test(s.name) || (s.extra === "racers") !== HAS[1][0].test(s.name) || (s.extra === "deep") !== HAS[2][0].test(s.name)) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; }
+  for (const s of all) { let n = 0; HAS.forEach(([re, is], i) => { if (re.test(s.name)) { n++; seen[i]++; if (!is(s)) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; } }); if (n !== 3 || (s.extra === "snow") !== HAS[0][0].test(s.name) || (s.extra === "racers") !== HAS[1][0].test(s.name) || ["snow", "racers", "deep", "rain", "heavy", "fast"].some((x, i) => i > 1 && (s.extra === x) !== HAS[i][0].test(s.name))) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; }
   console.log(`     case arose: ${all.length} roads, ${new Set(all.map((s) => s.name)).size} names, like ${lays[0].sides.map((s) => s.name).join(", ")}; the least used kind of word ${Math.min(...seen)} times`);
   check(!wrong && Math.min(...seen) > 0, `every name says what is on its road: what stands out, the kind, who drives there${wrong ? ` (${wrong})` : ""}`);
   check(all.every((s) => s.name.length <= 21) && lays.every((l) => new Set(l.sides.map((s) => s.name)).size === l.sides.length), "short enough to read (21 letters at most), and no two of a lap the same");
@@ -422,7 +425,7 @@ if (on(14)) {
     mem.e = Math.max(-2, Math.min(2, (mem.e ?? 0) + me.off * DT));
     return { steer: Math.max(-1, Math.min(1, ((bend * v) / top - (me.off * 0.49 + mem.e * 0.1) / (top * v) - (((me.psi ?? 0) - (es.slip ?? 0)) * 1.26) / top) / tame(es))), slider: speedSlider(me, es.world, 0.85, 85 / 3.6, CARS[DEFAULT_CAR]), signal: null };
   };
-  const snowy = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => q.extra === "snow"), of = (n, d) => snowy.filter((q) => q.drivers === d).slice(0, n).map((q) => [q.sd, q.i]), tried = [...of(2, "bad"), ...of(1, "good")];
+  const snowy = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => q.extra === "snow" && q.i > 0), of = (n, d) => snowy.filter((q) => q.drivers === d).slice(0, n).map((q) => [q.sd, q.i]), tried = [...of(2, "bad"), ...of(1, "good")];
   for (const [seed, i, told] of [...tried.map((q) => [...q, true]), [...tried[0], false]]) {
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const f = forkOf(es.world.course, `lanes-10${i}-0`), roads = es.world.bare, mem = {}, last = new Map(), seen = new Set();
     if (!told) es = { ...es, world: { ...es.world, bare: undefined } };
@@ -519,7 +522,7 @@ if (on(16)) {
         for (let k = 0; k < st.spent.pieces; k++) { const o = ((n0 + k) % PIECES) * 8, x = (pos.getX(o + 2) + pos.getX(o + 3)) / 2, y = (pos.getZ(o + 2) + pos.getZ(o + 3)) / 2; near = Math.min(near, Math.hypot(x - (q.x + Math.sin(h) * g), y - (q.y - Math.cos(h) * g))); }
         stray = Math.max(stray, near); }
       n0 = (n0 + st.spent.pieces) % PIECES; most = { pieces: Math.max(most.pieces, st.spent.pieces), bytes: Math.max(most.bytes, st.spent.bytes) };
-      if (st.laid === PIECES && st.spent.pieces) { const ix = st.mesh.geometry.index, first = born.getX(ix.getX(half.start)), end = born.getX(ix.getX(half.start + half.count - 1)); order += first <= end && end === Math.fround(w.t) ? 1 : -1e9; life = Math.min(life, end - first); }
+      if (st.laid === PIECES && st.spent.pieces) { const ix = st.mesh.geometry.index, first = born.getX(ix.getX(half.start)) % DEEP_T, end = born.getX(ix.getX(half.start + half.count - 1)) % DEEP_T; order += first <= end + 0.01 && Math.abs(end - w.t) < 0.01 ? 1 : -1e9; life = Math.min(life, end - first); }
       for (const c of w.crashes ?? []) if (!/player/.test(`${c.a}${c.b}`)) crash.push(`seed ${seed} ${c.a}|${c.b}`);
       if (Math.round(t * 20) % 10) continue;
       for (const a of w.actors) { if (a.player || a.crash) continue; const at = placeOn(w, a); if (!at || at.u < 130 || at.end - at.u < 130) continue;
@@ -530,8 +533,8 @@ if (on(16)) {
   const mean = (v) => v.reduce((a, b) => a + b, 0) / (v.length || 1);
   console.log(`     case arose: ${made} pieces of track laid on three roads, ${mineN} of them yours; ${sound.length} looks at sound drivers, ${poorOut.length} at poor ones`);
   check(made > 5000 && mineN > 500 && stray < 0.03, `every vehicle leaves a pair of tracks where its own wheels went (within ${(100 * stray).toFixed(0)} cm), yours too`);
-  { const st = newSnowTracks(new THREE.Scene()), sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader }; st.mesh.material.onBeforeCompile(sh); const v = sh.vertexShader;
-    check(/attribute float born;/.test(v) && /#include <color_vertex>[\s\S]*vColor\.rgb = mix\(mix\(snowC, deepC, inDeep\), vColor\.rgb/.test(v) && sh.uniforms.tNow && sh.uniforms.snowC && sh.uniforms.deepC && st.mesh.material.transparent === false && st.mesh.material.depthWrite === false && st.mesh.renderOrder > 0, "and they fade back to snow as they fill, in every look"); st.dispose(); }
+  { const st = newSnowTracks(new THREE.Scene()), sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; st.mesh.material.onBeforeCompile(sh); const v = sh.vertexShader;
+    check(/attribute float born;/.test(v) && /#include <color_vertex>[\s\S]*vColor\.rgb = mix\(mix\(snowC, deepC, inDeep\), vColor\.rgb/.test(v) && sh.uniforms.tNow && sh.uniforms.snowC && sh.uniforms.deepC && st.mesh.material.blendDstAlpha === THREE.OneFactor && st.mesh.material.blendSrcAlpha === THREE.ZeroFactor && st.mesh.material.depthWrite === false && st.mesh.renderOrder < 0, "and they fade back to snow as they fill, in every look"); st.dispose(); }
   check(order > 100, "drawn oldest to newest, so a later track lies over an earlier one and none flickers");
   check(most.pieces <= 40 && most.bytes <= 9000 && life > 10, `the picture costs one draw, at most ${most.pieces} new pieces a frame (${(most.bytes / 1024).toFixed(1)} KB sent), whatever the run; the busiest road's last ${life.toFixed(0)} s are kept`);
   check(sound.length > 200 && mean(sound) > mean(road) + 0.1, `drivers who read the road well keep to the tracks: packed ${mean(sound).toFixed(2)} under them, ${mean(road).toFixed(2)} to either side`);
@@ -611,6 +614,31 @@ if (on(18)) {
   const mean = v.reduce((a, b) => a + b, 0) / (v.length || 1);
   console.log(`     case arose: ${v.length} looks at the traffic on three deep snow roads, ${out} cars seen to leave one`);
   check(v.length > 200 && mean > 38 && still < 0.03 * v.length && crash.length === 0, `the traffic gets through at ${mean.toFixed(0)} km/h on average, standing still ${(100 * still / (v.length || 1)).toFixed(1)}% of the time, and nobody crashes${crash.length ? `: ${crash.slice(0, 3).join("; ")}` : ""}`);
+}
+
+if (on(19)) {
+  console.log("19. THE WIDE ROAD (Jay, 23 December: \"Can the off ramp ever lead to a 4+ lane option? We could have a high speed drivers modifier added here\")");
+  const lays = SEEDS.map((sd) => layoutOf(sd, { sides: true })), all = lays.flatMap((l, n) => l.sides.map((q, i) => ({ sd: SEEDS[n], i, ...q }))), wide = all.filter((q) => q.kind === "wide");
+  console.log(`     case arose: ${wide.length} wide roads on ${lays.length} laps, ${["fast", "racers", "snow", "deep", "rain", "heavy"].map((x) => `${wide.filter((q) => q.extra === x).length} ${x}`).join(", ")}`);
+  check(lays.every((l) => l.sides.some((q) => q.kind === "wide")) && wide.every((q) => q.exits === 1) && all.every((q) => q.extra !== "fast" || q.kind === "wide") && wide.some((q) => q.extra === "fast") && wide.some((q) => q.extra === "racers"), "every lap has one, always an exit of its own, and fast drivers are only there");
+  const m = sectionsLoop(lays[0]), k = lays[0].sides.findIndex((q) => q.kind === "wide"), R = m.roads.find((r) => r.id === `lanes-10${k}-0`);
+  check(R.lanes === 4 && R.speed === 130, "it has four lanes and a limit of 130 km/h");
+  const drive = ({ sd, i }) => {
+    let es = newEndless(sd, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR, cond: { time: "day", season: "summer", weather: "clear" } }); const f = forkOf(es.world.course, `lanes-10${i}-0`), pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: 125 / 3.6 }, aimOfTop: 1 }), seen = new Set(), v = [], lanes = new Set(), crash = []; let back = null, off = 0;
+    es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: Math.max(20, f.p.stopAt - 150), off: 0, v: 30, psi: 0 } };
+    for (let t = 0; t < 90 && !es.end && back == null; t += DT) {
+      es = enTick(es, pol(es)); const w = es.world; if (es.sec >= 100) off = t; if (es.sec < 100 && v.length > 50 && t - off > 1) back = es.world.weather?.pace ?? 1;
+      for (const c of w.crashes ?? []) { const id = `${c.a}|${c.b}`; if (!seen.has(id) && !/player/.test(id)) crash.push(`seed ${sd} ${t.toFixed(0)} s ${id}`); seen.add(id); }
+      if (Math.round(t * 20) % 20 || es.sec < 100 || t < 12) continue;
+      for (const a of w.actors) if (!a.player && !a.crash && roadUnder(w, a) === `lanes-10${i}-0`) { v.push(a.v * 3.6); const L = w.course.at[a.k].layout, p = L.paths[a.route]; lanes.add(L.legs[a.s > p.clearAt ? p.to : p.from].lane); }
+    }
+    return { v: v.reduce((a, b) => a + b, 0) / (v.length || 1), n: v.length, lanes: lanes.size, crash, end: es.end?.why ?? null, back };
+  };
+  const calm = wide.filter((q) => !q.extra).slice(0, 2).map(drive), fast = wide.filter((q) => q.extra === "fast").slice(0, 2).map(drive), mean = (xs) => xs.reduce((a, r) => a + r.v * r.n, 0) / xs.reduce((a, r) => a + r.n, 0);
+  console.log(`     case arose: ${[...calm, ...fast].reduce((a, r) => a + r.n, 0)} looks at the traffic on four of them: ${mean(calm).toFixed(0)} km/h, and ${mean(fast).toFixed(0)} with fast drivers`);
+  check([...calm, ...fast].every((r) => r.n > 60 && r.lanes === 4 && !r.crash.length), `traffic drives in all four lanes and nobody crashes${[...calm, ...fast].flatMap((r) => r.crash).slice(0, 2).join("; ")}`);
+  check(mean(calm) > 85 && mean(fast) > mean(calm) + 10, "it is a fast road, and faster still with fast drivers");
+  check(fast.some((r) => r.back != null) && [...calm, ...fast].every((r) => r.back == null || r.back === 1), "and the highway's traffic is its own again after it");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

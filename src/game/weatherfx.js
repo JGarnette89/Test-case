@@ -6,9 +6,11 @@
    middle of the screen faster the faster it goes, and a drop is drawn as the streak it makes in FX.streak s. FROM ABOVE (the top-down camera) they drift down the screen.
    In the Night Raster look each flake is a square of the look's own pixels, on its grid. Picture only: nothing here is read by the sim. Every number [invented, for Jay].
    ===================================================================== */
+import { isWet } from "./conditions.js";
 export const FX = Object.freeze({
   snow: Object.freeze({ n: 260, fall: 1.3, drift: 0.8, size: 0.05, colour: "rgba(244,248,255,0.9)" }),
   rain: Object.freeze({ n: 240, fall: 11, drift: 0, size: 0.012, colour: "rgba(196,210,232,0.5)" }),
+  heavy: Object.freeze({ n: 620, fall: 13, drift: 0, size: 0.014, colour: "rgba(196,210,232,0.55)" }),
   box: Object.freeze({ x: 14, top: -7, ground: 3, near: 0.8, far: 45 }),   // m: half the box's width, its top and the ground (below the camera's eye), and its depth ahead
   streak: 0.05,                                                              // s of a drop's travel its streak shows
   focal: 0.95,                                                               // of the screen's height: the perspective's focal length, near the low camera's own 72 degree field
@@ -47,7 +49,7 @@ export function stepWeatherFx(fx, dt, v = 0) {
    `amount` (0 to 1): the share of the flakes or drops drawn, so a weather coming in or going out during a run (conditions.js skyAt) thickens or thins; 1, all of them, as before. */
 export function drawWeatherFx(ctx, fx, size, { low = true, px = 0, v = 0, amount = 1 } = {}) {
   if (!fx || !(amount > 0)) return;
-  const { F, p } = fx, B = FX.box, rain = fx.weather === "rain", upTo = Math.round(Math.min(1, amount) * F.n) * 4;
+  const { F, p } = fx, B = FX.box, rain = isWet(fx.weather), upTo = Math.round(Math.min(1, amount) * F.n) * 4;
   const f = size.h * FX.focal, cx = size.w / 2, cy = size.h * FX.horizon;
   const snap = (q) => (px ? Math.round(q / px) * px : q);
   ctx.save();

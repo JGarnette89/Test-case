@@ -1,13 +1,14 @@
 /* THE SAME THUMB ON ONE ROAD, for the checks that compare what is under the car (verify-sideroads.mjs 17 and 18, verify-tires.mjs): the player's car alone on side road `i` of lap `sd` at a held speed. The road can be `clear`, `worn` (tracks all over it),
-   `loose` (none), `deep-worn` or `deep`, and the car on a set of `tires`. */
+   `loose` (none), `deep-worn` or `deep`, or with its lanes in sight under `rain`, `heavy` rain or the `slush` of snow on a highway, and the car on a set of `tires`. */
 import { newEndless, enTick } from "../../src/game/endless.js";
 import { CARS, DEFAULT_CAR } from "../../src/game/cars.js";
 import { onTires } from "../../src/game/tires.js";
+import { weatherOf } from "../../src/game/conditions.js";
 import { layoutOf } from "../../src/game/sections.js";
 import { poseOnGraph } from "../../src/sim/graph.js";
 import { LANE } from "../../src/map/format.js";
 
-const DT = 0.05;
+const DT = 0.05, DRY = { clear: "clear", rain: "rain", heavy: "heavy", slush: "snow" };
 /* A side road's way in: the node and route by which the loop's first lane for it gets there. */
 const wayIn = (course, road) => { for (let k = 0; k < course.at.length; k++) for (const [route, p] of Object.entries(course.at[k]?.layout?.paths ?? {})) if (course.at[k].layout.legs[p.to].road === road) return { k, route, p }; return null; };
 export const roadLike = (seeds, t) => { for (const sd of seeds) { const i = layoutOf(sd, { sides: true }).sides.findIndex(t); if (i >= 0) return { sd, i }; } return null; };
@@ -17,7 +18,7 @@ export function thumbOn({ sd, i }) {
   /* a thumb that sees 0.2 s late and moves a quarter of the way a tick at most: from 1.6 m left of the lane's middle to 1.6 m right of it, and there; or off the screen. The same hand on every road and every set of tires */
   const drive = (kind, kmh, thumb = true, tires = null, { id = DEFAULT_CAR, slider = 0, hands = null } = {}) => {   // `id` another car, `hands(t)` a set steer in the thumb's place
     const car = CARS[id], V = kmh / 3.6, tracks = { [road]: rows(kind.endsWith("worn") ? 0.8 : 0) }, q = [];
-    const only = (e) => ({ ...e, world: { ...e.world, target: 0, bare: kind === "clear" ? undefined : e.world.bare, deep: kind.startsWith("deep") ? [road] : undefined, tracks, actors: e.world.actors.filter((a) => a.player) }, ...(kind === "clear" ? { wx: null, sky: null } : {}) });
+    const only = (e) => ({ ...e, world: { ...e.world, target: 0, bare: DRY[kind] ? undefined : e.world.bare, deep: kind.startsWith("deep") ? [road] : undefined, tracks, actors: e.world.actors.filter((a) => a.player) }, ...(DRY[kind] ? { wx: weatherOf(DRY[kind]), sky: null } : {}) });
     let es = newEndless(sd, { sections: true, vary: true, sides: true, car: id, ...(tires ? { spec: onTires(car, tires) } : {}), cond: { time: "day", season: "winter", weather: "clear" } }); const f = wayIn(es.world.course, road), start = thumb ? -1.6 : 0;
     es = only({ ...es, me: { ...es.me, k: f.k, route: f.route, s: f.p.clearAt + 150 } });
     const lane = (e) => { const L = e.world.course.at[e.me.k].layout, p = L.paths[e.me.route], g = L.legs[e.me.s > p.clearAt ? p.to : p.from]; return (g.pos ?? g.lane) * LANE; };

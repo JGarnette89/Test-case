@@ -28,8 +28,8 @@ export const tireOn = (tires, weather = null) => weatherOf(weather)[cleanTires(t
 /* `share`, a dry road's grip or braking as the weather or the snow under the car leaves it, for a set of tires. */
 export const onRoad = (tires, share, weather = null) => Math.min(share * tireOn(tires, weather), tireOn(tires, "clear"));
 export const SLIDE = 1.5;   // [invented, for Jay]
-/* How much of the all-seasons' slide and tug a set has on snow: under 1 for a set that holds there. */
-export const slideOf = (tires) => tireOn(tires, "snow") ** -SLIDE;
+/* How much of the all-seasons' slide and tug a set has on snow, or in another weather that slides: under 1 for a set that holds there. */
+export const slideOf = (tires, weather = "snow") => tireOn(tires, weather) ** -SLIDE;
 
 /* A ROAD FOR THESE TIRES: 1 where the set is at its best, -1 where it is at its worst, 0 for the all-seasons, which have neither. `snow`: whether the road is under snow. */
 export const fitOf = (tires, snow) => { const t = cleanTires(tires); return t === "all" ? 0 : (t === "winter") === !!snow ? 1 : -1; };

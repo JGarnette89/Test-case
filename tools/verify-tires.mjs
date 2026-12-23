@@ -76,6 +76,8 @@ if (on(4)) {
   const kept = P.cleanParts(JSON.parse(JSON.stringify(moved))), bad = P.cleanParts({ owned: [{ uid: 1, part: "turbo" }], fitted: { wagon: { tires: 1 } }, next: 2 });
   check(JSON.stringify(kept) === JSON.stringify(moved) && !bad.fitted.wagon, "a saved set is read back as it was, and nothing else can sit where the tires go");
   const src = readFileSync("src/game/Game.jsx", "utf8");
+  const roads = [...src.matchAll(/\["(Snow|Rain)", roadOf\(\{ seed: (\d+)/g)].filter((m) => src.lastIndexOf("TIRE_ROADS", m.index) > src.lastIndexOf("COMPARE_ROADS", m.index)).map((m) => [m[1], layoutOf(+m[2], { sides: true }).sides.slice(0, 2).map((q) => q.extra).sort().join()]);
+  check(roads.length === 2 && roads[0][1] === "deep,snow" && roads[1][1] === "heavy,rain", `the comparison's roads have the exits it says (${roads.map((r) => r.join(": ")).join("; ")})`);
   check(/<TireRack id=\{id\}/.test(src) && /PART_SLOTS\.map\(\(slot\)/.test(src), "the garage shows the three sets, and the shop sells the two");
 }
 if (on(5)) {
@@ -83,7 +85,7 @@ if (on(5)) {
   let right = 0, wrong = 0, none = 0, bad = "";
   for (const sd of SEEDS.slice(0, 12)) { const lay = layoutOf(sd, { sides: true });
     for (const wx of [false, true]) for (const t of TIRE_IDS) lay.sides.forEach((s, i) => { if (!s.exits) return; const c = cardOf({ lay, sec: 0, u: (s.fork - 300 + LAP) % LAP, lap: LAP, tires: t, wx });
-      const roads = s.exits === 2 ? [lay.sides[i + 1], s] : [s]; c.rows.forEach((q, n) => { const snow = wx || ["snow", "deep"].includes(roads[n].extra), want = t === "all" ? null : (t === "winter") === snow ? "Right tires: " : "Wrong tires: ", has = /^(Right|Wrong) tires: /.exec(q.say)?.[0] ?? null; if (has !== want || q.say.length > 56) bad ||= `${t}: ${q.say}`; if (!has) none++; else if (/Right/.test(has)) right++; else wrong++; }); }); }
+      const roads = s.exits === 2 ? [lay.sides[i + 1], s] : [s]; c.rows.forEach((q, n) => { const snow = ["rain", "heavy"].includes(roads[n].extra) ? false : wx || ["snow", "deep"].includes(roads[n].extra), want = t === "all" ? null : (t === "winter") === snow ? "Right tires: " : "Wrong tires: ", has = /^(Right|Wrong) tires: /.exec(q.say)?.[0] ?? null; if (has !== want || q.say.length > 56) bad ||= `${t}: ${q.say}`; if (!has) none++; else if (/Right/.test(has)) right++; else wrong++; }); }); }
   console.log(`     case arose: ${right} roads right for the tires, ${wrong} wrong, ${none} told on all-seasons, which are in between`);
   check(right > 50 && wrong > 50 && none > 50 && !bad, `each exit's card says whether the road suits the tires, and says nothing on all-seasons${bad ? ` (${bad})` : ""}`);
   check(fitOf("winter", true) === 1 && fitOf("summer", true) === -1 && fitOf("summer", false) === 1 && fitOf("all", true) === 0 && onRoad("all", 0.6, "snow") === 0.6 && tireOn("nonsense", "snow") === 1 && weatherOf("snow").winter > 1, "winters suit snow, summers everything else");
