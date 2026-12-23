@@ -147,7 +147,7 @@ if (on(5)) {
     for (let t = 0; t < 45 && !es.end; t += DT) {
       es = enTick(es, pol(es)); ticks++;
       for (const c of es.world.crashes ?? []) { const id = `${c.a}|${c.b}`; if (seen.has(id) || /player/.test(id)) continue; seen.add(id); const a = es.world.actors.find((x) => x.id === c.a); near.push(`seed ${seed} ${t.toFixed(0)} s on ${a ? roadUnder(es.world, a) : "?"}`); }
-      if (es.sec >= 100 && Math.round(t * 20) % 20 === 0) { const xs = es.world.actors.filter((a) => !a.player && isSideRoad(roadUnder(es.world, a))); (seenOn[kind] ??= []).push(xs.length); (trucks[kind] ??= []).push(xs.filter((a) => a.kind === "truck").length / Math.max(1, xs.length)); }
+      if (es.sec >= 100 && Math.round(t * 20) % 20 === 0) { const xs = es.world.actors.filter((a) => !a.player && String(roadUnder(es.world, a)).startsWith(`lanes-10${i}-`)); /* on this road, not on the other of a pair beside it */ (seenOn[kind] ??= []).push(xs.length); (trucks[kind] ??= []).push(xs.filter((a) => a.kind === "truck").length / Math.max(1, xs.length)); }
       if (t < 10) leaving = Math.max(leaving, es.world.actors.filter((a) => !a.player && isSideRoad(roadUnder(es.world, a))).length);
     }
   }
@@ -155,7 +155,8 @@ if (on(5)) {
   console.log(`     case arose: ${ticks} ticks through four forks at wave 6`);
   check(near.length === 0, `no traffic car crashes${near.length ? `: ${near.join("; ")}` : ""}`);
   check(mean(seenOn.ridge) >= 12 && mean(seenOn.trucks) >= 15, `both roads are busy (${mean(seenOn.ridge).toFixed(0)} cars on the ridge, ${mean(seenOn.trucks).toFixed(0)} on the truck route)`);
-  check(mean(trucks.trucks) > 2 * mean(trucks.ridge) && mean(trucks.trucks) > 0.25, `the truck route has the trucks (${(100 * mean(trucks.trucks)).toFixed(0)}% against ${(100 * mean(trucks.ridge)).toFixed(0)}%)`);
+  /* REVISED 23 December (the highway's own right lanes lead off): trucks keep right, so any side road now gets the trucks that were in those lanes, and it was twice the ridge's share; the truck route still has half again as many, and far more than a quarter */
+  check(mean(trucks.trucks) > 1.5 * mean(trucks.ridge) && mean(trucks.trucks) > 0.4, `the truck route has the trucks (${(100 * mean(trucks.trucks)).toFixed(0)}% against ${(100 * mean(trucks.ridge)).toFixed(0)}%)`);
 }
 
 if (on(6)) {
