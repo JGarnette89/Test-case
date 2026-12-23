@@ -206,7 +206,7 @@ The decision point is the end of an acceleration lane, or the point where a merg
 - **A frame counter** is drawn on the canvas in the low camera only (top left: median and 90th percentile of the last 90 frames, in ms), so Jay can read his phone. The game had none; the usual camera still has none.
 - **Checks:** verify-endless section 18 (`tools/lib/slice30-check.mjs`; alone: `node tools/lib/slice30-run.mjs`). The game's own loop is run in Node with a stand-in canvas and a stand-in renderer under the real stage (`createStage(canvas, { renderer })`, which the game never passes).
 
-## Places along the highway (Jay, 23 December: "fill in the surrounding area with varying environment"; BUILT, a TEST until Jay's yes)
+## Places along the highway (Jay, 23 December: "fill in the surrounding area with varying environment"; LIVE since 23 December, his "Put it live")
 
 - A drawn lap passes through five places: **city** (a raised expressway), **metro** (the 401 through the suburbs), **country** (the 401 between Windsor and London), **rural** (a back road) and **forest** (hills, rock cuts, and the road winds).
 - **Tunnels** (Jay, 23 December: "Add a tunnel first"): every lap has one or two, 300 to 520 m, through a forest's hill (`places.js` tunnelsFor, `three/tunnel.js`). Inside, the lamps light the road the same at noon and at midnight, daylight reaches in at the mouths, the car's sound echoes (`audio.js`) and no rain or snow falls. The truck has none: its camera stands higher than the roof.
