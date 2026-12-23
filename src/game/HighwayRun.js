@@ -395,7 +395,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (nrOn) { drawRasterButton(ctx, r, r.label, lit ? "lit" : on ? "armed" : "off"); continue; }
       ctx.fillStyle = lit ? AMBER : on ? "rgba(242,184,75,0.4)" : "rgba(20,22,26,0.72)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = lit ? "#1a1c20" : "#ffffff"; ctx.font = `700 15px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
+      ctx.fillStyle = lit ? "#1a1c20" : "#ffffff"; ctx.font = `700 ${r.label.length === 1 ? 24 : 15}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);   // upright the arrow alone, larger
     }
     /* LOOK LEFT, RIGHT AND BACK (glance.js): three buttons above the signals, the low camera only, lit while that way is being looked; the sides shown only while the toggle in the top left is on, BACK always (shownLooks), and never in the watch,
        where a finger turns the camera (freelook.js). */
@@ -411,6 +411,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (lowOn && watchAt == null) {
       for (const r of shownLooks(size, looksOn)) {
         const on = gl8?.kind === r.kind;
+        if (r.kind === "back") { drawMirrorButton(ctx, r, on, nrOn); continue; }   // a picture of a mirror (glance.js BACK_LABEL)
         if (nrOn) { drawRasterButton(ctx, r, r.label, on ? "lit" : "off"); continue; }
         ctx.fillStyle = on ? AMBER : "rgba(20,22,26,0.72)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
@@ -435,14 +436,15 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.fillText(`TEST DRIVE ${left} s · ${got ? `${multText(TEST_MULT)} reached` : `reach ${multText(TEST_MULT)}`}`, size.w / 2, hudRows(size).test);
     }
     /* THE GHOST'S READOUT (runghost.js gapOf): under the score and below the chain's word (which pops at 118 to 140 left of centre), ahead in green, behind in amber. */
-    const gap = best && ghostShown && !hs.end ? gapOf(best, world.t - hs.t0, hs.dist) : null;
+    const gap = best && ghostShown && !hs.end && !paused ? gapOf(best, world.t - hs.t0, hs.dist) : null;   // not while paused: the frame counter takes its place upright (layout.js counterShown)
     if (gap) {
-      const GAP_Y = hudRows(size).gap, col = gap.kind === "ahead" ? "#8fd694" : gap.kind === "behind" ? AMBER : "rgba(230,232,236,0.9)";
-      if (nrOn) { const gw = pixelWidth(gap.text, 2) + 12; ctx.fillStyle = NR.hud.panel; ctx.fillRect(Math.round((size.w - gw) / 2), GAP_Y, Math.round(gw), 22); drawPixelText(ctx, gap.text, size.w / 2, GAP_Y + 4, { px: 2, colour: gap.kind === "ahead" ? NR.hud.green : gap.kind === "behind" ? NR.hud.amber : NR.hud.ink, align: "center" }); }
+      const GAP_Y = hudRows(size).gap, gx = hudRows(size).gapX, col = gap.kind === "ahead" ? "#8fd694" : gap.kind === "behind" ? AMBER : "rgba(230,232,236,0.9)";   // gx: upright, left-aligned there (layout.js); null, centred
+      if (nrOn) { const gw = pixelWidth(gap.text, 2) + 12, bx = gx ?? (size.w - gw) / 2; ctx.fillStyle = NR.hud.panel; ctx.fillRect(Math.round(bx), GAP_Y, Math.round(gw), 22); drawPixelText(ctx, gap.text, bx + gw / 2, GAP_Y + 4, { px: 2, colour: gap.kind === "ahead" ? NR.hud.green : gap.kind === "behind" ? NR.hud.amber : NR.hud.ink, align: "center" }); }
       else {
         ctx.font = `600 13px ${FONT}`; const gw = ctx.measureText(gap.text).width + 20;
-        ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - gw) / 2, GAP_Y, gw, 24, 12); ctx.fill();
-        ctx.fillStyle = col; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(gap.text, size.w / 2, GAP_Y + 12); ctx.textBaseline = "top";
+        const bx = gx ?? (size.w - gw) / 2;
+        ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(bx, GAP_Y, gw, 22, 11); ctx.fill();
+        ctx.fillStyle = col; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(gap.text, bx + gw / 2, GAP_Y + 11); ctx.textBaseline = "top";
       }
     }
     if (lane.accel && hs.n === 0) { ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.font = `13px ${FONT}`; ctx.textBaseline = "top"; ctx.fillText("Signal, and move over when there is room.", size.w / 2, 120); }
@@ -497,6 +499,20 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
    banner in the middle of the screen; the race itself a line under the score at layout.js hudRows' race, with a dot in the challenger's own colour. */
 /* THE STEERING GAUGE (signalbuttons.js steerGaugeRect; Jay, 21 December: "a visual steer indicator ... (how far left-right)"): a panel the buttons' size with a track across it, a tick at the centre and a fill from
    the centre to the wheel's deflection, -1 full left to +1 full right (iso/controls.js), ending in a knob. Night Raster's square panel and colours with the raster look, the rounded one without. */
+/* THE MIRROR BUTTON (glance.js; Jay, 23 December: BACK "should maybe just be a picture of a rearview mirror"): the button, a rear-view mirror drawn in it (a wide rounded glass on a short stem from the top, the
+   road behind as two lines converging in the glass), and its word small under it. Lit amber while looking back. */
+function drawMirrorButton(ctx, r, on, raster) {
+  const cx = r.x + r.w / 2, gw = Math.min(r.w - 20, 52), gh = 15, gx = cx - gw / 2, gy = r.y + 11, ink = on ? "#1a1c20" : raster ? NR.hud.ink : "#ffffff";
+  if (raster) drawRasterButton(ctx, r, "", on ? "lit" : "off");
+  else { ctx.fillStyle = on ? AMBER : "rgba(20,22,26,0.72)"; ctx.strokeStyle = on ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = ink; ctx.fillRect(cx - 1.5, r.y + 5, 3, 6);   // the stem
+  ctx.fillStyle = on ? "rgba(26,28,32,0.25)" : "rgba(160,190,220,0.35)"; ctx.beginPath(); ctx.roundRect(gx, gy, gw, gh, 6); ctx.fill();   // the glass
+  ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(gx, gy, gw, gh, 6); ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - 9, gy + gh - 2); ctx.lineTo(cx - 2, gy + 4); ctx.moveTo(cx + 9, gy + gh - 2); ctx.lineTo(cx + 2, gy + 4); ctx.stroke();   // the road behind
+  if (raster) drawPixelText(ctx, r.label, cx, r.y + r.h - 13, { px: 1.5, colour: on ? NR.hud.dark : NR.hud.ink, align: "center" });
+  else { ctx.fillStyle = ink; ctx.font = `700 10px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, cx, r.y + r.h - 9); }
+}
+
 function drawSteerGauge(ctx, r, steer, raster) {
   const s = Math.max(-1, Math.min(1, steer || 0)), pad = 18, cx = r.x + r.w / 2, half = r.w / 2 - pad, cy = r.y + r.h / 2 + 6, fill = raster ? NR.hud.amber : AMBER;
   if (raster) { ctx.fillStyle = NR.hud.border; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.fillStyle = NR.hud.panel; ctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4); }

@@ -1,10 +1,10 @@
 /* =====================================================================
    THE CONTROLS, UPRIGHT AND SIDEWAYS (src/game/layout.js; Jay, 21 December: in landscape "the signal buttons can't sit where they do now, that's exactly where the player wants to control the car from", and the
    shorter landscape throttle "actually helps a lot with making quick speed changes"; he picked two tuned layouts first). What is held:
-     1. UPRIGHT: on four upright phones the horn, the look row, AGAIN and SCORE, the fast-car warning, the speed and the HUD's lines stand exactly where they stood before (the old formulas, stated here). The signals
-        (Jay, 21 December, after the first test build: "In portrait, the signal buttons should move to the mid-left of the screen, and maybe a visual steer indicator in the place of where they are now") stand at the
-        left margin centred on the height, clear of every other button, the warning, the speed and the throttle's column; the steering gauge stands exactly where they stood, and HighwayRun draws it upright in place of
-        the wheel bar.
+     1. UPRIGHT: on four upright phones the horn, BACK, AGAIN and SCORE, the speed and the score's lines stand exactly where they stood before (the old formulas, stated here); the steering gauge (Jay, 21 December:
+        "a visual steer indicator in the place of where they are now") stands exactly where the signals stood, and HighwayRun draws it upright in place of the wheel bar. The signals (Jay, 23 December, the space he
+        circled) stand right of BACK, beside it, above the horn and left of the throttle, 44 to 96 px wide, clear of every other button, the warning, the speed and the gauge; ◀ LOOK and LOOK ▶ a row above BACK, clear of
+        them; the warning clear of all of these; the ghost's readout left-aligned under the LOOK toggle, above the score, clear of the pace word (the case arose: where it stood it ran across it).
      2. THE THROTTLE: both ways up the track is at most THROTTLE_LEN px and ends 24 px above the foot; sideways on a screen 368 px tall or less it is the whole track Jay played (SLIDER_TOP to the foot's margin);
         upright on a tall phone it is shorter than the old full-height track (the case arose). The pointer reads the same ends: the track's top is full throttle, its foot full brake, its middle neutral; upright a
         touch at the right edge well above the shortened track steers and does not move the throttle; sideways a touch at the top of the track takes it.
@@ -13,12 +13,13 @@
         AGAIN and SCORE stand in the signals' row; the warning, the car anywhere across, is on the screen and clear of every button, the throttle's column, the toggle and PAUSE; on screens 340 px tall or more no
         button and no warning reaches into the score's band (on 667 x 320 the look row comes up to 120 px and is not held clear of it); the speed is under the toggle and the frame counter and clear of every button.
      4. THE SCREEN (source text): HighwayRun gives the pointer THROTTLE_LEN and draws the slider on throttleTrack; both HUDs draw the speed at speedSpot, on its panel sideways; both draw the score, the pace word, the
-        chain's word, the ghost's readout, the test drive's line and the race at hudRows; the frame counter is drawn only where counterShown; a touch asks for full screen through wantsFullscreen, once a run.
+        chain's word, the ghost's readout, the test drive's line and the race at hudRows; the frame counter is drawn only where counterShown; the ghost's readout at hudRows' gap and gapX, not while paused; BACK as a mirror; a touch asks for full screen through wantsFullscreen, once a run.
      5. SIDEWAYS HUD (the same day: the score, "LEVEL WITH BEST" and "SPEED UP" were "right where the player needs to look", and the timing line sat over the road): on every sideways screen the HUD's lines all end in the
         top half; no two that can show together share a line (the chain's word and the pace word are side by side, apart); the score panel, at the widest the game draws it, is clear of the LOOK toggle and PAUSE; the
         frame counter shows only while paused; full screen is asked for sideways only, only where the page can have it and does not already. The case arose: on phones 400 px tall or less the upright lines would reach past the top half.
    SABOTAGE (21 December): layout.js `sideways` made to answer false: section 3 failed 16 times (the buttons sat on the left 45%). The sideways warning put back above the look row: the score band line failed on 6 screens.
      Upright signals put back in the bottom row: section 1's signals line failed on all four phones (on the gauge, AGAIN and SCORE). hudRows sideways given the upright lines: 12 FAIL in sections 3 and 5.
+     23 December: the upright ghost's readout put back at 150 px, centred: its line failed on all four phones; the upright signals started at 150 px (over BACK): their placement and clearance lines failed.
    Usage: node tools/verify-layout.mjs
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -47,18 +48,29 @@ for (const size of UP) {
   const oldHorn = { x: SIGNAL_BUTTON.margin + 2 * (SIGNAL_BUTTON.w + SIGNAL_BUTTON.gap), y: rowY, w: HORN_BUTTON.w, h: HORN_BUTTON.h };
   const oldLook = [0, 1, 2].map((i) => ({ x: LOOK_BUTTON.margin + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y: size.h - LOOK_BUTTON.bottom, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h }));
   const oldWatch = [0, 1].map((i) => ({ x: SIGNAL_BUTTON.margin + i * (WATCH_BUTTON.w + SIGNAL_BUTTON.gap), y: rowY, w: WATCH_BUTTON.w, h: SIGNAL_BUTTON.h }));
-  const oldWarn = (across) => { const want = size.w / 2 + Math.max(-1, Math.min(1, across / 7)) * size.w * WARN_SHIFT, cx = Math.max(WARN_BOX.gap + WARN_BOX.w / 2, Math.min(size.w - SLIDER_W - WARN_BOX.gap - WARN_BOX.w / 2, want)); return { x: cx - WARN_BOX.w / 2, y: size.h - LOOK_BUTTON.bottom - WARN_BOX.gap - WARN_BOX.h, w: WARN_BOX.w, h: WARN_BOX.h }; };
-  const S = signalRects(size), L = lookRects(size), W = watchRects(size), sp = speedSpot(size);
+  const S = signalRects(size), L = lookRects(size), W = watchRects(size), sp = speedSpot(size), back = L.find((r) => r.kind === "back");
   const R = hudRows(size);
-  check(same(hornRect(size), oldHorn) && L.every((r, i) => same(r, oldLook[i])) && W.every((r, i) => same(r, oldWatch[i])) && ACROSS.every((a) => same(warnRect(size, a), oldWarn(a))) && sp.x === 8 && sp.y === size.h - 132 && !sp.panel
-    && R.top === 74 && R.pop === 118 && R.test === 140 && R.gap === 150 && R.pace === 164 && R.race === 180,
-    "horn, look row, AGAIN and SCORE, the warning at every place across, the speed and the HUD's lines stand where they stood");
+  check(same(hornRect(size), oldHorn) && same(back, oldLook[1]) && W.every((r, i) => same(r, oldWatch[i])) && sp.x === 8 && sp.y === size.h - 132 && !sp.panel
+    && R.top === 74 && R.pop === 118 && R.test === 140 && R.pace === 164 && R.race === 180,
+    "the horn, BACK, AGAIN and SCORE, the speed and the score's lines (all but the ghost's readout) stand where they stood");
   const g = steerGaugeRect(size), oldPair = { x: oldSig[0].x, y: rowY, w: oldSig[1].x + oldSig[1].w - oldSig[0].x, h: SIGNAL_BUTTON.h };
   check(g && same(g, oldPair), `the steering gauge stands exactly where the two signals stood (${g?.x}, ${g?.y}, ${g?.w} by ${g?.h})`);
-  const col = { x: size.w - SLIDER_W, y: 0, w: SLIDER_W, h: size.h }, spBox = { x: sp.x, y: sp.y, w: 200, h: 16 }, mid = size.h / 2;
-  const clash = S.flatMap((r) => [hornRect(size), ...L, ...W, g, col, spBox, lookToggleRect(), pauseRect(size), ...ACROSS.map((a) => warnRect(size, a))].filter((o) => overlap(r, o)).map((o) => o.kind ?? "box"));
-  check(S.every((r) => r.x === SIGNAL_BUTTON.margin || r.x === SIGNAL_BUTTON.margin + SIGNAL_BUTTON.w + SIGNAL_BUTTON.gap) && S.every((r) => Math.abs(r.y + r.h / 2 - mid) <= 1) && S.every((r) => r.w >= 44 && r.h >= 44) && clash.length === 0,
-    `the signals stand at the left, centred on the height (${S[0].y} to ${S[0].y + S[0].h} px of ${size.h}), clear of every other button, the warning, the speed, the gauge and the throttle${clash.length ? `: on ${clash.join(", ")}` : ""}`);
+  /* THE SIGNALS BESIDE BACK (Jay, 23 December, the space he circled: right of BACK, above the horn, left of the throttle). The speed's box is its widest Endless reading, "888 km/h" (130 px is wider than either HUD draws it). */
+  const col = { x: size.w - SLIDER_W, y: 0, w: SLIDER_W, h: size.h }, spBox = { x: sp.x, y: sp.y, w: 130, h: 16 }, H0 = hornRect(size);
+  const clash = S.flatMap((r) => [H0, ...L, ...W.map((w) => ({ ...w, kind: "watch" })), g, col, spBox, lookToggleRect(), pauseRect(size), ...ACROSS.map((a) => warnRect(size, a))].filter((o) => o !== r && overlap(r, o)).map((o) => o.kind ?? "box"))
+    .filter((k) => k !== "watch");   // AGAIN and SCORE are drawn only in the watch, when the signals are not
+  check(S.every((r) => r.x >= back.x + back.w + 8 && r.x + r.w <= col.x - 8 && r.y + r.h <= H0.y - 8 && r.y < back.y + back.h && r.y + r.h > back.y) && S[0].x + S[0].w <= S[1].x,
+    `the signals stand right of BACK, beside it, above the horn and left of the throttle (${S[0].x} to ${S[1].x + S[1].w} px, ${S[0].y} to ${S[0].y + S[0].h} px)`);
+  check(S.every((r) => r.w >= 44 && r.h >= 44 && r.w <= SIGNAL_BUTTON.w) && clash.length === 0, `each ${S[0].w} by ${S[0].h} px (44 to ${SIGNAL_BUTTON.w} wide), clear of every other button, the warning, the speed, the gauge and the throttle${clash.length ? `: on ${clash.join(", ")}` : ""}`);
+  const sides = L.filter((r) => r.kind !== "back"), others = [...S, H0, back, g, col, spBox, lookToggleRect(), pauseRect(size)];
+  check(sides.every((r) => r.w >= 44 && r.h >= 44 && r.y + r.h <= back.y && !others.some((o) => overlap(r, o))) && sides[0].x < sides[1].x, "◀ LOOK and LOOK ▶ stand a row above BACK, left and right, clear of the signals, the horn, the gauge, the speed and the throttle");
+  check(ACROSS.every((a) => { const r = warnRect(size, a); return r.y >= 0 && r.x >= 0 && r.x + r.w <= col.x && ![...L, ...S, H0, g].some((o) => overlap(r, o)); }), "the warning, the car anywhere across, is on the screen and clear of all three looks, the signals, the horn and the gauge");
+  /* THE GHOST'S READOUT (Jay, the same day: "Ahead of best ... it's overlapping with the flat out bonus indicator, it could be moved to" the top left, under LOOK). Its box stated from HighwayRun: 22 px tall, as wide as
+     "120 M BEHIND BEST" in 12 px pixel type and 12 px (216 px); the pace word's box, centred, 22 tall, up to 156 px; the score panel from 74 px. */
+  const gb = { x: R.gapX, y: R.gap, w: 216, h: 22 }, tg = lookToggleRect(), pace = { x: size.w / 2 - 78, y: R.pace, w: 156, h: 22 };
+  check(R.gapX === 12 && gb.y >= tg.y + tg.h && gb.y + gb.h <= R.top && !overlap(gb, pace), `the ghost's readout stands left-aligned under the LOOK toggle (${gb.x}, ${gb.y}), above the score and clear of the pace word`);
+  const oldGap = { x: size.w / 2 - 108, y: 150, w: 216, h: 22 };
+  check(overlap(oldGap, pace), "  the case arose: where it stood (150 px, centred) it ran across the pace word");
 }
 
 console.log("2. THE THROTTLE");
@@ -111,6 +123,8 @@ console.log("4. THE SCREEN (source text)");
     "HighwayRun draws the score, its wave and multiplier, the pace word, the chain's word, the test drive, the ghost's readout and the race at hudRows, with none of the old fixed heights left in the score's block");
   check(/top = hudRows\(size\)\.top;/.test(nr) && /py = hudRows\(size\)\.pace;/.test(nr), "the Night Raster HUD draws its score panel and pace word at hudRows");
   check(/if \(lowOn && counter && counterShown\(size, paused\)\)/.test(run), "the frame counter is drawn only where counterShown");
+  check(/const gap = best && ghostShown && !hs\.end && !paused \?/.test(run) && /bx = gx \?\? \(size\.w - gw\) \/ 2;[\s\S]{0,60}fillRect\(Math\.round\(bx\), GAP_Y/.test(run) && /const bx = gx \?\? \(size\.w - gw\) \/ 2;[\s\S]{0,90}roundRect\(bx, GAP_Y/.test(run), "the ghost's readout is drawn at hudRows' gap and gapX in both looks, and not while paused");
+  check(/if \(r\.kind === "back"\) \{ drawMirrorButton\(ctx, r, on, nrOn\); continue; \}/.test(run) && /function drawMirrorButton\(ctx, r, on, raster\)/.test(run), "BACK is drawn as a mirror");
   check(/if \(!askedFull && wantsFullscreen\(size, win\?\.document\)\) \{ askedFull = true; win\.document\.documentElement\.requestFullscreen\([^)]*\)\.catch\(/.test(run) && /let paused = false, pauseLeave = null, askedFull = false;/.test(run), "a touch asks for full screen through wantsFullscreen, once a run, and a refusal is caught");
   check(/const sg = steerGaugeRect\(size\);\s*if \(sg\) drawSteerGauge\(ctx, sg, ctl\.state\.steer, nrOn\); else drawWheelBar\(ctx, size, ctl\.state\.steer\);/.test(run), "upright the run draws the steering gauge, from the wheel's own deflection, in place of the wheel bar");
 }
@@ -133,7 +147,7 @@ console.log("5. SIDEWAYS HUD");
     check(!overlap(wide, lookToggleRect()) && !overlap(wide, pauseRect(size)), "the score with its multiplier and wave sign is clear of the LOOK toggle and PAUSE");
     check(!counterShown(size, false) && counterShown(size, true), "the frame counter shows only while paused");
   }
-  check(UP.every((s) => counterShown(s, false)), "upright the frame counter shows as before");
+  check(UP.every((s) => !counterShown(s, false) && counterShown(s, true)), "upright too the frame counter shows only while paused (its place is the ghost's readout's)");
   const doc = (o) => ({ fullscreenEnabled: true, fullscreenElement: null, documentElement: { requestFullscreen: () => Promise.resolve() }, ...o });
   check(wantsFullscreen({ w: 800, h: 360 }, doc()) && !wantsFullscreen({ w: 360, h: 800 }, doc()) && !wantsFullscreen({ w: 800, h: 360 }, doc({ fullscreenEnabled: false })) && !wantsFullscreen({ w: 800, h: 360 }, doc({ fullscreenElement: {} })) && !wantsFullscreen({ w: 800, h: 360 }, null),
     "full screen is asked for sideways only, where the page can have it and does not already");

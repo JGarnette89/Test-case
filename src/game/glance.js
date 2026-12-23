@@ -16,7 +16,7 @@ import { signalRowY } from "./signalbuttons.js";
 export const YAW = Object.freeze({ left: -75, right: 75, back: 180 });   // degrees from the car's heading
 export const TAU = 0.1;           // s: the turn's time constant (95% of the way in 0.3 s)
 export const TAP_MS = 300;        // ms: a press shorter than this is a tap
-export const TAP_HOLD_S = 1.5;    // s: how long a tap keeps the camera turned
+export const TAP_HOLD_S = 0.5;    // s: how long a tap keeps the camera turned (1.5 until 23 December; Jay: "the look back button feels sticky, you end up looking backwards much longer than you may want to (usually extremely brief)")
 export const SIDE_BACK = 10;      // m: the camera's distance from the car at most, looking to the side
 
 /* THE BUTTONS: one row above the signal buttons (signalbuttons.js), clear of the speed readout between them, at the same left margin. At 360 px wide the row ends at 272 px; the throttle slider's track starts at 296. */
@@ -31,17 +31,25 @@ export const WARN_SHIFT = 0.22;
 export const WARN_LEAN = 30;   // px [invented]
 const lookRowW = 3 * LOOK_BUTTON.w + 2 * LOOK_BUTTON.gap;
 export const lookRowY = (size) => (sideways(size) ? signalRowY(size) - CLUSTER.rowGap - LOOK_BUTTON.h : size.h - LOOK_BUTTON.bottom);
+/* UPRIGHT SIDE LOOKS (23 December, the signals moved in beside BACK, where LOOK ▶ stood): ◀ LOOK and LOOK ▶ stand one row up, ◀ LOOK at the left margin and LOOK ▶ over the signals, against the throttle's side;
+   BACK keeps its place. The warning stands above that row, so it is clear of them whether the toggle is on or off. */
+export const sideRowY = (size) => size.h - LOOK_BUTTON.bottom - LOOK_BUTTON.gap - LOOK_BUTTON.h;
 export const warnRect = (size, across) => {
-  const lean = Math.max(-1, Math.min(1, across / 7)), y = lookRowY(size) - WARN_BOX.gap - WARN_BOX.h;
+  const lean = Math.max(-1, Math.min(1, across / 7)), y = sideRowY(size) - WARN_BOX.gap - WARN_BOX.h;
   if (sideways(size)) { const cx = clusterRight(size) - lookRowW - WARN_BOX.gap - WARN_LEAN - WARN_BOX.w / 2 + lean * WARN_LEAN; return { kind: "warn", x: cx - WARN_BOX.w / 2, y: lookRowY(size), w: WARN_BOX.w, h: WARN_BOX.h, cx }; }
   const want = size.w / 2 + lean * size.w * WARN_SHIFT;
   /* ...and never onto the throttle slider's track at the right edge (iso/controls.js SLIDER_W) or off the left. */
   const cx = Math.max(WARN_BOX.gap + WARN_BOX.w / 2, Math.min(size.w - SLIDER_W - WARN_BOX.gap - WARN_BOX.w / 2, want));
   return { kind: "warn", x: cx - WARN_BOX.w / 2, y, w: WARN_BOX.w, h: WARN_BOX.h, cx };
 };
+/* BACK's label (Jay, 23 December: "it should maybe just be a picture of a rearview mirror, the word 'back' itself isnt very clear upon first discovery"): HighwayRun draws a mirror with this word small under it. */
+export const BACK_LABEL = "MIRROR";
 export const lookRects = (size) => {
   const x0 = sideways(size) ? clusterRight(size) - lookRowW : LOOK_BUTTON.margin, y = lookRowY(size);
-  return [["left", "◀ LOOK"], ["back", "BACK"], ["right", "LOOK ▶"]].map(([kind, label], i) => ({ kind, label, x: x0 + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h }));
+  const row = [["left", "◀ LOOK"], ["back", BACK_LABEL], ["right", "LOOK ▶"]].map(([kind, label], i) => ({ kind, label, x: x0 + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h }));
+  if (sideways(size)) return row;
+  const up = sideRowY(size);
+  return [{ ...row[0], y: up }, row[1], { ...row[2], x: size.w - SLIDER_W - CLUSTER.rowGap - LOOK_BUTTON.w, y: up }];
 };
 export const LOOK_KEYS = Object.freeze({ z: "left", x: "back", c: "right" });
 
