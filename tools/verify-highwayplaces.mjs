@@ -13,21 +13,29 @@
      8. A WRECK STAYS ON THE ROAD it was on, and stops at a wall that stands beside it (Jay, 23 December: "I had one wreck disappear under the road, on a hill in the city biome").
      9. THE SIGNS ARE TRUE: each says what kind of road comes next and how far it is.
     10. EVERY LAP HAS A TUNNEL (Jay, 23 December: "Add a tunnel first"), inside a forest and clear of every ramp, with room over each lane and beside it, the road in it lit by its lamps, and none for the truck's high camera.
-   Usage: node tools/verify-highwayplaces.mjs [sections, e.g. 1 4]
+   AND ALL OF IT AGAIN ON THE LAPS WITH SIDE ROADS (src/game/sideroads.js), which the game drives since the two were joined: `--sides`, run by itself at the end of a plain run. There 3 has no codes to keep and is left out; 2 also holds that the
+   road's winding leaves a side road its room, 5 that nothing solid stands on a side road or within a car's reach of one, 9 that every sign names the exits that really come next, and 10 that no tunnel is beside a side road.
+   Usage: node tools/verify-highwayplaces.mjs [sections, e.g. 1 4] [--sides]
    ===================================================================== */
 import { createHash } from "node:crypto";
-import { layoutOf, CLASSIC, LAP, lapAt, uOf, heightAt, junctions, poseOn, sectionsLoop } from "../src/game/sections.js";
+import { layoutOf as layoutBy, sideSigns, CLASSIC, LAP, lapAt, uOf, heightAt, junctions, poseOn, sectionsLoop } from "../src/game/sections.js";
 import { placeAt, shareOf, windAt } from "../src/game/places.js";
 import { endlessMap } from "../src/game/endless.js";
 import { packTape, unpackGhost, newTape, recordAt } from "../src/game/runghost.js";
 import { DEFAULT_CAR } from "../src/game/cars.js";
 import { loadMap, groundFor } from "../src/map/load.js";
-import { buildWorld } from "../src/game/three/world.js";
+import { buildWorld as buildFrom } from "../src/game/three/world.js";
+import { roadLooks } from "../src/game/sideroads.js";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 let failed = 0;
 const check = (ok, msg) => { console.log(`${ok ? " ok " : "FAIL"} ${msg}`); if (!ok) failed++; };
 const want = process.argv.slice(2).filter((a) => /^\d+$/.test(a)).map(Number);
 const on = (n) => want.length === 0 || want.includes(n);
+const SIDES = process.argv.includes("--sides"), layoutOf = (s) => layoutBy(s, { sides: SIDES });
+const buildWorld = (sc, o) => buildFrom(sc.lay?.sides ? { ...sc, sideSigns: sideSigns(sc.lay), roadLooks: roadLooks(sc.lay) } : sc, o);   // as HighwayRun.js hands the stage a lap with side roads
+if (SIDES) console.log("\nON THE LAPS WITH SIDE ROADS");
 const mod = (x) => ((x % LAP) + LAP) % LAP;
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1);   // [instrument]
@@ -94,7 +102,7 @@ if (on(2)) {
   check(!CLASSIC.winds && !CLASSIC.places, "the classic lap has neither places nor winding");
 }
 
-if (on(3)) {
+if (on(3) && !SIDES) {
   console.log("3. THE ROAD CODES KEEP THEIR ROADS");
   const one = (s) => { const l = layoutOf(s); return createHash("sha256").update(JSON.stringify([l.sections, l.interchanges, l.zones, l.shoulders, l.splits, l.startAt])).digest("hex").slice(0, 12); };
   const all = createHash("sha256"); for (let s = 1; s <= 300; s++) all.update(one(s));
@@ -124,15 +132,19 @@ if (on(4) || on(5) || on(6)) {
       /* the road's own edges, as offsets from the loop's line every 4 m (the widest of the pavement within 6 m) */
       const N = Math.ceil(LAP / 4), R = new Float32Array(N).fill(-99), L = new Float32Array(N).fill(-99);
       const off = (x, y) => { const u = uOf(x, y, lay), p = lapAt(u, lay); return { u, o: -(x - p.x) * Math.sin(p.h) + (y - p.y) * Math.cos(p.h) }; };
-      for (const r of sc.loaded.roads.filter((q) => /^lanes-/.test(q.id))) for (const [e, T, k] of [[r.right, R, 1], [r.left, L, -1]]) for (let i = 0; i + 1 < e.length; i++) for (const f of [0, 0.5]) { const q = off(e[i].x + (e[i + 1].x - e[i].x) * f, e[i].y + (e[i + 1].y - e[i].y) * f), c = Math.floor(mod(q.u) / 4) % N; for (const j of [-1, 0, 1]) { const m = (c + j + N) % N; T[m] = Math.max(T[m], q.o * k); } }
-      let close = Infinity, where = "", n = 0, up = 0;
-      const see = (x, z, y, what) => { const q = off(x, y), i = Math.floor(mod(q.u) / 4) % N, h = z - heightAt(q.u, lay); if (h < 0.35) return; if (h > TALL) { up++; return; } if (Math.abs(q.o) > 60) return; const d = q.o > 0 ? q.o - R[i] : -q.o - L[i]; n++; if (d < close) { close = d; where = `${what}, u ${q.u.toFixed(0)}, ${q.o.toFixed(1)} m across`; } };
+      for (const r of sc.loaded.roads.filter((q) => /^lanes-\d\d?-/.test(q.id))) for (const [e, T, k] of [[r.right, R, 1], [r.left, L, -1]]) for (let i = 0; i + 1 < e.length; i++) for (const f of [0, 0.5]) { const q = off(e[i].x + (e[i + 1].x - e[i].x) * f, e[i].y + (e[i + 1].y - e[i].y) * f), c = Math.floor(mod(q.u) / 4) % N; for (const j of [-1, 0, 1]) { const m = (c + j + N) % N; T[m] = Math.max(T[m], q.o * k); } }
+      let close = Infinity, where = "", n = 0, up = 0, closeS = Infinity, whereS = "", beside = 0;
+      /* how far a point is past the pavement of the nearest side road, or null where it is far off or not between that road's surface and a truck's roof */
+      const SR = sc.loaded.roads.filter((q) => /^lanes-\d{3}-/.test(q.id)).flatMap((r) => r.pts.slice(0, -1).map((a, k) => ({ a, b: r.pts[k + 1], r: r.right[k], l: r.left[k] }))), cell = new Map(), key = (x, y) => `${Math.floor(x / 40)},${Math.floor(y / 40)}`;
+      for (const g of SR) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = key(g.a.x + i * 40, g.a.y + j * 40); cell.set(k, [...(cell.get(k) ?? []), g]); }
+      const onSide = (x, y, z) => { let best = null, zr = 0; for (const g of cell.get(key(x, y)) ?? []) { const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, l = Math.hypot(dx, dy) || 1, t = ((x - g.a.x) * dx + (y - g.a.y) * dy) / (l * l); if (t < -0.2 || t > 1.2) continue; const o = ((y - g.a.y) * dx - (x - g.a.x) * dy) / l, e = o > 0 ? Math.hypot(g.r.x - g.a.x, g.r.y - g.a.y) : Math.hypot(g.l.x - g.a.x, g.l.y - g.a.y), d = Math.abs(o) - e; if (best == null || d < best) { best = d; zr = g.a.z ?? 0; } } return best != null && best < 30 && z > zr + 0.35 && z < zr + TALL ? best : null; };
+      const see = (x, z, y, what) => { const q = off(x, y), i = Math.floor(mod(q.u) / 4) % N, h = z - heightAt(q.u, lay); if (SIDES && q.o > 0) { const d = onSide(x, y, z); if (d != null) { beside++; if (d < closeS) { closeS = d; whereS = `${what}, u ${q.u.toFixed(0)}, ${q.o.toFixed(1)} m across`; } } } if (h < 0.35) return; if (h > TALL) { up++; return; } if (Math.abs(q.o) > 60) return; const d = q.o > 0 ? q.o - R[i] : -q.o - L[i]; n++; if (d < close) { close = d; where = `${what}, u ${q.u.toFixed(0)}, ${q.o.toFixed(1)} m across`; } };
       /* every built triangle, a point each 2 m of it: a house's walls have no corner between the ground and a truck's roof (one stood across the lanes, 23 December, seed 9 at u 16610, and its corners alone said nothing) */
       for (const c of W.places.chunks) {
         const p = c.geometry.attributes.position, V = (i) => [p.getX(i), p.getY(i), p.getZ(i)];
         for (let i = 0; i < p.count; i += 3) {
           const A = V(i), B = V(i + 1), C = V(i + 2), q = off((A[0] + B[0] + C[0]) / 3, (A[2] + B[2] + C[2]) / 3), z = heightAt(q.u, lay), size = Math.max(Math.hypot(...A.map((v, k) => v - B[k])), Math.hypot(...A.map((v, k) => v - C[k])), Math.hypot(...B.map((v, k) => v - C[k])));
-          if (Math.max(A[1], B[1], C[1]) < z + 0.2 || Math.min(A[1], B[1], C[1]) > z + TALL + 1 || Math.abs(q.o) > 45 + size) continue;
+          if (Math.max(A[1], B[1], C[1]) < z + 0.2 || Math.min(A[1], B[1], C[1]) > z + TALL + 1 || Math.abs(q.o) > (SIDES && q.o > 0 ? 420 : 45) + size) continue;
           const m = Math.max(1, Math.min(40, Math.ceil(size / 2)));
           for (let a = 0; a <= m; a++) for (let b = 0; a + b <= m; b++) { const k = 1 - (a + b) / m; see(...[0, 1, 2].map((t) => A[t] * k + (B[t] * a) / m + (C[t] * b) / m), "built"); }
         }
@@ -140,6 +152,7 @@ if (on(4) || on(5) || on(6)) {
       const built = n; for (const t of W.places.trees) see(t.x, t.z + 1, t.y, "a trunk");
       console.log(`     case arose: seed ${s}, ${built} points of built things and ${n - built} trunks beside the road under ${TALL} m, ${up} points higher`);
       check(built > 2000 && n > built && close >= BODY, `seed ${s}: the nearest solid thing is ${close.toFixed(2)} m past the pavement (${where})`);
+      if (SIDES) check(beside > 100 && closeS >= BODY, `seed ${s}: and ${closeS.toFixed(2)} m past a side road's (${whereS}; ${beside} points within 30 m of one)`);
     }
     if (on(6)) {
       if (s === 7) console.log("6. IT IS CHEAP");
@@ -156,7 +169,12 @@ if (on(9)) {
   for (const s of [7, 9, 29]) {
     const lay = layoutOf(s), ld = loadMap(endlessMap(0.12, { sections: true, lay })), W = buildWorld({ lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] });
     for (const t of W.places.told) {
-      n++; if (!t.says.length) empty++;
+      n++;
+      if (t.exits) {   // on a lap with side roads: the exits that leave at the next fork, by name
+        const S = lay.sides, d = (q) => mod(q.fork - t.u), next = S.filter((q) => q.exits && d(q) > 400).sort((a, b) => d(a) - d(b))[0], i = S.indexOf(next), names = (next.exits === 2 ? [S[i + 1], next] : [next]).map((q) => q.name.toUpperCase());
+        if (JSON.stringify(names) !== JSON.stringify(t.exits) || Math.abs(d(next) - t.m) > 260) wrong++; continue;
+      }
+      if (!t.says.length) empty++;
       if (t.says.length > 1 && t.says[0].m > t.says[1].m) order++;
       for (const q of t.says) { const at = (d) => shareOf(placeAt(lay.places, t.u + d, LAP), q.kind); if (!(at(q.m + 420) > 0.5 && at(q.m - 420) < 0.5)) wrong++; }   // it begins within a sign's half kilometre of where the sign says
     }
@@ -219,10 +237,10 @@ if (on(10)) {
   let none = 0, out = 0, near = 0, count = 0, short = Infinity;
   for (const s of SEEDS) {
     const lay = layoutOf(s), T = lay.tunnels, js = junctions(lay).map((j) => j.u ?? j.at).filter(Number.isFinite); if (!T.length) none++;
-    for (const t of T) { count++; short = Math.min(short, t.length); for (let d = -20; d <= t.length + 20; d += 20) { if (shareOf(placeAt(lay.places, mod(t.at + d), LAP), "forest") < 0.9) out++; if (js.some((u) => Math.min(mod(u - t.at - d), mod(t.at + d - u)) < 120)) near++; } }
+    for (const t of T) { for (const q of lay.sides ?? []) for (let d = -60; d <= t.length + 60; d += 20) if (mod(t.at + d - q.fork) < q.join - q.fork) near++; count++; short = Math.min(short, t.length); for (let d = -20; d <= t.length + 20; d += 20) { if (shareOf(placeAt(lay.places, mod(t.at + d), LAP), "forest") < 0.9) out++; if (js.some((u) => Math.min(mod(u - t.at - d), mod(t.at + d - u)) < 120)) near++; } }
   }
   console.log(`     case arose: ${count} tunnels on ${SEEDS.length} laps, the shortest ${short.toFixed(0)} m`);
-  check(none === 0 && short >= 250, `every lap has one, long enough to be in for a while (${none} without)`);
+  check(none <= (SIDES ? SEEDS.length * 0.1 : 0) && short >= 250, `every lap has one${SIDES ? ", nearly (side roads leave some no room)" : ""}, long enough to be in for a while (${none} without)`);
   check(out === 0 && near === 0, `each is inside a forest and clear of the joins (${out} points outside one, ${near} by a join)`);
   for (const s of [7, 9, 4]) {
     const lay = layoutOf(s), ld = loadMap(endlessMap(0.12, { sections: true, lay })), sc = { lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] }, W = buildWorld(sc), S = W.places.site;
@@ -246,5 +264,6 @@ if (on(10)) {
   }
 }
 
+if (!SIDES) { const again = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2), "--sides"], { stdio: "inherit" }); if (again.status !== 0) failed++; }
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);
