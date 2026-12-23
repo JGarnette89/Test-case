@@ -25,7 +25,7 @@ import { dressWorld, undress } from "../nightraster/dress.js";
 import { newFarCars } from "../nightraster/far.js";
 import { OVERCAST, timeLook } from "../nightraster/palette.js";
 import { newPlaceLife } from "./placelife.js";
-import { lookKey } from "../conditions.js";
+import { lookKey, isWet } from "../conditions.js";
 
 export function hasWebGL() {
   try {
@@ -100,7 +100,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let life = null;   // what moves in the places (placelife.js), where the lap has them
   let mirror = null;   // THE REAR-VIEW MIRROR (three/mirror.js, game/mirror.js), made the first time a frame asks for it
   let dash = null, cockpit = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
-  let snowTracks = null;   // THE TRACKS IN THE SNOW (snowtracks.js): made with a scene that has a road under snow
+  let snowTracks = null;   // THE TRACKS IN THE SNOW, and through the water of heavy rain (snowtracks.js)
   let veil = 0;   // how much of the far horizon the weather hides
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
   let sunI = L0.sunI;
@@ -121,6 +121,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       time = t0 === "night" || t0 === "dusk" ? t0 : "day";
       key = cond ? lookKey({ ...cond, time }) : time;
       if (actors) actors.time = time;
+      snowTracks?.setTime(time);
       const L = LOOKS[time], o = cond ? OVERCAST[cond.weather] ?? 0 : 0;
       scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o);
       hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGround); hemi.intensity = L.hemi;
@@ -129,7 +130,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (world && cond) {
         const M = world.materials ?? {};
         if (M.ground) { M.ground.userData.map0 ??= M.ground.map; const tint = GROUND_TINT[cond.season]; M.ground.map = tint == null ? null : M.ground.userData.map0; M.ground.color.set(tint == null ? SNOW_GROUND : M.ground.userData.map0 ? tint : 0x56743a); M.ground.needsUpdate = true; }
-        if (M.asphalt) wetRoad(M.asphalt, cond.weather === "rain" ? 1 : 0);   // back to dry where the weather changes during a run (setWeather)
+        if (M.asphalt) wetRoad(M.asphalt, isWet(cond.weather) ? 1 : 0);   // back to dry where the weather changes during a run (setWeather)
       }
       if (world) {
         world.group.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.emissiveMap) { m.userData.emi0 ??= m.emissiveIntensity; m.emissiveIntensity = L.windows ? m.userData.emi0 : 0; } });
@@ -152,14 +153,14 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       actors = newActors(scene); actors.time = time;
       if (lean) useFleet(actors);
       beams = newBeams(scene);
-      snowTracks?.dispose(); snowTracks = Object.values(sc.roadLooks ?? {}).some((l) => l.snow) ? newSnowTracks(scene) : null;
+      snowTracks?.dispose(); snowTracks = sc.roadLooks ? newSnowTracks(scene) : null; snowTracks?.setTime(time);   // on a lap with side roads: any run there can meet snow or heavy rain
     },
     /* WEATHER THAT CHANGES DURING A RUN (game/conditions.js skyAt; Jay, 20 December): part way through a change, `k` = { from, to, f }, the sky's grey, the sun's dimming and the wet road are mixed f of the way
        from the one weather to the other; between changes they are the weather's own, as setTime left them. Cheap: colours and two numbers, no walk of the world. setTime still sets the look's key (the
        Night Raster dresses by it) when the weather that is the more changes. */
     setWeather(k) {
       if (!k || !cond) return;
-      const L = LOOKS[time], mix = (a, b) => a + (b - a) * k.f, o = mix(OVERCAST[k.from] ?? 0, OVERCAST[k.to] ?? 0), wet = mix(k.from === "rain" ? 1 : 0, k.to === "rain" ? 1 : 0);
+      const L = LOOKS[time], mix = (a, b) => a + (b - a) * k.f, o = mix(OVERCAST[k.from] ?? 0, OVERCAST[k.to] ?? 0), wet = mix(isWet(k.from) ? 1 : 0, isWet(k.to) ? 1 : 0);
       scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o);
       sunI = sun.intensity = L.sunI * (1 - DIM_SUN * o);
       const A = world?.materials?.asphalt;

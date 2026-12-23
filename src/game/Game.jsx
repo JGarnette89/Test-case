@@ -32,11 +32,12 @@ import { LEVELS } from "./difficulty.js";
 import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
-import { conditionsFor, skyPlan, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS } from "./conditions.js";
+import { conditionsFor, skyPlan, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS, WEATHER_NAMES } from "./conditions.js";
 import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, REGIONS, REGION, BODY_IDS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig, carIn } from "./cars.js";
 import { OWNED_KEY, FREE_IDS, carsOf, cleanOwned, ownedFromOld, owns, buyCar } from "./garage.js";
 import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
 import { PARTS_KEY, PARTS, PART, GRADE_NAMES, FAMILY_WORDS, emptyParts, cleanParts, upgradesOf, migrate, partsFor, ownedOf, whereIs, fittedIn, fit, takeOff, buyPart, PART_SLOTS, TIRE_SLOT } from "./parts.js";
+import { layoutOf } from "./sections.js";
 import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires, onTires, comparingTires } from "./tires.js";
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
@@ -587,7 +588,7 @@ const COND_ROWS = [["time", "Time", TIMES_OF_DAY], ["season", "Season", SEASONS]
 const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 export function ConditionsPicker({ lock = LOCK0, onLock, open = false, onOpen = () => {}, now = null }) {
   const L = cleanLock(lock), n = now ?? realNow();
-  const said = isReal(L) ? `real time (${n.time}, ${n.season})` : COND_ROWS.map(([k]) => (L[k] === REAL ? (k === "weather" ? "changing weather" : `real ${k}`) : L[k])).join(", ");
+  const said = isReal(L) ? `real time (${n.time}, ${n.season})` : COND_ROWS.map(([k]) => (L[k] === REAL ? (k === "weather" ? "changing weather" : `real ${k}`) : WEATHER_NAMES[L[k]] ?? L[k])).join(", ");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <button style={isReal(L) ? S.btnGhost : S.btn} onClick={() => onOpen(!open)} aria-expanded={open}>Conditions: {said}</button>
@@ -595,7 +596,7 @@ export function ConditionsPicker({ lock = LOCK0, onLock, open = false, onOpen = 
         <div key={k} style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
           <span style={{ width: 62, fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left" }}>{name.toUpperCase()}</span>
           {[REAL, ...values].map((v) => (
-            <button key={v} style={{ ...(L[k] === v ? S.btn : S.btnGhost), minHeight: 44, minWidth: 0, padding: "4px 8px", fontSize: 12, flex: "1 1 auto" }} aria-pressed={L[k] === v} onClick={() => onLock({ ...L, [k]: v })}>{v === REAL ? (k === "weather" ? "Changing" : "Real") : cap(v)}</button>
+            <button key={v} style={{ ...(L[k] === v ? S.btn : S.btnGhost), minHeight: 44, minWidth: 0, padding: "4px 8px", fontSize: 12, flex: "1 1 auto" }} aria-pressed={L[k] === v} onClick={() => onLock({ ...L, [k]: v })}>{v === REAL ? (k === "weather" ? "Changing" : "Real") : cap(WEATHER_NAMES[v] ?? v)}</button>
           ))}
         </div>
       ))}
@@ -882,12 +883,16 @@ export function DriveCompare({ onDrive }) {
 }
 
 /* THE COMPARISON OF THE TIRES (tires.js, ?compare=tires): the same car and road on each set. The road is dry, its first exits a snow road and a deep snow one. For testing only. */
-export const TIRE_ROAD = roadOf({ seed: 50, time: "day", season: "winter", weather: "clear" });
+let tireRoad = null;
+export function tireRoadOf() {
+  for (let seed = 1; !tireRoad && seed < 500; seed++) { const [a, b] = layoutOf(seed, { sides: true }).sides; if (a.exits === 2 && [a.extra, b.extra].sort().join() === "deep,snow" && a.kind !== "ridge" && b.kind !== "ridge") tireRoad = roadOf({ seed, time: "day", season: "winter", weather: "clear" }); }
+  return tireRoad;
+}
 export function TireCompare({ car, onDrive }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={S.sub}>Compare the tires on your {CARS[car].name}. Same road every time: dry, and then the first exits are a snow road and a deep snow one.</div>
-      {TIRE_IDS.map((t) => <button key={t} data-compare={t} style={{ ...S.btn, minHeight: 48, fontSize: 15 }} onClick={() => onDrive(t, TIRE_ROAD)}>{TIRES[t].name}</button>)}
+      {TIRE_IDS.map((t) => <button key={t} data-compare={t} style={{ ...S.btn, minHeight: 48, fontSize: 15 }} onClick={() => onDrive(t, tireRoadOf())}>{TIRES[t].name}</button>)}
     </div>
   );
 }

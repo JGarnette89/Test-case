@@ -42,10 +42,14 @@ export const EXTRAS = Object.freeze({
   snow: Object.freeze({ id: "snow", say: "lanes under snow", pay: 0.5 }),
   racers: Object.freeze({ id: "racers", say: "street racer", pay: 0.5, not: Object.freeze(["ridge"]) }),
   deep: Object.freeze({ id: "deep", say: "deep snow", pay: 1 }),
+  rain: Object.freeze({ id: "rain", say: "rain", pay: 0.25 }),
+  heavy: Object.freeze({ id: "heavy", say: "heavy rain", pay: 0.5 }),
 });
+/* The weather a side road has of its own (conditions.js), whatever the highway's: the two snows, or the two rains (Jay, 23 December: "Same idea, we should have rain and heavy rain"); null where it has the highway's. */
+export const weatherOn = (s) => (isSnowy(s) ? "snow" : s?.extra === "rain" || s?.extra === "heavy" ? s.extra : null);
 /* Under snow, deep or not. */
 export const isSnowy = (s) => s?.extra === "snow" || s?.extra === "deep";
-export const EXTRA_CHANCE = 0.6;   // of a side road having one
+export const EXTRA_CHANCE = 0.7;   // of a side road having one
 /* TAKING THE SAME KIND AGAIN (Jay, the same message: "pushing the user to specialize even?"): each time in a run you take a kind of road you have taken before, it pays AGAIN more than the last time, up to AGAIN_MOST more. */
 export const AGAIN = 0.25, AGAIN_MOST = 1;
 export const againOf = (kind, taken) => Math.min(AGAIN_MOST, AGAIN * (taken?.[kind] ?? 0));
@@ -67,12 +71,12 @@ export const payOf = (sec, lay, taken = null) => { const s = sideOf(sec, lay); r
    Short enough to read at speed: NAME_MOST letters. [invented, for Jay: the words] */
 export const NAME_MOST = 21, STEEP = 0.075, ROLLING = 0.055;
 export const WORDS = Object.freeze({
-  snow: ["Blizzard", "Whiteout", "Frozen", "Icy"], deep: ["Deep Snow", "Snowdrift", "Buried", "Snowed In"], racers: ["Racer", "Rival", "Outlaw", "Showdown"],
-  steep: ["Steep", "Sheer", "Towering"], winding: ["Winding", "Twisty", "Crooked"], rolling: ["Rolling", "Hilly"], heavy: ["Heavy", "Loaded", "Big Rig"], fast: ["Fast", "Open", "Full Speed"],
+  snow: ["Blizzard", "Whiteout", "Frozen", "Icy"], deep: ["Deep Snow", "Snowdrift", "Buried", "Snowed In"], rain: ["Rainy", "Wet", "Drizzle"], heavy: ["Downpour", "Stormy", "Flooded"], racers: ["Racer", "Rival", "Outlaw", "Showdown"],
+  steep: ["Steep", "Sheer", "Towering"], winding: ["Winding", "Twisty", "Crooked"], rolling: ["Rolling", "Hilly"], laden: ["Heavy", "Loaded", "Big Rig"], fast: ["Fast", "Open", "Full Speed"],
   ridge: ["Ridge", "Summit", "Peak"], trucks: ["Truck", "Freight", "Cargo"], express: ["Express", "Freeway"],
   bad: ["Chaos", "Gamble", "Mayhem", "Scramble"], good: ["Drive", "Cruise", "Stroll"],
 });
-export const standsOut = (s) => { const g = s.steep ?? 0; return s.extra ?? (s.kind === "ridge" ? (g >= STEEP ? "steep" : "winding") : g >= ROLLING ? "rolling" : s.kind === "trucks" ? "heavy" : "fast"); };
+export const standsOut = (s) => { const g = s.steep ?? 0; return s.extra ?? (s.kind === "ridge" ? (g >= STEEP ? "steep" : "winding") : g >= ROLLING ? "rolling" : s.kind === "trucks" ? "laden" : "fast"); };
 export function nameSides(sides, rand) {
   const used = new Set();
   return sides.map((s) => {
@@ -249,8 +253,8 @@ export function buildSide(m, i, side, ends, zAt) {
    { head, lit, rows: [{ name, say, pay, lit }] } (rows: one or two), or null. */
 export const CARD_S = 3.5, JOIN_CARD = 350;
 /* HOW YOUR TIRES SUIT IT (tires.js fitOf; Jay, 23 December: "tire options that would let a player specialize towards a certain road type"), said first on the card, in place of how many lanes there are; nothing on all-seasons, which are in between
-   everywhere. `wx`: it is snowing on the highway, and so on every road off it. */
-const suits = (s, tires, wx) => { const f = fitOf(tires, wx || isSnowy(s)); return f > 0 ? "Right tires: " : f < 0 ? "Wrong tires: " : ""; };
+   everywhere. `wx`: it is snowing on the highway, and so on every road off it with no weather of its own. */
+const suits = (s, tires, wx) => { const f = fitOf(tires, weatherOn(s) ? isSnowy(s) : wx); return f > 0 ? "Right tires: " : f < 0 ? "Wrong tires: " : ""; };
 const nth = (n) => (n === 1 ? "2nd" : n === 2 ? "3rd" : `${n + 1}th`);
 export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = null, tires = null, wx = false }) {
   if (!lay?.sides) return null;

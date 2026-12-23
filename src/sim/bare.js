@@ -69,11 +69,13 @@ export function placeOn(world, a) {
   places.set(a, at);
   return at;
 }
-function findPlace(world, a) {
+/* The same on any road, with its lanes in sight or not (the water cars clear in heavy rain: game/endless.js clearedBy). */
+export function anyPlace(world, a) { return a.route == null || a.parked ? null : findPlace(world, a, true); }
+function findPlace(world, a, any = false) {
   const layout = world.course.at[a.k ?? 0].layout, path = layout.paths[a.route];
   if (!path) return null;
   const out = a.s > path.clearAt, leg = out ? layout.legs[path.to] : a.s <= path.stopAt ? layout.legs[path.from] : null;
-  if (!leg || !world.bare.includes(leg.road)) return null;
+  if (!leg || !(any || world.bare.includes(leg.road))) return null;
   const u = out ? exitAlong(world.course, a.k ?? 0, a.route, a.s) : approachAlong(world.course, a.k ?? 0, a.route, a.s);
   if (u == null) return null;
   return { road: leg.road, u, pos: leg.pos ?? leg.lane ?? 0, across: leg.across ?? leg.lanes ?? 1, end: endOf(world.course, leg.road), ...(world.deep?.includes(leg.road) ? { deep: true } : {}) };
