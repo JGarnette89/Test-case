@@ -19,7 +19,7 @@
    ===================================================================== */
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
-import { LANE_BEFORE, KINDS, KIND_IDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, FOLLOW, piecesOf, planOf, buildSide } from "./sideroads.js";
+import { LANE_BEFORE, KINDS, KIND_IDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, FOLLOW, piecesOf, planOf, buildSide } from "./sideroads.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
 export const STRAIGHT = 7000, BEND_R = 600;   // a lap of 17.8 km, the old loop's 10.4
@@ -237,13 +237,13 @@ export function junctions(lay = CLASSIC) {
   });
   INTERCHANGES.forEach((x, j) => { out.push({ u: along(x), kind: "exit", ramp: `off-${j}` }, { u: along(x + EXIT_TO_ENTRANCE), kind: "entrance", ramp: `on-${j}` }); });
   for (const x of SPLITS) out.push({ u: along(x), kind: "split" });
-  /* SIDE ROADS (sideroads.js): the exit lane opens and the fork takes it away again; the side road joins farther on, where a section starts (above) */
-  (lay.sides ?? []).forEach((s, i) => { out.push({ u: along(s.fork) - LANE_BEFORE, kind: "add", exitLane: true }, { u: along(s.fork) - LANE_BEFORE + OPEN_RUN, kind: "split" }, { u: along(s.fork), kind: "fork", side: i }); });
+  /* SIDE ROADS (sideroads.js): its exit lane opens, or the two of a pair (`exits`: how many open before this fork; none before the second of a pair), and the fork takes one away again; the side road joins farther on, where a section starts (above) */
+  (lay.sides ?? []).forEach((s, i) => { if (s.exits) out.push({ u: along(s.fork) - LANE_BEFORE, kind: "add", exitLane: s.exits }, { u: along(s.fork) - LANE_BEFORE + OPEN_RUN, kind: "split" }); out.push({ u: along(s.fork), kind: "fork", side: i }); });
   for (const z of ZONES) out.push({ u: along(z.at), kind: "close" }, { u: along(z.to), kind: "add", reopen: true }, { u: along(z.to) + OPEN_RUN, kind: "split" });
   out.sort((a, b) => a.u - b.u);
   /* The lanes and section after a ramp junction are the road's before it; a work zone's closing takes one lane away and its end gives it back. */
   let lanes = SECTIONS[SECTIONS.length - 1].lanes, section = SECTIONS.length - 1;
-  for (const j of out) { if (j.kind === "close" || j.kind === "fork" || j.reopen || j.exitLane) { j.lanes = lanes + (j.reopen || j.exitLane ? 1 : -1); j.section = section; } else if (j.lanes == null) { j.lanes = lanes; j.section = section; } lanes = j.lanes; section = j.section; }
+  for (const j of out) { if (j.kind === "close" || j.kind === "fork" || j.reopen || j.exitLane) { j.lanes = lanes + (j.exitLane || (j.reopen ? 1 : -1)); j.section = section; } else if (j.lanes == null) { j.lanes = lanes; j.section = section; } lanes = j.lanes; section = j.section; }
   return out;
 }
 
@@ -637,21 +637,43 @@ function shouldersFor(rand, J, zones) {
 /* A LAP WITH SIDE ROADS (sideroads.js; Jay, 9 and 23 December: choose your road). The same pieces as draft's, but each straight has a side road that leaves early on it and joins again late, at places of its own, and
    the sections and the work zone are put in the stretches between; the old interchange, whose exit led nowhere, is gone. SIDES [invented, for Jay]: where on each straight a side road may leave (from the straight's start),
    how far on it joins, and the sections a lap. The first is early, so a run's first choice comes within about a minute. */
-export const SIDES = Object.freeze({ fork: [[2700, 2900], [1150, 1900]], span: [3000, 3250], change: 0.75, afterFork: 320, afterJoin: 500, sections: [6, 8], tries: 300, orders: 200 });
-function draftSides(rand, seed) {
-  const kinds = KIND_IDS.slice();
-  if (rand() < 0.5) kinds.reverse();
-  const sides = STRAIGHTS.map(([a, b], r) => { const fork = Math.round(a + between(rand, ...SIDES.fork[r])), join = Math.round(Math.min(fork + between(rand, ...SIDES.span), b - VARY.edge - SIDES.afterJoin - OPEN_RUN)); return drawSide(rand, kinds[r], fork, join); });
-  /* the free stretches: before the exit lane, beside the side road, and after it has joined; the first starts after the start road */
-  const win = STRAIGHTS.flatMap(([a, b], r) => [[r ? a + VARY.edge : SPLITS[1] + VARY.afterStart, sides[r].fork - LANE_BEFORE], [sides[r].fork + SIDES.afterFork, sides[r].join], [sides[r].join + OPEN_RUN + SIDES.afterJoin, b - VARY.edge]]);
-  const len = Math.round(between(rand, ...VARY.zone)), order = sidesOrder(rand, win, len, sides.map((s) => KINDS[s.kind].lanes));
+export const SIDES = Object.freeze({
+  /* m along the straight an exit may be, of the first straight and the second: a pair's needs the road before it on the second straight, where the highway narrows from the joins of the first; m a side road, or a pair's inner one, runs for */
+  single: Object.freeze({ fork: [2960, 3020], span: [3000, 3250] }), pair: Object.freeze({ fork: [[2700, 2900], [2960, 3000]], span: [2380, 2560] }),
+  apart: 420,               // m between the two joins of a pair
+  pairs: 0.6,               // the chance the second straight has a pair too; the first always has
+  change: 0.75, afterFork: 320, afterJoin: 500, sections: [6, 11], tries: 1500, orders: 300, zones: 0.7,
+});
+function wantOf(key) { const r = rng((roadSeedOf(key) ^ 0x2545f491) >>> 0), pair = r() < SIDES.pairs, n = Math.floor(r() * KIND_IDS.length); return { pair, kinds: [...KIND_IDS.filter((_, i) => i !== n), KIND_IDS[n]] }; }   // the kind the first pair leaves out, each as likely
+function draftSides(rand, seed, want) {   // `want`: what the seed asks for while it can be had, { pair: the second straight has a pair too, kinds: the first pair's two and the one left }; else any
+  /* the exits of each straight: a pair, of two different kinds, or one */
+  const bag = () => KIND_IDS.slice().sort(() => rand() - 0.5), first = want?.kinds ?? bag(), sides = [], plan = [];
+  STRAIGHTS.forEach(([a, b], r) => {
+    const kinds = r ? bag() : first;
+    if (r) kinds.sort((x, y) => (y === first[2]) - (x === first[2]));   // the kind the first pair left out is on the second straight
+    const last = b - VARY.edge - SIDES.afterJoin - OPEN_RUN, at = sides.length;
+    if (!r || want?.pair) {
+      const f = Math.round(a + between(rand, ...SIDES.pair.fork[r])), j = Math.round(f + TWIN + between(rand, ...SIDES.pair.span)), flip = rand() < 0.5 ? 0 : 1;
+      if (j + SIDES.apart > last) return;
+      sides.push({ ...drawSide(rand, kinds[flip], f, j + SIDES.apart, "outer"), exits: 2 }, drawSide(rand, kinds[1 - flip], f + TWIN, j, "inner"));
+      plan.push({ from: f, to: f + TWIN, joins: [at + 1, at] });
+    } else {
+      const f = Math.round(a + between(rand, ...SIDES.single.fork)), j = Math.round(Math.min(f + between(rand, ...SIDES.single.span), last));
+      sides.push({ ...drawSide(rand, kinds[0], f, j), exits: 1 });
+      plan.push({ from: f, to: f, joins: [at] });
+    }
+  });
+  if (plan.length < 2) return null;
+  /* the free stretches: before the exit lanes, beside the side roads, and after the last has joined; the first starts after the start road */
+  const win = STRAIGHTS.flatMap(([a, b], r) => { const p = plan[r], J = p.joins.map((i) => sides[i].join); return [[r ? a + VARY.edge : SPLITS[1] + VARY.afterStart, p.from - LANE_BEFORE], [p.to + SIDES.afterFork, J[0]], [J[J.length - 1] + OPEN_RUN + SIDES.afterJoin, b - VARY.edge]]; });
+  const len = Math.round(between(rand, ...VARY.zone)), order = sidesOrder(rand, win, len, plan.map((p) => p.joins.map((i) => KINDS[sides[i].kind].lanes)));
   if (!order) return null;
   const sections = [{ lanes: order.first, at: 300 }], zones = [];
   order.put.forEach((bs, n) => {
     const slack = win[n][1] - win[n][0] - roomFor(n, bs), w = bs.map(() => rand() ** 2 + 0.05), W = w.reduce((a, b) => a + b, 0) + rand() ** 2 + 0.05;
     let x = win[n][0];
     bs.forEach((b, q) => { x += (slack * w[q]) / W; const at = Math.round(x); if (b.kind === "section") sections.push({ lanes: b.lanes, at }); else zones.push({ at, to: at + len }); x += b.span + (q + 1 < bs.length ? gapAfter(b, bs[q + 1]) : 0); });
-    if (n % 3 === 1) sections.push({ lanes: order.joins[(n - 1) / 3], at: sides[(n - 1) / 3].join, side: (n - 1) / 3 });
+    if (n % 3 === 1) { const r = (n - 1) / 3; plan[r].joins.forEach((i, q) => sections.push({ lanes: order.joins[r][q], at: sides[i].join, side: i, ...(q ? { quiet: true } : {}) })); }   // `quiet`: no new wave for whoever stayed on the highway (endless.js), the pair's first join was one
   });
   const base = { seed, sections, interchanges: [], splits: SPLITS, startAt: START_AT, hills: [], shoulders: [], zones, sides };
   /* the loop's climbs, its hollows clear of the side roads' own first joins too, where they run beside it */
@@ -659,9 +681,12 @@ function draftSides(rand, seed) {
   if (!climbs) return null;
   const lay = { ...base, climbs, shoulders: shouldersFor(rand, J, zones).filter(([side, a, b]) => side === "left" || !sides.some((s) => (b > s.fork - LANE_BEFORE - VARY.clear && a < s.fork + SIDES.afterFork) || (b > s.join - 400 && a < s.join + 500))) };
   const LN = (u) => J.reduce((best, j) => (j.u <= u + 1e-6 && (!best || j.u >= best.u) ? j : best), null).lanes;
-  lay.sides = sides.map((s) => {
+  const plans = [];
+  lay.sides = sides.map((s, i) => {
     const plan = planOf(s.kind, s.join - s.fork, (LN(s.fork) - 1) * LANE, (LN(s.join) - 1 - KINDS[s.kind].lanes) * LANE, s.ys);
     if (!plan) throw new Error("side road: its bends do not fit");
+    plans.push(plan);
+    if (i && sides[i - 1].exits === 2 && !twinsApart(plan, s.fork, plans[i - 1], sides[i - 1].fork)) throw new Error("side road: a pair too near each other");
     const S = plan[plan.length - 1].s, p = planAt(plan, FOLLOW), q = planAt(plan, S - FOLLOW), a = s.fork + p.X, b = s.fork + q.X;
     const line = climbsAlong(rand, s.kind, S, { z0: heightAt(a, lay), g0: gradeAtU(a, lay) * p.slope, z1: heightAt(b, lay), g1: gradeAtU(b, lay) * q.slope }, { SAG_R, CREST_R });
     if (!line) throw new Error("side road: its climbs do not fit");
@@ -672,14 +697,15 @@ function draftSides(rand, seed) {
 /* What a block needs before the next one: its own road after it, and more where a work zone follows an add. */
 /* The m a stretch's blocks need: their spans and what each needs after it, the last one's too unless the straight ends there. */
 const roomFor = (k, bs) => bs.reduce((t, b, n) => t + b.span + (n + 1 < bs.length ? gapAfter(b, bs[n + 1]) : k % 3 === 2 ? 0 : b.after), 0);
-/* THE LANES OF A LAP WITH SIDE ROADS, in order: in each free stretch the changes of width that fit it and are drawn, one work zone among them, and at each join the side road's own lanes more (`adds`). Under VARY's rules: a lap has a
-   narrow section and a wide one, and comes back to its first. { first, put: the blocks of each stretch, joins: the lanes after each join }, or null. */
+/* THE LANES OF A LAP WITH SIDE ROADS, in order: in each free stretch the changes of width that fit it and are drawn, a work zone among them where one is drawn and fits, and at each join the side road's own lanes more (`adds`, by
+   straight). Under VARY's rules: a lap has a narrow section and a wide one, and comes back to its first. { first, put: the blocks of each stretch, joins: the lanes after each join, by straight }, or null. */
 function sidesOrder(rand, win, len, adds) {
+  const holds = win.map((w, k) => k).filter((k) => win[k][1] - win[k][0] >= len + OPEN_RUN + VARY.afterAdd);   // the stretches a work zone fits
   for (let t = 0; t < SIDES.orders; t++) {
-    const first = VARY.startLanes[0] + Math.floor(rand() * (VARY.startLanes[1] - VARY.startLanes[0] + 1)), put = win.map(() => []), joins = [], seen = [first], zoneIn = Math.floor(rand() * win.length);
+    const first = VARY.startLanes[0] + Math.floor(rand() * (VARY.startLanes[1] - VARY.startLanes[0] + 1)), put = win.map(() => []), joins = [], seen = [first], zoneIn = holds.length && t < SIDES.orders * SIDES.zones ? pick(rand, holds) : -1;   // a zone if one can be had
     let now = first, ok = true;
     for (let k = 0; k < win.length && ok; k++) {
-      const room = win[k][1] - win[k][0], fits = (b) => roomFor(k, [...put[k], b]) <= room;
+      const room = win[k][1] - win[k][0], more = adds[Math.floor(k / 3)], fits = (b) => roomFor(k, [...put[k], b]) <= room;
       const zone = () => { const b = { kind: "zone", span: len + OPEN_RUN, after: VARY.afterAdd }; if (now < 3 || !fits(b)) ok = false; else put[k].push(b); };
       let zoned = k !== zoneIn;
       while (ok && rand() < SIDES.change) {
@@ -690,8 +716,8 @@ function sidesOrder(rand, win, len, adds) {
         const b = pick(rand, opts); put[k].push(b); now = b.lanes; seen.push(now);
       }
       if (ok && !zoned) zone();
-      if (k % 3 === 0 && now > 6) ok = false;   // room for the exit lane
-      if (k % 3 === 1) { now += adds[(k - 1) / 3]; if (now > 7) ok = false; joins.push(now); seen.push(now); }
+      if (k % 3 === 0 && now + more.length > 7) ok = false;   // room for the exit lanes
+      if (k % 3 === 1) { joins.push(more.map((n) => { now += n; seen.push(now); return now; })); if (now > 7) ok = false; }
     }
     if (!ok || now === first || now - first > 1 || first - now > MAX_ADD || Math.min(...seen) > VARY.narrow || Math.max(...seen) < VARY.wide || seen.length < SIDES.sections[0] || seen.length > SIDES.sections[1]) continue;
     return { first, put, joins };
@@ -712,7 +738,7 @@ export function layoutOf(seed, { sides = false } = {}) {
   let lay = CLASSIC;
   for (let t = 0; t < (sides ? SIDES.tries : VARY.tries); t++) {
     let d = null;
-    try { d = (sides ? draftSides : draft)(rng((roadSeedOf(key) + t * 0x9e3779b9) >>> 0), key); } catch { /* a side road whose bends or climbs do not fit: drawn again */ }
+    try { d = (sides ? draftSides : draft)(rng((roadSeedOf(key) + t * 0x9e3779b9) >>> 0), key, t < SIDES.tries * 0.6 ? wantOf(key) : null); } catch { /* a side road whose bends or climbs do not fit: drawn again */ }
     if (!d) continue;
     /* THE ROAD CODES KEEP THEIR ROADS (seedrace.js): the draft's own hills are still drawn and checked, though the climbs replace them, because every draw after them and which draft passes depend on it. So a code from before
        23 December gives the same sections, exits, work zone and shoulders as it did, and an old ghost still drives on its road; only the height is new. */

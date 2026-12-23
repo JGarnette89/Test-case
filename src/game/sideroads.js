@@ -23,6 +23,8 @@ export const KINDS = Object.freeze({
   /* two lanes, one bend after another, over hills: nowhere to hide from a slow car */
   ridge: Object.freeze({ id: "ridge", name: "RIDGE ROAD", say: "2 lanes, bends", lanes: 2, kmh: 80, pay: 2, trucks: 0.05, busy: 1.15, bend: 385, swing: [170, 480], turns: 4, climb: { grade: [0.055, 0.08], steady: [30, 160] } }),
   /* three lanes, nearly straight, half of it trucks, and more of everything */
+  /* two lanes, wide bends, and the fastest limit in the game: points need the pace of it (pace.js) */
+  express: Object.freeze({ id: "express", name: "EXPRESS ROAD", say: "2 lanes, fast", lanes: 2, kmh: 120, pay: 1.5, trucks: 0.05, busy: 1, bend: 860, swing: [230, 360], turns: 2, climb: { grade: [0.025, 0.045], steady: [200, 420] } }),
   trucks: Object.freeze({ id: "trucks", name: "TRUCK ROUTE", say: "3 lanes, trucks", lanes: 3, kmh: 100, pay: 1.5, trucks: 0.5, busy: 1.3, bend: 620, swing: [230, 360], turns: 2, climb: { grade: [0.02, 0.035], steady: [260, 520] } }),
 });
 /* WHO DRIVES THERE (Jay, 23 December: "I'm interested to see how modifying [the drivers' skill ratings] could change the player experience dynamically ... This is in line with the player making destination choices at the
@@ -32,6 +34,16 @@ export const DRIVERS = Object.freeze({
   good: Object.freeze({ id: "good", say: "good drivers", skill: 0.8, pay: -0.25 }),
   bad: Object.freeze({ id: "bad", say: "bad drivers", skill: -0.8, pay: 0.5 }),
 });
+/* THE EXTRAS (Jay, 23 December, having driven the first build: "We should have a lot more exits, combining more variables to let players take control of their run ... Maybe a chance for rivals/street racers for example, or
+   bad weather"): some side roads have one more thing, for more pay. `snow`: it snows there, whatever the weather on the highway (endless.js roadSky). `racers`: a street racer comes for you there (race.js raceSoon). */
+export const EXTRAS = Object.freeze({
+  snow: Object.freeze({ id: "snow", say: "snow", pay: 0.5 }),
+  racers: Object.freeze({ id: "racers", say: "street racer", pay: 0.5, not: Object.freeze(["ridge"]) }),
+});
+export const EXTRA_CHANCE = 0.6;   // of a side road having one
+/* TAKING THE SAME KIND AGAIN (Jay, the same message: "pushing the user to specialize even?"): each time in a run you take a kind of road you have taken before, it pays AGAIN more than the last time, up to AGAIN_MOST more. */
+export const AGAIN = 0.25, AGAIN_MOST = 1;
+export const againOf = (kind, taken) => Math.min(AGAIN_MOST, AGAIN * (taken?.[kind] ?? 0));
 export const DRIVER_IDS = Object.freeze(Object.keys(DRIVERS));
 export const KIND_IDS = Object.freeze(Object.keys(KINDS));
 
@@ -40,11 +52,11 @@ export const SIDE_BASE = 100;
 export const isSide = (sec) => sec != null && sec >= SIDE_BASE;
 export const sideOf = (sec, lay) => (isSide(sec) ? lay?.sides?.[sec - SIDE_BASE] ?? null : null);
 export const kindOf = (sec, lay) => { const s = sideOf(sec, lay); return s ? KINDS[s.kind] : null; };
-/* What a metre is worth on a side road, its own pay and its drivers', and in section `sec`: that, or 1. */
-export const sidePay = (s) => KINDS[s.kind].pay + (DRIVERS[s.drivers]?.pay ?? 0);
-export const payOf = (sec, lay) => { const s = sideOf(sec, lay); return s ? sidePay(s) : 1; };
+/* What a metre is worth on a side road, its own pay, its drivers', its extra's and for having taken its kind before (`taken`: how often, { kind: n }, not counting this time); and in section `sec`: that, or 1. */
+export const sidePay = (s, taken = null) => KINDS[s.kind].pay + (DRIVERS[s.drivers]?.pay ?? 0) + (EXTRAS[s.extra]?.pay ?? 0) + againOf(s.kind, taken);
+export const payOf = (sec, lay, taken = null) => { const s = sideOf(sec, lay); return s ? sidePay(s, taken) : 1; };
 /* What the signs say of it: "2 lanes, bends, bad drivers". */
-export const saysOf = (s) => `${KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}`;
+export const saysOf = (s) => `${KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${EXTRAS[s.extra].say}` : ""}`;
 
 export const LANE_BEFORE = 700;    // m the exit lane is open before the fork: about 20 s at 125 km/h
 export const SIGNS = Object.freeze([1000, 450]);   // m before the fork the big signs stand; a third is at the fork
@@ -107,10 +119,22 @@ export function piecesOf(kind, S) {
 }
 
 /* A DRAW OF ONE SIDE ROAD, or null where it does not fit: its kind, where on the loop it leaves (`fork`) and comes back (`join`), who drives there and how it swings. */
-export function drawSide(rand, kind, fork, join) {
-  const K = KINDS[kind], D = join - fork, [lo, hi] = K.swing;
-  const out = rand() < 0.5, ys = Array.from({ length: K.turns }, (_, i) => { const far = (i % 2 === 0) === out, mid = (lo + hi) / 2; return Math.round(far ? mid + (0.55 + 0.45 * rand()) * (hi - mid) : lo + 0.45 * rand() * (mid - lo)); });
-  return { kind, drivers: DRIVER_IDS[Math.floor(rand() * DRIVER_IDS.length)], fork, join, ys };
+/* TWO EXITS AT ONE POINT (Jay, the same message: "Maybe even multiple exits at a single point"): the outer road's lane is the right one of the two and leaves first, the inner one's leaves TWIN m on; the outer road stays outside
+   the inner one all the way (PLACE swings; twinsApart holds it), and joins again after it. */
+export const TWIN = 160;
+export const PLACE = Object.freeze({ single: null, inner: Object.freeze({ swing: [80, 220], turns: 3 }), outer: Object.freeze({ swing: [340, 520], turns: 3 }) });
+export function drawSide(rand, kind, fork, join, place = "single") {
+  const K = KINDS[kind], P = PLACE[place], [lo, hi] = P?.swing ?? K.swing, turns = Math.min(K.turns, P?.turns ?? K.turns);
+  const out = rand() < 0.5, ys = Array.from({ length: turns }, (_, i) => { const far = (i % 2 === 0) === out, mid = (lo + hi) / 2; return Math.round(far ? mid + (0.55 + 0.45 * rand()) * (hi - mid) : lo + 0.45 * rand() * (mid - lo)); });
+  const drivers = DRIVER_IDS[Math.floor(rand() * DRIVER_IDS.length)], can = Object.values(EXTRAS).filter((e) => !e.not?.includes(kind)), x = rand(), y = rand();
+  return { kind, drivers, ...(x < EXTRA_CHANCE ? { extra: can[Math.floor(y * can.length)].id } : {}), fork, join, ys };
+}
+/* Whether the outer road, plan `b` from `fb` m along the loop, keeps clear of the inner one, plan `a` from `fa`: APART m between their left edges and more than the inner one's width, wherever both have left the loop. */
+const APART = 26;
+export function twinsApart(a, fa, b, fb, S = 260) {
+  let k = 0;
+  for (const p of a) { if (p.s < S) continue; const X = fa + p.X - fb; while (k < b.length - 1 && b[k].X < X) k++; if (b[k].Y - p.Y < APART) return false; }
+  return true;
 }
 
 /* THE CLIMBS OF A SIDE ROAD `S` m long: the loop's own kind of line (sections.js climbZ: grades joined by vertical curves), drawn by the kind's numbers in `climb`. Over its first FOLLOW m, beside the loop and through its
