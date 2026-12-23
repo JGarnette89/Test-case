@@ -16,6 +16,8 @@
 
    THE CLOCK IS THE FRAME COUNT. The page's clock moves STEP a frame however long the frame took, and Math.random is seeded, so a slow computer plays the same run as a
    fast one and two builds can be compared picture by picture. The script holds the page between frames (`until`) while it presses a key or takes a picture.
+   Drawing without a graphics chip is nearly all of the time (the smooth look: under 4 frames a second), so during a drive only every EVERY-th frame, and the frames just before a picture, are
+   really drawn; the others are counted and run in full but their triangles are not filled in.
 
      node tools/browser-play.mjs [--dist dist] [--out tools/scratch/browser] [--base DIR] [--only name,name]
        --base DIR   the --out of an earlier run (main's), to compare with
@@ -35,6 +37,7 @@ const DIST = resolve(ROOT, opt("dist", "dist")), OUT = resolve(ROOT, opt("out", 
 mkdirSync(OUT, { recursive: true });
 
 const FPS = 30;                 // frames a second of the page's own clock [instrument: half a phone's, for half the drawing]
+const EVERY = 6;                // [instrument]
 const S = (s) => Math.round(s * FPS);
 const LESS = 0.6;               // of the base's draws or triangles: under it, something is no longer drawn [instrument]
 const UPRIGHT = { width: 412, height: 915 }, SIDEWAYS = { width: 915, height: 412 };
@@ -50,9 +53,9 @@ const DRIVES = [
 ];
 
 /* Put in the page before its own code: the clock, the frames, and what is drawn in each. */
-function probe(FPS) {
+function probe({ FPS, EVERY }) {
   const P = window.__play = { frames: 0, until: Infinity, arm: false, start: null, drawn: [], unlinked: [], lost: 0 };
-  let t = 0, calls = 0, tris = 0, seed = 12345;
+  let t = 0, calls = 0, tris = 0, seed = 12345, fill = true;
   const base = Date.UTC(2026, 5, 15, 17, 0, 0), RealDate = Date;
   performance.now = () => t;
   window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(base + t); } static now() { return base + t; } };
@@ -63,7 +66,7 @@ function probe(FPS) {
   function pump() {
     waiting = false;
     if (P.frames >= P.until) return;
-    const now = queue; queue = []; P.frames++; t += 1000 / FPS; calls = tris = 0;
+    const now = queue; queue = []; P.frames++; t += 1000 / FPS; calls = tris = 0; fill = P.start == null || P.frames % EVERY === 0 || P.until - P.frames < 3;
     for (const c of now) { if (c.off) continue; c.off = true; try { c.cb(t); } catch (e) { window.reportError(e); } }
     if (calls) P.drawn.push([P.frames, calls, Math.round(tris)]);
     if (P.arm && calls && !document.querySelector("button")) { P.arm = false; P.start = P.until = P.frames; }   // the run's first picture: hold there, so every run is counted from the same frame
@@ -75,7 +78,7 @@ function probe(FPS) {
   P.asked = () => queue.length;   // frames the page is waiting for: none means it has stopped drawing
   const G = window.WebGL2RenderingContext?.prototype;
   if (!G) return;
-  const count = (name, n, copies) => { const was = G[name]; G[name] = function (...a) { calls++; if (a[0] === 4) tris += (a[n] / 3) * (copies ? a[copies] : 1); return was.apply(this, a); }; };
+  const count = (name, n, copies) => { const was = G[name]; G[name] = function (...a) { calls++; if (a[0] === 4) tris += (a[n] / 3) * (copies ? a[copies] : 1); if (fill) was.apply(this, a); }; };
   count("drawElements", 1); count("drawArrays", 2); count("drawElementsInstanced", 1, 4); count("drawArraysInstanced", 2, 3);
   const param = G.getProgramParameter;
   G.getProgramParameter = function (p, k) { const v = param.call(this, p, k); if (k === 0x8b82 && v === false) P.unlinked.push(String(this.getProgramInfoLog(p)).slice(0, 400)); return v; };
@@ -104,7 +107,10 @@ const look = (png) => desk.evaluate(async (b64) => {
   const d = c.getImageData(0, 0, w, h).data, grey = [], shades = new Set();
   for (let i = 0; i < d.length; i += 4) { grey.push(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]); shades.add((d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | d[i + 2] >> 4); }
   const mean = grey.reduce((s, x) => s + x, 0) / grey.length, spread = Math.sqrt(grey.reduce((s, x) => s + (x - mean) ** 2, 0) / grey.length);
-  return { shades: shades.size, spread: +spread.toFixed(1), grey: grey.map(Math.round) };
+  const full = new OffscreenCanvas(bm.width, bm.height); full.getContext("2d").drawImage(bm, 0, 0);
+  const u = new Uint8Array(await (await full.convertToBlob({ type: "image/jpeg", quality: 0.85 })).arrayBuffer());
+  let jpg = ""; for (let i = 0; i < u.length; i += 8192) jpg += String.fromCharCode(...u.subarray(i, i + 8192));
+  return { shades: shades.size, spread: +spread.toFixed(1), grey: grey.map(Math.round), jpg: btoa(jpg) };
 }, png.toString("base64"));
 const apart = (a, b) => a.reduce((s, x, i) => s + Math.abs(x - b[i]), 0) / a.length;   // mean difference, of 255
 const MIN_SHADES = 8, MIN_SPREAD = 3, MIN_APART = 1;   // [instrument] a cleared screen is 1 shade and 0 spread; a drive's own numbers are in the report
@@ -121,11 +127,12 @@ async function visit(name, size, run) {
   page.on("requestfailed", (r) => bad.push(`request failed: ${r.url()}`));
   page.on("response", (r) => { if (r.status() >= 400) bad.push(`${r.status()} for ${r.url()}`); });
   page.on("console", (m) => { const s = m.text(); if (m.type() === "error" || (m.type() === "warning" && /INVALID_|GL error|too many errors|not compile/i.test(s))) bad.push(`the page logged: ${s.slice(0, 500)}`); });
-  await page.addInitScript(probe, FPS);
+  await page.addInitScript(probe, { FPS, EVERY });
   const shoot = async (label, words, full = false) => {
-    const file = `${name}-${label}.png`, png = await page.screenshot({ path: join(OUT, file), fullPage: full, animations: "allow", timeout: 120000 });
+    const file = `${name}-${label}.jpg`, p = await look(await page.screenshot({ fullPage: full, animations: "allow", timeout: 120000 }));
+    writeFileSync(join(OUT, file), Buffer.from(p.jpg, "base64"));
     shots.push({ file, name, label, words });
-    return look(png);
+    return p;
   };
   try { await run({ page, bad, res, shoot }); }
   catch (e) { bad.push(`stopped: ${String(e.message ?? e).split("\n").slice(0, 3).join(" ")}`); await shoot("stopped", "where it stopped").catch(() => {}); }
@@ -202,10 +209,9 @@ async function drive(d, { page, bad, res, shoot }) {
   res.pictures = pics.map((p) => ({ shades: p.shades, spread: p.spread })); res.moved = pics.slice(1).map((p, i) => +apart(p.grey, pics[i].grey).toFixed(1));
 
   /* To the end card: Escape is SCORE after a crash (watch.js) and PAUSE while still driving, where QUIT ends the run (pause.js). */
-  await page.keyboard.press("Escape"); await frames(page, 3);
   const card = page.getByText(/best multiplier/);
-  if (!(await card.count())) { const q = pauseMenuRects({ w: d.size.width, h: d.size.height }).find((r) => r.kind === "quit"); await page.touchscreen.tap(q.x + q.w / 2, q.y + q.h / 2); }
-  await page.evaluate(() => window.__play.go(Infinity));
+  await page.keyboard.press("Escape"); await page.evaluate(() => window.__play.go(Infinity));
+  if (!(await card.waitFor({ timeout: 3000 }).then(() => true, () => false))) { const q = pauseMenuRects({ w: d.size.width, h: d.size.height }).find((r) => r.kind === "quit"); await page.touchscreen.tap(q.x + q.w / 2, q.y + q.h / 2); }
   await card.waitFor({ timeout: 60000 }).catch(() => { throw new Error("the run never came to its end card"); });
   const said = await card.innerText();
   res.km = Number(/([\d.]+) km/.exec(said)?.[1]); res.why = await card.locator("xpath=following-sibling::*[1]").innerText();
@@ -230,13 +236,13 @@ for (const r of results) {
 }
 
 /* ---- one sheet of every driving picture, for a quick look */
-const uri = (f) => `data:image/png;base64,${readFileSync(join(OUT, f)).toString("base64")}`, esc = (s) => String(s).replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+const uri = (f) => `data:image/jpeg;base64,${readFileSync(join(OUT, f)).toString("base64")}`, esc = (s) => String(s).replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
 const rows = results.map((r) => ({ r, l: shots.filter((s) => s.name === r.name && !s.label.startsWith("menu")) })).filter((x) => x.l.length);
 await desk.setContent(`<style>body{margin:16px;background:#1a1c20;color:#e6e8ec;font:600 15px system-ui,sans-serif}div{display:flex;gap:10px;margin:6px 0 18px}img{height:300px;display:block;border-radius:4px}figcaption{font-weight:400;font-size:13px;margin-top:4px}figure{margin:0}</style>${rows.map(({ r, l }) => `<h4 style="margin:0">${esc(r.name)}${r.bad.length ? " (FAILED)" : ""}</h4><div>${l.map((s) => `<figure><img src="${uri(s.file)}"><figcaption>${esc(s.words)}</figcaption></figure>`).join("")}</div>`).join("")}`);
 await desk.waitForFunction(() => [...document.images].every((i) => i.complete));
 const wide = await desk.evaluate(() => Math.max(...[...document.querySelectorAll("div")].map((d) => d.scrollWidth)) + 32);
 await desk.setViewportSize({ width: Math.min(3200, wide), height: 900 });
-await desk.screenshot({ path: join(OUT, "overview.png"), fullPage: true });
+await desk.screenshot({ path: join(OUT, "overview.jpg"), type: "jpeg", quality: 85, fullPage: true });
 await browser.close(); server.close();
 
 writeFileSync(join(OUT, "report.json"), JSON.stringify({ results, shots }, null, 1) + "\n");
@@ -246,7 +252,8 @@ const md = [`### ${failed.length ? `${failed.length} of ${results.length} visits
   `| Visit | Result | Drove | How it ended | Draws a frame${before.size ? " (main)" : ""} | Triangles a frame${before.size ? " (main)" : ""} |`, "|---|---|---|---|---|---|",
   ...results.map((r) => `| ${r.name} | ${r.bad.length ? "FAILED" : "ok"} | ${r.km != null ? `${r.km} km` : ""} | ${r.why ?? ""} | ${num(r.draws, r.was?.draws)} | ${num(r.tris, r.was?.tris)} |`), "",
   ...failed.flatMap((r) => [`**${r.name}**`, "", ...r.bad.map((b) => `- \`${b.replace(/[`\n]/g, " ")}\``), ""]),
-  "The pictures are in this run's artifacts; `overview.png` has every drive on one sheet. There is no graphics chip here, so frame times say nothing about a phone.", ""].join("\n");
+  "The pictures are in this run's artifacts; `overview.jpg` has every drive on one sheet. There is no graphics chip here, so frame times say nothing about a phone.", ""].join("\n");
 writeFileSync(join(OUT, "summary.md"), md);
+writeFileSync(join(OUT, "README.md"), [md, "![Every drive](overview.jpg)", "", ...results.flatMap((r) => [`#### ${r.name}`, "", ...shots.filter((s) => s.name === r.name).flatMap((s) => [`${s.words}`, "", `![${s.words}](${s.file})`, ""])])].join("\n"));
 console.log(`\n${results.length - failed.length} of ${results.length} visits ok; pictures in ${OUT}`);
 process.exit(failed.length ? 1 : 0);

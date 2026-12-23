@@ -8,6 +8,7 @@ name: play
 
 on:
   push:
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
@@ -37,7 +38,16 @@ jobs:
       # Not in package.json: only this workflow needs it, and nobody's npm ci should fetch a browser.
       - run: npm install --no-save --no-package-lock playwright@1.66.1
       - run: npx playwright install --with-deps chromium
-      - run: node tools/browser-play.mjs --out shots
+      # Main, built and played the same way, to compare the number of draws with.
+      - if: github.ref_name != 'main'
+        continue-on-error: true
+        run: |
+          git worktree add ../main origin/main
+          (cd ../main && npm ci && npm run build)
+          node tools/browser-play.mjs --dist ../main/dist --out main-shots
+        env:
+          BASE_PATH: ./
+      - run: node tools/browser-play.mjs --out shots --base main-shots
       - if: always()
         run: cat shots/summary.md >> "$GITHUB_STEP_SUMMARY" || true
       - if: always()
@@ -46,6 +56,29 @@ jobs:
           name: screenshots
           path: shots
           retention-days: 30
+
+  # The newest pictures of each branch, a folder a branch, in the `pictures`
+  # branch: they open on a phone, and any clone can fetch them. It is one
+  # commit, replaced each time, so the repository does not grow with every push.
+  pictures:
+    name: Keep the pictures
+    needs: browser
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+      - run: bash tools/keep-pictures.sh shots "$BRANCH"
+        env:
+          BRANCH: ${{ github.ref_name }}
 
   quick:
     name: Quick checks
