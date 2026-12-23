@@ -1,7 +1,7 @@
 """THE GARAGE'S CARS FOR THE GAME (Jay, 22 December 2026: "Test build first", the eight American cars driven in a test build before Europe and Asia are built;
-23 December: the eight European cars join them).
+23 December: the eight European cars join them, then the eight Asian cars).
 
-Builds each American and European car of hero_cars.py the way the game draws a player's car (three/actors.js, carmodels.js), into src/game/three/models/heroes.glb and heroes.glb.js:
+Builds each American, European and Asian car of hero_cars.py the way the game draws a player's car (three/actors.js, carmodels.js), into src/game/three/models/heroes.glb and heroes.glb.js:
   hero_<id>            the whole car, stock, with extras: size [length, height, width], head and tail [x, height, half-spread] (three's axes), sill, cabin, region, drop,
                        parts (the crash pieces) and ups (the upgrade objects);
   hero_<id>~core       the car without its crash pieces, and hero_<id>~<piece> for each piece, placed where it sits (bumpers, hood, boot, roof, doors, the stock spoiler as
@@ -25,8 +25,10 @@ OUT = os.path.join(HERE, "..", "..", "src", "game", "three", "models", "heroes.g
 HEROES = {"hatch": "gust", "fastback": "squall", "stingray": "downburst", "wingedhatch": "gale",
           "cobra": "derecho", "hellcat": "hailstone", "gt": "thunderhead", "longtail": "supercell",
           "wagon": "grimsel", "estate": "julier", "quattro": "spluga", "bigbrake": "albula",
-          "midengine": "furka", "countach": "gavia", "airbrake": "iseran", "mclarenf1": "bernina"}
-REGION = {hid: ("Europe" if hid in H.EUROPE else "America") for hid in HEROES.values()}
+          "midengine": "furka", "countach": "gavia", "airbrake": "iseran", "mclarenf1": "bernina",
+          "citycar": "kestrel", "miata": "hobby", "sportsedan": "merlin", "widebody": "lanner",
+          "rx7": "laggar", "roadster": "peregrine", "supra": "barbary", "aero": "gyrfalcon"}
+REGION = {hid: ("Europe" if hid in H.EUROPE else "Asia" if hid in H.ASIA else "America") for hid in HEROES.values()}
 STOCK = {"engine": 0, "brakes": 0, "handling": 0}
 DROP = 0.015    # m the body drops at Handling 1 and up, as the renders' race build [invented, for Jay: keeps the arch gap within the guide's 2 to 5 cm]
 
