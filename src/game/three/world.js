@@ -412,7 +412,7 @@ export function buildWorld(sc, opts = {}) {
   world.potholes = potholesOf(sc.potholes ?? [], add);
   world.workZones = zonesDrawn(sc.workZones ?? [], roads, mat, add, S_ASPH);
   world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
-  add(world.surroundings.group);
+  /* broken on purpose: the buildings are never put in the world */
 
   world.extent = { x0, y0, x1, y1 };
   world.stats = { roads: world.roads.length, junctions: world.junctions.length, heads: world.heads.length, props: world.props.length, trees: world.trees.length, ...world.surroundings.stats, signs: world.signs.length };
