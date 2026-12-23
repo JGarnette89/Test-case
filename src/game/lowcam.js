@@ -11,7 +11,7 @@
    ===================================================================== */
 import { newPlayer, stepPlayerOn } from "../sim/player.js";
 import { DT } from "../sim/crossing.js";
-import { CARS, inputsOf, isRig, carIn } from "./cars.js";
+import { CARS, STEEPEST, inputsOf, isRig, carIn, T_REACT } from "./cars.js";
 import { weatherOf } from "./conditions.js";
 import { RIG } from "../sim/rig.js";
 
@@ -28,17 +28,18 @@ export const RIG_CAM = Object.freeze({ fov: 72, up: 13, back: 36, look: 20 });
 export const lowCamFor = (id) => (id != null && isRig(id) ? RIG_CAM : LOW_CAM);
 export const HAZE_LEN = 180;      // m from the haze's start to where it is total [invented, for Jay: the spec's]
 export const SIGHT_MARGIN = 20;   // m past the haze's end that new traffic is placed [invented: the spec's]
-export const T_REACT = 0.75;      // s: slice 29's reaction, holding speed [invented, for Jay: the spec's, restated]
+export { T_REACT };
 const HALF_LEN = 2.25;            // m: half the player's 4.5 m car; the stopped car's near end is what appears first [instrument]
-const FLAT = { length: 1e7, headingAt: () => 0, edges: { left: -500, right: 500 }, lane: 3.6 };
+const LEVEL = { length: 1e7, headingAt: () => 0, edges: { left: -500, right: 500 }, lane: 3.6 };
 
 /* The camera's downward pitch, radians: from its height to the ground point LOOK ahead of the car. */
 export const lowPitch = (cam = LOW_CAM) => Math.atan2(cam.up, cam.back + cam.look);
 /* The view depth (three's fog is measured along the camera's axis) of the ground point `d` m ahead of the car. */
 export const fogDepth = (d, p = lowPitch(), cam = LOW_CAM) => (d + cam.back) * Math.cos(p) + cam.up * Math.sin(p);
 
-/* The distance (m) the car travels from the moment the stopped car appears: speed held T_REACT s, then full brake with the car's own inputs, to rest [D: the stepped sim]. */
-export function stopDistance(car, v0 = car.top) {
+/* The distance (m) the car travels from the moment the stopped car appears: speed held T_REACT s, then full brake with the car's own inputs, to rest [D: the stepped sim]. `grade`: on that hill, level when not given. */
+export function stopDistance(car, v0 = car.top, grade = 0) {
+  const FLAT = grade ? { ...LEVEL, gradeAt: () => grade } : LEVEL;
   let me = { ...newPlayer(0, 0, 0), v: v0 };
   for (let i = 0; i < Math.round(T_REACT / DT); i++) { me = stepPlayerOn(me, { steer: 0, slider: 0, assist: 0, ...inputsOf(car, v0) }, FLAT, DT); me = { ...me, v: v0 }; }
   for (let n = 0; me.v > 0.01 && n < 4000; n++) me = stepPlayerOn(me, { steer: 0, slider: -1, assist: 0, ...inputsOf(car, me.v) }, FLAT, DT);
@@ -57,9 +58,20 @@ export function hazeFor(id, weather = null, car = CARS[id]) {
   if (!h) { const start = Math.ceil((stopDistance(carIn(car, weather)) + HALF_LEN + (isRig(id) ? RIG.tractor.length / 2 - HALF_LEN : 0)) / 5) * 5; h = Object.freeze({ start, end: start + Math.round(HAZE_LEN * W.haze) }); cache.set(ck, h); }
   return h;
 }
-/* The fog's near and far in three's units (depth from the camera) for a car id. */
-export const lowFog = (id, weather = null, car) => fogFor(id, lowCamFor(id), weather, car);
+/* FASTER THAN ITS TOP, DOWNHILL (cars.js `down`): the car needs more road to stop than the haze above was measured for, so the haze's start moves out with the speed and its end stays where it is: new traffic is placed beyond
+   the end as before, and every other rule about it holds. The start is what the stop needs on the steepest hill, from the stepped sim at the top and at `down` and a straight line between them: above V_REF the brake
+   grows with the speed, so the stop is that line already [M, tools/verify-climbs.mjs 9]. Below the top the haze is hazeFor's own wherever that is farther. */
+const lines = new Map();
+export function hazeAt(id, weather = null, car = CARS[id], v = 0) {
+  const h = hazeFor(id, weather, car), ck = `${id}|${weather ?? "clear"}|${car.top}|${car.brake}`;
+  let L = lines.get(ck);
+  if (!L) { const c = carIn(car, weather), nose = isRig(id) ? RIG.tractor.length / 2 : HALF_LEN; L = { top: stopDistance(c, c.top, -STEEPEST) + nose, down: stopDistance({ ...c, down: car.down }, car.down, -STEEPEST) + nose }; lines.set(ck, L); }
+  const start = L.top + ((v - car.top) / (car.down - car.top)) * (L.down - L.top);
+  return start > h.start ? { start, end: h.end } : h;
+}
+/* The fog's near and far in three's units (depth from the camera) for a car id, `v` the car's speed now (m/s). */
+export const lowFog = (id, weather = null, car, v = 0) => fogFor(id, lowCamFor(id), weather, car, v);
 /* The same haze seen through another lens (watch.js: the camera risen and pulled back after a crash): the haze stays where it is on the road, so its depths from the camera are measured again. */
-export const fogFor = (id, cam, weather = null, car) => { const h = hazeFor(id, weather, car), p = lowPitch(cam); return { near: fogDepth(h.start, p, cam), far: fogDepth(h.end, p, cam) }; };
+export const fogFor = (id, cam, weather = null, car, v = 0) => { const h = hazeAt(id, weather, car, v), p = lowPitch(cam); return { near: fogDepth(h.start, p, cam), far: fogDepth(h.end, p, cam) }; };
 /* The distance beyond which new traffic is placed (world.shapeSight) with the low camera. */
 export const lowSightFor = (id, weather = null, car) => hazeFor(id, weather, car).end + SIGHT_MARGIN;

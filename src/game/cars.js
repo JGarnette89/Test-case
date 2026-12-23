@@ -17,6 +17,7 @@
 import { resistance, T_MAX } from "../sim/player.js";
 import { weatherOf } from "./conditions.js";
 import { driveOf } from "./drivetrain.js";
+import { CLIMB } from "./sections.js";
 
 const KMH = 3.6, V100 = 100 / KMH;
 /* The tiers: the drag (slice 25's), the base braking and grip (m/s^2), and a colour family of three shades (speed, braking, handling) [invented, for Jay].
@@ -98,9 +99,19 @@ export function deriveCar(topMs, stated, drag) {
   return { A0: (lo + hi) / 2, P, exact: want === stated0 };
 }
 
+/* PAST THE TOP, DOWNHILL (Jay, 23 December 2026: "Allow cars to exceed their maximum speeds with momentum gained going downhill"). The top is where the drive meets the resistance ON THE FLAT; down a hill the hill pays part
+   of the resistance, so the balance is at a higher speed, and that is how fast the car can go there. Nothing is granted: the sim's own forces carry the car past its top and bring it back once the hill ends, and `down` is only
+   where the clamp now stands, the balance on the steepest road the game draws (STEEPEST, sections.js's own limit), which no road reaches [D: P / v = resistance(v, -STEEPEST), bisection]. */
+export const STEEPEST = CLIMB.most;   // the steepest grade any lap has
+export function downOf(top, P, drag) {
+  let lo = top, hi = 3 * top;
+  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (P / mid > resistance(mid, -STEEPEST, drag)) lo = mid; else hi = mid; }
+  return hi;
+}
+
 export const CARS = Object.fromEntries(SPEC.map((c) => {
   const top = c.topKmh / KMH, d = deriveCar(top, c.stated, c.drag);
-  return [c.id, Object.freeze({ ...c, top, A0: d.A0, P: d.P, exact: d.exact, t100: Math.round(t100Of(d.A0, d.P, c.drag) * 10) / 10 })];
+  return [c.id, Object.freeze({ ...c, top, down: downOf(top, d.P, c.drag), A0: d.A0, P: d.P, exact: d.exact, t100: Math.round(t100Of(d.A0, d.P, c.drag) * 10) / 10 })];
 }));
 /* THE 53-FOOT RIG (slice 34; Jay, 4 December: "For now I'd just like to see how the trucks are to drive, if it's fun we could expand to a delivery mode complete with backing"). One more choice in Endless and nothing more: the run, the waves,
    the chain, the horn and the end are a car's. Every number [invented, for Jay] (WORK-game-slice34.md section 2): top 120 km/h, 0-100 in 28 s, drag 0.0005 (the spec's "the Economy tier's order or more": at the Economy's own 0.0004 the stated 28 s is under what the power allows, 28.7 s and `exact` false [M, deriveCar];
@@ -109,7 +120,7 @@ export const CARS = Object.fromEntries(SPEC.map((c) => {
    the slowest car), not a tier. Its body is sim/rig.js RIG. */
 export const RIG_ID = "rig";
 const RIG_SPEC = { id: RIG_ID, tier: null, tierId: "rig", tierName: "Truck", lead: "rig", name: "53-ft rig", stated: 28, topKmh: 120, drag: 0.0005, brake: 4.5, grip: 3.5, colour: "#c8322b", trailer: "#f2f2ee", rig: true };
-CARS[RIG_ID] = (() => { const top = RIG_SPEC.topKmh / KMH, d = deriveCar(top, RIG_SPEC.stated, RIG_SPEC.drag); return Object.freeze({ ...RIG_SPEC, top, A0: d.A0, P: d.P, exact: d.exact, t100: Math.round(t100Of(d.A0, d.P, RIG_SPEC.drag) * 10) / 10 }); })();
+CARS[RIG_ID] = (() => { const top = RIG_SPEC.topKmh / KMH, d = deriveCar(top, RIG_SPEC.stated, RIG_SPEC.drag); return Object.freeze({ ...RIG_SPEC, top, down: downOf(top, d.P, RIG_SPEC.drag), A0: d.A0, P: d.P, exact: d.exact, t100: Math.round(t100Of(d.A0, d.P, RIG_SPEC.drag) * 10) / 10 }); })();
 export const isRig = (id) => id === RIG_ID;
 export const CAR_IDS = SPEC.map((c) => c.id);
 /* Everything the choice offers and keeps a best for: the fifteen, then the rig (slice 34). */
@@ -133,12 +144,18 @@ export const dropOldBests = (store) => Promise.all(OLD_BEST_KEYS.map((k) => stor
 export const V_REF = 11.8;
 export const brakeAt = (car, v) => car.brake * Math.max(1, v / V_REF);
 /* THE CAR IN THE RUN'S WEATHER (conditions.js WEATHER; Jay, 17 December): its grip and braking as the road lets it have them. Clear weather, or none given, is the car itself. */
+/* HOW FAR PAST ITS TOP A HILL CARRIES IT THERE is held to what a brow leaves it to stop in: over V_REF the stop is close to v x (T_REACT + V_REF / brake), and the nearest a brow hides a stopped car is 260 m (tools/verify-climbs.mjs 4).
+   On a dry road, in rain and in fog no car comes near it; in snow it holds the fastest few at or near their tops, which stop in about 250 m there already [M: verify-climbs.mjs 9]. Never under the top. */
+export const T_REACT = 0.75;      // s: slice 29's reaction, holding speed [invented, for Jay: the spec's, restated]
+export const BROW_SIGHT = 250;    // m [D: the 260 m, less the half car and what a downhill adds to the stop]
 export const carIn = (car, weather = null) => {
   const W = weatherOf(weather);
-  return W.grip === 1 && W.brake === 1 ? car : { ...car, grip: car.grip * W.grip, brake: car.brake * W.brake };
+  if (W.grip === 1 && W.brake === 1) return car;
+  const brake = car.brake * W.brake;
+  return { ...car, grip: car.grip * W.grip, brake, down: Math.max(car.top, Math.min(car.down, BROW_SIGHT / (T_REACT + V_REF / brake))) };
 };
 /* What the game sends the sim each tick for this car at speed v. */
-export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX, vmax: car.top, drag: car.drag, brake: brakeAt(car, v), grip: car.grip });
+export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX, vmax: car.top, over: car.down - car.top, drag: car.drag, brake: brakeAt(car, v), grip: car.grip });   // `over`: how far past the top a hill may carry it
 /* A car's bars, each scaled across all fifteen: 0.12 for the lowest, 1 for the highest. */
 const span = (f) => { const v = SPEC.map(f); return [Math.min(...v), Math.max(...v)]; };
 const RANGE = { speed: span((c) => c.topKmh), braking: span((c) => c.brake), handling: span((c) => c.grip) };
