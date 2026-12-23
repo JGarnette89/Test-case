@@ -52,9 +52,9 @@ export function recordAt(tape, rt, pose, dist) {
 /* What is stored: each series as its first value and the steps after it, so a stretch at a steady speed is a run of small numbers. */
 const deltas = (a) => a.map((v, i) => (i ? v - a[i - 1] : v));
 const sums = (a) => { const out = new Array(a.length); let s = 0; for (let i = 0; i < a.length; i++) { s += a[i]; out[i] = s; } return out; };
-/* `road`: the seed of the road it was driven on (sections.js layoutOf; Jay, 20 December: a different road every run), kept so a later run knows whether it is on the same road; none on the classic lap. */
-export function packTape(tape, car, score, road = null) {
-  return { v: GHOST.version, car, every: GHOST.every, score, ...(road != null ? { road } : {}), x: deltas(tape.x), y: deltas(tape.y), z: deltas(tape.z), h: deltas(tape.h), m: deltas(tape.m) };
+/* `road`: the seed of the road it was driven on (sections.js layoutOf; Jay, 20 December: a different road every run), kept so a later run knows whether it is on the same road; none on the classic lap. `winds`: that road wound through its forests (places.js), as a road drawn before 23 December did not. */
+export function packTape(tape, car, score, road = null, winds = false) {
+  return { v: GHOST.version, car, every: GHOST.every, score, ...(road != null ? { road } : {}), ...(winds ? { winds: 1 } : {}), x: deltas(tape.x), y: deltas(tape.y), z: deltas(tape.z), h: deltas(tape.h), m: deltas(tape.m) };
 }
 /* A stored ghost back as a path in metres and degrees, or null for anything that is not one of this car's (another version, a broken or empty store). */
 export function unpackGhost(stored, car) {
@@ -62,7 +62,7 @@ export function unpackGhost(stored, car) {
   const keys = ["x", "y", "z", "h", "m"], n = stored.x?.length ?? 0;
   if (n < 2 || n > MAX_N || !keys.every((k) => Array.isArray(stored[k]) && stored[k].length === n && stored[k].every(Number.isFinite))) return null;
   const [x, y, z, h, m] = keys.map((k) => sums(stored[k]));
-  return { car, score: stored.score ?? 0, road: Number.isFinite(stored.road) ? stored.road : null, n, x: x.map((v) => v / 10), y: y.map((v) => v / 10), z: z.map((v) => v / 10), h, m, endS: (n - 1) * GHOST.every, endM: m[n - 1] };
+  return { car, score: stored.score ?? 0, road: Number.isFinite(stored.road) ? stored.road : null, winds: !!stored.winds, n, x: x.map((v) => v / 10), y: y.map((v) => v / 10), z: z.map((v) => v / 10), h, m, endS: (n - 1) * GHOST.every, endM: m[n - 1] };
 }
 
 /* Where the ghost is at run time `rt`: between the two samples either side, the heading the short way round. Null before the start and after its run ended. */

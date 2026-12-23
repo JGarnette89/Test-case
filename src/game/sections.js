@@ -19,6 +19,7 @@
    ===================================================================== */
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
+import { placesFor, windsFor, windAt, windSlope, tunnelsFor } from "./places.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
 export const STRAIGHT = 7000, BEND_R = 600;   // a lap of 17.8 km, the old loop's 10.4
@@ -216,9 +217,21 @@ export function climbsWrong(climbs, J) {
   return null;
 }
 
+/* The loop's line at u with the winding of its forests (places.js WIND): { x, y, h }. The classic lap has none, and is lineAt. */
+export function lapAt(u, lay = CLASSIC) {
+  const p = lineAt(u);
+  if (!lay.winds?.length) return p;
+  const w = windAt(lay.winds, u, LAP), m = windSlope(lay.winds, u, LAP);
+  return w || m ? { ...p, x: p.x - Math.sin(p.h) * w, y: p.y + Math.cos(p.h) * w, h: p.h + Math.atan(m) } : p;
+}
+/* A pose { x, y, heading (degrees), ... } driven on the road `from`, moved to the same place across `to`: at `to`'s height, and sideways by how differently the two wind there. */
+export function poseOn(g, from, to) {
+  const u = uOf(g.x, g.y, from), a = lapAt(u, from), b = lapAt(u, to), off = -(g.x - a.x) * Math.sin(a.h) + (g.y - a.y) * Math.cos(a.h);
+  return { ...g, x: b.x - Math.sin(b.h) * off, y: b.y + Math.cos(b.h) * off, z: heightAt(u, to), heading: g.heading + ((b.h - a.h) * 180) / Math.PI };
+}
 /* A road of `lanes` lanes: its centreline (lanes - 3) / 2 lanes to the right of the loop's line (y is down: the right of heading h is h + 90 degrees), at heightAt. */
 const centre = (u, lanes, lay = CLASSIC) => {
-  const p = lineAt(u), off = ((lanes - 3) / 2) * LANE;
+  const p = lapAt(u, lay), off = ((lanes - 3) / 2) * LANE;
   return { x: r2(p.x - Math.sin(p.h) * off), y: r2(p.y + Math.cos(p.h) * off), z: r2(heightAt(u, lay)), h: p.h };
 };
 
@@ -638,7 +651,12 @@ export function layoutOf(seed) {
        23 December gives the same sections, exits, work zone and shoulders as it did, and an old ghost still drives on its road; only the height is new. */
     try { sectionsLoop(d); sectionShoulders(d); } catch { continue; }   // a draft that breaks a rule is drawn again
     const climbs = climbsFor(rng((roadSeedOf(key) ^ 0x51ed270b) >>> 0), junctions(d));
-    if (climbs) { const c = { ...d, hills: [], climbs }; sectionsLoop(c); lay = Object.freeze(c); } else lay = Object.freeze(d);
+    lay = climbs ? { ...d, hills: [], climbs } : d;
+    /* THE PLACES the lap runs through and the winding of its forests (places.js), from a stream of their own, after everything a road code draws */
+    const pr = rng((roadSeedOf(key) ^ 0x2c1b3c6d) >>> 0), JJ = junctions(d);
+    const wind = (list) => windsFor(pr, list, JJ, STRAIGHTS, boxOf, LAP), places = placesFor(pr, lay, LAP, (q) => wind([{ ...q, kind: "forest" }]).reduce((a, w) => a + w.length, 0) / q.length), winds = wind(places), tunnels = tunnelsFor(pr, places, winds, JJ, boxOf, LAP);
+    lay = Object.freeze({ ...lay, places, winds, tunnels });
+    sectionsLoop(lay);
     break;
   }
   if (layouts.size > 32) layouts.delete(layouts.keys().next().value);
@@ -647,7 +665,8 @@ export function layoutOf(seed) {
 }
 
 /* WHERE A POINT IS ROUND THE LAP: the u of the loop's line nearest (x, y), for whatever needs the road's height at a place (runghost.js: a ghost from another road is set on this one). */
-export function uOf(x, y) {
+export function uOf(x, y, lay = null) {   // `lay`: its road's own line, square to it, where it winds (a lane 15 m to its side is a metre or two farther along than its x says)
+  if (lay?.winds?.length) { let u = uOf(x, y); for (let i = 0; i < 3; i++) { const p = lapAt(u, lay); u += (x - p.x) * Math.cos(p.h) + (y - p.y) * Math.sin(p.h); } return wrap(u); }
   const L = STRAIGHT, R = BEND_R;
   if (x >= -L / 2 && x <= L / 2) return y < 0 ? x + L / 2 : L + Math.PI * R + (L / 2 - x);
   if (x > L / 2) { const a = Math.atan2(y, x - L / 2); return L + (a + Math.PI / 2) * R; }

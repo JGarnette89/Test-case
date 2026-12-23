@@ -243,7 +243,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   }
 
   /* corners first: at some corners of each junction a shop (which WISHES to be a mid-rise) or a parking lot */
-  for (const j of junctions) {
+  for (const j of sc.lay?.places?.length ? [] : junctions) {
     const legs = [];
     for (const r of roads) for (const [i, k] of [[0, 1], [r.pts.length - 1, r.pts.length - 2]]) {
       const e = r.pts[i], q = r.pts[k];
@@ -263,8 +263,8 @@ export function buildSurroundings(sc, ctx, opts = {}) {
     }
   }
 
-  /* then the frontage, strip by strip, both sides */
-  for (const s of strips) {
+  /* then the frontage, strip by strip, both sides; a lap with places has theirs instead (three/places.js) */
+  for (const s of sc.lay?.places?.length ? [] : strips) {
     const cum = [0]; for (let i = 0; i + 1 < s.pts.length; i++) cum.push(cum[i] + Math.hypot(s.pts[i + 1].x - s.pts[i].x, s.pts[i + 1].y - s.pts[i].y));
     const total = cum[cum.length - 1], at = (d) => { let i = 0; while (i + 2 < cum.length && cum[i + 1] < d) i++; const a = s.pts[i], b = s.pts[i + 1], l = cum[i + 1] - cum[i] || 1, t = Math.max(0, Math.min(1, (d - cum[i]) / l)); return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z ?? 0, ux: (b.x - a.x) / l, uy: (b.y - a.y) / l }; };
     const big = s.kind === "arterial" || s.kind === "highway", coll = s.kind === "collector";
