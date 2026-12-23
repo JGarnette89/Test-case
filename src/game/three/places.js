@@ -124,7 +124,7 @@ export function buildPlaces(sc, ctx) {
     if (Math.max(site.bore(u).m, site.bore(u + du).m) > -2) continue;
     const v = u + du, city = share("city", u) > 0.5 && share("city", v) > 0.45, metro = share("metro", u) > 0.4;
     for (const side of [1, -1]) {
-      const o0 = offOf(u, side, 0), o1 = offOf(v, side, 0), q = spot(u, o0), q2 = spot(v, o1); if (Math.min(site.ramp(q.x, q.y), site.ramp(q2.x, q2.y)) < 1.8 || Math.abs(o1 - o0) > 4) continue;
+      const o0 = offOf(u, side, 0), o1 = offOf(v, side, 0), q = spot(u, o0), q2 = spot(v, o1); if (Math.min(site.ramp(q.x, q.y), site.ramp(q2.x, q2.y)) < (sc.lay.sides ? 3 : 1.8) || Math.abs(o1 - o0) > 4) continue;
       if (city) {
         wallRun(u, v, o0, o1, Z(u) - 0.06, Z(v) - 0.06, 0.92, CONC, "concrete", 0.32, 2.6);
         const a = spot(u, o0 + side * 0.16), b = spot(v, o1 + side * 0.16); bar(of(u), V(a, Z(u) + 1.2), V(b, Z(v) + 1.2), 0.09, STEEL);
@@ -338,7 +338,7 @@ export function buildPlaces(sc, ctx) {
 
   /* ---- 9. THE LAMPS (lamps.js draws their light): the city's arm lamps on the parapets, the suburbs' high masts, and a few at a country exit; none on the back road or in the forest ---- */
   for (let u = 15, k = 0; u < LAP; u += 21, k++) for (const side of k % 2 ? [1] : [-1]) {
-    if (share("city", u) < 0.5) continue; const o = offOf(u, side, 0.16), p = spot(u, o), z = Z(u), i = spot(u, o - side * 2.9), P = of(u); if (site.ramp(p.x, p.y) < 1.5) continue;
+    if (share("city", u) < 0.5) continue; const o = offOf(u, side, 0.16), p = spot(u, o), z = Z(u), i = spot(u, o - side * 2.9), P = of(u); if (site.ramp(p.x, p.y) < (sc.lay.sides ? 3 : 1.5)) continue;
     bar(P, V(p, z + 0.8), V(p, z + 8.4), 0.16, 0x8f959b); bar(P, V(p, z + 8.4), V(spot(u, o - side * 1.1), z + 9.05), 0.12, 0x8f959b); bar(P, V(spot(u, o - side * 1.1), z + 9.05), V(i, z + 9.15), 0.1, 0x8f959b);
     lamps.push({ x: i.x, y: i.y, z, h: 9.1, r: 10, u, px: spot(u, o - side * 4.4) });
   }

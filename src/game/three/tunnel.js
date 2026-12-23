@@ -113,9 +113,10 @@ export function shadeRoads(site, root, mats) {
   root.traverse((o) => {
     if (!o.isMesh || !mats.includes(o.material)) return;
     const p = o.geometry.attributes.position, tun = new Float32Array(p.count * 3); let near = 0;
+    /* the place along the road's own line, as the lining is laid: where it winds, the straight's own u is a few metres off */
     for (let i = 0; i < p.count; i++) {
       const q = site.unroll(p.getX(i), p.getZ(i)); if (Math.abs(q.off) > 40) continue;
-      const b = site.bore(uOf(p.getX(i), p.getZ(i), site.lay));   // along the road's own line, as the lining is laid: where it winds, the straight's own u is a few metres off tun[i * 3] = b.d; tun[i * 3 + 1] = Math.max(0, 1000 + b.m); if (b.m > -3) near++;
+      const b = site.bore(uOf(p.getX(i), p.getZ(i), site.lay)); tun[i * 3] = b.d; tun[i * 3 + 1] = Math.max(0, 1000 + b.m); if (b.m > -3) near++;
     }
     if (near) { o.geometry.setAttribute("tun", new THREE.BufferAttribute(tun, 3)); n += near; }
   });
