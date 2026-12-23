@@ -683,7 +683,8 @@ export const SIDES = Object.freeze({
 function wantOf(key) { const r = rng((roadSeedOf(key) ^ 0x2545f491) >>> 0), n = Math.floor(r() * KIND_IDS.length); return { kinds: [...KIND_IDS.filter((_, i) => i !== n), KIND_IDS[n]], second: r() < 0.6 ? ["pair", "pair"] : r() < 0.5 ? ["pair", "single"] : ["single", "pair"] }; }   // the kind the first pair leaves out, each as likely
 /* The lap's points in the order a run meets them: it starts just past the first join of the first straight, meets that straight's other two, the second straight's three, and round the bend the one it started past (`r` 2: the first straight again, a lap on). */
 function draftSides(rand, seed, want) {   // `want`: what the seed asks for while it can be had: the first pair's kinds and the one left, and what the second straight's first two points are; else any
-  const bag = () => KIND_IDS.slice().sort(() => rand() - 0.5), first = want?.kinds ?? bag(), sides = [], points = [], spans = [...STRAIGHTS, STRAIGHTS[0].map((u) => u + LAP)];
+  const bag = () => { const l = KIND_IDS.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; },   // shuffled by hand: a sort with a random comparison asks it a different number of times in different browsers, and a road's code gave another road in each
+    first = want?.kinds ?? bag(), sides = [], points = [], spans = [...STRAIGHTS, STRAIGHTS[0].map((u) => u + LAP)];
   const second = want?.second ?? [rand() < 0.6 ? "pair" : "single", rand() < 0.6 ? "pair" : "single"];
   const head = Math.round(between(rand, ...SIDES.first)), headRun = Math.round(between(rand, ...SIDES.short)), startAt = head + headRun + OPEN_RUN;   // the point a run starts past
   for (const [r, whats] of [[0, ["pair", "short"]], [1, [...second, "short"]], [2, ["head"]]]) {
