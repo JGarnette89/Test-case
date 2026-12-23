@@ -1,0 +1,73 @@
+# On every push, on every branch: build the game, play it in a real browser
+# with screenshots (tools/browser-play.mjs), and run the quick checks the
+# branch can break. The long checks run on pull requests (long-checks.yml).
+#
+# Runs on GitHub's standard computers, which are free for a public
+# repository. A newer push to the same branch replaces the run before it.
+name: play
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Played in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          BASE_PATH: ./
+      # Not in package.json: only this workflow needs it, and nobody's npm ci should fetch a browser.
+      - run: npm install --no-save --no-package-lock playwright@1.66.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/browser-play.mjs --out shots
+      - if: always()
+        run: cat shots/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 30
+
+  quick:
+    name: Quick checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The quick checks this branch can break
+        run: |
+          list=$(node tools/ci-plan.mjs short --all)
+          if [ -z "$list" ]; then echo "Nothing a quick check can see."; exit 0; fi
+          node tools/check.mjs $list --jobs 3 --timeout 1200
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-check-logs
+          path: tools/scratch/check-logs/*.log
+          retention-days: 14
