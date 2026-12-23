@@ -241,7 +241,16 @@ if (on(10)) {
     for (const t of T) { for (const q of lay.sides ?? []) for (let d = -60; d <= t.length + 60; d += 20) if (mod(t.at + d - q.fork) < q.join - q.fork) near++; count++; short = Math.min(short, t.length); for (let d = -20; d <= t.length + 20; d += 20) { if (shareOf(placeAt(lay.places, mod(t.at + d), LAP), "forest") < 0.9) out++; if (js.some((u) => Math.min(mod(u - t.at - d), mod(t.at + d - u)) < 120)) near++; } }
   }
   console.log(`     case arose: ${count} tunnels on ${SEEDS.length} laps, the shortest ${short.toFixed(0)} m`);
-  check(none <= (SIDES ? SEEDS.length * 0.1 : 0) && short >= 250, `every lap has one${SIDES ? ", nearly (side roads leave some no room)" : ""}, long enough to be in for a while (${none} without)`);
+  check(none === 0 && short >= (SIDES ? 220 : 250), `every lap has one, long enough to be in for a while (${none} without)`);
+  if (SIDES) {   // Jay, 23 December: "Tunnel was great, but rare": with side roads, shorter ones fill the gaps (places.js FILL)
+    let first = 0, gap = 0, least = Infinity, signs = 0, over = 0; const N = 60;
+    for (let s = 1; s <= N; s++) {
+      const lay = layoutOf(s), T = lay.tunnels.map((t) => mod(t.at - FILL.start)).sort((a, b) => a - b), far = T.map((a, i) => (i ? a - T[i - 1] : a + LAP - T[T.length - 1])); first = Math.max(first, T[0]); gap = Math.max(gap, ...far); least = Math.min(least, T.length); if (Math.max(...far) > FILL.gap + 100) over++;
+      for (const q of sideSigns(lay)) { const u = uOf(q.x, q.y); if (lay.tunnels.some((t) => mod(u - t.at) < t.length)) signs++; }
+    }
+    check(least >= 2 && first <= FILL.first && gap <= 7500 && over <= N * 0.1, `a run meets its first within ${(first / 1000).toFixed(1)} km on ${N} laps, every lap has at least ${least}, and the farthest from one to the next is ${(gap / 1000).toFixed(1)} km (${over} laps over ${FILL.gap / 1000})`);
+    check(signs === 0, `none stands over a big sign (${signs})`);
+  }
   check(out === 0 && near === 0, `each is inside a forest and clear of the joins (${out} points outside one, ${near} by a join)`);
   for (const s of [7, 9, 4]) {
     const lay = layoutOf(s), ld = loadMap(endlessMap(0.12, { sections: true, lay })), sc = { lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] }, W = buildWorld(sc), S = W.places.site;

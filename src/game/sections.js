@@ -19,7 +19,7 @@
    ===================================================================== */
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
-import { placesFor, windsFor, windAt, windSlope, tunnelsFor } from "./places.js";
+import { placesFor, windsFor, windAt, windSlope, tunnelsFor, fillSpots, fillTunnels, woodsIn } from "./places.js";
 import { KINDS, KIND_IDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, planOf, buildSide, nameSides } from "./sideroads.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
@@ -814,7 +814,10 @@ export function layoutOf(seed, { sides = false } = {}) {
     const pr = rng((roadSeedOf(key) ^ 0x2c1b3c6d) >>> 0), JJ = junctions(d);
     const near = sides ? besideOf(d) : null, room = near && ((u) => near.reduce((m, s) => Math.min(m, s.room(u)), Infinity)), shut = near?.map((s) => [s.from - TUNNEL_OFF, s.to + TUNNEL_OFF]) ?? [];
     const wind = (list) => windsFor(pr, list, JJ, STRAIGHTS, boxOf, LAP, room), bores = sides ? (q) => tunnelsFor(rng(roadSeedOf(q.at)), [{ ...q, kind: "forest" }], [], JJ, boxOf, LAP, shut).length > 0 : null;   // the side roads leave few stretches with room for a tunnel, so one of those is a forest where it can be
-    const places = placesFor(pr, lay, LAP, (q) => wind([{ ...q, kind: "forest" }]).reduce((a, w) => a + w.length, 0) / q.length, bores), winds = wind(places), tunnels = tunnelsFor(pr, places, winds, JJ, boxOf, LAP, shut);
+    /* and shorter tunnels between, so one is never far off (places.js FILL): the places are drawn to allow them, and each brings its own woods */
+    const spots = sides ? fillSpots(JJ, boxOf, LAP, shut, sideSigns(lay).map((q) => wrap(uOf(q.x, q.y))), wrap(lay.sections[0].at)) : null;
+    let places = placesFor(pr, lay, LAP, (q) => wind([{ ...q, kind: "forest" }]).reduce((a, w) => a + w.length, 0) / q.length, bores, spots), winds = wind(places), tunnels = tunnelsFor(pr, places, winds, JJ, boxOf, LAP, shut);
+    if (sides) { tunnels = fillTunnels(tunnels, spots, places, LAP); places = woodsIn(places, tunnels, LAP); winds = wind(places); }
     lay = Object.freeze({ ...lay, places, winds, tunnels });
     sectionsLoop(lay);
     break;
