@@ -349,7 +349,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     } else if (endless) {
       const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km${roadPay ? ` · ROAD ${roadPay}` : ""}`, ch = hs.chain ?? { links: 0, mult: 1 }, T = hudRows(size).top;   // T: the score's top (layout.js; 74 upright, so 78 is T + 4 as it always was)
       ctx.font = `700 18px ${FONT}`;
-      const side = hudSides(size), bw = Math.min(size.w - 32, Math.max(ctx.measureText(pts).width + 32, roadPay ? 118 : 0)), left = side ? side.scoreX : (size.w - bw) / 2, pcx = left + bw / 2;   // side: sideways with the mirror (layout.js)   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
+      const side = hudSides(size), bw = Math.min(size.w - 32, Math.max(ctx.measureText(pts).width + 32, roadPay ? 136 : 0)), left = side ? side.scoreX : (size.w - bw) / 2, pcx = left + bw / 2;   // side: sideways with the mirror (layout.js)   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
       ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(left, T + 4, bw, 34, 17); ctx.fill();
       ctx.fillStyle = AMBER; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pts, pcx, T + 17);
       ctx.font = `600 10px ${FONT}`; ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.fillText(kmText, pcx, T + 30);
@@ -525,7 +525,7 @@ function drawSideCard(ctx, r, card) {
   ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 9); ctx.fill(); ctx.stroke();
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
   const two = card.rows.length > 1, z = r.h < CARD.h2;   // z: held sideways, two rows in one's room
-  ctx.font = `700 ${two ? (z ? 9 : 11) : 12}px ${FONT}`; ctx.fillStyle = card.lit && !two ? AMBER : "rgba(255,255,255,0.85)"; ctx.fillText(card.head, r.x + 14, r.y + (two ? (z ? 7 : 11) : 14), r.w - 28 - (!two && card.rows[0]?.pay ? 62 : 0));   // one road's pay stands beside it
+  ctx.font = `700 ${two ? (z ? 9 : 11) : 12}px ${FONT}`; ctx.fillStyle = card.lit && !two ? AMBER : "rgba(255,255,255,0.85)"; ctx.fillText(card.head, r.x + 14, r.y + (two ? (z ? 7 : 11) : 14), r.w - 28 - (!two && card.rows[0]?.pay ? 84 : 0));   // one road's pay stands beside it
   card.rows.forEach((q, i) => {
     const y = r.y + (two ? (z ? 19 + i * 25 : 27 + i * 36) : 32), pw = q.pay ? (two ? 68 : 80) : 0;   // the pay's room at the right
     if (two && q.lit) { ctx.fillStyle = "rgba(242,184,75,0.28)"; ctx.fillRect(r.x + 4, y - (z ? 6 : 9), r.w - 8, z ? 24 : 33); }
