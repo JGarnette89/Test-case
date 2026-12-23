@@ -31,6 +31,7 @@ import { widthOf, lenOf, vehicleOf, wantedGap, DT } from "./traffic.js";
 import { exitAlong, approachAlong, exitSAt, approachSAt, exitRouteInto } from "./graph.js";
 import { deficitOf } from "../core/driver.js";
 import { LANE } from "../map/format.js";
+import { TRACKS, bestLine, packedUnder, holdOf, easeHold } from "./tracks.js";
 
 export const BARE = Object.freeze({
   LOST: 3.4,      // m: how far out the worst reader of the road is about where the lane is, at most; held to half a lane, astride the line, so the worst are there a good part of the time [invented, for Jay]
@@ -53,6 +54,8 @@ export const BARE = Object.freeze({
   SLOW: 0.3,      // the share of their speed the least sure lose, unless they are bold [invented]
   EASES: 0.06,    // of their speed a second: how fast they come down to that, or back up [invented]
   FILE: 300,      // m before the road ends from which two cars filed under one lane fall in one behind the other, as they will have to be, and nobody squeezes past any more [invented]
+  FIRM: 1, SOONER: 4,     // m/s^2 a driver sheds without thinking of the grip; and how much sooner, for each whole dry road's grip they are short, they ask for the rest
+  ROOM: 1.6,              // ...and how much more gap they keep for it [M, both, tools/scratch: of the cars made to brake at 4 m/s^2 for 7 s in the thick of a snow road's traffic 9 in 104 are run into, 4 in 107 with a dry road's braking and gaps, and twice as many with neither of these]
   EDGE: 20, FULL: 120,   // m from either end of the road: none of it before the first, all of it from the second [invented]
 });
 
@@ -132,6 +135,12 @@ export function guessAt(a, u) {
 /* The share of their speed a driver keeps where the lane cannot be seen: the unsure slow down, unless they are bold (`caution` 0 the boldest, 1 the competent, 2 the most timid). */
 const paceFor = (a) => 1 - BARE.SLOW * lostOf(a) * Math.min(1, a.caution ?? 1);
 export const barePace = (a) => a.bare?.pace ?? 1;   // where it has got to: `bare.pace`
+/* WHAT THE SNOW UNDER THEM HOLDS (tracks.js), 1 where the road is clear: `bare.hold`, the share of a dry road's braking a car has. The gap they keep is stretched as that is short of it, ROOM as much again. */
+export const bareHold = (a) => a.bare?.hold ?? 1;
+export const bareGap = (a) => { const h = bareHold(a); return 1 + BARE.ROOM * (1 / h - 1); };
+
+/* WHAT BRAKING THEY GET for what they ask, m/s^2: never more than the snow under them holds, so anything firmer than FIRM is asked for sooner, by as much more as they are short of a dry road's. */
+export const bareBrake = (a, asked) => { const h = bareHold(a); return h >= 1 || asked > -BARE.FIRM ? asked : Math.max(-vehicleOf(a).most * h, -BARE.FIRM + ((asked + BARE.FIRM) * (1 + BARE.SOONER * (1 - h)))); };
 
 /* ONE TICK of a driver's place across a bare road: `out`, the car as the tick has moved it, with its `bare` { y, vy, pace }. Off such a road a place left over closes at RATE. */
 export function bareStep(world, out, latOf) {
@@ -139,8 +148,8 @@ export function bareStep(world, out, latOf) {
   const at = placeOn(world, out), was = out.bare;
   if (!at) {
     if (!was) return out;
-    const y = Math.sign(was.y) * Math.max(0, Math.abs(was.y) - BARE.RATE * DT), pace = Math.min(1, was.pace + BARE.EASES * DT);
-    if (y || pace < 1) return { ...out, bare: { y, vy: (y - was.y) / DT, pace } };
+    const y = Math.sign(was.y) * Math.max(0, Math.abs(was.y) - BARE.RATE * DT), pace = Math.min(1, was.pace + BARE.EASES * DT), hold = Math.min(1, was.hold + DT / 2);
+    if (y || pace < 1 || hold < 1) return { ...out, bare: { y, vy: (y - was.y) / DT, pace, hold } };
     const { bare: _, ...rest } = out;
     return rest;
   }
@@ -167,6 +176,9 @@ export function bareStep(world, out, latOf) {
   }
   /* WHERE THEY HEAD: their guess, drawn to the track of the car in front, the more the less they see. */
   let want = line + Math.max(-LANE / 2, Math.min(LANE / 2, guessAt(out, at.u)));
+  /* AND TO THE BEST TRACK in the snow near there (tracks.js), the more the better they read the road: a car length or two on. */
+  const edge = LANE / 2;
+  if (share > 0) want += TRACKS.PULL * (1 - lost) * (bestLine(world, out, at, at.u + 5 + v / 2, want + edge, line + y0 + edge) - edge - want);
   if (ahead && ahead.at.u - at.u < BARE.FOLLOW_S * Math.max(v, 5) + 10) want += BARE.FOLLOW * lost * ((ahead.span.lo + ahead.span.hi) / 2 - want);
   /* THROUGH WHATEVER GAP THERE IS: a bold driver held up looks for room beside the car in front, on either side, for their body and the side they leave, and heads for the nearer. */
   if (ahead && !out.lc && share === 1 && at.end - at.u > BARE.FILE && (out.caution ?? 1) <= BARE.SQUEEZE && (out.v0 ?? v) - (ahead.a.v ?? 0) > BARE.SLOWER && ahead.at.u - at.u < BARE.LOOK) {
@@ -187,7 +199,8 @@ export function bareStep(world, out, latOf) {
   if (vy < 0 && y < lo) { y = Math.min(here, Math.max(y, lo)); if (here < lo) y = here; vy = (y - here) / DT; }
   y -= line;
   const p0 = was?.pace ?? 1, pace = p0 + Math.max(-BARE.EASES * DT, Math.min(BARE.EASES * DT, 1 - (1 - paceFor(out)) * share - p0));
-  return refiled(world, { ...out, bare: { y, vy, pace } }, at);
+  const under = 1 - (1 - holdOf(packedUnder(world, out, at, at.u + TRACKS.ROW, line + y + lat + edge))) * share, hold = easeHold(was?.hold ?? under, under, DT);
+  return refiled(world, { ...out, bare: { y, vy, pace, hold } }, at);
 }
 /* MORE THAN HALF A LANE OVER, a car is filed under the lane it is then in: the same place on the road, by another name. */
 function refiled(world, a, at) {
@@ -230,3 +243,5 @@ export function gapRead(me, them, clear, met = true) {
   const [a, b] = BARE.CAUGHT, calm = Math.max(0, Math.min(1, (b - (dv * dv) / (2 * (clear - 2))) / (b - a)));
   return clear + calm * Math.max(0, BARE.EASE * wantedGap(me, them) - clear);
 }
+/* How far right of the road's left edge a car's middle is, for the tracks it leaves (tracks.js trackStep). */
+export const middleOf = (a, at, lat = 0) => at.pos * LANE + LANE / 2 + (a.player ? a.off ?? 0 : (a.bare?.y ?? 0) + lat);
