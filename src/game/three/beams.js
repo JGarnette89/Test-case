@@ -27,7 +27,7 @@ export const DRAW_M = 160;         // m: beams are built for vehicles this near 
 export const LIFT = 0.05;          // m above the road surface, against z-fighting (world.js lays its own layers 0.012 and 0.024 above the road) [instrument]
 const WARM = [1, 0.925, 0.69];     // the 2D beam's own rgb (255, 236, 176)
 
-const MAT = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const MAT = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 function newMesh() {
   const g = new THREE.BufferGeometry(), n = MAX_ROWS * COLS;
@@ -50,12 +50,15 @@ export function newBeams(parent) {
 
 /* One frame's beams. `world` is the sim's, `poses` the drawn poses of EVERY vehicle (they all cast shadows), `strength` BEAM_STRENGTH's, `cam` { x, y } the camera's place on the ground, `reach` the distance within which a beam is
    built, `only` the ids drawn (a hidden vehicle throws no light but still casts a shadow). Returns the number of beams shown. */
-export function updateBeams(B, world, poses, strength, cam, reach = DRAW_M, only = null) {
+/* `eyes` (the stage, on a phone): the cameras; a beam whose road is outside all their pictures is not filled. */
+export function updateBeams(B, world, poses, strength, cam, reach = DRAW_M, only = null, eyes = null) {
   B.byId.clear();
+  if (eyes) FR = eyes.map((c) => new THREE.Frustum().setFromProjectionMatrix(PV.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
   let used = 0;
   if (strength > 0) {
     const near = poses.filter((p) => !p.ped && (!only || only.has(p.id)) && Math.hypot(p.x - cam.x, p.y - cam.y) <= reach), fps = footprints(poses);
     for (const b of beamsOf(world, near)) {
+      if (eyes && !inPicture(b)) continue;
       let m = B.meshes[used];
       if (!m) { m = newMesh(); B.group.add(m); B.meshes.push(m); }
       fill(m, b, litPolygon(b, fps), strength);
@@ -67,16 +70,70 @@ export function updateBeams(B, world, poses, strength, cam, reach = DRAW_M, only
   return used;
 }
 
+let FR = [];
+const PV = new THREE.Matrix4(), BALL = new THREE.Sphere();
+/* Could any of the beam show? A ball round its centre line, HALF_FAR and a little to spare. */
+function inPicture(b) {
+  const pts = b.pts, m = pts[pts.length >> 1];
+  let r = 0;
+  for (const q of pts) r = Math.max(r, (q.x - m.x) ** 2 + (q.y - m.y) ** 2 + (q.z - m.z) ** 2);
+  BALL.center.set(m.x, m.z, m.y); BALL.radius = Math.sqrt(r) + HALF_FAR + 1;
+  return FR.some((f) => f.intersectsSphere(BALL));
+}
+
+/* ALL THE BEAMS AS ONE MESH (phone speed): each beam's own vertices and triangles, as `fill` left them, one after another in one buffer, so the lot is one draw and only what is used is sent to the GPU. They are added onto the
+   picture, so the order they are drawn in is nothing. The beams' own meshes come out of the scene (they stay in B.meshes, filled as ever). */
+export function packBeams(B) {
+  let nv = 0, ni = 0;
+  for (const m of B.meshes) { if (m.parent) B.group.remove(m); if (m.visible) { nv += m.userData.rows * COLS; ni += m.geometry.drawRange.count; } }
+  let P = B.pack;
+  if (!P || P.nv < nv || P.ni < ni) {
+    if (P) { B.group.remove(P.mesh); P.mesh.geometry.dispose(); }
+    const cv = Math.max(4096, Math.ceil(nv * 1.5)), ci = Math.max(24576, Math.ceil(ni * 1.5)), g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(cv * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(cv * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(ci), 1).setUsage(THREE.DynamicDrawUsage));
+    const mesh = new THREE.Mesh(g, MAT); mesh.frustumCulled = false; mesh.renderOrder = 2;
+    P = B.pack = { mesh, nv: cv, ni: ci }; B.group.add(mesh);
+  }
+  const g = P.mesh.geometry, pos = g.attributes.position, col = g.attributes.color, ix = g.index;
+  let v = 0, k = 0;
+  for (const m of B.meshes) {
+    if (!m.visible) continue;
+    const q = m.geometry, n = m.userData.rows * COLS, c = q.drawRange.count, from = q.index.array;
+    pos.array.set(q.attributes.position.array.subarray(0, n * 3), v * 3); col.array.set(q.attributes.color.array.subarray(0, n * 3), v * 3);
+    for (let i = 0; i < c; i++) ix.array[k + i] = from[i] + v;
+    v += n; k += c;
+  }
+  P.mesh.visible = k > 0; g.setDrawRange(0, k);
+  if (k) { for (const [a, n] of [[pos, v * 3], [col, v * 3], [ix, k]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; } }
+  return P.mesh;
+}
+
+/* A row's share of glowAt and a column's: glowAt is their product, so it is worked out once a row and not once a vertex. */
+const along = (d, run) => ease(d / Math.min(IN_M, run / 3)) * (1 - ease(run > 0 ? d / run : 1));
+/* How far round the lamp (squared) the lit polygon runs clear: nearer than its nearest side every point is lit, so only what is beyond is asked of inPolygon. 0 where the lamp itself is not inside. */
+function clearOf(poly, o) {
+  if (!inPolygon(poly, o)) return 0;
+  let r = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j], dx = poly[i].x - a.x, dy = poly[i].y - a.y, l = dx * dx + dy * dy, t = l > 0 ? Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.y - a.y) * dy) / l)) : 0;
+    r = Math.min(r, (a.x + dx * t - o.x) ** 2 + (a.y + dy * t - o.y) ** 2);
+  }
+  return r * 0.999;
+}
+const ACROSS = Array.from({ length: COLS }, (_, c) => (1 - ((c / (COLS - 1)) * 2 - 1) ** 2) ** 2);
 function fill(m, beam, poly, strength) {
   const g = m.geometry, P = g.attributes.position.array, C = g.attributes.color.array, ix = g.index.array, lit = m.userData.lit, pts = beam.pts, rows = Math.min(pts.length, MAX_ROWS), n = Math.max(1, rows - 1);
+  const clear = poly ? clearOf(poly, beam.nose) : 0;
   const run = beam.run ?? Math.hypot(pts[rows - 1].x - pts[0].x, pts[rows - 1].y - pts[0].y);
   for (let i = 0; i < rows; i++) {
-    const q = pts[i], u = i / n, half = HALF_NEAR + (HALF_FAR - HALF_NEAR) * u, sn = Math.sin(q.h), cs = Math.cos(q.h);
+    const q = pts[i], u = i / n, half = HALF_NEAR + (HALF_FAR - HALF_NEAR) * u, sn = Math.sin(q.h), cs = Math.cos(q.h), row = along(u * run, run);
     for (let c = 0; c < COLS; c++) {
       const s = (c / (COLS - 1)) * 2 - 1, v = i * COLS + c, x = q.x - sn * half * s, y = q.y + cs * half * s;
       P[v * 3] = x; P[v * 3 + 1] = q.z + LIFT; P[v * 3 + 2] = y;   // the sim's (x, y, z) is Three's (x, z, y)
-      lit[v] = !poly || inPolygon(poly, { x, y }) ? 1 : 0;
-      const a = lit[v] ? strength * PEAK * glowAt(u * run, run, s) : 0;
+      lit[v] = !poly || (x - beam.nose.x) ** 2 + (y - beam.nose.y) ** 2 < clear || inPolygon(poly, { x, y }) ? 1 : 0;
+      const a = lit[v] ? strength * PEAK * (row * ACROSS[c]) : 0;
       C[v * 3] = WARM[0] * a; C[v * 3 + 1] = WARM[1] * a; C[v * 3 + 2] = WARM[2] * a;
     }
   }

@@ -54,5 +54,16 @@ export function buildLamps(sc) {
   });
   for (const o of [P, H, G]) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; group.add(o); }
   group.userData.count = sites.length;
+  /* Only the lamps within `r` m of (x, y), for a camera that sees no farther (scenery.js); null, all of them. A highway's lap has hundreds, and each was drawn every frame. */
+  const all = [P, H, G].map((o) => o.instanceMatrix.array.slice());
+  group.userData.near = (x, y, r) => {
+    let n = 0;
+    sites.forEach((s, i) => {
+      if (x != null && Math.hypot(s.x - x, s.y - y) > r) return;
+      [P, H, G].forEach((o, k) => o.instanceMatrix.array.set(all[k].subarray(i * 16, i * 16 + 16), n * 16)); n++;
+    });
+    for (const o of [P, H, G]) { o.count = n; o.visible = n > 0; o.instanceMatrix.needsUpdate = true; }
+    return n;
+  };
   return group;
 }
