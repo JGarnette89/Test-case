@@ -326,6 +326,10 @@ if (on(11)) {
     const a = run(seed, i), b = run(seed0, i0);
     console.log(`     case arose: with a racer on the sign ${a == null ? "none came" : `one came ${a.toFixed(0)} s in`}; without, at wave 2, ${b == null ? "none" : "one"}`);
     check(a != null && b == null, "a street racer comes for you where the sign says so, even before the waves that bring them"); }
+  /* a driver who changes nothing stays on the highway */
+  { const ends = SEEDS.slice(0, 6).map((sd) => { let es = newEndless(sd, { sections: true, vary: true, sides: true, car: DEFAULT_CAR }), pol = swimmer({ follow: false }), side = false, past = false; for (let t = 0; t < 90 && !es.end && !past; t += DT) { es = enTick(alone(es), pol(es)); side ||= es.sec >= 100; past = es.sec === es.lay.sections.findIndex((q) => q.fork === 1); } return { side, past }; });
+    console.log(`     case arose: ${ends.filter((e) => e.past).length} of ${ends.length} drives got past the first exits`);
+    check(ends.every((e) => e.past && !e.side), "a run starts in a lane that stays on the highway, so whoever changes nothing is still on it past the first exits"); }
   /* again */
   { const [sd, si] = find((s, i) => i === 1 && s.kind === "express"); let es = { ...alone(enter(sd, 1)), taken: null }; const l = es.lay, kind = l.sides[1].kind, seen = [];
     const pol = swimmer({ follow: false }); let on1 = false;

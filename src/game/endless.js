@@ -39,7 +39,7 @@ import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
 import { raceTick, newRaceState, raceOff, raceSoon, RACE } from "./race.js";
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC, LAP, uOf } from "./sections.js";
-import { kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
+import { KINDS, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -206,6 +206,13 @@ export function sectionNow(world, me) {
   return sectionOfRoad(L.legs[me.s > p.clearAt ? p.to : p.from]?.road);
 }
 
+/* WHERE A RUN WITH SIDE ROADS STARTS: in the rightmost lane that stays on the highway at the first exits (sideroads.js), so whoever only drives on stays on it, and a side road is always chosen. */
+function stayLane(me, course, lay) {
+  const L = course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route], from = p && L.legs[p.from], n = lay.sides.findIndex((s, i) => i && s.exits), off = lay.sides.slice(0, n < 0 ? 1 : n).reduce((a, s) => a + KINDS[s.kind].lanes, 0);
+  const at = from && Object.entries(L.paths).find(([, q]) => String(L.legs[q.from].road) === String(from.road) && L.legs[q.from].lane === from.lanes - 1 - off && String(L.legs[q.to].road) === String(L.legs[p.to].road));
+  return at ? { ...me, route: at[0] } : me;
+}
+
 /* The world and the player: worldFor with no pre-roll of its own, the run's fields set, then the run's own pre-roll (START_PREROLL, cars placed as near as START_SIGHT), the player cleared, and SIGHT_GAME from there. */
 /* `sections`: the lane sections' road (sections.js, Jay 16 December), where each section the player drives into is the next wave. */
 /* `limit` (s, or null): THE TEST DRIVE (unlocks.js): the run ends on its own after that much driving, with why "time". Absent, the run is exactly as before. */
@@ -225,7 +232,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, se
   const L = levelOf(wave, sections ? lanesOfSection(START_SECTION, lay) : BASE_LANES);
   const W = cond ? weatherOf(cond.weather) : null, wx = W && (W.pace !== 1 || W.gap !== 1) ? { pace: W.pace, gap: W.gap } : null;
   let world = { ...r.world, ...(lay.sides ? { beside: true } : {}), hornYield: true, aroundWrecks: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT, ...(wx ? { weather: wx } : {}) };
-  let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
+  let me = { ...(lay.sides ? stayLane(r.me, world.course, lay) : r.me), v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   const tuned = spec && spec !== CARS[car] ? spec : null;
