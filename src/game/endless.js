@@ -226,7 +226,7 @@ export function sectionNow(world, me) {
 /* WHERE A RUN WITH SIDE ROADS STARTS: in the rightmost lane that stays on the highway at the first exits (sideroads.js), so whoever only drives on stays on it, and a side road is always chosen. */
 function stayLane(me, course, lay) {
   const L = course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route], from = p && L.legs[p.from], n = lay.sides.findIndex((s, i) => i && s.exits), off = lay.sides.slice(0, n < 0 ? 1 : n).reduce((a, s) => a + KINDS[s.kind].lanes, 0);
-  const at = from && Object.entries(L.paths).find(([, q]) => String(L.legs[q.from].road) === String(from.road) && L.legs[q.from].lane === from.lanes - 1 - off && String(L.legs[q.to].road) === String(L.legs[p.to].road));
+  const at = from && Object.entries(L.paths).find(([, q]) => String(L.legs[q.from].road) === String(from.road) && L.legs[q.from].lane === from.lanes - 1 - off && !isSide(sectionOfRoad(L.legs[q.to].road)));
   return at ? { ...me, route: at[0] } : me;
 }
 

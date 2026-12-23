@@ -51,7 +51,7 @@ export function placesFor(rand, lay, LAP, room = () => 0, bores = null, spots = 
     ks.forEach((k, i) => { score += (FIT[k][units[i].lanes] ?? 1) / 3 + 1.2 * nextTo(k, ks[(i + 1) % n]); if (FIT[k][units[i].lanes] === 0) score -= 6; });
     const many = KINDS.reduce((a, k) => { const c = ks.filter((q) => q === k).length; return a + Math.max(0, c - n / KINDS.length) ** 2; }, 0);   // no lap mostly city
     score = score / n + 1.6 * new Set(ks).size + 0.5 * new Set(ks.slice(0, 3)).size - 0.3 * many + 0.8 * Math.max(0, ...ks.map((k, i) => (k === "forest" ? winding[i] : 0))) + (hill ? (hill.some((h, i) => h && ks[i] === "forest") ? 1.5 : 0) - 9 * ks.filter((k, i) => nextTo(k, ks[(i + 1) % n]) === 0).length : 0) + rand() * 0.25;
-    if (spots && score > top) score -= 4 * shortOf(spots, units.map((u, i) => ({ at: u.at, length: u.length, kind: ks[i] })), LAP);
+    if (spots && score > top) score -= 4 * shortOf(spots, units.map((u, i) => ({ at: u.at, length: u.length, kind: ks[i] })), LAP, lay.startAt ?? 1500);
     if (score > top) { top = score; best = ks; }
   }
   return Object.freeze(units.map((u, i) => Object.freeze({ at: Math.round(u.at) % LAP, length: Math.round(u.length), lanes: u.lanes, kind: best[i] })));
@@ -154,7 +154,6 @@ export function tunnelsFor(rand, places, winds, J, box, LAP, shut = []) {
 /* TUNNELS ALL ROUND A LAP WITH SIDE ROADS (Jay, 23 December: "Tunnel was great, but rare"): its side roads leave few forests with room for a long one, so shorter ones fill the gaps, each bringing a hill and a short forest of its own to
    whatever place it stands in but downtown. From where a run starts the first is met within FILL.first m, and none is more than FILL.gap m after the one before it, wherever the road has the room. */
 export const FILL = Object.freeze({
-  start: 1500,                  // m round the lap, where a run starts (endless.js), near enough
   length: [300, 260, 220],      // m, the longest that fits
   inside: 220,                  // m from its own forest's ends to a mouth
   clear: 80,                    // m from a join's or a ramp's own box to a mouth
@@ -185,15 +184,15 @@ function woodsOf(t, places, LAP) {
   return { lo, hi };
 }
 /* How well a draw of places could be filled: 0 where the tunnels it allows keep FILL.first and FILL.gap, else how many m too far, in km. */
-function shortOf(spots, places, LAP) {
-  const at = spots.filter((t) => woodsOf(t, places, LAP)).map((t) => (((t.at - FILL.start) % LAP) + LAP) % LAP).sort((a, b) => a - b);
+function shortOf(spots, places, LAP, start) {
+  const at = spots.filter((t) => woodsOf(t, places, LAP)).map((t) => (((t.at - start) % LAP) + LAP) % LAP).sort((a, b) => a - b);
   if (!at.length) return LAP / 1000;
   let over = Math.max(0, at[0] - FILL.first); at.forEach((a, i) => { over = Math.max(over, (i ? a - at[i - 1] : a + LAP - at[at.length - 1]) - FILL.gap); });
   return over / 1000;
 }
 /* The tunnels of the lap, out of `main` (tunnelsFor's, the long ones in its forests, kept where they can be) and as few more as keep to FILL, the best placed: least far off the even, and in the open country before the suburbs. */
-export function fillTunnels(main, spots, places, LAP) {
-  const from = (t) => (((t.at - FILL.start) % LAP) + LAP) % LAP, cost = (t) => (t.main ? 0.1 : 1 + shareOf(placeAt(places, t.at + t.length / 2, LAP), "metro") * 0.6 + (t.length < 260 ? 0.2 : 0));
+export function fillTunnels(main, spots, places, LAP, start) {   // `start`: where a run starts
+  const from = (t) => (((t.at - start) % LAP) + LAP) % LAP, cost = (t) => (t.main ? 0.1 : 1 + shareOf(placeAt(places, t.at + t.length / 2, LAP), "metro") * 0.6 + (t.length < 260 ? 0.2 : 0));
   const all = [...main.map((t) => ({ ...t, main: true })), ...spots.filter((t) => woodsOf(t, places, LAP)).map((t) => ({ ...t }))].sort((a, b) => from(a) - from(b)), n = all.length;
   const late = (d, most) => (d > most ? 40 + (d - most) / 50 : (d / most) ** 2 * 0.5);
   let best = null;

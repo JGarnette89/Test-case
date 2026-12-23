@@ -19,7 +19,7 @@
    ===================================================================== */
 import { createHash } from "node:crypto";
 import { layoutOf as layoutBy, sideSigns, CLASSIC, LAP, lapAt, uOf, heightAt, junctions, poseOn, sectionsLoop } from "../src/game/sections.js";
-import { placeAt, shareOf, windAt } from "../src/game/places.js";
+import { placeAt, shareOf, windAt, FILL } from "../src/game/places.js";
 import { endlessMap } from "../src/game/endless.js";
 import { packTape, unpackGhost, newTape, recordAt } from "../src/game/runghost.js";
 import { DEFAULT_CAR } from "../src/game/cars.js";
@@ -245,7 +245,7 @@ if (on(10)) {
   if (SIDES) {   // Jay, 23 December: "Tunnel was great, but rare": with side roads, shorter ones fill the gaps (places.js FILL)
     let first = 0, gap = 0, least = Infinity, signs = 0, over = 0; const N = 60;
     for (let s = 1; s <= N; s++) {
-      const lay = layoutOf(s), T = lay.tunnels.map((t) => mod(t.at - FILL.start)).sort((a, b) => a - b), far = T.map((a, i) => (i ? a - T[i - 1] : a + LAP - T[T.length - 1])); first = Math.max(first, T[0]); gap = Math.max(gap, ...far); least = Math.min(least, T.length); if (Math.max(...far) > FILL.gap + 100) over++;
+      const lay = layoutOf(s), T = lay.tunnels.map((t) => mod(t.at - lay.startAt)).sort((a, b) => a - b), far = T.map((a, i) => (i ? a - T[i - 1] : a + LAP - T[T.length - 1])); first = Math.max(first, T[0]); gap = Math.max(gap, ...far); least = Math.min(least, T.length); if (Math.max(...far) > FILL.gap + 100) over++;
       for (const q of sideSigns(lay)) { const u = uOf(q.x, q.y); if (lay.tunnels.some((t) => mod(u - t.at) < t.length)) signs++; }
     }
     check(least >= 2 && first <= FILL.first && gap <= 7500 && over <= N * 0.1, `a run meets its first within ${(first / 1000).toFixed(1)} km on ${N} laps, every lap has at least ${least}, and the farthest from one to the next is ${(gap / 1000).toFixed(1)} km (${over} laps over ${FILL.gap / 1000})`);
