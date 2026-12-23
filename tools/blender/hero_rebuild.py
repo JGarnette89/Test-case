@@ -197,6 +197,10 @@ def hobby(c):
 
 def merlin(c):
     # Lancer Evolution VI: a huge lower intake, big fog lamps, the plate off to one side
+    # a sloping rear window over a shorter boot, so it reads as a sedan and not a pickup
+    c["top"] = [(0, 80), (3, 98), (30, 101), (72, 102), (84, 107), (118, 136), (132, 142), (246, 142), (298, 98), (360, 94), (430, 88), (440, 82), (445, 72)]
+    c["glass"] = (84, 128, 246, 298)
+    c["deck_gap"] = 80
     c["dlo"] = "Satin"
     c["fascia"] = dict(heads=True, bumper=_b((26, 58), out=4.0, cx=6, cy=4, lean=2, lip="Satin", plate=False, intake=(0, 34, 34, 50, 2), fogs=((52, 40, 4.0),)),
                        pieces=[_p((71, 74), out=1.3)])
@@ -226,6 +230,11 @@ def laggar(c):
 
 def peregrine(c):
     # Skyline GT-R (R34): a big intake in the middle of the bumper, two more beside it, a lip
+    # the coupe's rear window laid down over a short boot, as on the reference (it stood upright over a long deck and read as a pickup)
+    c["top"] = [(0, 80), (3, 100), (30, 103), (80, 105), (92, 107), (148, 133), (160, 135), (236, 135), (286, 96), (360, 90), (436, 82), (444, 76), (450, 66)]
+    c["glass"] = (92, 150, 236, 286)
+    c["side_glass"] = (126, 276)
+    c["deck_gap"] = 88
     c["step"] = 16                                                      # sections every 16 cm: the race build inside the phone's budget
     c["dlo"] = "Satin"
     c["face"].pop("park", None)                                         # the turn lamps go in the bumper's side openings' place: the race build's budget
