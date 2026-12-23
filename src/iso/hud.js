@@ -7,7 +7,7 @@
    on top; no DOM changes while the world moves (CLAUDE.md,
    Conventions).
    ===================================================================== */
-import { SLIDER_W, SLIDER_TOP, SIGNAL_ZONE, HORN_ZONE } from "./controls.js";
+import { SLIDER_W, SLIDER_TOP, SIGNAL_ZONE, HORN_ZONE, sliderTrack } from "./controls.js";
 import { NEUTRAL, holdBand } from "../sim/player.js";
 
 const FONT = "600 10px system-ui, sans-serif";
@@ -21,8 +21,8 @@ const FONT = "600 10px system-ui, sans-serif";
    that holds the car ahead's speed (drive.js followTarget): a second,
    violet marker the thumb is steered onto to match them, which comes to
    lie inside the hold band as the speeds converge. */
-export function drawSlider(ctx, size, slider, v = null, grade = 0, stop = null, follow = null) {
-  const margin = 24, x = size.w - SLIDER_W / 2, top = SLIDER_TOP, bottom = size.h - margin, mid = (top + bottom) / 2;
+export function drawSlider(ctx, size, slider, v = null, grade = 0, stop = null, follow = null, track = sliderTrack(size)) {
+  const x = size.w - SLIDER_W / 2, { top, bottom } = track, mid = (top + bottom) / 2;   // `track`: iso/controls.js sliderTrack, the ends the pointer reads
   const yOf = (u) => mid - (u * (bottom - top)) / 2;
   ctx.lineCap = "round";
   ctx.strokeStyle = "rgba(255,255,255,0.14)"; ctx.lineWidth = 10;

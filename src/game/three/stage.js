@@ -17,6 +17,7 @@ import { newBeams, updateBeams, packBeams, DRAW_M } from "./beams.js";
 import { newScenery } from "./scenery.js";
 import { newRaster } from "../nightraster/post.js";
 import { newDashcam } from "./dashpost.js";
+import { newMirror, canMirror } from "./mirror.js";
 import { newCockpit } from "./cockpit.js";
 import { newTrails } from "../nightraster/trails.js";
 import { dressWorld, undress } from "../nightraster/dress.js";
@@ -96,6 +97,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
   let life = null;   // what moves in the places (placelife.js), where the lap has them
+  let mirror = null;   // THE REAR-VIEW MIRROR (three/mirror.js, game/mirror.js), made the first time a frame asks for it
   let dash = null, cockpit = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
   let veil = 0;   // how much of the far horizon the weather hides
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
@@ -188,7 +190,10 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       sun.target.updateMatrixWorld();
       /* SLICE 35: the cues turn with the camera (its right, in three's frame) and the lamps read the time of day */
       const e = (low ? lowCamera : camera).matrixWorld.elements;
-      const eyes = [low ? lowCamera : camera, ...(p.eyes ?? [])];   // `p.eyes`: any other camera this frame's scene will be drawn through (a mirror), so what only it sees is there too
+      /* THE REAR-VIEW MIRROR (game/mirror.js) is one of the eyes: its camera is aimed now, before the fleet and the scenery choose what to draw, or what only the mirror sees would be missing from it. */
+      const mirrorOn = !!(low && p.mirror && canMirror(renderer));
+      if (mirrorOn) (mirror ??= newMirror(renderer)).aim(p.mirror);
+      const eyes = [low ? lowCamera : camera, ...(p.eyes ?? []), ...(mirrorOn ? [mirror.camera] : [])];   // `p.eyes`: any other camera this frame's scene will be drawn through, so what only it sees is there too
       scenery?.show(low ? eyes : null, sun.target.position);
       const place = low && life ? life.update(eyes, low.fogFar, p.t, scene.background, veil, !(nr && raster.ok)) : null;   // the woods, the other carriageway's cars, the turbines, the horizon
       {   /* INSIDE A TUNNEL the cars are lit by its lamps, brighter under each: by day the hill's shadow has taken the sun already, and at dusk and by night, when nothing built casts one, the sun or the moon is put out */
@@ -206,8 +211,10 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, points, time: key, place }); }
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
+      /* THE REAR-VIEW MIRROR (game/mirror.js): `p.mirror` = { rect, from, to, fov, far }, drawn last, into its strip, in the main picture's haze (not with a check's stand-in renderer, which cannot draw into a target). */
+      if (mirrorOn) mirror.render(scene, { ...p.mirror, fog: p.mirror.fog ?? { near: low.fogNear, far: low.fogFar } }, size);   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
     },
-    dispose() { life?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { mirror?.dispose(); life?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }

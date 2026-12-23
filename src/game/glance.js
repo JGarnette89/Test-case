@@ -11,10 +11,12 @@
    Every number [invented, for Jay].
    ===================================================================== */
 import { SLIDER_W } from "../iso/controls.js";
+import { sideways, clusterRight, CLUSTER } from "./layout.js";
+import { signalRowY } from "./signalbuttons.js";
 export const YAW = Object.freeze({ left: -75, right: 75, back: 180 });   // degrees from the car's heading
 export const TAU = 0.1;           // s: the turn's time constant (95% of the way in 0.3 s)
 export const TAP_MS = 300;        // ms: a press shorter than this is a tap
-export const TAP_HOLD_S = 1.5;    // s: how long a tap keeps the camera turned
+export const TAP_HOLD_S = 0.5;    // s: how long a tap keeps the camera turned (1.5 until 23 December; Jay: "the look back button feels sticky, you end up looking backwards much longer than you may want to (usually extremely brief)")
 export const SIDE_BACK = 10;      // m: the camera's distance from the car at most, looking to the side
 
 /* THE BUTTONS: one row above the signal buttons (signalbuttons.js), clear of the speed readout between them, at the same left margin. At 360 px wide the row ends at 272 px; the throttle slider's track starts at 296. */
@@ -24,24 +26,39 @@ export const LOOK_BUTTON = Object.freeze({ w: 80, h: 48, gap: 8, margin: 16, bot
    the Wagon, the Hatch and the rig]. Pushed toward the side the car is on, `across` m (+ to the right), at most WARN_SHIFT of the width, and kept clear of the throttle slider. The box holds the two chevrons and the words under them. */
 export const WARN_BOX = Object.freeze({ w: 110, h: 50, gap: 12 });   // px [invented]
 export const WARN_SHIFT = 0.22;
+/* SIDEWAYS (layout.js): the look row is right-aligned in the cluster, and above it on a phone held sideways is the score's band (74 to 140 px down), so the box stands beside the row, on its left at its height,
+   leaning WARN_LEAN px toward the car's side. */
+export const WARN_LEAN = 30;   // px [invented]
+const lookRowW = 3 * LOOK_BUTTON.w + 2 * LOOK_BUTTON.gap;
+export const lookRowY = (size) => (sideways(size) ? signalRowY(size) - CLUSTER.rowGap - LOOK_BUTTON.h : size.h - LOOK_BUTTON.bottom);
+/* UPRIGHT SIDE LOOKS (23 December, the signals moved in beside BACK, where LOOK ▶ stood): ◀ LOOK and LOOK ▶ stand one row up, ◀ LOOK at the left margin and LOOK ▶ over the signals, against the throttle's side;
+   BACK keeps its place. The warning stands above that row, so it is clear of them whether the toggle is on or off. */
+export const sideRowY = (size) => size.h - LOOK_BUTTON.bottom - LOOK_BUTTON.gap - LOOK_BUTTON.h;
 export const warnRect = (size, across) => {
-  const want = size.w / 2 + Math.max(-1, Math.min(1, across / 7)) * size.w * WARN_SHIFT, y = size.h - LOOK_BUTTON.bottom - WARN_BOX.gap - WARN_BOX.h;
+  const lean = Math.max(-1, Math.min(1, across / 7)), y = sideRowY(size) - WARN_BOX.gap - WARN_BOX.h;
+  if (sideways(size)) { const cx = clusterRight(size) - lookRowW - WARN_BOX.gap - WARN_LEAN - WARN_BOX.w / 2 + lean * WARN_LEAN; return { kind: "warn", x: cx - WARN_BOX.w / 2, y: lookRowY(size), w: WARN_BOX.w, h: WARN_BOX.h, cx }; }
+  const want = size.w / 2 + lean * size.w * WARN_SHIFT;
   /* ...and never onto the throttle slider's track at the right edge (iso/controls.js SLIDER_W) or off the left. */
   const cx = Math.max(WARN_BOX.gap + WARN_BOX.w / 2, Math.min(size.w - SLIDER_W - WARN_BOX.gap - WARN_BOX.w / 2, want));
   return { kind: "warn", x: cx - WARN_BOX.w / 2, y, w: WARN_BOX.w, h: WARN_BOX.h, cx };
 };
-export const lookRects = (size) => [["left", "◀ LOOK"], ["back", "BACK"], ["right", "LOOK ▶"]].map(([kind, label], i) => ({
-  kind, label, x: LOOK_BUTTON.margin + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y: size.h - LOOK_BUTTON.bottom, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h,
-}));
+export const lookRects = (size) => {
+  const x0 = sideways(size) ? clusterRight(size) - lookRowW : LOOK_BUTTON.margin, y = lookRowY(size);
+  const row = [["left", "◀ LOOK"], ["back", "BACK"], ["right", "LOOK ▶"]].map(([kind, label], i) => ({ kind, label, x: x0 + i * (LOOK_BUTTON.w + LOOK_BUTTON.gap), y, w: LOOK_BUTTON.w, h: LOOK_BUTTON.h }));
+  if (sideways(size)) return row;
+  const up = sideRowY(size);
+  return [{ ...row[0], y: up }, row[1], { ...row[2], x: size.w - SLIDER_W - CLUSTER.rowGap - LOOK_BUTTON.w, y: up }];
+};
 export const LOOK_KEYS = Object.freeze({ z: "left", x: "back", c: "right" });
 
 /* THE TOGGLE (Jay, 15 December: "hide them behind a toggle that's somewhere in the top left corner for all vehicles by default"): a LOOK button in the top left, lit while the three buttons are shown. They start hidden, for
-   every vehicle, BACK apart since 16 December (shownLooks, below); the choice is kept between runs through src/storage.js (Game.jsx LOOKS_KEY). The keys Z, X and C look whether the buttons are shown or not. In the watch after a crash (watch.js) neither the toggle nor
+   every vehicle (BACK was apart from 16 to 23 December; shownLooks, below); the choice is kept between runs through src/storage.js (Game.jsx LOOKS_KEY). The keys Z, X and C look whether the buttons are shown or not. In the watch after a crash (watch.js) neither the toggle nor
    the buttons are drawn: a finger turns the camera instead (freelook.js). 76 by 44 px, on the 44 px floor; the score's top is 74 px down and the frame counter sits under the toggle. */
 export const LOOK_TOGGLE = Object.freeze({ x: 12, y: 8, w: 76, h: 44 });
-/* BACK STAYS OUT (Jay, 16 December, with reckless drivers: "Return the look back button to the default screen, but not the left and right. So I can spot the car approaching easier"): with the toggle off,
-   BACK alone is shown and taken, where it always sits; the toggle adds the two sides. */
-export const shownLooks = (size, looksOn) => (looksOn ? lookRects(size) : lookRects(size).filter((r) => r.kind === "back"));
+/* BACK STAYED OUT from 16 December (Jay, with reckless drivers: "Return the look back button to the default screen ... So I can spot the car approaching easier") until the mirror took its job:
+   BACK OFF THE SCREEN (Jay, 23 December, after the always-on rear-view mirror, mirror.js: "Mirror works great ... We can remove the mirror/look back button entirely"): no button looks back now; the toggle shows
+   the two sides, and the X key still looks back on a keyboard. BACK's rectangle is kept only as the place the signals are set beside (signalbuttons.js UPRIGHT_SIGNALS). */
+export const shownLooks = (size, looksOn) => (looksOn ? lookRects(size).filter((r) => r.kind !== "back") : []);
 export const lookToggleRect = () => ({ kind: "toggle", label: "LOOK", ...LOOK_TOGGLE });
 
 export const newGlance = () => ({ yaw: 0, back: null, holds: new Map(), tap: null });
