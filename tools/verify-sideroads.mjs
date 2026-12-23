@@ -2,7 +2,7 @@
    SIDE ROADS (src/game/sideroads.js, src/game/sections.js draftSides, src/game/endless.js `sides`; Jay, 9 December 2026: "This will allow the driver to choose their path and take a more difficult stretch of road for
    greater rewards"; 23 December: "Choose your road"). Expectations are restated here, not read from the modules' constants. Every negative assertion has its case-arose line directly above it.
 
-     1. THE LAPS: every seed draws a lap of its own with two side roads, one of each kind, one on each straight; it loads with nothing dropped, capped or crossing; the first is reached early; the same seed is the same road.
+     1. THE LAPS: every seed draws a lap of its own with three or four side roads: a pair of different kinds at one point on the first straight, a pair or one on the second; it loads with nothing dropped, capped or crossing; the first is reached early; the same seed is the same road.
      2. BY LANE: at a fork the exit lane goes on to the side road and nowhere else, every other lane goes straight on, and no two paths there conflict.
      3. AT SPEED: a car in the exit lane drives on to the side road, along it and back on to the loop at 120 and 160 km/h, where the old exit ramp throws the same car off the road.
      4. THE RUN GOES ON: the wave goes up by one on to the side road and by one off it; a metre there scores its pay; the traffic is that road's own; the chain and the distance carry on.
@@ -14,13 +14,14 @@
         shows through it, not even where it runs beside the loop at another height.
     10. BACK ON TO THE HIGHWAY (Jay, 23 December, of the first build: "if I enter the emerging lanes too soon, I am stopped" and "the merge lane to go back into the highway can get backed up"): a car that moves over
         early keeps its speed and is on the highway to everybody else; every lane of a side road is a lane of the highway after it; and busy traffic flows through the join at the pace of the road.
+    11. THE EXTRAS: snow falls on a snow road and nowhere else, a street racer comes on a road that says so; and a kind of road taken before pays more the next time (Jay, 23 December: "pushing the user to specialize").
    Usage: node tools/verify-sideroads.mjs [sections, e.g. 2 3]
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
 // check-input: ../src/game/Game.jsx
 import { readFileSync } from "node:fs";
 import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, LAP } from "../src/game/sections.js";
-import { cardOf, cardRect } from "../src/game/sideroads.js";
+import { cardOf, cardRect, payOf } from "../src/game/sideroads.js";
 import { newEndless, enTick, endlessMap, sideCard } from "../src/game/endless.js";
 import { raceOff, newRaceState } from "../src/game/race.js";
 import { loadMap } from "../src/map/load.js";
@@ -42,7 +43,7 @@ const want = process.argv.slice(2).filter((a) => /^\d+$/.test(a)).map(Number);
 const on = (n) => want.length === 0 || want.includes(n);
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);   // [instrument]
-const PAY = { ridge: 2, trucks: 1.5 }, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay, LANES = { ridge: 2, trucks: 3 };   // [restated: sideroads.js KINDS, DRIVERS]
+const PAY = { ridge: 2, trucks: 1.5, express: 1.5 }, EXTRA = { snow: 0.5, racers: 0.5 }, AGAIN = 0.25, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay + (EXTRA[s.extra] ?? 0), LANES = { ridge: 2, trucks: 3, express: 2 };   // [restated: sideroads.js KINDS, DRIVERS]
 const START = 1300, EARLY = 1700;   // m: where a run starts, and the farthest on its first fork may be, under a minute at 110 km/h [restated: sections.js START_AT; invented]
 const isSideRoad = (id) => /^lanes-1\d\d-/.test(String(id));
 const roadUnder = (w, a) => { const L = w.course.at[a.k ?? 0]?.layout, p = L?.paths?.[a.route]; return p ? String(L.legs[a.s > p.clearAt ? p.to : p.from]?.road) : ""; };
@@ -53,9 +54,12 @@ if (on(1)) {
   console.log("1. THE LAPS");
   const lays = SEEDS.map((s) => layoutOf(s, { sides: true }));
   console.log(`     case arose: ${lays.length} seeds drawn`);
-  check(lays.every((l) => l !== CLASSIC && l.sides?.length === 2), "every seed draws a lap of its own, with two side roads");
-  check(lays.every((l) => new Set(l.sides.map((s) => s.kind)).size === 2 && l.sides[0].join < 7000 && l.sides[1].fork > 7000), "one of each kind, one on each straight");
-  check(new Set(lays.map((l) => l.sides[0].kind)).size === 2, "either kind comes first");
+  check(lays.every((l) => l !== CLASSIC && l.sides?.length >= 3 && l.sides.length <= 4), "every seed draws a lap of its own, with three or four side roads");
+  const pairs = lays.flatMap((l) => l.sides.flatMap((s, i) => (s.exits === 2 ? [[s, l.sides[i + 1]]] : [])));
+  console.log(`     case arose: ${pairs.length} pairs of exits, ${lays.filter((l) => l.sides.length === 4).length} laps with two`);
+  check(lays.every((l) => l.sides[0].exits === 2 && l.sides.slice(2).every((s) => s.fork > 7000)) && pairs.every(([a, b]) => a.kind !== b.kind && b.fork - a.fork === 160 && a.join > b.join && !(a.extra && a.extra === b.extra)), "the first exits are a pair at one point, and the two of a pair differ in kind and in what else is there");
+  const mixes = new Set(lays.flatMap((l) => l.sides.map((s) => `${s.kind} ${s.drivers} ${s.extra}`))), firsts = new Set(lays.map((l) => [l.sides[0].kind, l.sides[1].kind].sort().join()));
+  check(mixes.size >= 12 && firsts.size === 3 && lays.some((l) => l.sides.length === 4) && lays.some((l) => l.zones.length), `the roads vary: ${mixes.size} mixes, any two kinds at the first exits, and some laps still have a work zone`);
   const first = lays.map((l) => l.sides[0].fork - START);
   check(Math.max(...first) <= EARLY, `the first fork is ${Math.min(...first)} to ${Math.max(...first)} m from the start`);
   check(new Set(lays.map((l) => JSON.stringify(l.sides.map((s) => s.ys)))).size >= 35, "and they swing differently from seed to seed");
@@ -76,7 +80,7 @@ if (on(2)) {
   let forks = 0, wrong = 0, conflicts = 0, straight = 0;
   for (const s of SEEDS.slice(0, 8)) {
     const g = graphOf(loadMap(endlessMap(0.1, { sections: true, lay: layoutOf(s, { sides: true }) })));
-    for (const i of [0, 1]) {
+    for (let i = 0; i < layoutOf(s, { sides: true }).sides.length; i++) {
       const f = forkOf(g, `lanes-10${i}-0`);
       if (!f) { wrong++; continue; }
       forks++;
@@ -85,7 +89,7 @@ if (on(2)) {
     }
   }
   console.log(`     case arose: ${forks} forks, ${straight} paths straight on`);
-  check(forks === 16 && wrong === 0, "at every fork the right lane goes to the side road and nowhere else, and every other lane goes on");
+  check(forks >= 24 && wrong === 0, "at every fork the right lane goes to the side road and nowhere else, and every other lane goes on");
   check(conflicts === 0, `no two paths at a fork conflict (${conflicts})`);
 }
 
@@ -112,9 +116,9 @@ function drive(seed, i, kmh) {
 if (on(3) || on(4)) {
   console.log("3. AT SPEED, and 4. THE RUN GOES ON");
   const runs = [];
-  for (const [seed, i] of [[1, 0], [2, 0], [6, 1]]) for (const kmh of [120, 160]) runs.push({ seed, i, kmh, ...drive(seed, i, kmh) });
+  for (const [seed, i] of [[1, 2], [3, 1], [6, 0]]) for (const kmh of [120, 160]) runs.push({ seed, i, kmh, ...drive(seed, i, kmh) });
   for (const r of runs) console.log(`     seed ${r.seed}, ${r.kind} at ${r.kmh} km/h: on at ${r.on?.dist.toFixed(0)} m, off at ${r.off?.dist.toFixed(0)} m${r.end ? `, ended: ${r.end}` : ""}`);
-  check(new Set(runs.map((r) => r.kind)).size === 2 && runs.every((r) => r.on && r.off && !r.end), "every car in the exit lane drives the side road and comes back on to the loop");
+  check(new Set(runs.map((r) => r.kind)).size === 3 && runs.every((r) => r.on && r.off && !r.end), "every car in the exit lane drives the side road and comes back on to the loop");
   /* the old exit, on the classic lap */
   const e0 = alone(newEndless(1, { sections: true, car: DEFAULT_CAR })), f = forkOf(e0.world.course, "off-0");
   let e = { ...e0, me: { ...e0.me, k: f.k, route: f.route, s: f.p.stopAt - 60, off: 0, v: 120 / 3.6, psi: 0, signal: "right" } };
@@ -130,7 +134,7 @@ if (on(3) || on(4)) {
 if (on(5)) {
   console.log("5. THE TRAFFIC");
   let near = [], seenOn = {}, trucks = {}, ticks = 0, leaving = 0;
-  for (const [seed, i] of [[1, 0], [2, 0], [4, 0], [6, 1]]) {
+  for (const [seed, i] of [[1, 0], [1, 1], [4, 0], [6, 2]]) {
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR });
     const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), seen = new Set();
     es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: 20, off: 0, v: 28, psi: 0 } };
@@ -152,22 +156,26 @@ if (on(5)) {
 if (on(6)) {
   console.log("6. THE CARD");
   const lay = layoutOf(1, { sides: true }), at = (d, o = {}) => cardOf({ lay, sec: 0, u: lay.sides[0].fork - d, lap: LAP, ...o });
-  check(at(15 * 130 / 3.6) && !at(1500) && !at(-100), "it shows 15 s before the fork at 130 km/h, and neither far before it nor after");
-  const c = at(500);
-  check(c.pay === payFor(lay.sides[0]) && /RIDGE|TRUCK/.test(c.lines[1]) && /right lane, 500 m/i.test(c.lines[0]) && c.lines[2].includes(`${lay.sides[0].drivers} drivers`) && at(500, { inLane: true }).lit, `it says ${c.lines.join(" / ")} / ×${c.pay}, and lights once you are in the lane`);
+  check(at(15 * 130 / 3.6) && !at(1500) && !at(-200), "it shows 15 s before the fork at 130 km/h, and neither far before it nor after");
+  const c = at(500), one = cardOf({ lay, sec: 0, u: lay.sides[2].fork - 500, lap: LAP });
+  console.log(`     case arose: ${c.head} / ${c.rows.map((r) => `${r.name} ×${r.pay} (${r.say})`).join(" / ")}`);
+  check(c.rows.length === 2 && /2 exits.*500 m/i.test(c.head) && c.rows[0].name.startsWith("L: EXPRESS") && c.rows[1].name.startsWith("R: RIDGE") && c.rows[0].pay === payFor(lay.sides[1]) && c.rows[1].pay === payFor(lay.sides[0]) && c.rows[1].say.includes(`${lay.sides[0].drivers} drivers`), "at a pair it gives both roads, the left lane's first, each with its pay and its drivers");
+  check(at(500, { lane: 0 }).rows[1].lit && !at(500, { lane: 0 }).rows[0].lit && one.rows.length === 1 && /right lane, 500 m/i.test(one.head), "the road whose lane you are in lights, and a single exit has one line");
+  check(/LAST EXIT/.test(at(-60).head) && at(-60).rows[0].name.includes("EXPRESS") && at(500, { taken: { ridge: 2 } }).rows[1].pay === payFor(lay.sides[0]) + 2 * AGAIN, "past the first of a pair the other is still offered, and the pay counts the times its kind was taken before");
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   let over = [], n = 0;
   for (const [a, b] of [[360, 640], [360, 780], [412, 915], [430, 932], [768, 1024], [850, 295]]) for (const size of a > b ? [{ w: a, h: b }] : [{ w: a, h: b }, { w: b, h: a }]) {
-    const r = cardRect(size), mid = size.w / 2;
+    const r = cardRect(size, 2), mid = size.w / 2;
     const things = { signals: signalRects(size), horn: hornRect(size), looks: lookRects(size), toggle: lookToggleRect(), pause: pauseRect(size), warn: warnRect(size, 0), slider: { x: size.w - 64, y: 84, w: 64, h: size.h - 84 }, score: { x: mid - 75, y: 74, w: 150, h: 44 }, lines: { x: mid - 115, y: 118, w: 230, h: 90 } };   // the score's panel and the ghost's, pace's and rival's lines under it, to 206 px [restated: HighwayRun.js GAP_Y, RACE_Y]
     for (const [name, q] of Object.entries(things).flatMap(([k2, v]) => (Array.isArray(v) ? v.map((x) => [k2, x]) : [[k2, v]]))) { n++; if (hit(r, q)) over.push(`${name} at ${size.w} by ${size.h}`); }
+    if (cardRect(size).h > r.h || cardRect(size).x !== r.x) over.push("one line's card is not inside two lines'");
     if (r.x < 0 || r.x + r.w > size.w || r.y + r.h > size.h) over.push(`the screen's edge at ${size.w} by ${size.h}`);
   }
   console.log(`     case arose: ${n} places compared`);
   check(over.length === 0, `it covers no button or readout${over.length ? `: ${over.join("; ")}` : ""}`);
   const es = newEndless(1, { sections: true, vary: true, sides: true, car: DEFAULT_CAR }), f = forkOf(es.world.course, "lanes-100-0");
   const here = { ...es, me: { ...es.me, k: f.k, route: f.route, s: f.p.stopAt - 200, off: 0 } }, left = Object.entries(f.L.paths).find(([, p]) => f.L.legs[p.from].lane === 0)[0];
-  check(sideCard(here)?.lit === true && sideCard({ ...here, me: { ...here.me, route: left } })?.lit === false, "in a run, it knows the exit lane from the others");
+  check(sideCard(here)?.rows[1].lit === true && sideCard({ ...here, me: { ...here.me, route: left } })?.lit === false, "in a run, it knows the exit lane from the others");
 }
 
 if (on(7)) {
@@ -197,12 +205,12 @@ if (on(8)) {
   const lay = layoutOf(2, { sides: true }), signs = sideSigns(lay), L = loadMap(sectionsLoop(lay)), near = L.roads.filter((r) => /^lanes-0-/.test(r.id));
   const w = buildWorld({ roads: near.map((road) => ({ road })), junctions: [], sideSigns: signs });
   let boards = 0, clear = Infinity; w.group.traverse((o) => { if (o.userData?.kind === "big-sign") { boards++; clear = Math.min(clear, o.position.y - 2.25); } });
-  check(signs.length === 6 && boards === 6 && w.bigSigns === 6, `three big signs for each side road (${boards} built)`);
+  check(signs.length === 3 * lay.sides.length && boards === signs.length && w.bigSigns === boards, `three big signs for each side road (${boards} built)`);
 }
 
 if (on(9)) {
   console.log("9. THE CLIMBS");
-  const steepOf = { ridge: [], trucks: [] }, levels = [], tight = [];
+  const steepOf = { ridge: [], trucks: [], express: [] }, levels = [], tight = [];
   let off = 0, offAt = "", step = 0, stepAt = "", n = 0, sag = 0;
   for (const s of SEEDS.slice(0, 12)) {
     const lay = layoutOf(s, { sides: true }), raw = endlessMap(0.1, { sections: true, lay }), L = loadMap(raw);   // raw: the roads as drawn, before the loader cuts their ends back at a join, each carried on 8 m past its end, where the next begins a lane to one side
@@ -266,7 +274,7 @@ function moveOver(seed, i, d, beside = true) {
 if (on(10)) {
   console.log("10. BACK ON TO THE HIGHWAY");
   const AT = [-100, -80, -60, -30, 0, 30, 80, 150], runs = [];
-  for (const [seed, i] of [[1, 0], [1, 1], [2, 1], [3, 0], [3, 1]]) for (const d of AT) runs.push({ seed, i, d, ...moveOver(seed, i, d) });
+  for (const [seed, i] of [[1, 0], [1, 1], [1, 2], [4, 0], [7, 3]]) for (const d of AT) runs.push({ seed, i, d, ...moveOver(seed, i, d) });
   const early = runs.filter((r) => r.d <= -60), was = early.map((r) => moveOver(r.seed, r.i, r.d, false));
   console.log(`     case arose: ${runs.length} drives that move over, ${early.length} of them 60 m or more before the join; held to the road they left, as in the first build, ${was.filter((r) => r.slow < 0.6).length} of those ${early.length} are stopped short`);
   check(was.some((r) => r.slow < 0.6), "moving over early did stop a car");
@@ -280,10 +288,10 @@ if (on(10)) {
     for (const x of g.at) { const P = Object.values(x.layout?.paths ?? {}), L = x.layout?.legs ?? {}, mine = P.filter((p) => isSideRoad(String(L[p.from]?.road)) && !isSideRoad(String(L[p.to]?.road))); if (!mine.length) continue; joins++; hits += Object.keys(x.layout.conflicts).length; const lands = P.map((p) => p.to), n = L[mine[0].to].lanes; if (mine.length !== L[mine[0].from].lanes || new Set(lands).size !== lands.length || lands.length !== n) wrong++; }
   }
   console.log(`     case arose: ${joins} joins`);
-  check(joins === 16 && wrong === 0 && hits === 0, "at each, every lane of both roads goes on into a lane of its own, all the highway's lanes are fed, and no two paths conflict");
+  check(joins >= 24 && wrong === 0 && hits === 0, "at each, every lane of both roads goes on into a lane of its own, all the highway's lanes are fed, and no two paths conflict");
   const flow = [];
-  for (const [seed, i] of [[2, 0], [6, 1], [7, 0]]) {
-    let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), pol = swimmer(), post = { ridge: 80, trucks: 100 }[kind], len = es.lay.sides[i].length;
+  for (const [seed, i] of [[1, 0], [5, 1], [12, 2], [4, 0]]) {
+    let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), pol = swimmer(), post = { ridge: 80, trucks: 100, express: 120 }[kind], len = es.lay.sides[i].length;
     es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: 20, off: 0, v: 28, psi: 0 } };
     let slow = 0, n = 0, at0 = null, off = null;
     for (let t = 0; t < 190 && !es.end && !(off != null && t - off > 15); t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && at0 == null) at0 = es.dist; if (es.sec < 100 && at0 != null && off == null) off = t; if (at0 != null && es.dist - at0 > len - 1000) { n++; if (es.me.v * 3.6 < 0.75 * post) slow++; } }
@@ -291,6 +299,29 @@ if (on(10)) {
   }
   console.log(`     case arose: ${flow.map((r) => `${r.kind} ${(r.n * DT).toFixed(0)} s, ${(100 * r.slow).toFixed(0)}% of it slow${r.end ? ` (${r.end})` : ""}`).join("; ")}`);
   check(flow.filter((r) => r.n * DT > 25).length >= 2 && flow.every((r) => r.slow <= 0.15), "through the last kilometre and the join at wave 6, a driver is hardly ever under three quarters of the limit");
+}
+
+if (on(11)) {
+  console.log("11. THE EXTRAS, AND TAKING A KIND AGAIN");
+  const lays = SEEDS.map((s) => [s, layoutOf(s, { sides: true })]), find = (t) => { for (const [s, l] of lays) { const i = l.sides.findIndex(t); if (i >= 0) return [s, i]; } return null; };
+  const enter = (seed, i, o = {}) => { const es = newEndless(seed, { sections: true, vary: true, sides: true, car: DEFAULT_CAR, race: true, cond: { time: "day", season: "summer", weather: "clear" }, ...o }), f = forkOf(es.world.course, `lanes-10${i}-0`); return { ...es, me: { ...es.me, k: f.k, route: f.route, s: f.p.stopAt - 60, off: 0, v: 28, psi: 0 } }; };
+  /* snow */
+  { const [seed, i] = find((s) => s.extra === "snow" && s.kind !== "ridge"); let es = enter(seed, i), pol = swimmer(), inAt = null, outAt = null, wx = [], after = [], before = null, first = null;
+    for (let t = 0; t < 200 && !es.end; t += DT) { es = enTick(alone(es), pol(es)); const side = es.sec >= 100; if (!side && inAt == null) before = es.wx?.grip ?? 1; if (side && inAt == null) { inAt = t; first = es.wx?.grip ?? 1; } if (inAt != null && side && t - inAt > 6) wx.push(es.wx.grip); if (inAt != null && !side) { outAt ??= t; if (t - outAt > 7) { after.push(es.wx.grip); if (after.length > 20) break; } } }
+    console.log(`     case arose: seed ${seed}, ${wx.length} ticks on a snow road, ${after.length} after it`);
+    check(wx.length > 400 && before === 1 && first > 0.95 && wx.every((g) => Math.abs(g - 0.6) < 1e-9) && after.length > 0 && after.every((g) => g === 1), "it snows on a snow road only: the grip goes from 1 to 0.6 over a few seconds, and is back after it"); }
+  /* a street racer */
+  { const [seed, i] = find((s) => s.extra === "racers"), [seed0, i0] = find((s) => !s.extra && s.kind !== "ridge"), run = (sd, k) => { let es = enter(sd, k, { wave: 2 }), pol = swimmer(), came = null; for (let t = 0; t < 45 && !es.end; t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && es.race?.now) { came = t; break; } } return came; };
+    const a = run(seed, i), b = run(seed0, i0);
+    console.log(`     case arose: with a racer on the sign ${a == null ? "none came" : `one came ${a.toFixed(0)} s in`}; without, at wave 2, ${b == null ? "none" : "one"}`);
+    check(a != null && b == null, "a street racer comes for you where the sign says so, even before the waves that bring them"); }
+  /* again */
+  { let es = { ...alone(enter(1, 1)), taken: null }; const l = es.lay, kind = l.sides[1].kind, seen = [];
+    const pol = swimmer({ follow: false }); let on1 = false;
+    for (let t = 0; t < 180 && !es.end && !(on1 && es.sec < 100); t += DT) { es = enTick(alone(es), pol(es)); if (es.sec >= 100 && !on1) { on1 = true; seen.push(es.taken?.[kind] ?? 0); } }
+    seen.push(es.taken?.[kind] ?? 0);
+    console.log(`     case arose: one drive of ${kind} from end to end${es.end ? ` (${es.end.why})` : ""}`);
+    check(seen[0] === 0 && seen[1] === 1 && payOf(101, l, es.taken) === payFor(l.sides[1]) + AGAIN && payOf(100, l, es.taken) === payFor(l.sides[0]) && payOf(101, l, { [kind]: 9 }) === payFor(l.sides[1]) + 1, "a kind taken once pays 0.25 more the next time, another kind does not, and it stops at 1 more"); }
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

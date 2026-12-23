@@ -125,6 +125,9 @@ export function raceOff(rs, world, wave) {
   return { rs: { ...rs, now: null, next: wave + 1, show: rs.show?.kind === "appear" ? null : rs.show }, world: { ...world, actors: world.actors.map((a) => (a.id === rs.now.id && a.race ? { ...a, race: { ...a.race, done: true } } : a)) } };
 }
 
+/* A CHALLENGER NOW, where a side road has a street racer (sideroads.js EXTRAS): the next is due at once, whatever the wave, if none is on. */
+export const raceSoon = (rs) => (rs && !rs.now ? { ...rs, next: 0 } : rs);
+
 /* What the screen shows of the race on: { name, gap (m, + they are ahead), left (m the player has to go) } or null. */
 export function raceView(rs, world, meDist, cfg = RACE) {
   const now = rs?.now;

@@ -65,12 +65,16 @@ export function drawRasterHud(ctx, size, run) {
 /* THE SIDE ROADS' CARD (sideroads.js cardOf) in the look: a dark panel edged green, or amber once you are taking it; the pay on the right. `r`: its place (cardRect). */
 export function drawRasterCard(ctx, r, card) {
   box(ctx, r.x, r.y, r.w, r.h, H.dark, card.lit ? H.amber : H.green);
-  const x = r.x + 10;
+  const x = r.x + 10, two = card.rows.length > 1;
   ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
-  drawPixelText(ctx, card.lines[0].toUpperCase(), x, r.y + 8, { px: 1.5, colour: card.lit ? H.amber : H.green });
-  drawPixelText(ctx, card.lines[1], x, r.y + 24, { px: 2, colour: H.ink });
-  drawPixelText(ctx, card.lines[2].toUpperCase(), x, r.y + 45, { px: 1.25, colour: H.ink });
-  if (card.pay) drawPixelText(ctx, payText(card.pay), r.x + r.w - 10, r.y + 8, { px: 3, colour: H.amber, align: "right", glow: H.glow });
+  drawPixelText(ctx, card.head.toUpperCase(), x, r.y + (two ? 5 : 8), { px: two ? 1.25 : 1.5, colour: card.lit && !two ? H.amber : H.green });
+  card.rows.forEach((q, i) => {
+    const y = r.y + (two ? 19 + i * 36 : 24);
+    if (two && q.lit) { ctx.fillStyle = "rgba(255,204,51,0.22)"; ctx.fillRect(r.x + 4, y - 3, r.w - 8, 34); }
+    drawPixelText(ctx, q.name, x, y, { px: two ? 1.5 : 2, colour: q.lit ? H.amber : H.ink });
+    drawPixelText(ctx, q.say.toUpperCase(), x, y + (two ? 16 : 21), { px: two ? 1 : 1.25, colour: H.ink });
+    if (q.pay) drawPixelText(ctx, payText(q.pay), r.x + r.w - 10, two ? y - 1 : r.y + 8, { px: two ? 2 : 3, colour: H.amber, align: "right", glow: H.glow });
+  });
   ctx.restore();
 }
 

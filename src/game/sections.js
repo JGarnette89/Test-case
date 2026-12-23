@@ -656,6 +656,7 @@ function draftSides(rand, seed, want) {   // `want`: what the seed asks for whil
       const f = Math.round(a + between(rand, ...SIDES.pair.fork[r])), j = Math.round(f + TWIN + between(rand, ...SIDES.pair.span)), flip = rand() < 0.5 ? 0 : 1;
       if (j + SIDES.apart > last) return;
       sides.push({ ...drawSide(rand, kinds[flip], f, j + SIDES.apart, "outer"), exits: 2 }, drawSide(rand, kinds[1 - flip], f + TWIN, j, "inner"));
+      if (sides[at].extra && sides[at + 1].extra === sides[at].extra) delete sides[at + 1].extra;   // the two of a pair never have the same extra
       plan.push({ from: f, to: f + TWIN, joins: [at + 1, at] });
     } else {
       const f = Math.round(a + between(rand, ...SIDES.single.fork)), j = Math.round(Math.min(f + between(rand, ...SIDES.single.span), last));

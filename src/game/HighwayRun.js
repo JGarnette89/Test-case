@@ -327,7 +327,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     /* ENDLESS draws its SCORE here, on the canvas (slice 31): points with a thousands separator, the km beneath it, smaller; the wave on the right; and on the left, with a chain live, the multiplier with a thin bar that drains over the
        quiet stretch, and the word of the last link for a second. Nothing is React state. Without a chain nothing is drawn at the left. */
-    const roadPay = endless && payOf(hs.sec, hs.lay) !== 1 ? payText(payOf(hs.sec, hs.lay)) : null;   // on a side road, what it pays, beside the km
+    const roadPay = endless && payOf(hs.sec, hs.lay) !== 1 ? payText(payOf(hs.sec, hs.lay, hs.taken)) : null;   // on a side road, what it pays, beside the km
     if (endless && nrOn) {
       const ch = hs.chain ?? { links: 0, mult: 1 };
       drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, popS: CHAIN.POP_S });
@@ -376,7 +376,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t);
     /* THE SIDE ROADS' CARD (sideroads.js): not over a challenger's banner, which stands in the same place for three seconds. */
     const sCard = endless && watchAt == null && !hs.race?.show ? sideCard(hs) : null;
-    if (sCard) { const r = cardRect(size); if (nrOn) drawRasterCard(ctx, r, sCard); else drawSideCard(ctx, r, sCard); }
+    if (sCard) { const r = cardRect(size, sCard.rows.length); if (nrOn) drawRasterCard(ctx, r, sCard); else drawSideCard(ctx, r, sCard); }
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
     if (!nrOn) drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
@@ -507,12 +507,16 @@ function drawSideCard(ctx, r, card) {
   ctx.fillStyle = "rgba(8,92,52,0.92)"; ctx.strokeStyle = card.lit ? AMBER : "#ffffff"; ctx.lineWidth = card.lit ? 3 : 2;
   ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 9); ctx.fill(); ctx.stroke();
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  ctx.font = `700 12px ${FONT}`; ctx.fillStyle = card.lit ? AMBER : "rgba(255,255,255,0.85)"; ctx.fillText(card.lines[0], r.x + 14, r.y + 14, r.w - 28);
-  const pw = card.pay ? 74 : 0;   // the pay's room at the right
-  ctx.font = `800 19px ${FONT}`; ctx.fillStyle = "#ffffff"; ctx.fillText(card.lines[1], r.x + 14, r.y + 32, r.w - 28 - pw);
-  ctx.font = `600 12px ${FONT}`; ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillText(card.lines[2], r.x + 14, r.y + 51, r.w - 28);
-  if (card.pay) { ctx.font = `800 26px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(payText(card.pay), r.x + r.w - 14, r.y + 25, pw); }
-  ctx.textBaseline = "top";
+  const two = card.rows.length > 1;
+  ctx.font = `700 ${two ? 11 : 12}px ${FONT}`; ctx.fillStyle = card.lit && !two ? AMBER : "rgba(255,255,255,0.85)"; ctx.fillText(card.head, r.x + 14, r.y + (two ? 11 : 14), r.w - 28);
+  card.rows.forEach((q, i) => {
+    const y = r.y + (two ? 27 + i * 36 : 32), pw = q.pay ? (two ? 62 : 74) : 0;   // the pay's room at the right
+    if (two && q.lit) { ctx.fillStyle = "rgba(242,184,75,0.28)"; ctx.fillRect(r.x + 4, y - 9, r.w - 8, 33); }
+    ctx.textAlign = "left"; ctx.font = `800 ${two ? 15 : 19}px ${FONT}`; ctx.fillStyle = q.lit ? AMBER : "#ffffff"; ctx.fillText(q.name, r.x + 14, y, r.w - 28 - pw);
+    ctx.font = `600 ${two ? 11 : 12}px ${FONT}`; ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillText(q.say, r.x + 14, y + (two ? 15 : 19), r.w - 28);
+    if (q.pay) { ctx.font = `800 ${two ? 19 : 26}px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(payText(q.pay), r.x + r.w - 14, two ? y : r.y + 25, pw); }
+  });
+  ctx.textAlign = "left"; ctx.textBaseline = "top";
 }
 
 /* THE RIVAL RACE ON SCREEN (race.js): `rs` the race state, `view` raceView's answer (null when no race is on), `t` the world clock. The moment a challenger comes past and the result are a

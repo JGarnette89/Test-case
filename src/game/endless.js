@@ -31,13 +31,13 @@ import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 import { zoomFor, LEAD_MAX } from "../iso/chase.js";
 import { groundAt, CENTRE_Y } from "../iso/freecam.js";
 import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf, isRig, carIn } from "./cars.js";
-import { weatherOf, skyAt, mixWeather } from "./conditions.js";
+import { weatherOf, skyAt, mixWeather, roadSky, backSky } from "./conditions.js";
 import { withRig } from "../sim/rig.js";
 import { newChainState, chainObserve, chainStep } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
-import { raceTick, newRaceState, raceOff, RACE } from "./race.js";
+import { raceTick, newRaceState, raceOff, raceSoon, RACE } from "./race.js";
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC, LAP, uOf } from "./sections.js";
 import { kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, LANE_BEFORE } from "./sideroads.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
@@ -316,21 +316,32 @@ export function enTick(es, inp) {
   let end = null, dist = es.dist + me.v * DT;
   /* THE WAVE: every WAVE_S s on the loop; on the lane sections' road, one more each time the car drives into the next section (a ramp is no section and changes nothing). */
   const secAt = es.sections ? sectionNow(world, me) : null, sec = secAt ?? es.sec, newSec = es.sections && sec !== es.sec;
+  const turned = !!es.lay?.sides && newSec && (isSide(sec) || isSide(es.sec)), quiet = newSec && !turned && !!es.lay?.sections?.[sec]?.quiet;   // on to a side road, or off one (sideroads.js); quiet: a pair's second join, passed on the highway
   const over = newSec && es.turnedAt != null && world.t - es.turnedAt < OVER_S;   // back over the line between a side road and the highway beside it, or on to the highway just before the join's own section: one wave, not two
-  const wave = es.fixedWave ?? (es.sections ? es.wave + (newSec && !over ? 1 : 0) : waveAt(world.t - es.t0));
+  const wave = es.fixedWave ?? (es.sections ? es.wave + (newSec && !over && !quiet ? 1 : 0) : waveAt(world.t - es.t0));
   /* THE RECKLESS DRIVERS (hothead.js): made and steered after the sim's step, before the chain reads the world, so a pass of one this tick is a pass of a hothead. None in a narrow section. */
   let hotAt = es.hotAt, hotN = es.hotN;
   const narrow = !!es.sections && (lanesOfSection(sec, es.lay ?? CLASSIC) ?? Infinity) <= HOT.NARROW;
   if (es.reckless && !c.fresh?.length) ({ world, hotAt, hotN } = hotTick(es, world, wave, narrow));
   /* THE RIVAL RACE (race.js): after the reckless drivers, so a challenger is never taken for one; read against the metres driven to the end of this tick. */
   let race = es.race, raceEnd = null;
-  const turned = !!es.lay?.sides && isSide(sec) !== isSide(es.sec);   // on to a side road, or off one (sideroads.js)
+  const side = turned ? sideOf(sec, es.lay) : null;
   if (turned && race && isSide(sec)) ({ rs: race, world } = raceOff(race, world, wave));
-  if (race && !c.fresh?.length) ({ world, rs: race, result: raceEnd } = raceTick(race, world, { wave, vMe: me.v ?? 0, meDist: dist, car: es.car, narrow, test: es.limit != null }));
+  if (side?.extra === "racers") race = raceSoon(race);
+  if (race && !c.fresh?.length) ({ world, rs: race, result: raceEnd } = raceTick(race, world, { wave, vMe: me.v ?? 0, meDist: dist, car: es.car, narrow: narrow && sideOf(sec, es.lay)?.extra !== "racers", test: es.limit != null }));
+  /* WHAT KINDS HAVE BEEN TAKEN (sideroads.js AGAIN): `taken` counts the side roads left behind, so on one it is how often its kind was taken before this time; a road left for a moment and driven back on to is the same time. */
+  const taken = turned && isSide(es.sec) && !over ? { ...(es.taken ?? {}), [sideOf(es.sec, es.lay).kind]: (es.taken?.[sideOf(es.sec, es.lay).kind] ?? 0) + 1 } : es.taken ?? null, here = taken;
+  /* SNOW ON THIS ROAD ONLY (sideroads.js EXTRAS): in as the car drives on, and the run's own weather back as it drives off. `snowed`: the run's own plan while it snows here. */
+  let sky = es.sky, snowed = es.snowed ?? null;
+  if (turned && es.cond) {
+    const rt = world.t - es.t0;
+    if (side?.extra === "snow" && !snowed) { snowed = { plan: es.sky ?? null, still: es.cond.weather }; sky = roadSky(es.cond.weather, "snow", rt); }
+    else if (side?.extra !== "snow" && snowed) { sky = backSky(snowed.plan, snowed.still, "snow", rt); snowed = null; }
+  }
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
   /* POINTS NEED PACE (pace.js): with `pace`, the metres the chain scores are scaled by how near the limit the car is, and by half again flat out. */
   const pc = es.pace ? paceOf(me.v, limitAt(world.course, me) ?? 27.8, inp.slider) : null;
-  const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) * payOf(sec, es.lay) });   // a side road pays more (sideroads.js KINDS pay)
+  const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) * payOf(sec, es.lay, here) });   // a side road pays more (sideroads.js KINDS pay)
   /* A RACE WON (race.js): RACE.LINKS links on the chain, then RACE.BONUS points at the multiplier they make. */
   if (raceEnd?.won) { ch.chain = chainStep(ch.chain, RACE.LINKS, world.t); const bonus = Math.round(RACE.BONUS * ch.chain.mult); ch.score += bonus; race = { ...race, show: { ...race.show, bonus }, log: race.log.map((e, i) => (i === race.log.length - 1 ? { ...e, bonus } : e)) }; }
   /* A LANE CHANGE CANCELS THE STALK, as a car's does and as hwTick's does (slice 31 review): Endless left it on, so one signal could pay GREAT SIGNAL on every later change the same way, and the traffic kept
@@ -346,7 +357,7 @@ export function enTick(es, inp) {
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
   me = asWreck(afterContact(me, c, world).me, world);
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
 }
 
 /* WHAT THE PLAYER IS TOLD ABOUT THE SIDE ROADS NOW (sideroads.js cardOf), read off the run: where round the loop the car is, whether it is in an exit lane, and how long since it changed road. */
@@ -355,8 +366,10 @@ export function sideCard(es) {
   const { world, me } = es, L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
   if (!p) return null;
   const at = driverPose(me, world.course), leg = L.legs[me.s > p.clearAt ? p.to : p.from], u = uOf(at.x, at.y);
-  const onExitRoad = es.lay.sides.some((s) => u > s.fork - LANE_BEFORE && u < s.fork + 60);
-  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, inLane: onExitRoad && leg?.lane != null && leg.lane === leg.lanes - 1, since: es.turnedAt != null ? world.t - es.turnedAt : null });
+  const s = es.lay.sides.find((q) => u > q.fork - LANE_BEFORE && u < q.fork + 60 && (leg?.lanes ?? 0) > 0);
+  /* which exit the car is in the lane of: counted from the right, the outer of a pair (its `exits` 2) first */
+  const i = es.lay.sides.indexOf(s), back = leg?.lane != null ? leg.lanes - 1 - leg.lane : -1, lane = !s || isSide(es.sec) || back < 0 ? null : s.exits === 2 ? (back === 0 ? i : back === 1 ? i + 1 : null) : back === 0 ? i : null;
+  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, lane, taken: es.taken, since: es.turnedAt != null ? world.t - es.turnedAt : null });
 }
 
 /* The score: km to one decimal. */
