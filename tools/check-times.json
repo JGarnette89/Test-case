@@ -44,6 +44,7 @@
  "verify-events": 70,
  "verify-exam": 51.388,
  "verify-faults": 6,
+ "verify-follow": 50,
  "verify-framemeter": 0.08,
  "verify-freelook": 18.952,
  "verify-garage": 0.221,
