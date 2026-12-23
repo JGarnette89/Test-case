@@ -125,6 +125,11 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   /* ---- 2. scenery: placed against the strips, never over a road or each other ---- */
   const segs = [];
   for (const s of strips) for (let i = 0; i + 1 < s.pts.length; i++) segs.push({ a: s.pts[i], b: s.pts[i + 1], hw: Math.max(s.hwAt[i], s.hwAt[i + 1]) });
+  /* across a junction between two pieces of highway there is no road in the list, only the junction's own surface, up to 25 m long and as wide as the wider of them: nothing stands there either (with looks only, so every other map's lots are the same) */
+  if (sc.roadLooks) for (const j of junctions) {
+    const near = roads.flatMap((r) => [[0, false], [r.pts.length - 1, true]].map(([i, end]) => ({ p: r.pts[i], end, hw: halfAt(r)[i] }))).filter((q) => q.p && Math.hypot(q.p.x - j.at.x, q.p.y - j.at.y) < 60);
+    for (const e of near) if (e.end) for (const f of near) if (!f.end) segs.push({ a: e.p, b: f.p, hw: Math.max(e.hw, f.hw) });
+  }
   const edgeDist = (x, y) => { let d = Infinity; for (const g of segs) { const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g.a.x) * dx + (y - g.a.y) * dy) / l2)), q = Math.hypot(x - g.a.x - dx * t, y - g.a.y - dy * t) - g.hw; if (q < d) d = q; } return d; };
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const r of roads) for (const q of r.pts ?? []) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }

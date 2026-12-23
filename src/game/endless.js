@@ -39,7 +39,7 @@ import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
 import { raceTick, newRaceState, raceOff, raceSoon, RACE } from "./race.js";
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC, LAP, uOf } from "./sections.js";
-import { kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, LANE_BEFORE } from "./sideroads.js";
+import { kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -366,9 +366,8 @@ export function sideCard(es) {
   const { world, me } = es, L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
   if (!p) return null;
   const at = driverPose(me, world.course), leg = L.legs[me.s > p.clearAt ? p.to : p.from], u = uOf(at.x, at.y);
-  const s = es.lay.sides.find((q) => u > q.fork - LANE_BEFORE && u < q.fork + 60 && (leg?.lanes ?? 0) > 0);
-  /* which exit the car is in the lane of: counted from the right, the outer of a pair (its `exits` 2) first */
-  const i = es.lay.sides.indexOf(s), back = leg?.lane != null ? leg.lanes - 1 - leg.lane : -1, lane = !s || isSide(es.sec) || back < 0 ? null : s.exits === 2 ? (back === 0 ? i : back === 1 ? i + 1 : null) : back === 0 ? i : null;
+  /* the side road whose exit lanes the car is in: the highway's right lanes, the next fork's outermost (sideroads.js exitOf) */
+  const lane = isSide(es.sec) || leg?.lane == null ? null : exitOf(es.lay, u, LAP, leg.lanes - 1 - leg.lane);
   return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, lane, taken: es.taken, since: es.turnedAt != null ? world.t - es.turnedAt : null });
 }
 

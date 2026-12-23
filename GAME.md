@@ -122,11 +122,11 @@ Jay: "This will allow the driver to choose their path and take a more difficult 
 
 Jay, having driven it: "We should have a lot more exits, combining more variables to let players take control of their run. Maybe even multiple exits at a single point, pushing the user to specialize even? ... Maybe a chance for rivals/street racers for example, or bad weather (deep snow with plows)."
 
-Each Endless lap has three or four side roads (`src/game/sideroads.js`). About 1.3 km into a run TWO exit lanes open on the right, each under its own green sign: the right lane goes to one road, the lane beside it to another. The other straight has a second pair, or one exit. Be in the lane where the road forks and you are on the side road; stay out of both and nothing changes. Two to three kilometres later its lanes come alongside the highway and carry on as new lanes of it: nobody merges, so nothing backs up, and moving over early is fine (Jay, 23 December, of the first build, which narrowed to one lane: he was stopped for moving over too soon, and stuck in a jam the game marked down as too slow).
+Told that the exits came about every 9 km, he said: "Bring them closer". So each Endless lap has four points where roads leave (`src/game/sideroads.js`, `sections.js` SIDES), five to seven roads in all: the first about a kilometre into a run, the second under 3 km after it, the others 3 to 7 km apart. At most points two roads leave together. The highway's own right lanes lead off, as many as each road has, each under a green sign with its road's name: be in one where it forks and you are on that road, or keep left and stay on the highway, which is narrower there. One and a half to three kilometres later the road's lanes come alongside and are the highway's right lanes again: nobody merges, so nothing backs up, and moving over early is fine (Jay, 23 December, of the first build, which narrowed to one lane: he was stopped for moving over too soon, and stuck in a jam the game marked down as too slow).
 
 A road is a kind, who drives there, and sometimes an extra:
 
-- **Ridge Road**: 2 lanes, four bends, steep climbs, through pine forest and rock. Points ×2.
+- **Ridge Road**: 2 lanes, tighter bends, 80 km/h, through pine forest and rock. Points ×2.
 - **Truck Route**: 3 lanes, gentle hills, many trucks, between depots. Points ×1.5.
 - **Express Road**: 2 lanes, few bends, 120 km/h, between concrete barriers. Points ×1.5.
 - **Who drives there**: bad drivers add 0.5 to that, good ones take 0.25 away.
@@ -135,11 +135,11 @@ A road is a kind, who drives there, and sometimes an extra:
 
 **Each road has its own name, made from what is on it** (Jay, 23 December, having driven it: "the signs should just match the exits the player is going to take. The names should be generated and descriptive of the parameters you'll face on that route"): what stands out (its snow, its racer, or steep, winding, rolling, heavy or fast), the kind of road, and who drives there (bad drivers a Chaos or a Gamble, good ones a Cruise or a Drive), like Blizzard Ridge Cruise or Rival Truck Gamble. A road code always has the same names. `exitsAhead` in `sideroads.js` lists the exits to come with their names, for any sign on the way.
 
-It is one run: the wave goes up by one on to the road and by one off it, and the score, the chain and the distance carry on. A rival race is called off, neither won nor lost. The heights are the highway's own climbs (`sections.js` `climbZ`), steeper on the ridge and easier on the truck route; a side road keeps the highway's height until it is clear of it.
+It is one run: the wave goes up by one on to the road and by one off it, and the score, the chain and the distance carry on. A rival race is called off, neither won nor lost. The heights are the highway's own climbs (`sections.js` `climbZ`), ; a side road keeps the highway's height until it is clear of it, and all the way where it is too short for hills of its own (under the sight rule's crests that takes about 2 km).
 
 How they look is `three/surroundings.js` section 3, by `roadLooks` ({ kind, snow } for a section of road): any lane section can be given a look, not only a side road.
 
-[invented, for Jay]: the three roads and their names, every number above, taking a road by its lane and not by a button, that every road comes back, and that the highway narrows beside them and is wide again after they join. NOT BUILT: plows on the snow roads. The old exits, which end the run, are not on a lap with side roads. A road code draws a different road than it did before side roads. Checked by `tools/verify-sideroads.mjs`.
+[invented, for Jay]: the three roads and their names, every number above, taking a road by its lane and not by a button, that every road comes back, and that the highway's own right lanes lead off, so it is narrow beside them and wide between. NOT BUILT: plows on the snow roads. The old exits, which end the run, are not on a lap with side roads. A road code draws a different road than it did before side roads. Checked by `tools/verify-sideroads.mjs`.
 
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
