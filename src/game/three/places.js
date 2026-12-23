@@ -12,6 +12,7 @@
 import * as THREE from "three";
 import { LAP } from "../sections.js";
 import { placeAt } from "../places.js";
+import { exitsAhead } from "../sideroads.js";
 import { DU, LEFT, OTHER, STREET, smooth, wrap, wave } from "./site.js";
 import { Pour, kitMaterial, frame, box, gable, drum, bar, LAYER, SKINS, THIN, quiet, mixHex, pointIn } from "./kit.js";
 import { newWoods } from "./woods.js";
@@ -53,7 +54,7 @@ export function buildPlaces(sc, ctx) {
   const lowest = (f, w, l) => { let m = Infinity, M = -Infinity; for (const [a, b] of [[0, 0], [-w, -l], [w, -l], [-w, l], [w, l]]) { const p = pointIn(f, a, 0, b), g = ground(p[0], p[2]); m = Math.min(m, g); M = Math.max(M, g); } return [m, M]; };
   const clearOf = (u, side, d, r) => { const q = beside(u, side, d); return site.ramp(q.x, q.y) > r; };
   const plant = (x, y, h, kind, wide = 1) => {   // never on a road, nor its boughs over one (a farmhouse's trees, set round the house, came down on the lanes)
-    if (site.ramp(x, y) < 3 + h * 0.2) return;
+    if (site.ramp(x, y) < 3 + h * 0.2 || site.away(x, y) < 0) return;
     const q = site.unroll(x, y); if ((q.off > 0 ? q.off - site.solid(q.u) : -q.off - site.left(q.u)) < h * 0.2) return;
     const over = site.bore(q.u).m > 1 && Math.abs(q.off) < 95, z = over ? Math.max(ground(x, y), site.top(q.u, q.off) - 0.5) : ground(x, y);   // on the hill over a tunnel
     trees.push({ x, y, z, h, kind, wide, tint: R(), turn: R() * 6.28 });
@@ -163,11 +164,20 @@ export function buildPlaces(sc, ctx) {
   /* WHAT THE SIGNS SAY IS TRUE (Jay, 23 December: the real towns came in no real order, and "the names should be generated and descriptive of the parameters you'll face on that route"): the next two kinds of road ahead, the nearer
      first, each with how far it is to where it begins, to the half kilometre. The side roads' own names are the road choice's, and go here when the two are joined. */
   const CALLED = { city: "DOWNTOWN", metro: "SUBURBS", country: "OPEN HIGHWAY", rural: "COUNTRY ROAD", forest: "WINDING ROAD" }, told = [], PL = sc.lay.places;
+  const kmText = (m) => (m < 1000 ? `${m} m` : `${m / 1000} km`);
+  /* ON A LAP WITH SIDE ROADS THE SIGNS NAME THE REAL EXITS (Jay, the same message: "signs should just match the exits the player is going to take"): the next point where roads leave, each road's own name as its big signs and the card have it
+     (sideroads.js exitsAhead), the left lanes' first, and how far. */
+  const exits = (u) => {
+    const x = exitsAhead(sc.lay, u, LAP).find((e) => e.d > 400), m = Math.round(x.d / 500) * 500;
+    told.push({ u, exits: x.roads.map((r) => r.name), m });
+    return [...x.roads.map((r) => r.name), kmText(m)];
+  };
   const ahead = (u) => {
+    if (sc.lay.sides) return exits(u);
     const out = [], i = PL.findIndex((p) => wrap(u - p.at) < p.length); let was = PL[i]?.kind;
     for (let k = 1; k <= PL.length && out.length < 2; k++) { const p = PL[(i + k) % PL.length], m = wrap(p.at - u); if (p.kind === was) continue; was = p.kind; if (m > 400 && !out.some((q) => q.kind === p.kind)) out.push({ kind: p.kind, m: Math.round(m / 500) * 500 }); }
     told.push({ u, says: out });
-    return out.map((q) => `${CALLED[q.kind]}   ${q.m < 1000 ? `${q.m} m` : `${q.m / 1000} km`}`);
+    return out.map((q) => `${CALLED[q.kind]}   ${kmText(q.m)}`);
   };
   const gantry = (u, town) => {
     const r = site.solid(u) + 1.6, l = -(LEFT + OTHER.wall + 0.34), p = spot(u, 0), f = frame(p.x, p.y, levelOver(u, 4), p.h), P = of(u), y = 6.1;
@@ -175,11 +185,13 @@ export function buildPlaces(sc, ctx) {
     for (const [yy, x] of [[y, -0.55], [y + 1.5, -0.55], [y, 0.55], [y + 1.5, 0.55]]) { const a = pointIn(f, x, yy, l), b = pointIn(f, x, yy, r); bar(P, a, b, 0.16, STEEL); }
     for (let z = l, k = 0; z + 1.6 <= r; z += 1.6, k++) bar(P, pointIn(f, -0.55, y + (k % 2) * 1.5, z), pointIn(f, -0.55, y + ((k + 1) % 2) * 1.5, z + 1.6), 0.08, STEEL);
     const lanes = Math.round((site.edge(u) + LEFT) / 3.6), wide = town && lanes >= 5;
-    const face = (z, w, lines, kind) => { const q = pointIn(f, -0.75, y + 0.8, z); board(q[0], q[2], q[1], p.h, w, 2.9, lines, kind); };
-    face(-LEFT + 1.8 * lanes, wide ? 11 : 9, ahead(u), "green");
+    const face = (z, w, lines, kind) => { const t = lines.length > 2 ? 4.1 : 2.9, q = pointIn(f, -0.75, y + 0.8 + (t - 2.9) / 2, z); board(q[0], q[2], q[1], p.h, w, t, lines, kind); };
+    face(-LEFT + 1.8 * lanes, sc.lay.sides ? 12.5 : wide ? 11 : 9, ahead(u), "green");
     stats.gantries++;
   };
-  const roomFor = (u, need) => { for (const side of [1, -1]) for (const d of [-need, 0, need]) for (const k of [2, 30, 60]) if (!clearOf(u + d, side, k, 14)) return false; return Math.abs(site.solid(u + 20) - site.solid(u - 20)) < 3; };
+  /* the side roads' big signs (sideroads.js bigSigns) hang over the lanes: no bridge or gantry in the way of one, from SIGN_SEEN m before it to just past it */
+  const SIGN_SEEN = 170, big = (sc.sideSigns ?? []).map((q) => site.unroll(q.x, q.y).u), signsClear = (u) => !big.some((s) => { const d = wrap(s - u + 30); return d < SIGN_SEEN + 30; });
+  const roomFor = (u, need) => { if (!signsClear(u)) return false; for (const side of [1, -1]) for (const d of [-need, 0, need]) for (const k of sc.lay.sides ? [2, 30, 60, 90, 115] : [2, 30, 60]) if (!clearOf(u + d, side, k, 14)) return false; return Math.abs(site.solid(u + 20) - site.solid(u - 20)) < 3; };
   for (let u = 260 + R() * 200; u < LAP - 200;) {
     const c = share("country", u), m = share("metro", u), ci = share("city", u);
     if (!sc.tall && (c > 0.95 || m > 0.95) && roomFor(u, 24)) { overpass(u, m > 0.5 ? 21 : 11, m > 0.5); u += range(700, 1150) * (m > 0.5 ? 0.75 : 1); continue; }
@@ -191,14 +203,14 @@ export function buildPlaces(sc, ctx) {
   for (const p of sc.lay.places) if (p.kind === "country" || p.kind === "rural") {
     const u = p.at + p.length * 0.32, q = stand(u, 1, 4.5, Math.max(Z(u) - 0.4, beside(u, 1, 4.5).land)); if (site.ramp(q.x, q.y) < 20) continue;
     for (const x of [-2.2, 2.2]) box(of(u), { ...q, c: Math.cos(q.q.h + Math.PI / 2), s: Math.sin(q.q.h + Math.PI / 2) }, x, -1, 0, 0.16, 5, 0.16, 0x8a7a63, { roof: null });
-    board(q.x - Math.cos(q.q.h) * 0.15, q.y - Math.sin(q.q.h) * 0.15, q.z + 2.9, q.q.h, 6, 2.2, ahead(u), "green");
+    board(q.x - Math.cos(q.q.h) * 0.15, q.y - Math.sin(q.q.h) * 0.15, q.z + (sc.lay.sides ? 3.2 : 2.9), q.q.h, sc.lay.sides ? 7.5 : 6, sc.lay.sides ? 2.8 : 2.2, ahead(u), "green");
   }
 
   /* ---- 5. THE CITY: towers in the streets on both sides, close and tall ---- */
   const GLASS = [0xffffff, 0xdfeef2, 0xcfe0ea, 0xe8efe9, 0xbfd2da], STONE = [0xf3ead9, 0xd9cdb8, 0xe9e4da, 0xc9b9a3], taken = [];
   const free = (x, y, r) => { for (let i = taken.length - 1; i >= 0 && i > taken.length - 160; i--) { const t = taken[i]; if (Math.hypot(t[0] - x, t[1] - y) < (t[2] + r) * 0.8) return false; } return true; };
   const tower = (u, side, d, w, l, h, big) => {   // `d` its near face, w along the road, l deep, h over the road
-    const q = beside(u, side, d + l / 2), rad = Math.hypot(w, l) / 2; if (site.ramp(q.x, q.y) < rad + 5 || !free(q.x, q.y, rad)) return;
+    const q = beside(u, side, d + l / 2), rad = Math.hypot(w, l) / 2; if (site.away(q.x, q.y) < rad + 5 || !free(q.x, q.y, rad)) return;
     /* the inside of a bend, or a wind, can bring its corner back over the road */
     const f = { ...stand(u, side, d + l / 2) }, corners = [[-w / 2, -l / 2], [w / 2, -l / 2]].map(([a, b]) => { const p = pointIn(f, a, 0, b), k = site.unroll(p[0], p[2]); return k.off > 0 ? k.off - site.solid(k.u) : -k.off - site.left(k.u); }); if (Math.min(...corners) < 4) return;
     taken.push([q.x, q.y, rad]);
@@ -225,18 +237,18 @@ export function buildPlaces(sc, ctx) {
     }
   }
   /* a billboard on its mast, high enough to be read over the parapet, lit at night */
-  for (let u = 150; u < LAP; u += range(260, 460)) if (share("city", u) > 0.85 || share("metro", u) > 0.9) { const side = R() < 0.6 ? 1 : -1, f = stand(u, side, 5); if (site.ramp(f.x, f.y) < 12) continue; const y = Z(u) - f.z, k = share("city", u) > 0.5 ? 6.2 : 9.5, face = { ...f, c: Math.cos(f.q.h + Math.PI / 2 - side * 0.22), s: Math.sin(f.q.h + Math.PI / 2 - side * 0.22) }; drum(of(u), f, 0, -1, 0, 0.55, 0.55, y + k + 1, 0x6b7076, { n: 6, cap: null }); box(of(u), face, 0, y + k, 0, 11.5, 4.6, 0.7, 0xffffff, { skin: "poster", roof: 0x4a4d52, sides: 5, shift: Math.floor(R() * 4) / 4 }); stats.signs++; }
+  for (let u = 150; u < LAP; u += range(260, 460)) if (share("city", u) > 0.85 || share("metro", u) > 0.9) { const side = R() < 0.6 ? 1 : -1, f = stand(u, side, 5); if (site.away(f.x, f.y) < 12) continue; const y = Z(u) - f.z, k = share("city", u) > 0.5 ? 6.2 : 9.5, face = { ...f, c: Math.cos(f.q.h + Math.PI / 2 - side * 0.22), s: Math.sin(f.q.h + Math.PI / 2 - side * 0.22) }; drum(of(u), f, 0, -1, 0, 0.55, 0.55, y + k + 1, 0x6b7076, { n: 6, cap: null }); box(of(u), face, 0, y + k, 0, 11.5, 4.6, 0.7, 0xffffff, { skin: "poster", roof: 0x4a4d52, sides: 5, shift: Math.floor(R() * 4) / 4 }); stats.signs++; }
 
   /* ---- 6. THE SUBURBS: apartment slabs, houses' roofs over the noise wall, warehouses ---- */
   for (const side of [1, -1]) {
-    for (let u = R() * 60; u < LAP; u += range(70, 190)) { const m = share("metro", u); if (m < 0.35 || R() > m) continue; const h = range(28, 62) * (0.6 + 0.4 * m), w = range(38, 66), d = range(34, 95), l = 17, q = beside(u, side, d + l / 2); if (site.ramp(q.x, q.y) < 42 || !free(q.x, q.y, 34)) continue; taken.push([q.x, q.y, 34]); const f = stand(u, side, d + l / 2, undefined, R() < 0.35 ? Math.PI / 2 : 0), [g0, g1] = lowest(f, w / 2, l / 2); box(of(u), f, 0, g0 - 1 - f.z, 0, w, h + g1 - g0, l, pick([0xffffff, 0xe8d8c4, 0xd9c2a8, 0xf0e8dc]), { skin: "slab", roof: 0x6b6d70, shift: Math.floor(R() * 8) / 8 }); box(of(u), f, 0, h + g1 - 1 - f.z, 0, 9, 4, 7, 0xa59f95); stats.towers++; }
+    for (let u = R() * 60; u < LAP; u += range(70, 190)) { const m = share("metro", u); if (m < 0.35 || R() > m) continue; const h = range(28, 62) * (0.6 + 0.4 * m), w = range(38, 66), d = range(34, 95), l = 17, q = beside(u, side, d + l / 2); if (site.away(q.x, q.y) < 42 || !free(q.x, q.y, 34)) continue; taken.push([q.x, q.y, 34]); const f = stand(u, side, d + l / 2, undefined, R() < 0.35 ? Math.PI / 2 : 0), [g0, g1] = lowest(f, w / 2, l / 2); box(of(u), f, 0, g0 - 1 - f.z, 0, w, h + g1 - g0, l, pick([0xffffff, 0xe8d8c4, 0xd9c2a8, 0xf0e8dc]), { skin: "slab", roof: 0x6b6d70, shift: Math.floor(R() * 8) / 8 }); box(of(u), f, 0, h + g1 - 1 - f.z, 0, 9, 4, 7, 0xa59f95); stats.towers++; }
     for (let u = R() * 30; u < LAP; u += range(15, 21)) {   // houses, a street of them behind the wall
       const m = Math.max(share("metro", u), 0.5 * smooth(share("rural", u) * 4) * smooth((1 - share("rural", u)) * 3)); if (m < 0.2 || R() > m * (wave(u, site.seed + side) > -0.35 ? 1 : 0.1)) continue;
-      const f = stand(u, side, 17 + R() * 2), q = f.q; if (site.ramp(q.x, q.y) < 16 || !free(q.x, q.y, 7.5)) continue; taken.push([q.x, q.y, 7.5]);
+      const f = stand(u, side, 17 + R() * 2), q = f.q; if (site.away(q.x, q.y) < 16 || !free(q.x, q.y, 7.5)) continue; taken.push([q.x, q.y, 7.5]);
       const [g0, g1] = lowest(f, 6, 5), y = g1 - f.z, hex = pick([0xb98a72, 0xd8cfc0, 0xa9806b, 0xc9c0b0, 0x9fa6a8]);
       box(of(u), f, 0, g0 - f.z - 0.6, 0, 11, y - (g0 - f.z) + 6, 9, hex, { skin: "brick", roof: null }); gable(of(u), f, 0, y + 5.4, 0, 11.8, 10, 2.8, pick([0x4a4744, 0x5b4a40, 0x3f444a]), { skin: "plain", end: hex, endSkin: "plain" });
     }
-    for (let u = R() * 100; u < LAP; u += range(120, 260)) { const m = share("metro", u); if (m < 0.6 || noiseOn(u, side)) continue; const w = range(60, 100), l = range(30, 44), d = range(12, 20), f = stand(u, side, d + l / 2), q = f.q; if (site.ramp(q.x, q.y) < 60 || !free(q.x, q.y, 46)) continue; taken.push([q.x, q.y, 46]); const [g0, g1] = lowest(f, w / 2, l / 2), y0 = g0 - f.z - 0.6, h = g1 - g0 + range(9, 13); box(of(u), f, 0, y0, 0, w, h, l, pick([0xe9ebec, 0xb9c7d1, 0xd6d0c3, 0x9fb0bb]), { skin: "steel", roof: 0x8f9396 }); const trim = pick([0xb23a2e, 0x1f4a7a, 0x2f6b3c]); box(of(u), f, 0, y0 + h - 1.8, -l / 2 - 0.06, w, 1.2, 0.1, trim, { roof: null, sides: 1 }); for (let x = -w / 2 + 6; x < w / 2 - 4; x += 7) box(of(u), f, x, y0 + g1 - g0 + 0.8, -l / 2 - 0.08, 3.4, 3.9, 0.12, 0xdadcdc, { roof: null, sides: 1 }); }
+    for (let u = R() * 100; u < LAP; u += range(120, 260)) { const m = share("metro", u); if (m < 0.6 || noiseOn(u, side)) continue; const w = range(60, 100), l = range(30, 44), d = range(12, 20), f = stand(u, side, d + l / 2), q = f.q; if (site.away(q.x, q.y) < 60 || !free(q.x, q.y, 46)) continue; taken.push([q.x, q.y, 46]); const [g0, g1] = lowest(f, w / 2, l / 2), y0 = g0 - f.z - 0.6, h = g1 - g0 + range(9, 13); box(of(u), f, 0, y0, 0, w, h, l, pick([0xe9ebec, 0xb9c7d1, 0xd6d0c3, 0x9fb0bb]), { skin: "steel", roof: 0x8f9396 }); const trim = pick([0xb23a2e, 0x1f4a7a, 0x2f6b3c]); box(of(u), f, 0, y0 + h - 1.8, -l / 2 - 0.06, w, 1.2, 0.1, trim, { roof: null, sides: 1 }); for (let x = -w / 2 + 6; x < w / 2 - 4; x += 7) box(of(u), f, x, y0 + g1 - g0 + 0.8, -l / 2 - 0.08, 3.4, 3.9, 0.12, 0xdadcdc, { roof: null, sides: 1 }); }
     for (let u = R() * 12; u < LAP; u += range(8, 22)) { const m = share("metro", u); if (m < 0.2 || R() > m * 0.8) continue; const q = beside(u, side, range(7, 13)); plant(q.x, q.y, range(6, 11), "maple"); }
   }
 
@@ -245,7 +257,7 @@ export function buildPlaces(sc, ctx) {
   const farmy = (u) => share("country", u) + share("rural", u), yard = [];
   const barnyard = (u, side, d) => {
     const end = R() < 0.5, f = stand(u, side, d + 16, undefined, end ? Math.PI / 2 : 0), q = f.q;   // `end`: its end to the road, its silos away from it
-     if (site.ramp(q.x, q.y) < 50) return false;
+     if (site.away(q.x, q.y) < 50) return false;
     const P = of(u), [g0, g1] = lowest(f, 14, 9), y = g1 - f.z + 0.2, red = pick([0x8f3228, 0x8f3228, 0x9a9890, 0x6f6a62, 0xe6e2d8]), w = range(20, 30), l = range(11, 14), h = range(5, 6.4), roof = pick([0x9aa0a4, 0x6f757a, 0x7a3b2e]);
     box(P, f, 0, g0 - f.z - 0.8, 0, w + 0.3, y - (g0 - f.z) + 1.5, l + 0.3, 0x9b968c, { skin: "concrete", roof: null }); box(P, f, 0, y, 0, w, h, l, red, { skin: "boards", roof: null }); gable(P, f, 0, y + h, 0, w + 1, l + 1, l * 0.52, roof, { gambrel: true, end: red });
     box(P, f, -w * 0.2, y, -l / 2 - 0.05, 4, 4.2, 0.1, 0xe9e5da, { roof: null, sides: 1 }); box(P, f, 0, y, l / 2 + 0.05, 4, 4.2, 0.1, 0xe9e5da, { roof: null, sides: 4 });
@@ -257,7 +269,8 @@ export function buildPlaces(sc, ctx) {
   };
   const field = (u0, u1, side, d0, d1, c) => {
     const nu = Math.max(1, Math.ceil((u1 - u0) / 20)), nd = Math.max(1, Math.ceil((d1 - d0) / 24)), pt = (i, j, up) => { const q = beside(u0 + ((u1 - u0) * i) / nu, side, d0 + ((d1 - d0) * j) / nd); return [q.x, q.land + up, q.y]; };
-    for (let i = 0; i < nu; i++) { const q = beside(u0 + ((u1 - u0) * (i + 0.5)) / nu, side, d0 + 10), q2 = beside(u0 + ((u1 - u0) * (i + 0.5)) / nu, side, d1); if (Math.min(site.ramp(q.x, q.y), site.ramp(q2.x, q2.y)) < 24) return; }
+    for (let i = 0; i < nu; i++) { const q = beside(u0 + ((u1 - u0) * (i + 0.5)) / nu, side, d0 + 10), q2 = beside(u0 + ((u1 - u0) * (i + 0.5)) / nu, side, d1); if (Math.min(site.away(q.x, q.y), site.away(q2.x, q2.y)) < 24) return;
+      if (sc.lay.sides) for (let d = d0 + 30; d < d1; d += 20) { const m = beside(u0 + ((u1 - u0) * (i + 0.5)) / nu, side, d); if (site.away(m.x, m.y) < 24) return; } }   // and a side road through its middle
     const T = LAYER.rows, S = LAYER.stalks, u = (i) => (u0 + ((u1 - u0) * i) / nu) / 6, w = (j) => (d0 + ((d1 - d0) * j) / nd) / 12;
     const G = Array.from({ length: nu + 1 }, (_, i) => Array.from({ length: nd + 1 }, (_, j) => pt(i, j, 0))), up = ([x, z, y]) => [x, z + c.h, y], dn = ([x, z, y]) => [x, z - 0.4, y];
     for (let i = 0; i < nu; i++) { const P = of(u0 + ((u1 - u0) * (i + 0.5)) / nu); for (let j = 0; j < nd; j++) P.quad(up(G[i][j]), up(G[i + 1][j]), up(G[i + 1][j + 1]), up(G[i][j + 1]), c.top, T, u(i), w(j), u(i + 1), w(j + 1), null, c.h, c.h); P.quad(dn(G[i][0]), dn(G[i + 1][0]), up(G[i + 1][0]), up(G[i][0]), mixHex(c.side, 0x3f3a24, 0.35), S, u(i) * 1.2, 0, u(i + 1) * 1.2, c.h / 2.6, c.side, c.h); }
@@ -286,7 +299,7 @@ export function buildPlaces(sc, ctx) {
     }
   }
   for (let u = 100; u < LAP; u += 9) for (const side of [1, -1]) if (share("rural", u) > 0.6 && wave(u * 2.3, side) > 0) { const a = beside(u, side, 3.6), b = beside(u + 9, side, 3.6); if (site.ramp(a.x, a.y) < 4 || site.ramp(b.x, b.y) < 4) continue; const P = of(u); box(P, frame(a.x, a.y, a.land, a.h), 0, -0.3, 0, 0.12, 1.55, 0.12, 0x8a7a63, { roof: null }); for (const y of [0.55, 1.05]) bar(P, V(a, a.land + y), V(b, b.land + y), 0.09, 0xa89f8c, true); }
-  for (let u = 80; u < LAP; u += range(260, 420)) if (share("country", u) > 0.7) { const side = R() < 0.5 ? 1 : -1, d = range(75, 170), q = beside(u, side, d); if (site.ramp(q.x, q.y) < 60) continue; const P = of(u), f = frame(q.x, q.y, q.land, q.h), H = 84; drum(P, f, 0, -2, 0, 2.3, 1.35, H + 2, 0xeceeee, { n: 8, cap: null }); box(P, f, 1.2, H - 0.6, 0, 8, 3.2, 3.2, 0xeceeee); box(P, f, 3.6, H + 2.8, 0, 0.7, 0.7, 0.7, 0xff2a1a, { skin: "lamp" }); turbines.push({ x: q.x - Math.cos(q.h) * 3.4, y: q.y - Math.sin(q.h) * 3.4, z: q.land + H + 1, h: q.h, a: R() * 6.28, u }); stats.turbines++; }
+  for (let u = 80; u < LAP; u += range(260, 420)) if (share("country", u) > 0.7) { const side = R() < 0.5 ? 1 : -1, d = range(75, 170), q = beside(u, side, d); if (site.away(q.x, q.y) < 60) continue; const P = of(u), f = frame(q.x, q.y, q.land, q.h), H = 84; drum(P, f, 0, -2, 0, 2.3, 1.35, H + 2, 0xeceeee, { n: 8, cap: null }); box(P, f, 1.2, H - 0.6, 0, 8, 3.2, 3.2, 0xeceeee); box(P, f, 3.6, H + 2.8, 0, 0.7, 0.7, 0.7, 0xff2a1a, { skin: "lamp" }); turbines.push({ x: q.x - Math.cos(q.h) * 3.4, y: q.y - Math.sin(q.h) * 3.4, z: q.land + H + 1, h: q.h, a: R() * 6.28, u }); stats.turbines++; }
 
   /* ---- 8. THE FOREST: trees up both sides from the ditch to the skyline, rock cuts, bends signed ---- */
   const cuts = [];
@@ -338,7 +351,7 @@ export function buildPlaces(sc, ctx) {
   for (const l of lamps) { const g = (Z(l.u + 6) - Z(l.u - 6)) / 12, h = spot(l.u, 0).h; l.pz = Z(l.u); l.gx = g * Math.cos(h); l.gy = g * Math.sin(h); }
 
   /* NOTHING IN FRONT OF A SIGN: the trees whose boughs cross the way to one from the lanes, over the last SEEN m before it, are taken out */
-  const SEEN = 90, faces = [...group.children.filter((o) => o.userData.kind === "board").map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: o.geometry.parameters.width / 2 })), ...(ctx.signs ?? []).map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: 0.7 }))].map((b) => ({ ...b, ...site.unroll(b.x, b.y) })).filter((b) => b.off > 0 && b.off < 60);
+  const SEEN = 90, faces = [...group.children.filter((o) => o.userData.kind === "board").map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: o.geometry.parameters.width / 2 })), ...(ctx.signs ?? []).map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: /^big-sign/.test(o.userData.kind) ? 4.5 : 0.7 }))].map((b) => ({ ...b, ...site.unroll(b.x, b.y) })).filter((b) => b.off > 0 && b.off < 60);
   for (const b of faces) {
     const eyes = [SEEN, 45, 20].flatMap((d) => [-1.8, -5.4].map((o) => spot(wrap(b.u - d), site.edge(b.u) + o)));
     for (let i = trees.length - 1; i >= 0; i--) {

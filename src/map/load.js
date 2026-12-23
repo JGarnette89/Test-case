@@ -299,7 +299,7 @@ export function loadMap(map) {
     /* A shoulder (surfaceFor above, map/shoulder.js) on a one-way road only: on a two-way road each side of the road is the right of one direction, which nothing yet asks for. */
     let shoulder = shoulderPatches(r.shoulder, (why) => warn("shoulder-bad", `road ${id}: a shoulder ${why}; dropped`));
     if (shoulder.length && !oneWay) { warn("shoulder-two-way", `road ${id}: a shoulder on a two-way road is not supported; dropped`); shoulder = []; }
-    const built = { id, kind, lanes, oneWay, width, outer, speed, ...(shoulder.length ? { shoulder } : {}), parking, control, signAt, ...(turns ? { turns } : {}), ...(bays ? { bays } : {}), ...(accel ? { accel } : {}), ...(leftArrow ? { leftArrow } : {}), ...(crosswalk ? { crosswalk } : {}), ...(noLeft.start || noLeft.end ? { noLeft } : {}), ...raw };
+    const built = { id, kind, lanes, oneWay, width, outer, speed, ...(r.fork ? { fork: true } : {}), ...(r.beside ? { beside: true } : {}), ...(shoulder.length ? { shoulder } : {}), parking, control, signAt, ...(turns ? { turns } : {}), ...(bays ? { bays } : {}), ...(accel ? { accel } : {}), ...(leftArrow ? { leftArrow } : {}), ...(crosswalk ? { crosswalk } : {}), ...(noLeft.start || noLeft.end ? { noLeft } : {}), ...raw };
     { const a = accelAt(built); if (a && a.length + a.taper > raw.length / 2) warn("accel-too-long", `road ${id}: its acceleration lane needs ${(a.length + a.taper).toFixed(0)} m (length and taper) within the first half of a ${raw.length.toFixed(0)} m road, where the intersection it starts at reaches`); }
     /* A bay longer than its road cannot open: it and its taper must fit. */
     for (const end of ["start", "end"]) {
@@ -315,6 +315,8 @@ export function loadMap(map) {
      road a simple curve between two nodes or edges. */
   const nodes = [];
   const byId = () => Object.fromEntries(roads.map((r) => [r.id, r]));
+  /* `reach` (m), on an explicit node: how far a leg's end may be from it, where a road leaves or joins beside a wide carriageway (game/sideroads.js: the lane that leaves is the curb lane's neighbour, and the node
+     stands half way between it and the carriageway's centre). Absent, SNAP, as before. */
   for (const n of map.nodes ?? []) {
     const at = { x: Number(n.at?.x) || 0, y: Number(n.at?.y) || 0, z: Number(n.at?.z) || 0 };
     const legs = [];
@@ -323,7 +325,7 @@ export function loadMap(map) {
       if (!r) { warn("node-leg-missing", `node ${n.id}: leg names road "${leg.road}", which does not exist`, at); continue; }
       const end = leg.end === "start" ? "start" : "end";
       const p = end === "start" ? r.pts[0] : r.pts[r.pts.length - 1];
-      if (dist(p, at) > SNAP) { warn("node-leg-far", `node ${n.id}: road ${r.id}'s ${end} is ${dist(p, at).toFixed(1)} m from the node; not joined`, at); continue; }
+      if (dist(p, at) > Math.max(SNAP, Number(n.reach) || 0)) { warn("node-leg-far", `node ${n.id}: road ${r.id}'s ${end} is ${dist(p, at).toFixed(1)} m from the node; not joined`, at); continue; }
       legs.push({ road: r.id, end });
     }
     nodes.push({ id: String(n.id ?? `node${nodes.length}`), at, legs, explicit: true });

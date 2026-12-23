@@ -67,7 +67,8 @@ export const SIGNAL_LINE = { red: 0xff3b30, amber: 0xffa600, green: 0x2fd468 }; 
    road and BED_EDGE m past its edge, then easing to the land over VERGE m, so the land never shows through a lane on a dip (groundFor pins only the nodes nearest the centreline, and on a
    dip the nodes beside the road would sit above the road's outer lanes) and a road on a crest stands on an embankment, not in the air. [invented: every number here, for the look.]
    Returns { at(x, y), x0, y0, cell, nx, ny, h } over the box `b`, the grid's corners on the scene's own 20 m grid when it has one. */
-export const LAND_CELL = 20, VERGE = 40, BED_EDGE = 8, LAND_DROP = 0.6, CONT_VERGE = 160;   // [instrument: rendering the 8% dips, 18 December] at 8 cm the grass showed through the road in a tight dip (the land's 20 m grid cut across it stood 15 cm over the outer lanes); at 60 cm it stays 37 cm under (verify-hills section 5)
+export const LAND_CELL = 20, VERGE = 40, BED_EDGE = 8, LAND_DROP = 0.6, CONT_VERGE = 160, END_ON = 12;   // END_ON: m past a road's end its grade is carried on: a side road (sideroads.js) ends beside the highway it joins, whose own line is farther away, and on an 8% grade the land there stood 0.5 m high
+// LAND_DROP:   // [instrument: rendering the 8% dips, 18 December] at 8 cm the grass showed through the road in a tight dip (the land's 20 m grid cut across it stood 15 cm over the outer lanes); at 60 cm it stays 37 cm under (verify-hills section 5)
 export function landOf(sc, roads, b, shape = null) {   // `shape`: a place's own land over the beds (three/site.js)
   if (!roads.some((r) => (r.pts ?? []).some((q) => Math.abs(q.z ?? 0) > 0.05))) return null;
   const cell = LAND_CELL, base = typeof sc.ground === "function" ? sc.ground : () => 0;
@@ -80,7 +81,7 @@ export function landOf(sc, roads, b, shape = null) {   // `shape`: a place's own
     const pts = r.pts ?? [], verge = r.verge ?? VERGE;
     pts.forEach((c, k) => {
       const l = r.left?.[k], rr = r.right?.[k], half = Math.max(l ? Math.hypot(l.x - c.x, l.y - c.y) : 3.6, rr ? Math.hypot(rr.x - c.x, rr.y - c.y) : 3.6);
-      const p = pts[Math.max(0, k - 1)], q = pts[Math.min(pts.length - 1, k + 1)], run = Math.hypot(q.x - p.x, q.y - p.y) || 1, tx = (q.x - p.x) / run, ty = (q.y - p.y) / run, g = ((q.z ?? 0) - (p.z ?? 0)) / run, gap = run / (k > 0 && k < pts.length - 1 ? 4 : 2);
+      const p = pts[Math.max(0, k - 1)], q = pts[Math.min(pts.length - 1, k + 1)], run = Math.hypot(q.x - p.x, q.y - p.y) || 1, tx = (q.x - p.x) / run, ty = (q.y - p.y) / run, g = ((q.z ?? 0) - (p.z ?? 0)) / run, gap = k > 0 && k < pts.length - 1 ? run / 4 : END_ON;
       const reach = half + BED_EDGE + verge, i0 = Math.max(0, Math.floor((c.x - reach - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((c.x + reach - x0) / cell));
       const j0 = Math.max(0, Math.floor((c.y - reach - y0) / cell)), j1 = Math.min(ny - 1, Math.ceil((c.y + reach - y0) / cell));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -235,6 +236,22 @@ function zoneRoadAt(byId, table, u) {
     return { x: a.x, y: a.y, z: a.z ?? 0, h: Math.atan2(b.y - a.y, b.x - a.x), right: r.right[i - 1] };
   }
   return null;
+}
+
+/* THE SIDE ROADS' BIG SIGNS (game/sideroads.js bigSigns): each a green board on a post at the road's right edge, held out over the lane that leaves, facing the
+   traffic, lit by nothing but itself so it reads at night. Answers how many. */
+export const BOARD_W = 9, BOARD_H = 4.5, BOARD_UP = 5.6, POST_OUT = 1.6;   // m [invented, for the look: over a truck's 4 m, and wide enough to read from about 80 m on a phone]
+function bigSignsDrawn(list, mat, add) {
+  for (const q of list) {
+    const c = Math.cos(q.h), s = Math.sin(q.h), at = (r) => ({ x: q.x - s * r, y: q.y + c * r }), P = at(POST_OUT), top = BOARD_UP + BOARD_H;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, top, 10), mat.pole); post.position.set(P.x, q.z + top / 2, P.y); post.castShadow = true; if (!q.left) add(post);
+    const B = at(POST_OUT - BOARD_W / 2 - (q.left ?? 0) * (BOARD_W + 0.4)), t = TX.bigSign(q.lines, q.pay);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_H), t ? new THREE.MeshBasicMaterial({ map: t }) : std({ color: 0x0b6b3a }));
+    const back = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W, BOARD_H, 0.15), mat.pole);
+    for (const [m, d] of [[face, 0.36], [back, 0.25]]) { m.position.set(B.x - c * d, q.z + BOARD_UP + BOARD_H / 2, B.y - s * d); m.rotation.y = Math.atan2(-c, -s); add(m); }
+    face.userData = { kind: "big-sign", text: q.lines.join(" "), d: q.d }; back.userData = { kind: "big-sign-back" };
+  }
+  return list.length;
 }
 
 export function buildWorld(sc, opts = {}) {
@@ -456,6 +473,7 @@ export function buildWorld(sc, opts = {}) {
   /* ---- the world around the road (slice 18): the road ends gone on, the frontage, the corners; drawing only, seeded by the map ---- */
   world.potholes = potholesOf(sc.potholes ?? [], add);
   world.workZones = zonesDrawn(sc.workZones ?? [], roads, mat, add, S_ASPH);
+  world.bigSigns = bigSignsDrawn(sc.sideSigns ?? [], mat, add);
   world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
   add(world.surroundings.group);
   if (site && land) { world.places = buildPlaces(sc, { site, Buf, mat, S_ASPH, add, ground: land.drawn, signs: group.children.filter((o) => /sign/.test(o.userData?.kind ?? "") && o.geometry?.parameters?.width) }); add(world.places.group); shadeRoads(site, group, [mat.asphalt, mat.white, mat.yellow]); }

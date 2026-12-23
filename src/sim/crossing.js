@@ -60,6 +60,7 @@ import { shape, windowOf, admits } from "./shaping.js";
 import { townOf } from "./towns.js";
 import { sharesLane, inLaneOf } from "./occupancy.js";
 import { applySkill } from "./skill.js";
+import { placeOn, aheadOn, bareStep, barePace, gapRead, weaveShare } from "./bare.js";
 import { knownControl, theirControl } from "./reading.js";
 import { reads, anticipates } from "../core/driver.js";
 import { BAY } from "../map/format.js";
@@ -1383,8 +1384,16 @@ export function whatStops(me, world) {
   const tapered = (x) => { const Lx = layoutOf(world, x), px = Lx.paths[x.route]; return !!(Lx.legs[px?.from]?.bay || Lx.legs[px?.to]?.accel || Lx.legs[x.lc?.fromLeg]?.bay || Lx.legs[x.lc?.fromTo]?.accel); };
   const laneW = world.road?.lane ?? 3.6, room0 = laneW - 2 * weaveRoom(laneW);
   const protrudes = (x, other) => tapered(x) || Math.abs(lateralOf(x.lc, world.t)) > room0 - (widthOf(x) + widthOf(other)) / 2;
+  /* A ROAD WITH NO LANES TO SEE (bare.js; Endless's snow roads only): who is in front there is a matter of bodies, whichever lane anybody is filed under. */
+  const bareAt = world.bare && !me.skirt ? placeOn(world, me) : null;
+  if (bareAt) for (const x of aheadOn(world, me, bareAt, (a) => lateralOf(a.lc, world.t))) {
+    if (x.car.id === me.lc?.unseen && me.lc?.missed && !me.lc.abort && world.t < (me.lc.at ?? me.lc.t0) + me.lc.noticeAfter) continue;   // the car they missed (below)
+    const seenThem = asNoticed(world, me, x.car);
+    consider(gapRead(me, seenThem, clearBetween(x.d + (seenThem.unnoticed ?? 0), me, x.car), x.met), seenThem);
+  }
   for (const them of visit) {
     if (them.id === me.id) continue;
+    if (bareAt && placeOn(world, them)?.road === bareAt.road) continue;   // said above
     /* A car on no lane is not where its route says (DECISIONS 10.68): it is seen where its body is, through its stand-ins -- which are nobody's own obstacle to the car they stand for. */
     /* SKIRTING THE SHOULDER (skirt.js; a reckless driver, Endless only): away from my lane, its cars are not in front of me, but the player on
        that shoulder, or over the line into it, is; and wholly out on the shoulder, I am in nobody's lane. */
@@ -1950,7 +1959,9 @@ export function step(world) {
          whatever instructions they are carrying (traffic.js,
          `underLoad`). Decided from, never written back -- the actor keeps
          its unloaded self, and the load is re-read every tick. */
-      let me = inWeather(underLoad(raw, world.road), world.weather);   // the run's weather (traffic.js inWeather): absent, the driver as they are
+      let me = inWeather(underLoad(raw, world.road), world.weather);
+      if (raw.bare) me = { ...me, v0: me.v0 * barePace(raw) };   // unsure where the lane is (bare.js)
+        // the run's weather (traffic.js inWeather): absent, the driver as they are
       let view = whatStops(me, world);
       /* GOING ROUND A BUS standing at its stop, where the road allows it
          and the oncoming gap is one this driver takes (passing.js). Decided
@@ -2232,6 +2243,8 @@ export function step(world) {
          from `raw` for who they are -- the ratings, the caution -- and
          from the tick's own view for what is in front of them. */
       let stepped = world.course.graph && world.laneChanges !== false && !out.skirt ? laneStep(world, { ...raw, v: me.v }, world.hornYield && raw.hornAt != null ? { ...out, hornWant: hornWanted(world, raw) } : out, view) : out;
+      /* AND THEIR PLACE ACROSS A ROAD WITH NO LANES TO SEE (bare.js). */
+      if (world.bare) stepped = bareStep(world, stepped, (a) => lateralOf(a.lc, world.t));
       /* WHAT THE EYES ARE ON NOW, after the lane change has decided this
          tick -- a look it begins is drawn the tick it begins (read before it,
          a prepared change's first look showed a tick late, and the picture was
@@ -3319,14 +3332,16 @@ export function poseOf(world, actor) {
   const halfL = vehicleOf(actor).length / 2;
   const front = sideOf ? sideOf(actor.s + halfL) : 0, back = sideOf ? sideOf(actor.s - halfL) : 0;
   const pull = sideOf ? (front + back) / 2 : 0;
-  const off = strayOf(world, actor) + lat + pull;
+  const bare = actor.bare?.y ?? 0;   // their own place across a road with no lanes to see (bare.js)
+  const off = strayOf(world, actor) + lat + pull + bare;
   /* THE VEHICLE'S OWN SIZE travels with its pose, so the footprint that is
      checked for contact and the box that is drawn are this vehicle's. */
   const { length, width, height } = vehicleOf(actor);
   if (!off) return { ...p, length, width, height };
   const a = (p.rot * Math.PI) / 180;
   /* Over the speed it moves at, floored where the blend slows with it (lanechange.js LC_SPEED). */
-  const turn = (lat ? (Math.atan2(lateralRate(actor.lc, world.t) * Math.min(1, (actor.v ?? 0) / LC_SPEED), Math.max(LC_SPEED, actor.v ?? 0)) * 180) / Math.PI : 0) + (sideOf ? (Math.atan2(front - back, 2 * halfL) * 180) / Math.PI : 0);
+  const turn = (lat ? (Math.atan2(lateralRate(actor.lc, world.t) * Math.min(1, (actor.v ?? 0) / LC_SPEED), Math.max(LC_SPEED, actor.v ?? 0)) * 180) / Math.PI : 0) + (sideOf ? (Math.atan2(front - back, 2 * halfL) * 180) / Math.PI : 0)
+    + (actor.bare?.vy ? (Math.atan2(actor.bare.vy, Math.max(LC_SPEED, actor.v ?? 0)) * 180) / Math.PI : 0);
   return { ...p, length, width, height, rot: p.rot + turn, x: p.x - Math.sin(a) * off, y: p.y + Math.cos(a) * off };
 }
 
@@ -3347,7 +3362,7 @@ export function carriedPose(carried, a, carry) {
    bend the wide line. */
 export function strayOf(world, actor) {
   const me = underLoad(actor, world.road);
-  return weaveAt(me, me.s) - wideAt(world, me);
+  return weaveAt(me, me.s) * (world.bare ? weaveShare(world, actor) : 1) - wideAt(world, me);
 }
 
 /* THE WIDE LINE: THE OTHER HALF OF THE STEERING AXIS, AND IT LIVES ON A

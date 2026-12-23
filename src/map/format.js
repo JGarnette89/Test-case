@@ -125,9 +125,9 @@ export function prop({ id, kind = "house", at, heading = 0, l, w, h }) {
 export const CROSSWALK_W = 3.0;
 /* `accel`, optional: { start: { from, length } } -- an acceleration lane
    for the traffic leaving the road's start, fed by road `from` (map/accel.js). */
-export function road({ id, kind = "collector", points, lanes, oneWay = false, speed, parking, control = { start: "none", end: "none" }, turns, bays, accel, leftArrow, crosswalk }) {
+export function road({ id, kind = "collector", points, lanes, oneWay = false, speed, parking, control = { start: "none", end: "none" }, turns, bays, accel, leftArrow, crosswalk, fork, beside }) {
   const k = KINDS[kind] ?? KINDS.collector;
-  return { id, kind, points, lanes: lanes ?? k.lanes, oneWay, speed: speed ?? k.speed, parking: parking ?? k.parking, control, ...(turns ? { turns } : {}), ...(bays ? { bays } : {}), ...(accel ? { accel } : {}), ...(leftArrow ? { leftArrow } : {}), ...(crosswalk ? { crosswalk } : {}) };
+  return { id, kind, points, lanes: lanes ?? k.lanes, oneWay, speed: speed ?? k.speed, parking: parking ?? k.parking, control, ...(turns ? { turns } : {}), ...(bays ? { bays } : {}), ...(accel ? { accel } : {}), ...(leftArrow ? { leftArrow } : {}), ...(crosswalk ? { crosswalk } : {}), ...(fork ? { fork: true } : {}), ...(beside ? { beside: true } : {}) };
 }
 
 /* STAGE 0 AS THE FIRST MAP. The valley road and the bridge road from

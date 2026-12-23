@@ -5,6 +5,7 @@
    ===================================================================== */
 import { lapAt, uOf, heightAt, LAP, BEND_R, STRAIGHT } from "../sections.js";
 import { placeAt, shareOf, KINDS, windAt, boreAt } from "../places.js";
+import { isSide, sideOf } from "../sideroads.js";
 import { danglingEnds, CONT_LEN } from "./surroundings.js";
 
 export const DU = 8;                 // m between the tables' entries [instrument]
@@ -16,6 +17,9 @@ export const OTHER = Object.freeze({ wall: 4.4, lanes0: 7.3, lanes: 4, lane: 3.6
 export const APART = 58;             // m farther off it swings as the wall ends and it goes its own way
 export const STREET = 11;            // m the city's streets lie under the road [invented: the Gardiner's deck stands well clear of the street and the trucks on it]
 
+/* A SIDE ROAD (game/sideroads.js) crosses the land beside the highway. It is one of the roads the land and everything built keep off, as a ramp is (`ramp` below), and it brings its own surroundings (surroundings.js section 3): how far out from
+   its edge they stand, by kind, m, which nothing large of the places may enter (`away`). [D: surroundings.js's own rows: the pines to 26 m close-set, the depots to 5 + 46] */
+export const OWN = Object.freeze({ ridge: 26, trucks: 54, express: 12 });
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 const wrap = (u) => ((u % LAP) + LAP) % LAP;
 const wave = (u, seed) => { const t = (u / LAP) * 2 * Math.PI; return 0.5 * Math.sin(9 * t + seed) + 0.3 * Math.sin(17 * t + seed * 2.3) + 0.2 * Math.sin(31 * t + seed * 4.1); };   // -1..1, the same after a lap
@@ -35,7 +39,8 @@ export function newSite(lay, roads, junctions) {
   /* THE ROAD'S RIGHT EDGE, as built: the farthest paved point in each DU m, and never less than the section's own lanes (a work zone's closed lane is still pavement) */
   const paved = new Float32Array(N).fill(-Infinity), full = lay.sections, others = [];
   for (const r of roads) {
-    if (!/^lanes-/.test(String(r.id))) { if (r.pts?.length > 1) others.push(r); continue; }
+    const sec = Number(/^lanes-(\d+)-/.exec(String(r.id))?.[1] ?? -1);
+    if (sec < 0 || isSide(sec)) { if (r.pts?.length > 1) others.push({ r, own: isSide(sec) ? OWN[sideOf(sec, lay)?.kind] ?? 0 : 0 }); continue; }
     r.right.forEach((q) => { if (!q) return; const p = unroll(q.x, q.y), i = idx(p.u); if (p.off < 60) paved[i] = Math.max(paved[i], p.off); });
   }
   for (let i = 0; i < N; i++) {
@@ -56,12 +61,13 @@ export function newSite(lay, roads, junctions) {
   const left = (u) => (beside(u) > 0.04 ? otherOut(u) + CLEAR * 0.5 : LEFT + SHOULDER + CLEAR);
 
   /* THE RAMPS and the roads they go on as: how far (x, y) is from the nearest one's edge, up to FAR */
-  const FAR = 80, BIN = 80, bins = new Map(), segs = [];
-  const seg = (a, b, hw) => segs.push({ a, b, hw });
-  for (const r of others) for (let i = 0; i + 1 < r.pts.length; i++) { const l = r.left?.[i], q = r.right?.[i]; seg(r.pts[i], r.pts[i + 1], l && q ? Math.hypot(l.x - q.x, l.y - q.y) / 2 : 3.6); }
+  const FAR = lay.sides ? 130 : 80, BIN = 80, bins = new Map(), segs = [];
+  const seg = (a, b, hw, own = 0) => segs.push({ a, b, hw, own });
+  for (const { r, own } of others) for (let i = 0; i + 1 < r.pts.length; i++) { const l = r.left?.[i], q = r.right?.[i]; seg(r.pts[i], r.pts[i + 1], l && q ? Math.hypot(l.x - q.x, l.y - q.y) / 2 : 3.6, own); }
   for (const e of danglingEnds(roads, junctions)) for (let d = 0; d < CONT_LEN; d += 50) seg({ x: e.x + e.dx * d, y: e.y + e.dy * d }, { x: e.x + e.dx * (d + 50), y: e.y + e.dy * (d + 50) }, 3.6);
   for (const g of segs) for (let i = Math.floor((Math.min(g.a.x, g.b.x) - FAR) / BIN); i <= Math.floor((Math.max(g.a.x, g.b.x) + FAR) / BIN); i++) for (let j = Math.floor((Math.min(g.a.y, g.b.y) - FAR) / BIN); j <= Math.floor((Math.max(g.a.y, g.b.y) + FAR) / BIN); j++) { const k = `${i},${j}`; let b = bins.get(k); if (!b) bins.set(k, b = []); b.push(g); }
-  const ramp = (x, y) => { let d = FAR; for (const g of bins.get(`${Math.floor(x / BIN)},${Math.floor(y / BIN)}`) ?? []) { const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g.a.x) * dx + (y - g.a.y) * dy) / l)); d = Math.min(d, Math.hypot(x - g.a.x - dx * t, y - g.a.y - dy * t) - g.hw); } return d; };
+  const near = (x, y, own) => { let d = FAR; for (const g of bins.get(`${Math.floor(x / BIN)},${Math.floor(y / BIN)}`) ?? []) { const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g.a.x) * dx + (y - g.a.y) * dy) / l)); d = Math.min(d, Math.hypot(x - g.a.x - dx * t, y - g.a.y - dy * t) - g.hw - (own ? g.own : 0)); } return d; };
+  const ramp = (x, y) => near(x, y, false), away = (x, y) => near(x, y, true);   // `away`: from what a side road has beside it, too
 
   const spot = (u, off) => { const p = lapAt(u, lay); return { x: p.x - Math.sin(p.h) * off, y: p.y + Math.cos(p.h) * off, h: p.h }; };
   const roadZ = (u) => heightAt(u, lay);
@@ -93,9 +99,9 @@ export function newSite(lay, roads, junctions) {
       /* ground that climbs starts only past the last of the grid's squares the pavement touches, or that square's far corner would lift the grass over the lane */
       const w = lapAt(p.u, lay).h, wide = side > 0 ? p.off - solid0(p.u) : -p.off - L - 1.8, room = wide - (X(1) - X(0)) * (Math.abs(Math.sin(w)) + Math.abs(Math.cos(w)));
       if (r.up > 0) r.up *= smooth(room / 14);
-      const away = ramp(x, y), free = smooth((away - 7) / 60);
+      const off = ramp(x, y), free = smooth((off - 7) / 60);
       if (r.city > 0) h[v] += (z + r.street - h[v]) * r.city * free;
-      h[v] += r.up * (r.up > 0 ? smooth((away - 28) / 42) : free);
+      h[v] += r.up * (r.up > 0 ? smooth((off - 28) / 42) : free);
       sink();
     }
   }
@@ -114,6 +120,6 @@ export function newSite(lay, roads, junctions) {
     const inside = bore(p.u).m > 0, right = inside || at("city", p.u) > 0.5 ? solid(p.u) - half : Infinity, lft = inside ? left(p.u) - half : beside(p.u) > 0.5 ? LEFT + OTHER.wall - half : Infinity, to = p.off > right ? right : -p.off > lft ? -lft : null;
     return to == null ? null : spot(p.u, to);
   }
-  return { lay, surface, held, bore, top, share: at, unroll, spot, roadZ, edge, solid, left, beside, otherIn, otherOut, ramp, shape, hill, seed, ends: danglingEnds };
+  return { lay, surface, held, bore, top, share: at, unroll, spot, roadZ, edge, solid, left, beside, otherIn, otherOut, ramp, away, shape, hill, seed, ends: danglingEnds };
 }
 export { smooth, wrap, wave };

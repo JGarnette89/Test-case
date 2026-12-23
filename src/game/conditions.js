@@ -172,6 +172,12 @@ export function skyAt(sky, rt) {
   return { from, to, f, now: f < 0.5 ? from : to };
 }
 
+/* A ROAD'S OWN WEATHER (sideroads.js EXTRAS snow; Jay, 23 December: "or bad weather"): `sky` with weather `w` from `rt` s into the run on, coming in over BLEND_ROAD s and staying; and the run's own weather back again from `rt` on.
+   `plan` is the run's own spells, or null where its weather never changes and is `still`. */
+export const BLEND_ROAD = 5;   // s [invented]
+export const roadSky = (now, w, rt) => ({ spells: [{ at: 0, w: now }, { at: rt, w }], blend: BLEND_ROAD });
+export const backSky = (plan, still, w, rt) => { const S = plan?.spells ?? [{ at: 0, w: still }], k = S.reduce((n, q, i) => (q.at <= rt ? i : n), 0); return { spells: [{ at: 0, w }, { at: rt, w: S[k].w }, ...S.slice(k + 1).filter((q) => q.at > rt + BLEND_ROAD)], blend: plan?.blend ?? BLEND_ROAD }; };
+
 /* A change part way: each of the weather's numbers (WEATHER) moved f of the way from `a` to `b`. */
 export function mixWeather(a, b, f) {
   const A = weatherOf(a), B = weatherOf(b);

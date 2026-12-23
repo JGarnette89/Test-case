@@ -37,8 +37,8 @@ export function unitsOf(lay, LAP) {
 
 /* THE PLACES OF A LAP: [{ at, length, kind, lanes }] in order round it. Of many draws the one that suits best: each place its lanes, each change believable, every kind of place on the lap, and the three the run comes to first
    all different, so a short run too passes through more than one; and a forest where the road has room to wind. */
-export function placesFor(rand, lay, LAP, room = () => 0) {   // `room(unit)`: 0 to 1, how much of it could wind, were it forest
-  const units = unitsOf(lay, LAP), n = units.length, winding = units.map(room);
+export function placesFor(rand, lay, LAP, room = () => 0, bores = null) {   // `room(unit)`: 0 to 1, how much of it could wind, were it forest; `bores(unit)`: whether a tunnel would fit it, on a lap with little room for one (side roads)
+  const units = unitsOf(lay, LAP), n = units.length, winding = units.map(room), hill = bores && units.map(bores);
   let best = null, top = -Infinity;
   for (let t = 0; t < 500; t++) {
     const ks = [];
@@ -50,7 +50,7 @@ export function placesFor(rand, lay, LAP, room = () => 0) {   // `room(unit)`: 0
     let score = 0;
     ks.forEach((k, i) => { score += (FIT[k][units[i].lanes] ?? 1) / 3 + 1.2 * nextTo(k, ks[(i + 1) % n]); if (FIT[k][units[i].lanes] === 0) score -= 6; });
     const many = KINDS.reduce((a, k) => { const c = ks.filter((q) => q === k).length; return a + Math.max(0, c - n / KINDS.length) ** 2; }, 0);   // no lap mostly city
-    score = score / n + 1.6 * new Set(ks).size + 0.5 * new Set(ks.slice(0, 3)).size - 0.3 * many + 0.8 * Math.max(0, ...ks.map((k, i) => (k === "forest" ? winding[i] : 0))) + rand() * 0.25;
+    score = score / n + 1.6 * new Set(ks).size + 0.5 * new Set(ks.slice(0, 3)).size - 0.3 * many + 0.8 * Math.max(0, ...ks.map((k, i) => (k === "forest" ? winding[i] : 0))) + (hill?.some((h, i) => h && ks[i] === "forest") ? 1.5 : 0) + rand() * 0.25;
     if (score > top) { top = score; best = ks; }
   }
   return Object.freeze(units.map((u, i) => Object.freeze({ at: Math.round(u.at) % LAP, length: Math.round(u.length), lanes: u.lanes, kind: best[i] })));
@@ -93,7 +93,9 @@ export function tightest(w) {
   return 1 / Math.max(1e-9, c);
 }
 /* `J`: the lap's junctions ({ u, kind }); `straights`: the loop's [from, to]; `box(j)`: m a junction keeps either side. */
-export function windsFor(rand, places, J, straights, box, LAP) {
+/* `room(u)`: how far to the right the road may swing at u, m, or null: any (sections.js besideOf, where a side road runs beside it). Under ROOM_LEAST it stays straight. */
+const ROOM_LEAST = 12;
+export function windsFor(rand, places, J, straights, box, LAP, room = null) {
   const out = [];
   for (const p of places) {
     if (p.kind !== "forest") continue;
@@ -101,7 +103,9 @@ export function windsFor(rand, places, J, straights, box, LAP) {
     for (const [s0, s1] of straights) for (const turn of [0, LAP]) {
       const lo = Math.max(a, s0 + turn + 30), hi = Math.min(b, s1 + turn - 30);
       if (hi - lo < WIND.least) continue;
-      const cuts = J.flatMap((j) => [0, LAP].map((q) => ({ u: (((j.u % LAP) + LAP) % LAP) + q, r: Math.max(WIND.clear, box(j) + 30) }))).filter((c) => c.u + c.r > lo && c.u - c.r < hi).sort((x, y) => x.u - y.u);
+      const cuts = J.flatMap((j) => [0, LAP].map((q) => ({ u: (((j.u % LAP) + LAP) % LAP) + q, r: Math.max(WIND.clear, box(j) + 30) }))).filter((c) => c.u + c.r > lo && c.u - c.r < hi);
+      if (room) for (let u = lo; u < hi; u += 10) if (room(u) < ROOM_LEAST) cuts.push({ u, r: 10 });
+      cuts.sort((x, y) => x.u - y.u);
       let from = lo;
       for (const c of [...cuts, { u: hi, r: 0 }]) {
         const to = Math.min(hi, c.u - c.r), length = Math.floor(to - from);
@@ -109,6 +113,7 @@ export function windsFor(rand, places, J, straights, box, LAP) {
           const half = (WIND.wave[0] + rand() * (WIND.wave[1] - WIND.wave[0])) / 2, k = Math.max(2, Math.round(length / half));
           const w = { at: Math.ceil(from) % LAP, length, k, amp: 10, sign: rand() < 0.5 ? 1 : -1, ease: Math.min(length / 2, (length / k) * 0.9) };
           w.amp = Math.floor(100 * Math.min(70, (10 * tightest(w)) / WIND.radius)) / 100;   // as wide as the radius lets it
+          if (room) { let most = Infinity; for (let d = 0; d <= length; d += 10) most = Math.min(most, room(from + d)); w.amp = Math.min(w.amp, Math.floor(100 * most) / 100); }   // and as a side road beside it leaves room for
           out.push(Object.freeze(w));
         }
         from = Math.max(from, c.u + c.r);
@@ -125,7 +130,8 @@ export const TUNNEL = Object.freeze({
   inside: 230,          // m from the forest's ends to a mouth
   clear: 170,           // m from a join's or a ramp's own box to a mouth
 });
-export function tunnelsFor(rand, places, winds, J, box, LAP) {
+/* `shut`: stretches [from, to] with no tunnel in them (a side road's length, sections.js besideOf). */
+export function tunnelsFor(rand, places, winds, J, box, LAP, shut = []) {
   const out = [], gap = (a, b) => { const d = (((a - b) % LAP) + LAP) % LAP; return Math.min(d, LAP - d); };
   for (const p of places) {
     if (p.kind !== "forest") continue;
@@ -135,6 +141,8 @@ export function tunnelsFor(rand, places, winds, J, box, LAP) {
       const at = p.at + TUNNEL.inside + rand() * room; let near = Infinity;
       for (const j of J) for (let d = 0; d <= length; d += 20) near = Math.min(near, gap(j.u, at + d) - box(j));
       if (near < TUNNEL.clear) continue;
+      const lap = (x) => ((x % LAP) + LAP) % LAP;
+      if (shut.some(([a, b]) => lap(at - a) < b - a || lap(a - at) < length)) continue;
       const bend = Math.abs(windSlope(winds, at + length, LAP) - windSlope(winds, at, LAP)) + Math.abs(windSlope(winds, at + length / 2, LAP) - windSlope(winds, at, LAP)), score = 6 * bend + length / 2000;
       if (!best || score > best.score) best = { at: Math.round(at) % LAP, length, score };
     }

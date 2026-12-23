@@ -8,6 +8,7 @@ import { NR } from "./palette.js";
 import { drawPixelText, pixelWidth } from "./pixelfont.js";
 import { speedSpot, hudRows, hudSides } from "../layout.js";
 import { isHotWord } from "../chain.js";
+import { CARD, payText } from "../sideroads.js";
 
 const H = NR.hud;
 
@@ -16,7 +17,7 @@ export function hudOf(run) {
   const pts = String(Math.round(run.score ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: isHotWord(run.pop.word), alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
   return {
-    score: pts, km: `${(run.km ?? 0).toFixed(1)} KM`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
+    score: pts, km: `${(run.km ?? 0).toFixed(1)} KM${run.road ? ` ${run.road}` : ""}`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
     mult: (run.links ?? 0) > 0 ? `×${(run.mult ?? 1).toFixed(1)}` : null, quiet: Math.max(0, Math.min(1, run.quiet ?? 0)), pop,
     pace: run.pace ? { word: run.pace, flat: !!run.paceFlat } : null,
   };
@@ -61,6 +62,24 @@ export function drawRasterHud(ctx, size, run) {
   }
   /* the speed, where the readout was */
   { const sp = speedSpot(size); if (sp.panel) box(ctx, sp.x - 4, sp.y - 5, pixelWidth(s.speed, 2) + 12, 24, H.panel, H.border); drawPixelText(ctx, s.speed, sp.x + 2, sp.y, { px: 2, colour: H.ink }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
+  ctx.restore();
+}
+
+/* THE SIDE ROADS' CARD (sideroads.js cardOf) in the look: a dark panel edged green, or amber once you are taking it; the pay on the right. `r`: its place (cardRect). */
+export function drawRasterCard(ctx, r, card) {
+  box(ctx, r.x, r.y, r.w, r.h, H.dark, card.lit ? H.amber : H.green);
+  const x = r.x + 10, two = card.rows.length > 1, z = r.h < CARD.h2, room = r.w - 20;   // z: held sideways, two rows in one's room
+  const fit = (text, px, w) => Math.min(px, w / pixelWidth(text, 1));   // smaller where it would run out of its room
+  ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+  const head = card.head.toUpperCase();
+  drawPixelText(ctx, head, x, r.y + (two ? (z ? 3 : 5) : 8), { px: fit(head, two ? (z ? 1 : 1.25) : 1.5, room), colour: card.lit && !two ? H.amber : H.green });
+  card.rows.forEach((q, i) => {
+    const y = r.y + (two ? (z ? 14 + i * 25 : 19 + i * 36) : 24), say = q.say.toUpperCase(), pay = q.pay ? payText(q.pay) : "", pp = two && z ? 1.5 : 2, pw = pay ? pixelWidth(pay, pp) + 8 : 0;
+    if (two && q.lit) { ctx.fillStyle = "rgba(255,204,51,0.22)"; ctx.fillRect(r.x + 4, y - 2, r.w - 8, z ? 24 : 34); }
+    drawPixelText(ctx, q.name, x, y, { px: fit(q.name, two ? (z ? 1.25 : 1.5) : 2, room - pw), colour: q.lit ? H.amber : H.ink });
+    drawPixelText(ctx, say, x, y + (two ? (z ? 12 : 16) : 21), { px: fit(say, two ? 1 : 1.25, room), colour: H.ink });
+    if (pay) drawPixelText(ctx, pay, r.x + r.w - 10, y, { px: pp, colour: H.amber, align: "right", glow: H.glow });
+  });
   ctx.restore();
 }
 

@@ -84,6 +84,19 @@ export function faceTexture(kind, o = {}) {
   return t;
 }
 
+/* A SIDE ROAD'S BIG SIGN (game/sideroads.js bigSigns): a green board, white words, what it pays in amber; null with no document, and the board keeps a flat green. */
+export const BIG_SIGN = Object.freeze({ w: 768, h: 384 });
+export function bigSign(lines, pay) {
+  return make(BIG_SIGN.w, BIG_SIGN.h, (g, w, h) => {
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h); g.fillStyle = "#0b6b3a"; g.fillRect(10, 10, w - 20, h - 20);
+    g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = "#ffffff";
+    g.font = "bold 62px sans-serif"; g.fillText(lines[0], 40, 74);
+    g.font = "bold 88px sans-serif"; g.fillText(lines[1], 40, 186, w - 80);
+    g.font = "bold 46px sans-serif"; g.fillText(lines[2], 40, 306, w - 80);
+    g.textAlign = "right"; g.fillStyle = "#ffcf3f"; g.font = "bold 92px sans-serif"; g.fillText(`\u00d7${pay}`, w - 40, 76);
+  }, { repeat: false });
+}
+
 /* A WORK ZONE'S SIGN (game/sections.js ZONES): an orange diamond with black words, `lines` of them, centred; null with no document (a check in Node), and the board keeps a flat orange. */
 export const WORK_SIGN = 256;
 export function workSign(lines) {
@@ -100,7 +113,7 @@ export function workSign(lines) {
 
 /* A HIGHWAY'S BOARD (three/places.js): white words on Ontario's green (the express lanes' and the towns'), or its blue (the collectors'), a white line round it; `kind` "chevron" is a bend's yellow one, its arrow pointing the way the road turns. `ratio` its width over its height. */
 export function roadBoard(lines, ratio = 3, kind = "green") {
-  const H = kind === "chevron" ? 128 : 160, W = Math.round(H * ratio);
+  const H = kind === "chevron" ? 128 : lines.length > 2 ? 226 : 160, W = Math.round(H * ratio);
   return make(W, H, (g, w, h) => {
     if (kind === "chevron") {
       const s = lines[0] === "<" ? -1 : 1, x = w / 2 + s * w * 0.3, b = w / 2 - s * w * 0.12, e = w / 2 - s * w * 0.42;

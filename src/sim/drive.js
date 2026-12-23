@@ -255,7 +255,7 @@ export function stepDriver(me, input, world, dt = DT) {
   return stepDriverOnly(me, input, world, dt);
 }
 function stepDriverOnly(me, input, world, dt) {
-  if (!world.realPos) return stepOnRoute(me, input, world, dt);
+  if (!world.realPos) return world.beside ? intoTheRoadBeside(stepOnRoute(me, input, world, dt), world) : stepOnRoute(me, input, world, dt);
   const next = me.noLane ? stepNoLane(me, input, world, dt) : settle(stepOnRoute(me, input, world, dt), world);
   return { ...next, shadows: shadowsOf(world.course, next) ?? undefined };
 }
@@ -331,7 +331,7 @@ function stepOnRoute(me, input, world, dt = DT) {
      was, OR on any road's drawn surface -- pavement far from the route no longer drags. Not the
      drawn surface alone: it does not cover every committed arc (29 of 2132 points in test map 1's
      boxes lie off every ribbon, 10 November), and a car on its own turn is on the road. */
-  if (world.realPos) {
+  if (world.realPos || world.beside) {
     const onRoute = me.off >= geom.edges.left - 0.5 && me.off <= geom.edges.right + 0.5;
     geom.paved = onRoute || pavedAt(course, playerPoseOn(course, me)) === true;
   }
@@ -442,6 +442,28 @@ function stepOnRoute(me, input, world, dt = DT) {
    How the traffic should perceive a car on no lane is the maintainer's.
    ===================================================================== */
 export const RELOCATE_BEYOND = LANE;   // m off the route's line before the world is asked: a whole lane, so the adjacent re-base goes first -- flagged
+
+/* THE ROAD BESIDE (Jay, 23 December, Endless's side roads: "upon reentering the main expressway ... if I enter the emerging lanes too soon, I am stopped"). Where two roads run side by side with nothing between them,
+   before they join or after they part, a car steered over the line was held to the road it had left, and dragged as on grass. OPT-IN, `world.beside`: any road's own pavement under the car is pavement (stepOnRoute),
+   and a car more than half a lane off its line, with no lane of its own road there (laneChange has had its turn), is moved to the lane of the other road it is in and pointing along, its pose unmoved, so the traffic
+   there finds it. In no such lane, it is left as it is. The rest of the real position (below: a car on no lane) stays off. */
+function intoTheRoadBeside(next, world) {
+  if (Math.abs(next.off ?? 0) <= LANE / 2 || next.atEdge) return next;
+  const course = world.course, here = course.at[next.k].layout, mine = here.paths[next.route];
+  /* in a join's box, where no lanes are located: the path of the lane beside, level with the car, as laneChange does on the way out */
+  if (next.s > mine.stopAt && next.s <= mine.clearAt + 1) {
+    const d = next.off > 0 ? 1 : -1, out = here.legs[mine.to], leg = out && here.legAt?.(out.base, (out.pos ?? out.lane) + d), route = leg && exitRouteInto(here, leg, mine.intent, here.legs[mine.from]?.base), p = route && here.paths[route];
+    if (!p) return next;
+    const s = p.length - (mine.length - next.s), a = poseAt(mine, next.s), b = poseAt(p, s), sep = Math.hypot(a.x - b.x, a.y - b.y);
+    return Math.abs(sep - LANE) < 0.2 * LANE && s > 0 ? { ...next, route, s, off: next.off - d * sep, laneAt: world.t } : next;
+  }
+  const lane = locate(course, playerPoseOn(course, next), { prefer: { k: next.k, route: next.route } });
+  if (!lane) return next;
+  const c = nameFor(course, lane, next), L = course.at[c.k].layout, p = L.paths[c.route], M = course.at[next.k].layout, q = M.paths[next.route];
+  const road = L.legs[c.part === "out" ? p.to : p.from]?.road;
+  if (road == null || road === M.legs[q.from]?.road || road === M.legs[q.to]?.road) return next;
+  return rebase(next, c, world);
+}
 
 /* The name of a located lane this car takes: on an approach the route its signal means; past a
    box a route in from the road it came by, making the movement it made, where there is one. */
