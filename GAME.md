@@ -209,6 +209,7 @@ The decision point is the end of an acceleration lane, or the point where a merg
 ## Places along the highway (Jay, 23 December: "fill in the surrounding area with varying environment"; BUILT, a TEST until Jay's yes)
 
 - A drawn lap passes through five places: **city** (a raised expressway), **metro** (the 401 through the suburbs), **country** (the 401 between Windsor and London), **rural** (a back road) and **forest** (hills, rock cuts, and the road winds).
+- **Tunnels** (Jay, 23 December: "Add a tunnel first"): every lap has one or two, 300 to 520 m, through a forest's hill (`places.js` tunnelsFor, `three/tunnel.js`). Inside, the lamps light the road the same at noon and at midnight, daylight reaches in at the mouths, the car's sound echoes (`audio.js`) and no rain or snow falls. The truck has none: its camera stands higher than the roof.
 - `src/game/places.js` says which place is where and how the forest winds. It is pure, and draws from its own random stream, so a road code's sections, exits and climbs stay what they were.
 - `src/game/three/site.js` knows where the pavement is, `places.js` builds what stands there, `woods.js` draws the trees, `kit.js` holds the one material, `horizon.js` paints the far strip, `placelife.js` moves the oncoming cars.
 - **Nothing solid stands within 2.2 m of the pavement, and the land never rises over it.** `tools/verify-highwayplaces.mjs` holds both.

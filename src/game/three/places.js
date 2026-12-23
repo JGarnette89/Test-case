@@ -319,7 +319,9 @@ export function buildPlaces(sc, ctx) {
   for (const t of site.lay.tunnels ?? []) for (const back of [500, 460, 540, 420]) {
     const u = wrap(t.at - back), q = stand(u, 1, 3.2, Math.max(Z(u) - 0.4, beside(u, 1, 3.2).land)); if (site.ramp(q.x, q.y) < 14 || cuts.some(([a, b, s]) => s === 1 && u > a - 30 && u < b + 5)) continue;
     for (const x of [-1.7, 1.7]) box(of(u), { ...q, c: Math.cos(q.q.h + Math.PI / 2), s: Math.sin(q.q.h + Math.PI / 2) }, x, -1, 0, 0.16, 4.6, 0.16, 0x8a7a63, { roof: null });
-    board(q.x - Math.cos(q.q.h) * 0.15, q.y - Math.sin(q.q.h) * 0.15, q.z + 2.6, q.q.h, 4.6, 2, ["TUNNEL", "500 m"], "green"); break;
+    board(q.x - Math.cos(q.q.h) * 0.15, q.y - Math.sin(q.q.h) * 0.15, q.z + 2.6, q.q.h, 4.6, 2, ["TUNNEL", "500 m"], "green");
+    for (let i = trees.length - 1; i >= 0; i--) { const t = site.unroll(trees[i].x, trees[i].y), d = wrap(u - t.u); if ((d < 70 || d > LAP - 6) && t.off > 0 && t.off < site.edge(u) + 11) trees.splice(i, 1); }   // nothing in front of it
+    break;
   }
 
   /* ---- 9. THE LAMPS (lamps.js draws their light): the city's arm lamps on the parapets, the suburbs' high masts, and a few at a country exit; none on the back road or in the forest ---- */

@@ -155,6 +155,7 @@ class FakeAC {
   constructor() { this.state = "suspended"; this.currentTime = 0; this.sampleRate = SR; this.destination = new Node("destination"); }
   resume() { this.state = "running"; return Promise.resolve(); }
   createGain() { const n = new Node("gain"); n.gain = new Param(1); return n; }
+  createDelay() { const n = new Node("delay"); n.delayTime = new Param(0); return n; }
   createBiquadFilter() { const n = new Node("filter"); n.frequency = new Param(350); n.Q = new Param(1); n.gain = new Param(0); return n; }
   createWaveShaper() { return new Node("shaper"); }
   createOscillator() { const n = new Node("osc"); n.frequency = new Param(440); n.detune = new Param(0); return n; }
@@ -276,6 +277,18 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   const ft = steps(k, kt), fe = steps(kt);
   check(ft > 8 && fe > 0 && fe < 4, `the Tuner Aurenheim's blow-off flutters on a lift and the Economy's does not (${ft} against ${fe} steps in the hiss)`);
   t.dispose(); e.dispose();
+}
+
+{   // A TUNNEL (Jay, 23 December 2026: "Add a tunnel first"): the car's sound comes back off its walls, and not outside one
+  const from = made.length, s = run("wagon"), delays = () => made.slice(from).filter((n) => n.kind === "delay");
+  for (let n = 0; n < 60; n++) s.frame(st({ v: 30, throttle: 1 }));
+  const open = delays().length;
+  for (let n = 0; n < 60; n++) s.frame(st({ v: 30, throttle: 1, inside: 1 }));
+  const D = delays(), wet = D[0]?.to[0]?.to.find((n) => n.kind === "gain" && n.gain.value === 0), loop = D[0]?.to[0]?.to.find((n) => n.to.includes(D[0]));
+  const loud = wet?.gain.target ?? 0; for (let n = 0; n < 60; n++) s.frame(st({ v: 30, throttle: 1, inside: 0 }));
+  check(open === 0 && D.length === 2 && loud > 0.2 && loop?.gain.value < 0.8, `inside a tunnel two echoes start (${D.map((d) => Math.round(d.delayTime.value * 1000)).join(" and ")} ms), each dying away, and none is built before one`);
+  check(wet?.gain.target === 0 && delays().length === 2, "and they fall silent outside it");
+  s.dispose();
 }
 
 console.log("6. THE HOOKS");
