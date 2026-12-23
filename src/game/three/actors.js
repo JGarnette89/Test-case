@@ -7,13 +7,13 @@
    by three every frame and kept in `byId`, so memory and frame time grew through a run). The parts are shared geometries and materials, so dropping a group
    frees nothing that another car uses; a car that comes back after it was dropped is simply built again.
    ===================================================================== */
+import { newFleet } from "./fleet.js";
 import { HOT_PAINT } from "../hothead.js";
 import * as THREE from "three";
 import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
 import * as TX from "./textures.js";
 import { CARS, CAR_IDS, DEFAULT_CAR } from "../cars.js";
-import { newFleet } from "./fleet.js";
 
 /* The reference cars the sizes fall back to when a pose carries none (a car is 4.5 by 1.8). */
 const CAR = VEHICLES.car;

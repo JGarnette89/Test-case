@@ -225,7 +225,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const vs = lowOn ? { live: all, poly: null, ghosts: [], mem } : viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
     mem = vs.mem;
-    const shown = vs.live, shownC = lowOn ? null : withCues(shown, world, byId, cueDone), allC = withCues(all, world, byId, cueDone);   // slice 35: the horn's answer on the poses that have one (hornCue.js)
+    const shown = vs.live, shownC = withCues(shown, world, byId, cueDone), allC = withCues(all, world, byId, cueDone);   // slice 35: the horn's answer on the poses that have one (hornCue.js)
     chase = chase ? chaseStep(chase, { ...p, ...(me.slide ? { heading: me.slide.h0 } : {}), v: me.v }, dt, { rotate: true }) : newChase({ x: p.x, y: p.y, z: p.z ?? 0 }, p.heading);   // a wreck that spins (sim/wreck.js): the camera keeps the way the car pointed when it hit
     const k0 = zoomFor(size.w, size.h, chase.lead, 0.55, 30), k = endless ? endlessZoom(size.w, size.h, chase.lead, k0, me.v) : speedZoom(k0, me.v, zoomFor(1e6, size.h, chase.lead, 0.55, 30)), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
