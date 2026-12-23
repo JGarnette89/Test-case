@@ -24,7 +24,8 @@ export function playerPoseOn(course, me) {
   /* A WRECK (sim/wreck.js, Endless after its crash only): the slide's own pose. */
   if (me.slide) return { x: me.slide.x, y: me.slide.y, z: me.slide.z ?? 0, heading: me.slide.rot };
   if (me.noLane && me.at) return { x: me.at.x, y: me.at.y, z: me.at.z ?? 0, heading: me.at.heading };
+  /* `slip` (Endless's own car only, game/drivetrain.js): how far the body is turned past the way it travels, its tail out; `psi` stays the way it travels. Absent, as before. */
   const p = poseOnGraph(course, me.k ?? 0, me.route, Math.min(me.s, course.at[me.k ?? 0].layout.paths[me.route].length));
   const h = (p.rot * Math.PI) / 180, off = me.off ?? 0;
-  return { x: p.x - Math.sin(h) * off, y: p.y + Math.cos(h) * off, z: p.z ?? 0, heading: p.rot + ((me.psi ?? 0) * 180) / Math.PI };
+  return { x: p.x - Math.sin(h) * off, y: p.y + Math.cos(h) * off, z: p.z ?? 0, heading: p.rot + (((me.psi ?? 0) + (me.slip ?? 0)) * 180) / Math.PI };
 }

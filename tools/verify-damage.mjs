@@ -13,6 +13,7 @@
    Run: node tools/verify-damage.mjs
    ===================================================================== */
 // check-input: ../src/game/three/models/cars.glb.js
+// check-input: ../src/game/three/models/heroes.glb.js
 // check-input: ../src/game/three/actors.js
 // check-input: ../src/game/three/carmodels.js
 import * as THREE from "three";
@@ -32,6 +33,9 @@ const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
 const B64 = (await import("../src/game/three/models/cars.glb.js")).default;
 const bin = Buffer.from(B64, "base64"), ab = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength);
 const gltf = await new Promise((res, rej) => new GLTFLoader().parse(ab, "", res, rej));
+/* The garage's cars (22 December) are in a file of their own, heroes.glb.js, and their mirrors stay on the car (tools/blender/export_heroes.py). */
+const HB = Buffer.from((await import("../src/game/three/models/heroes.glb.js")).default, "base64");
+const heroes = await new Promise((res, rej) => new GLTFLoader().parse(HB.buffer.slice(HB.byteOffset, HB.byteOffset + HB.byteLength), "", res, rej));
 const core = gltf.scene.getObjectByName("hatch~core"), parts = names.map((p) => gltf.scene.getObjectByName(`hatch~${p}`));
 check(!!core && parts.every(Boolean), "the core and every part are in the file");
 const sum = tris(core) + parts.reduce((t, p) => t + tris(p), 0);
@@ -42,11 +46,11 @@ check(inside, "every part sits inside the car, at its place on it");
 const MUST = ["boot", "bumper_f", "bumper_r", "door_l", "door_r", "hood", "mirror_l", "mirror_r", "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"];
 const bad = [];
 for (const [cid, m] of Object.entries(loaded)) {
-  const ps = m.userData.parts ?? [], c = gltf.scene.getObjectByName(`${cid}~core`), objs = ps.map((p) => gltf.scene.getObjectByName(`${cid}~${p}`));
+  const hero = cid.startsWith("hero_"), file = hero ? heroes : gltf, ps = m.userData.parts ?? [], c = file.scene.getObjectByName(`${cid}~core`), objs = ps.map((p) => file.scene.getObjectByName(`${cid}~${p}`));
   const t = c && objs.every(Boolean) ? tris(c) + objs.reduce((a, o) => a + tris(o), 0) : -1;
-  if (!MUST.every((p) => ps.includes(p)) || t !== tris(m)) bad.push(`${cid} (${ps.length} parts, ${t} of ${tris(m)} triangles)`);
+  if (!MUST.every((p) => ps.includes(p) || (hero && p.startsWith("mirror_"))) || t !== tris(m)) bad.push(`${cid} (${ps.length} parts, ${t} of ${tris(m)} triangles)`);
 }
-check(Object.keys(loaded).length === 18 && bad.length === 0, `all eighteen cars carry their core and parts, adding up to the whole${bad.length ? `: not ${bad.join(", ")}` : ""}`);
+check(Object.keys(loaded).filter((k) => !k.startsWith("hero_")).length === 18 && Object.keys(loaded).length === 26 && bad.length === 0, `the eighteen cars and the garage's eight carry their core and parts, adding up to the whole${bad.length ? `: not ${bad.join(", ")}` : ""}`);
 
 /* a traffic car whose body is the hatch */
 let n = 0; while (carModelIdOf({ id: `t${n}`, kind: "car" }) !== "hatch") n++;

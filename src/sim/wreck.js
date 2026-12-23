@@ -40,8 +40,8 @@ const RAD = Math.PI / 180;
 const velOf = (world, a) => {
   if (!a) return { vx: 0, vy: 0 };
   if (a.slide) return { vx: a.slide.vx, vy: a.slide.vy };
-  const p = poseOf(world, a), v = a.v ?? 0;
-  return { vx: v * Math.cos(p.rot * RAD), vy: v * Math.sin(p.rot * RAD) };
+  const p = poseOf(world, a), v = a.v ?? 0, way = p.rot * RAD - (a.slip ?? 0);   // `slip` (game/drivetrain.js): the player's car with its tail out travels where its pose does not point
+  return { vx: v * Math.cos(way), vy: v * Math.sin(way) };
 };
 
 /* How a wreck starts to slide: `self` and `other` are where each was and how it moved the tick before the hit; `at` is { t, s } of the
