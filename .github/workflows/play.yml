@@ -39,8 +39,19 @@ jobs:
       # Its system libraries are on GitHub's computers already (their own Chrome uses them); asking for them again (--with-deps) once hung for minutes.
       - run: npm install --no-save --no-package-lock playwright@1.66.1
       - run: npx playwright install chromium
-      # Main, built and played the same way, to compare the number of draws with.
-      - if: github.ref_name != 'main'
+      # Main, built and played the same way, to compare the number of draws
+      # with. Main's own run keeps its pictures under its commit, so a branch
+      # plays main itself only when they are not there yet.
+      - id: main
+        run: echo "sha=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        if: github.ref_name != 'main'
+        uses: actions/cache@v4
+        with:
+          path: main-shots
+          key: main-pictures-${{ steps.main.outputs.sha }}-${{ hashFiles('tools/browser-play.mjs') }}
+      - name: Play main
+        if: github.ref_name != 'main' && steps.kept.outputs.cache-hit != 'true'
         continue-on-error: true
         run: |
           git worktree add ../main origin/main
@@ -48,7 +59,15 @@ jobs:
           node tools/browser-play.mjs --dist ../main/dist --out main-shots
         env:
           BASE_PATH: ./
-      - run: node tools/browser-play.mjs --out shots --base main-shots
+      - name: Play this branch
+        run: node tools/browser-play.mjs --out shots --base main-shots
+      - if: github.ref_name == 'main'
+        run: cp -r shots main-shots
+      - if: github.ref_name == 'main'
+        uses: actions/cache/save@v4
+        with:
+          path: main-shots
+          key: main-pictures-${{ github.sha }}-${{ hashFiles('tools/browser-play.mjs') }}
       - if: always()
         run: cat shots/summary.md >> "$GITHUB_STEP_SUMMARY" || true
       - if: always()
