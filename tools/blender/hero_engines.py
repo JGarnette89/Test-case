@@ -1,7 +1,7 @@
 """THE ENGINES under the garage's cars (Jay, 22 December 2026: "Is there anything inside the engine bay? Not every car needs a unique engine bay, but something to show where the
 turbo gets attached would be nice even if it's just for now a single engine for each of the different types (inline 4, V6, V8 etc)"). CAR-DESIGN.md section 9.
 
-One engine for each type: inline 4 and 6, V6, V8, V10, V12, flat 4 and 6, and a twin-rotor rotary. Each is built the way the real thing goes together: the block and its oil pan,
+One engine for each type: inline 4, 5 and 6, V6, V8, V10, V12, flat 4 and 6, and a twin-rotor rotary. Each is built the way the real thing goes together: the block and its oil pan,
 the cylinder heads and cam covers (one per bank on a V or a flat engine), the intake (a plenum and its runners, a throttle body at the front), and the exhaust (a header pipe from
 each cylinder to a collector). The collector is where a turbo bolts on (its flange is there on a stock engine); a supercharger sits where the intake is (in the valley of a V, beside
 the head of an inline engine). With the parts fitted:
@@ -79,6 +79,7 @@ def prism_x(M, m, prof, x0, x1):
 
 ENGINES = {
     "i4": dict(kind="inline", n=4, name="Inline 4"),
+    "i5": dict(kind="inline", n=5, name="Inline 5"),
     "i6": dict(kind="inline", n=6, name="Inline 6"),
     "v6": dict(kind="v", n=6, bank=60, name="V6"),
     "v8": dict(kind="v", n=8, bank=90, name="V8"),

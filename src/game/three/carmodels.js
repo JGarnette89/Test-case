@@ -44,7 +44,7 @@ function templateOf(gltf, name, out) {
 function loadHeroes(out) {
   return import("./models/heroes.glb.js")
     .then((m) => new Promise((resolve) => new GLTFLoader().parse(bytesOf(m.default), "", (gltf) => {
-      for (const node of [...gltf.scene.children]) if (/^hero_[a-z]+$/.test(node.name)) templateOf(gltf, node.name, out);
+      for (const node of [...gltf.scene.children]) if (/^hero_[a-z0-9]+$/.test(node.name)) templateOf(gltf, node.name, out);
       resolve(out);
     }, () => resolve(out))))
     .catch(() => out);

@@ -74,7 +74,7 @@ def setup_mats(c):
     mat("Satin", "#1d1f22", 0.0, 0.55)
     mat("Gap", "#08090a", 0.0, 0.8)
     mat("Under", "#141516", 0.0, 0.9)
-    mat("Glass", "#0b1118", 0.0, 0.04)
+    mat("Glass", "#0b1118", 0.0, 0.12)                        # a touch of roughness: a flat pane would catch the key light's whole disc as a white sliver
     mat("Chrome", "#d8dade", 1.0, 0.12)
     mat("Alloy", c.get("wheel_color", "#9ea3a8"), 1.0, 0.32)
     mat("Tire", "#232325", 0.0, 0.88)
@@ -91,6 +91,8 @@ def setup_mats(c):
     mat("Head", "#f6f2e6", 0.0, 0.2, emit="#fff1d6", strength=1.2)
     mat("Tail", "#5a0707", 0.0, 0.25, emit="#ff2416", strength=0.5)
     mat("Amber", "#c77a12", 0.0, 0.3, emit="#ff9a1a", strength=0.3)
+    mat("Pin", c.get("pin_color", "#b3121a"), 0.0, 0.4)
+    mat("Clad", c.get("clad_color", "#3b3e43"), 0.0, 0.62)
     mat("Cooler", "#8e9296", 1.0, 0.35)
     # the engine bay
     mat("Alu", "#a6aab0", 1.0, 0.38)
@@ -115,6 +117,63 @@ def curve(pts, x):
             t = (x - x1) / (x2 - x1) if x2 > x1 else 0.0
             return 0.5 * ((2 * v1) + (-v0 + v2) * t + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t * t + (-v0 + 3 * v1 - 3 * v2 + v3) * t * t * t)
     return pts[-1][1]
+
+
+# ---------------------------------------------------------------- the lower body: each car's own arches, flares and section (CAR-DESIGN.md section 3)
+# Jay, 23 December (via the main chat): the lower bodies and arches looked alike on every car. Each sheet can now set:
+#   arch     the opening's shape: "round" (a circle), "flat" (a flattened top, the eighties box cars), "trap" (straight sides and a flat top, the wedge supercars)
+#   flare    {0: (kind, cm), 1: (kind, cm)} for the rear (0) and front (1) wheels: "box", a flat-topped panel standing out round the arch with crisp ramps (the rally
+#            coupes, the box-flared sedans), or "round", a hip that swells into the shoulder (the roadsters, the rear-engine coupe)
+#   sill, rocker_y, shoulder_y, shoulder_z   where the sill line, the rocker, the shoulder sit in the section (shares of the side's height and of the half width)
+#   valley   [(x, cm)]: how far the hood or the rear deck's middle sits below the fender tops (the mid- and rear-engine cars' raised fenders)
+
+def arch_ext(c):
+    """Half the arch opening's length along the car."""
+    R = c["wheel_r"] + c["arch_gap"]
+    return R * {"round": 1.0, "flat": 1.12, "trap": 1.1}[c.get("arch", "round")]
+
+
+def arch_corners(c):
+    """Where a flat or straight-sided opening's top corners are, from the hub (cm along x), to put a section on each."""
+    R, E = c["wheel_r"] + c["arch_gap"], arch_ext(c)
+    shape = c.get("arch", "round")
+    if shape == "flat":
+        return [math.sqrt(E * E - R * R)]
+    if shape == "trap":
+        return [E - R / 1.9]
+    return []
+
+
+def arch_h(c, dx):
+    """The opening's edge above the hub at dx from it, or None outside the opening. Every shape keeps the arch gap at its top."""
+    R, E = c["wheel_r"] + c["arch_gap"], arch_ext(c)
+    if abs(dx) >= E:
+        return None
+    shape = c.get("arch", "round")
+    if shape == "flat":
+        return min(R, math.sqrt(E * E - dx * dx))
+    if shape == "trap":
+        return min(R, 1.9 * (E - abs(dx)))
+    return math.sqrt(R * R - dx * dx)
+
+
+def flare_at(c, x):
+    """The flares' extra half width at x (cm), (box share, round share)."""
+    box_w = round_w = 0.0
+    for i, xw in enumerate(c["wheels"]):
+        f = (c.get("flare") or {}).get(i)
+        if not f:
+            continue
+        kind, w = f
+        dx = abs(x - xw)
+        if kind == "box":
+            e = arch_ext(c) + 9
+            box_w = max(box_w, w * max(0.0, min(1.0, (e + 4 - dx) / 4)))
+        else:
+            span = arch_ext(c) + 30
+            if dx < span:
+                round_w = max(round_w, w * math.cos(0.5 * math.pi * dx / span) ** 2)
+    return box_w, round_w
 
 
 class Mesh:
@@ -195,9 +254,20 @@ def stations(c):
     xs = {0.6, 2.5, 6.0, L - 6.0, L - 2.5, L - 0.6}
     xs |= {float(x) for x in range(14, int(L) - 13, 14)}
     for xw in c["wheels"]:
-        R = c["wheel_r"] + c["arch_gap"]
-        xs |= {xw + R * math.cos(math.radians(a)) for a in range(0, 181, 15)}
-        xs |= {xw - R - 1.5, xw + R + 1.5}
+        E = arch_ext(c)
+        corners = arch_corners(c)
+        if c.get("arch", "round") == "trap":
+            xs |= {xw, xw + E, xw - E}                                # straight sides: the corners and the ends are enough
+        else:
+            xs |= {xw + E * math.cos(math.radians(a)) for a in range(0, 181, 15) if not corners or abs(E * math.cos(math.radians(a))) > corners[0] + 2}
+            if corners:
+                xs.add(xw)
+        xs |= {xw - E - 1.5, xw + E + 1.5}
+        xs |= {xw + s * d for d in arch_corners(c) for s in (1, -1)}
+        for i, f in (c.get("flare") or {}).items():
+            if f and f[0] == "box" and c["wheels"][i] == xw:
+                e = arch_ext(c) + 9
+                xs |= {xw + s * d for d in (e, e + 4) for s in (1, -1)}      # the flare's crisp ramps
     for x in (xr0, xr1, xf1, xf0):
         xs |= {x - 1.5, x + 1.5}
     if c.get("scoop"):
@@ -228,10 +298,13 @@ def section(c, x, drop):
     g = max(0.0, min(1.0, (zt - zbelt - c["crown"]) / 22.0))
     zsb = zb
     for xw in c["wheels"]:
-        R = c["wheel_r"] + c["arch_gap"]
-        if abs(x - xw) < R:
-            zsb = max(zsb, c["wheel_r"] - drop + math.sqrt(R * R - (x - xw) ** 2))
+        ah = arch_h(c, x - xw)
+        if ah is not None:
+            zsb = max(zsb, c["wheel_r"] - drop + ah)
     zsb = min(zsb, zbelt - 6)
+    fb, fr = flare_at(c, x)
+    fl = fb + fr                                                   # the flares stand out from the rocker to the character line; a round hip carries on into the shoulder
+    v = curve(c["valley"], x) * max(0.0, 1.0 - g / 0.5) if c.get("valley") else 0.0
     h = zbelt - zsb
     ch = c.get("char", 0.6)
     wr = c["tumble"] * w
@@ -246,22 +319,33 @@ def section(c, x, drop):
         if sx0 < x < sx1:
             d = depth * ((x - sx0) / (sx1 - sx0)) ** 0.8               # the side is pressed in, deepest at the scoop's sharp front edge
     zt_mid = zt - c.get("bubble", 0.0)
+    sl = c.get("sill", 0.16)
     return [
         (0.0, zb),
         (tuck * w, zb if zsb == zb else zsb),
-        (0.972 * w, zsb + 1.2),
-        (0.986 * w - 0.3 * d, zsb + 0.16 * h),
-        (c.get("scallop", 0.974) * w - d, zsb + (ch - 0.16) * h),
-        (1.00 * w - 0.8 * d, zsb + ch * h),
-        (0.984 * w - 0.15 * d, zsb + 0.93 * h),
-        (0.955 * w, zbelt),
-        (0.94 * w, zbelt + 0.5),
+        (c.get("rocker_y", 0.972) * w + fl, zsb + 1.2),
+        (0.986 * w - 0.3 * d + fl, zsb + sl * h),
+        (c.get("scallop", 0.974) * w - d + fl, zsb + (ch - sl) * h if ch - sl > sl + 0.05 else zsb + (sl + 0.05) * h),
+        (1.00 * w - 0.8 * d + fl, zsb + ch * h),
+        (c.get("shoulder_y", 0.984) * w - 0.15 * d + 0.25 * fb + fr, zsb + c.get("shoulder_z", 0.93) * h),
+        (0.955 * w + 0.4 * fr, zbelt),
+        (0.94 * w + 0.3 * fr, zbelt + 0.5),
         (gy6, gz6),
-        (gy7, gz7),
-        (min(22.0, 0.5 * gy7), zt - 0.03 * c["crown"]),
-        (min(6.0, 0.2 * gy7), zt),
-        (0.0, zt_mid),
+        (gy7, gz7 - 0.6 * v),
+        (min(22.0, 0.5 * gy7), zt - 0.03 * c["crown"] - v),
+        (min(6.0, 0.2 * gy7), zt - v),
+        (0.0, zt_mid - v),
     ], g
+
+
+def side_y(c, x, z, drop):
+    """How far out the body's side is at height z (cm), from its section (the points from the rocker to the belt)."""
+    p, _ = section(c, x, drop)
+    pts = p[2:8]
+    for (ya, za), (yb, zb) in zip(pts, pts[1:]):
+        if min(za, zb) <= z <= max(za, zb) and zb != za:
+            return ya + (yb - ya) * (z - za) / (zb - za)
+    return max(y for y, _ in pts)
 
 
 def surf_z(c, x, y, drop):
@@ -283,7 +367,7 @@ def piece_of(c, xm, band, k, n, gm):
         return "bumper_f"
     if xm < 12:
         return "bumper_r"
-    if c["doors"][0] + 0.5 < xm < c["doors"][1] - 0.5 and 2 <= band <= 8:
+    if c["doors"][0] + 0.5 < xm < c["doors"][-1] - 0.5 and 2 <= band <= 8:
         return "door_" + side
     if c["hood_gap"] + 0.5 < xm < L - 6 and band >= 8:
         return "hood"
@@ -318,7 +402,7 @@ def body(c, drop, bay=None, split=False):
         at_gap = any(abs(xm - x) < 0.5 for x in gaps)
         door_gap = any(abs(xm - x) < 0.5 for x in c["doors"])
         cabin = gm > 0.55 and xr1 - 2 < xm < xf1 + 4
-        side = gm > 0.08 and sg0 < xm < sg1
+        side = gm > 0.3 and sg0 < xm < sg1                    # where the greenhouse is still shallow the side glass would lie almost flat and catch the sky as a white sliver
         lid = hood[0] < xm < hood[1] or deck[0] < xm < deck[1]
         f_ = c["face"]
         lamp = f_["head"] == "band" and f_["head_x"][0] < xm < f_["head_x"][1] and gm < 0.3
@@ -345,8 +429,10 @@ def body(c, drop, bay=None, split=False):
                 mi = gap
             elif door_gap and 2 <= band <= 6:
                 mi = gap
-            elif band == 2:
+            elif band == 2 or (c.get("clad_to") and band <= c["clad_to"] and not (door_gap and band <= 6)):
                 mi = clad
+            elif c.get("strip") and band == 4 and not door_gap and all(abs(xm - xw) > arch_ext(c) + 1 for xw in c["wheels"]):
+                mi = M.mi(c["strip"])                                # a rubbing strip along the side, below the character line
             elif band == 7:
                 mi = satin if side else gap if lid else paint
             elif band == 8 and side:
@@ -375,21 +461,27 @@ def body(c, drop, bay=None, split=False):
 def arches(c, drop):
     """The wheel arches' lips (CAR-DESIGN.md section 2): a crisp return round each opening, standing a little proud of the side, so the opening reads as cut, not melted."""
     M = Mesh(c["id"] + "_arches")
-    R = c["wheel_r"] + c["arch_gap"]
+    E = arch_ext(c)
     zc = c["wheel_r"] - drop
     lip = c.get("lip", 2.6)
+    dxs = sorted({E * math.cos(math.radians(a)) for a in range(4, 177, 8)} | {s_ * d for d in arch_corners(c) for s_ in (1, -1)}, reverse=True)
+    prof = [(dx, arch_h(c, dx)) for dx in dxs]
     for xw in c["wheels"]:
         for s in (1, -1):
             outer, inner, back = [], [], []
-            for a in range(4, 177, 8):
-                ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-                x = xw + R * ca
-                w = HWC * curve(c["width"], x)
+            for k, (dx, hh) in enumerate(prof):
+                (ax, az), (bx, bz) = prof[max(0, k - 1)], prof[min(len(prof) - 1, k + 1)]
+                tx, tz = bx - ax, bz - az
+                ln = math.hypot(tx, tz) or 1.0
+                nx, nz = tz / ln, -tx / ln                               # away from the hub
+                if nx * dx + nz * hh < 0:
+                    nx, nz = -nx, -nz
+                x = xw + dx
                 p, _ = section(c, x, drop)
                 wl = p[3][0] + 0.6
-                outer.append(M.v(xw + (R + lip) * ca, s * wl, zc + (R + lip) * sa))
-                inner.append(M.v(xw + (R - 0.2) * ca, s * (wl + 0.6), zc + (R - 0.2) * sa))
-                back.append(M.v(xw + (R - 0.2) * ca, s * (wl - 4), zc + (R - 0.2) * sa))
+                outer.append(M.v(x + lip * nx, s * wl, zc + hh + lip * nz))
+                inner.append(M.v(x - 0.2 * nx, s * (wl + 0.6), zc + hh - 0.2 * nz))
+                back.append(M.v(x - 0.2 * nx, s * (wl - 4), zc + hh - 0.2 * nz))
             for k in range(len(outer) - 1):
                 M.bm.faces.new([outer[k], outer[k + 1], inner[k + 1], inner[k]]).material_index = M.mi(c.get("arch_mat", "Paint"))
                 M.bm.faces.new([inner[k], inner[k + 1], back[k + 1], back[k]]).material_index = M.mi("Under")
@@ -451,8 +543,19 @@ def wheel(c, xw, side, brake_grade):
         M.bm.faces.new(front).material_index = alloy
         for k in range(4):
             M.bm.faces.new([front[k], front[(k + 1) % 4], back[(k + 1) % 4], back[k]]).material_index = alloy
+    if c.get("mesh"):
+        for s in range(n_sp):
+            a = 2 * math.pi * (s + 0.5) / n_sp + math.pi / 2
+            ca_, sa_ = math.cos(a), math.sin(a)
+            quad = []
+            for rad, half in ((hub_r * 1.3, sw * rr * 0.5), (0.95 * rr, sw * rr * 0.45)):
+                for sg in (-1, 1):
+                    quad.append((xw + rad * ca_ - sg * half * sa_ + 0.25 * rad * sa_, r + rad * sa_ + sg * half * ca_ - 0.25 * rad * ca_))
+            quad = [quad[0], quad[1], quad[3], quad[2]]
+            front = [M.v(px, yf - side * 1.4, pz) for px, pz in quad]
+            M.bm.faces.new(front).material_index = alloy
     if c.get("hubcap"):
-        tube(M, "Chrome", (xw, yf - side * 1.0, r), (xw, yf - side * 2.2, r), 0.82 * rr, 0.62 * rr, seg=18)
+        tube(M, c.get("hubcap_mat", "Chrome"), (xw, yf - side * 1.0, r), (xw, yf - side * 2.2, r), 0.82 * rr, 0.62 * rr, seg=18)
     if c.get("spinner"):
         for k in range(2):
             a = math.pi / 2 * k + math.pi / 4
@@ -473,14 +576,20 @@ def nose_w(c, x=L - 1):
 def lamps(M, c, drop):
     f, t = c["face"], c["tail"]
     nw, tw = nose_w(c), HWC * curve(c["width"], 1)
+    if f.get("panel"):
+        z0p, z1p, yp = f["panel"]                                  # a dark band across the nose that the lamps and the grille sit in
+        box(M, "Satin", L - 0.6, L + 0.4, -yp * nw, yp * nw, z0p - drop, z1p - drop)
     for s in (1, -1):
         if f["head"] == "round":
-            for dy in f["head_y"]:
-                y, z, r = s * dy * nw, f["head_z"] - drop, f["head_r"]
-                tube_x(M, "Chrome", L - 1.5, L + 0.9, y, z, r + 1.4, r + 1.1, seg=16, cap0=False, cap1=False)
-                tube_x(M, "Reflector", L - 2.5, L + 0.2, y, z, r, r * 0.95, seg=16, cap0=True, cap1=False)
-                tube_x(M, "Head", L - 0.6, L + 0.5, y, z, r * 0.42, seg=12)
-                tube_x(M, "Lens", L + 0.5, L + 0.7, y, z, r * 0.98, seg=16, cap0=False, cap1=True)
+            xl = f.get("head_xp", L)                                    # the lamps' faces: at the nose, or set back on the fender tops
+            sg = f.get("lamp_seg", 16)
+            for i, dy in enumerate(f["head_y"]):
+                r = f["head_r"][i] if isinstance(f["head_r"], (list, tuple)) else f["head_r"]
+                y, z = s * dy * (HWC * curve(c["width"], xl - 1) if xl < L else nw), f["head_z"] - drop
+                tube_x(M, f.get("bezel", "Chrome"), xl - 1.5 - f.get("pod", 0), xl + 0.9, y, z, r + 1.4, r + 1.1, seg=sg, cap0=False, cap1=False)
+                tube_x(M, "Reflector", xl - 2.5, xl + 0.2, y, z, r, r * 0.95, seg=sg, cap0=True, cap1=False)
+                tube_x(M, "Head", xl - 0.6, xl + 0.5, y, z, r * 0.42, seg=10 if sg < 16 else 12)
+                tube_x(M, "Lens", xl + 0.5, xl + 0.7, y, z, r * 0.98, seg=sg, cap0=False, cap1=True)
         elif f["head"] == "slim":
             # a lamp laid flush into the top of the front fender: a strip of faces that follows the body's own section, a satin bezel round a clear lens
             xa, xb = f["head_x"]
@@ -526,6 +635,14 @@ def lamps(M, c, drop):
                         y_a, y_b = ya + (yb - ya) * k / 2, ya + (yb - ya) * (k + 1) / 2
                         za_, zb_ = surf_z(c, xx, y_a, drop), surf_z(c, xx, y_b, drop)
                         prism_x(M, "Gap", [(y_a, za_ - 0.4), (y_b, zb_ - 0.4), (y_b, zb_ + 0.12), (y_a, za_ + 0.12)], xx - 0.2, xx + 0.2)
+        if f.get("park"):
+            # slim parking and turn lamps in the nose, below the main lamps: amber outboard, clear inboard
+            zp, y0, y1 = f["park"]
+            ya, yb = sorted((s * y0 * nw, s * y1 * nw))
+            ym = (ya + yb) / 2
+            box(M, "Satin", L - 0.8, L + 0.5, ya - 0.6, yb + 0.6, zp - drop - 2.6, zp - drop + 2.6)
+            box(M, "Amber", L - 0.4, L + 0.8, *(sorted((ym, s * y1 * nw))), zp - drop - 1.8, zp - drop + 1.8)
+            box(M, "Lens", L - 0.4, L + 0.8, *(sorted((s * y0 * nw, ym))), zp - drop - 1.8, zp - drop + 1.8)
         if f.get("halo") and f["head"] == "round":
             for dy in f["head_y"]:
                 y, z, r = s * dy * nw, f["head_z"] - drop, f["head_r"]
@@ -535,7 +652,7 @@ def lamps(M, c, drop):
     for s in (1, -1):
         if t["kind"] == "blocks":
             y0, y1 = t["y"]
-            box(M, "Chrome", -0.9, 0.9, s * (y0 * tw - 0.8), s * (y1 * tw + 0.8), t["z"] - drop - t["h"] / 2 - 0.8, t["z"] - drop + t["h"] / 2 + 0.8)
+            box(M, t.get("frame", "Chrome"), -0.9, 0.9, s * (y0 * tw - 0.8), s * (y1 * tw + 0.8), t["z"] - drop - t["h"] / 2 - 0.8, t["z"] - drop + t["h"] / 2 + 0.8)
             for k in range(2):
                 ya, yb = y0 + (y1 - y0) * k / 2, y0 + (y1 - y0) * (k + 1) / 2
                 box(M, "Tail", -1.2, 0.5, s * (ya * tw + 0.6), s * (yb * tw - 0.6), t["z"] - drop - t["h"] / 2, t["z"] - drop + t["h"] / 2)
@@ -547,7 +664,10 @@ def lamps(M, c, drop):
                 y1 = t["y"] * tw
                 box(M, "Satin", -0.9, 0.9, -y1 - 0.8, y1 + 0.8, t["z"] - drop - t["h"] / 2 - 0.8, t["z"] - drop + t["h"] / 2 + 0.8)
                 box(M, "Tail", -1.2, 0.5, -y1, y1, t["z"] - drop - t["h"] / 2, t["z"] - drop + t["h"] / 2)
-                box(M, "Satin", -1.4, 0.4, -8, 8, t["z"] - drop - t["h"] / 2, t["z"] - drop + t["h"] / 2)
+                box(M, "Satin", -1.4, 0.4, -t.get("mid", 8), t.get("mid", 8), t["z"] - drop - t["h"] / 2, t["z"] - drop + t["h"] / 2)
+                for k in range(t.get("louvres", 0)):
+                    zz = t["z"] - drop - t["h"] / 2 + t["h"] * (k + 1) / (t["louvres"] + 1)
+                    box(M, "Satin", -1.6, -1.0, -y1, y1, zz - 0.3, zz + 0.3)
         elif t["kind"] == "round":
             for dy in t["y"]:
                 y, z, r = s * dy * tw, t["z"] - drop, t["r"]
@@ -577,6 +697,8 @@ def grille(M, c, drop, cooler):
         box(M, f.get("bar_mat", "Satin"), L - 1.4, L + 0.2, -gw, gw, zz - 0.45, zz + 0.45)
     for yy in f.get("vbars", ()):
         box(M, f.get("bar_mat", "Satin"), L - 1.4, L + 0.2, yy * gw - 0.5, yy * gw + 0.5, z0, z1)
+    if f.get("pin"):
+        box(M, "Pin", L - 0.4, L + 0.9, -gw - 1.2, gw + 1.2, z0 + 0.15, z0 + 0.75)        # the thin coloured line along the grille's foot
 
 
 def details(c, drop):
@@ -590,6 +712,14 @@ def details(c, drop):
         box(M, "Gap", L - 1.0, L + 0.3, -0.55 * nw, 0.55 * nw, zbf + 3, zbf + 7)             # the valance's air slot
         box(M, "Chrome", -1.6, 3, -0.94 * tw, 0.94 * tw, zbr + 12, zbr + 17)
         both(M, "Chrome", 2, 14, 0.86 * tw, 0.95 * tw, zbr + 12, zbr + 17)
+    elif c.get("bumper") == "black":
+        # eighties bumpers: a black bar across each end that wraps round the corners, a split line where it meets the body
+        zb0, zb1 = c.get("bumper_z", (16, 27))
+        box(M, "Satin", L - 3, L + 2.4, -0.96 * nw, 0.96 * nw, zbf + zb0, zbf + zb1)
+        both(M, "Satin", L - 20, L - 2, 0.93 * nw, 0.995 * nw, zbf + zb0, zbf + zb1)
+        box(M, "Satin", -2.4, 3, -0.96 * tw, 0.96 * tw, zbr + zb0 + 4, zbr + zb1 + 4)
+        both(M, "Satin", 2, 20, 0.93 * tw, 0.995 * tw, zbr + zb0 + 4, zbr + zb1 + 4)
+        box(M, "Gap", L - 1.0, L + 0.3, -0.6 * nw, 0.6 * nw, zbf + 4, zbf + 9)               # the air dam's slot
     elif c.get("bumper") == "corners":
         both(M, "Chrome", L - 10, L + 1.2, 0.5 * nw, 0.96 * nw, zbf + 9, zbf + 12.5)
         both(M, "Chrome", -1.2, 10, 0.5 * tw, 0.96 * tw, zbr + 10, zbr + 13.5)
@@ -640,6 +770,27 @@ def details(c, drop):
         prism_y(M, "Chrome", [(xb - 12, zs_ + hs_), (xb - 12.8, zs_ + hs_), (xb - 13.2, zs_ + hs_ + 1.4), (xb - 11.6, zs_ + hs_ + 1.4)], -0.77 * w, 0.77 * w)
         for s in (1, -1):
             prism_y(M, "Chrome", [(xb + 2.6, zs_ - 2), (xb + 0.6, zs_ - 2), (xb - 12.8, zs_ + hs_ + 1.4), (xb - 11.4, zs_ + hs_ + 1.4)], *sorted((s * 0.76 * w, s * 0.79 * w)))
+    for xa, xb, zc_, hh in c.get("nacas", ()):
+        # a NACA duct: a flush inlet that opens out toward the back, its floor ramping in; laid on the side in two pieces so it follows the panel
+        for s in (1, -1):
+            for k in range(2):
+                xa_, xb_ = xa + (xb - xa) * k / 2, xa + (xb - xa) * (k + 1) / 2
+                ys = side_y(c, (xa_ + xb_) / 2, zc_ - drop, drop)
+                fa, fb_ = 0.18 + 0.82 * (1 - k / 2), 0.18 + 0.82 * (1 - (k + 1) / 2)     # the front (higher x) is narrow
+                za0, za1 = zc_ - drop - hh * fb_ / 2, zc_ - drop + hh * fb_ / 2
+                zb0, zb1 = zc_ - drop - hh * fa / 2, zc_ - drop + hh * fa / 2
+                prism_y(M, "Gap", [(xa_, zb0), (xb_, za0), (xb_, za1), (xa_, zb1)], *sorted((s * (ys - 0.4), s * (ys + 0.35))))
+                prism_y(M, "Satin", [(xa_, zb1), (xb_, za1), (xb_, za1 + 0.5), (xa_, zb1 + 0.5)], *sorted((s * (ys - 0.2), s * (ys + 0.45))))
+    for xa, xb, yc, hw, hh, mouth in c.get("air_boxes", ()):
+        # an air box standing up off the body (a roof snorkel, the wedge supercars' boxes over the rear fenders), its mouth facing forward, dark inside
+        for s in ((1, -1) if yc else (1,)):
+            zb_ = min(surf_z(c, xa, s * yc, drop), surf_z(c, xb, s * yc, drop)) - 1.0
+            zt_ = max(surf_z(c, xa, s * yc, drop), surf_z(c, xb, s * yc, drop)) + hh
+            prism_y(M, "Paint", [(xa, zb_), (xb, zb_), (xb, zt_), (xa + (xb - xa) * 0.35, zt_), (xa, zb_ + (zt_ - zb_) * 0.45)], s * yc - hw, s * yc + hw)
+            prism_y(M, "Gap", [(xb - 0.6, zt_ - mouth - 0.2), (xb + 0.2, zt_ - mouth - 0.2), (xb + 0.2, zt_ - 1.0), (xb - 0.6, zt_ - 1.0)], s * yc - hw + 1.2, s * yc + hw - 1.2)
+            for k in range(1, 3):
+                yy = s * yc - hw + 2 * hw * k / 3
+                prism_y(M, "Satin", [(xb - 0.8, zt_ - mouth - 0.2), (xb + 0.3, zt_ - mouth - 0.2), (xb + 0.3, zt_ - 1.0), (xb - 0.8, zt_ - 1.0)], yy - 0.3, yy + 0.3)
     xm = xf0 - c.get("mirror_back", 16)
     zm = min(curve(c["belt"], xm), curve(c["top"], xm) - c["crown"]) - drop + 2
     wm = 0.94 * HWC * curve(c["width"], xm)
@@ -681,7 +832,7 @@ def mounts(c):
     elif c["layout"] == "mid":
         xe = (c["deck_gap"] + xr0) / 2
     else:
-        xe = 30
+        xe = c.get("vents_x", 40)
     return {
         "engine_top": (xe, 0, curve(c["top"], xe)),
         "intake_front": (L, 0, sum(c["face"]["grille"]) / 2),
@@ -749,7 +900,7 @@ def parts(c, ups, drop, open_bay=False, only=None):
             x0 -= 6
             z1 += 4
         xm_ = (x0 + x1) / 2
-        ys = section(c, xm_, drop)[0][5][0] - 0.4
+        ys = (section(c, xm_, drop)[0][5][0] - 0.4) if not c.get("intake_flush") else side_y(c, xm_, (z0 + z1) / 2 - drop, drop) - 0.5
         mouth = [(x0, z0 - drop + 6), (x1, z0 - drop), (x1, z1 - drop), (x0, z1 - drop - 4)]      # bottom-rear, bottom-front, top-front, top-rear
 
         def at(xx, lo_edge):
@@ -803,22 +954,37 @@ def parts(c, ups, drop, open_bay=False, only=None):
     x0, x1 = c["rear_deck"]
     zd = surf_z(c, x0 + 4, 0, drop)
     tw = HWC * curve(c["width"], x0 + 4)
+    stock_wing = c.get("spoiler") in ("wing", "bridge")
     if not want("deck"):
         pass
-    elif h >= 3:
-        wz = zd + c.get("wing_h", 22)
-        foil = [(x0 + 22, wz + 0.9), (x0 + 19, wz + 2.4), (x0 + 12, wz + 2.9), (x0 + 2, wz + 2.0), (x0 - 2.5, wz + 1.4), (x0 - 2.5, wz + 0.4), (x0 + 6, wz - 0.2), (x0 + 16, wz - 0.1)]
-        prism_y(M, "Satin", foil, -0.88 * tw, 0.88 * tw)
-        ab(M, "Satin", x0 - 2.2, 0, wz + 2.4, 0.3, 0.88 * tw, 1.0)                  # the gurney flap
+    elif h >= 3 or stock_wing:
+        race = h >= 3
+        kind = "posts" if race or c["spoiler"] == "wing" else "bridge"
+        m_ = "Satin" if race else c.get("wing_mat", "Paint")
+        wz = zd + (c.get("wing_h", 22) if race else c.get("stock_wing_h", 14))
+        ch_ = 1.0 if race else c.get("wing_chord", 0.85)
+        fx = lambda u: x0 - 2.5 + (u + 2.5) * ch_
+        foil = [(fx(22), wz + 0.9), (fx(19), wz + 2.4), (fx(12), wz + 2.9), (fx(2), wz + 2.0), (fx(-2.5), wz + 1.4), (fx(-2.5), wz + 0.4), (fx(6), wz - 0.2), (fx(16), wz - 0.1)]
+        span = 0.88 * tw if kind == "posts" else 0.97 * tw
+        prism_y(M, m_, foil, -span, span)
+        if race:
+            ab(M, "Satin", x0 - 2.2, 0, wz + 2.4, 0.3, 0.88 * tw, 1.0)              # the gurney flap
         for s in (1, -1):
-            plate = [(x0 - 5, wz - 6), (x0 + 24, wz - 3), (x0 + 24, wz + 5), (x0 - 5, wz + 6)]
-            prism_y(M, "Satin", plate, min(s * 0.88 * tw, s * (0.88 * tw + 1.0)), max(s * 0.88 * tw, s * (0.88 * tw + 1.0)))
-            post = [(x0 + 8, zd - 1), (x0 + 15, zd - 1), (x0 + 13, wz), (x0 + 6, wz)]
-            prism_y(M, "Satin", post, min(s * 0.46 * tw, s * (0.46 * tw + 1.4)), max(s * 0.46 * tw, s * (0.46 * tw + 1.4)))
+            rng = lambda a, b: (min(s * a, s * b), max(s * a, s * b))
+            if kind == "posts":
+                if race or c.get("wing_plates", True):
+                    plate = [(fx(-5), wz - 6), (fx(24), wz - 3), (fx(24), wz + 5), (fx(-5), wz + 6)]
+                    prism_y(M, m_, plate, *rng(span, span + 1.0))
+                post = [(x0 + 8, zd - 1), (x0 + 15, zd - 1), (x0 + 13, wz), (x0 + 6, wz)]
+                prism_y(M, "Satin" if race else m_, post, *rng(0.46 * tw, 0.46 * tw + 1.4))
+            else:
+                # the wing's ends come down into the rear fenders as their own panels
+                zs_ = surf_z(c, x0 + 12, 0.9 * tw, drop) - 1.5
+                prism_y(M, m_, [(fx(-3), zs_), (fx(26), zs_), (fx(24), wz + 1.0), (fx(-3), wz + 3.0)], *rng(span - 3.5, span))
     elif h >= 2 or c.get("spoiler") == "ducktail":
-        prism_y(M, "Paint", [(x1 + 16, zd - 0.6), (x1 + 16, zd + 0.2), (x0 + 1, zd + 6.5), (x0, zd + 6), (x0, zd - 0.6)], -0.9 * tw, 0.9 * tw)
+        prism_y(M, c.get("spoiler_mat", "Paint"), [(x1 + 16, zd - 0.6), (x1 + 16, zd + 0.2), (x0 + 1, zd + 6.5), (x0, zd + 6), (x0, zd - 0.6)], -0.9 * tw, 0.9 * tw)
     elif c.get("spoiler") == "lip":
-        prism_y(M, "Paint", [(x1 + 6, zd - 0.6), (x1 + 6, zd + 0.2), (x0 + 0.8, zd + 3.2), (x0, zd + 3.0), (x0, zd - 0.6)], -0.86 * tw, 0.86 * tw)
+        prism_y(M, c.get("spoiler_mat", "Paint"), [(x1 + 6, zd - 0.6), (x1 + 6, zd + 0.2), (x0 + 0.8, zd + 3.2), (x0, zd + 3.0), (x0, zd - 0.6)], -0.86 * tw, 0.86 * tw)
     # rear_valance: a diffuser (handling 3, or the car's own): a plate at the floor and fins
     zr = curve(c["bottom"], 24) - drop
     if (h >= 3 or c.get("diffuser")) and want("diffuser"):
@@ -837,7 +1003,7 @@ def bay(c, ups, drop):
     M = Mesh(c["id"] + "_bay")
     blown = ups["engine"] >= 2 and c["engine"] == "big"
     turbo = ups["engine"] >= 2 and c["engine"] == "small"
-    ind = "blower" if blown else "turbo" if turbo else c.get("stock_ind", "na")
+    ind = c.get("stock_ind") or ("blower" if blown else "turbo" if turbo else "na")     # a car boosted from the factory keeps its own kind
     front = c["layout"] == "front"
     x0, x1 = (c["hood_gap"], L - 8) if front else (8, c["deck_gap"])
     xm = (x0 + x1) / 2
@@ -891,7 +1057,7 @@ CARS = {
         belt=[(0, 88), (40, 92), (130, 90), (260, 88), (440, 88), (450, 84)],
         bottom=[(0, 30), (16, 18), (60, 15), (400, 15), (434, 18), (450, 26)],
         width=[(0, 0.90), (14, 0.955), (82, 1.0), (150, 0.972), (250, 0.958), (362, 0.982), (432, 0.955), (450, 0.89)],
-        glass=(100, 150, 238, 292), side_glass=(132, 282), tumble=0.82, crown=4.0, waist=0.46,
+        glass=(100, 150, 238, 292), side_glass=(132, 282), tumble=0.82, crown=4.0, waist=0.46, sill=0.18, shoulder_y=0.976,
         wheels=(88, 362), wheel_r=32, tire_w=24, rim_share=0.56, arch_gap=3.5, track=0.97, dish=3.0, spokes=5, spoke_w=0.22, lugs=5,
         doors=[152, 282], hood_gap=296, deck_gap=96,
         face=dict(grille=(58, 80), grille_w=0.93, head="round", head_z=70, head_r=7.5, head_y=(0.70,), bars=5, vbars=(-0.5, 0, 0.5), grille_frame="Chrome"),
@@ -909,7 +1075,8 @@ CARS = {
         top=[(0, 72), (2, 97), (7, 95), (50, 100), (120, 104), (175, 109), (215, 112), (262, 108), (312, 86), (390, 74), (440, 64), (450, 50)],
         belt=[(0, 92), (50, 95), (175, 90), (300, 76), (400, 70), (450, 58)],
         bottom=[(0, 22), (16, 13), (60, 11), (400, 11), (434, 13), (450, 20)],
-        width=[(0, 0.88), (20, 0.98), (90, 1.0), (200, 0.965), (310, 0.985), (420, 0.955), (450, 0.82)],
+        width=[(0, 0.88), (20, 0.95), (90, 0.965), (200, 0.955), (310, 0.985), (420, 0.955), (450, 0.82)], flare={0: ("round", 3.2)},
+        valley=[(0, 1.5), (150, 1.5), (166, 0), (318, 0), (334, 2.5), (440, 2.5), (450, 1.5)],
         glass=(168, 192, 262, 316), side_glass=(176, 304), tumble=0.74, crown=3.0, waist=0.42, tuck=0.84,
         wheels=(80, 360), wheel_r=33, tire_w=28, rim_share=0.72, arch_gap=3.5, track=0.97, dish=2.5, spokes=10, spoke_w=0.09, lugs=5,
         doors=[178, 300], hood_gap=330, deck_gap=160,
@@ -928,7 +1095,7 @@ CARS = {
         belt=[(0, 92), (60, 95), (170, 92), (300, 90), (440, 86), (450, 82)],
         bottom=[(0, 28), (14, 17), (60, 14), (400, 14), (436, 18), (450, 26)],
         width=[(0, 0.92), (12, 0.97), (95, 0.99), (160, 0.98), (250, 0.975), (360, 0.985), (440, 0.95), (450, 0.9)],
-        glass=(45, 170, 250, 300), side_glass=(150, 292), tumble=0.82, crown=3.0, waist=0.5, char=0.55,
+        glass=(45, 170, 250, 300), side_glass=(150, 292), tumble=0.82, crown=3.0, waist=0.5, char=0.55, arch="flat", sill=0.2,
         wheels=(95, 362), wheel_r=31, tire_w=23, rim_share=0.55, arch_gap=3.5, track=0.97, dish=3.0, spokes=5, spoke_w=0.26, lugs=4,
         doors=[175, 296], hood_gap=308, deck_gap=40,
         face=dict(grille=(54, 60), grille_w=0.5, head="rect", rects=[(0.42, 0.86, 64, 75)], bars=1),
@@ -945,7 +1112,7 @@ CARS = {
         belt=[(0, 94), (80, 96), (200, 94), (300, 93), (440, 90), (450, 86)],
         bottom=[(0, 32), (14, 18), (60, 15), (400, 15), (436, 19), (450, 28)],
         width=[(0, 0.93), (12, 0.97), (90, 0.98), (200, 0.975), (360, 0.98), (440, 0.95), (450, 0.91)],
-        glass=(108, 150, 252, 300), side_glass=(132, 292), tumble=0.86, crown=2.5, waist=0.5, char=0.5,
+        glass=(108, 150, 252, 300), side_glass=(132, 292), tumble=0.86, crown=2.5, waist=0.5, char=0.5, arch="flat", sill=0.19, shoulder_z=0.9,
         wheels=(90, 360), wheel_r=33, tire_w=24, rim_share=0.58, arch_gap=3.5, track=0.97, dish=2.5, spokes=14, spoke_w=0.07, lugs=5,
         doors=[158, 296], hood_gap=306, deck_gap=104,
         face=dict(grille=(54, 78), grille_w=0.34, head="rect", rects=[(0.42, 0.62, 64, 73), (0.64, 0.86, 64, 73)], bars=0,
@@ -963,7 +1130,8 @@ CARS = {
         top=[(0, 60), (3, 80), (20, 86), (50, 90), (90, 98), (150, 118), (190, 124), (225, 123), (245, 114), (280, 90), (380, 84), (428, 76), (444, 66), (450, 58)],
         belt=[(0, 80), (60, 85), (150, 84), (280, 84), (440, 74), (450, 66)],
         bottom=[(0, 26), (14, 16), (60, 13), (400, 13), (436, 17), (450, 30)],
-        width=[(0, 0.86), (20, 0.95), (88, 0.99), (170, 0.95), (260, 0.94), (352, 0.99), (430, 0.9), (450, 0.78)],
+        width=[(0, 0.86), (20, 0.94), (88, 0.975), (170, 0.95), (260, 0.94), (352, 0.975), (430, 0.9), (450, 0.78)], flare={0: ("round", 1.5), 1: ("round", 1.5)},
+        valley=[(0, 0), (280, 0), (296, 2.5), (420, 3.0), (450, 2.0)],
         glass=(80, 190, 226, 280), side_glass=(160, 272), tumble=0.78, crown=3.0, waist=0.5, char=0.56, scallop=0.965, split=True,
         wheels=(88, 352), wheel_r=31, tire_w=22, rim_share=0.58, arch_gap=3.5, track=0.97, dish=2.0, spokes=6, spoke_w=0.12, lugs=5, hubcap=True,
         doors=[165, 278], hood_gap=284, deck_gap=60,
@@ -981,7 +1149,7 @@ CARS = {
         top=[(0, 58), (4, 76), (40, 84), (100, 88), (150, 86), (250, 86), (270, 84), (345, 84), (420, 78), (445, 70), (450, 64)],
         belt=[(0, 72), (100, 82), (200, 79), (345, 80), (450, 62)],
         bottom=[(0, 26), (14, 15), (60, 12), (400, 12), (436, 15), (450, 24)],
-        width=[(0, 0.86), (30, 0.95), (100, 1.0), (165, 0.87), (230, 0.87), (345, 1.0), (420, 0.92), (450, 0.78)],
+        width=[(0, 0.86), (30, 0.93), (100, 0.96), (165, 0.87), (230, 0.87), (345, 0.965), (420, 0.91), (450, 0.78)], flare={0: ("round", 3.6), 1: ("round", 3.2)},
         glass=(150, 150, 250, 250), side_glass=(0, 0), tumble=0.8, crown=3.0, waist=0.5, char=0.58, open=(152, 250), screen_h=33,
         wheels=(100, 345), wheel_r=30, tire_w=26, rim_share=0.6, arch_gap=3.5, track=0.97, dish=3.0, spokes=6, spoke_w=0.12, lugs=0, spinner=True,
         doors=[160, 245], hood_gap=262, deck_gap=120,
@@ -999,7 +1167,7 @@ CARS = {
         belt=[(0, 100), (80, 102), (200, 100), (300, 99), (440, 97), (450, 92)],
         bottom=[(0, 32), (14, 18), (60, 14), (400, 14), (436, 18), (450, 28)],
         width=[(0, 0.94), (12, 0.98), (88, 1.0), (180, 0.985), (260, 0.98), (368, 1.0), (440, 0.97), (450, 0.93)],
-        glass=(112, 150, 250, 302), side_glass=(132, 294), tumble=0.84, crown=3.5, waist=0.5, char=0.52,
+        glass=(112, 150, 250, 302), side_glass=(132, 294), tumble=0.84, crown=3.5, waist=0.5, char=0.52, sill=0.2, rocker="Satin", shoulder_z=0.9,
         wheels=(88, 368), wheel_r=35, tire_w=26, rim_share=0.66, arch_gap=3.5, track=0.97, dish=2.0, spokes=10, spoke_w=0.1, lugs=5,
         doors=[160, 298], hood_gap=308, deck_gap=100,
         face=dict(grille=(66, 92), grille_w=0.94, head="round", head_z=80, head_r=6.0, head_y=(0.66, 0.84), halo=True, bars=5, vbars=(-0.6, -0.3, 0, 0.3, 0.6)),
@@ -1015,7 +1183,8 @@ CARS = {
         top=[(0, 72), (4, 90), (30, 94), (70, 96), (100, 100), (150, 117), (190, 122), (225, 121), (245, 113), (290, 86), (360, 80), (420, 73), (442, 64), (450, 55)],
         belt=[(0, 90), (60, 92), (150, 88), (290, 82), (420, 72), (450, 58)],
         bottom=[(0, 24), (14, 14), (60, 12), (400, 12), (436, 16), (450, 27)],
-        width=[(0, 0.92), (20, 0.98), (82, 1.0), (160, 0.94), (260, 0.95), (350, 1.0), (430, 0.92), (450, 0.8)],
+        width=[(0, 0.92), (20, 0.96), (82, 0.975), (160, 0.94), (260, 0.95), (350, 1.0), (430, 0.92), (450, 0.8)], flare={0: ("round", 2.4)},
+        valley=[(0, 0), (292, 0), (308, 3.0), (430, 3.0), (450, 2.0)],
         glass=(100, 150, 226, 290), side_glass=(140, 282), tumble=0.76, crown=3.0, waist=0.5, char=0.5, bubble=1.8,
         wheels=(82, 350), wheel_r=33, tire_w=30, rim_share=0.64, arch_gap=3.5, track=0.97, dish=3.0, spokes=3, spoke_w=0.32, lugs=6,
         doors=[158, 284], hood_gap=296, deck_gap=92,
@@ -1026,6 +1195,10 @@ CARS = {
         exhausts=((-10, 3.6), (10, 3.6)), caliper="#3a3c40", motor="v10", engine_x=340, engine_z=34,
     ),
 }
+
+
+from hero_europe import EUROPE
+CARS.update(EUROPE)
 
 
 def clear():
@@ -1057,7 +1230,7 @@ def measure(c, objs, drop):
     """CAR-DESIGN.md section 2's numbers, as built (tools/verify-hero.mjs holds them)."""
     # the triangles the game will draw: the shapes as built, before the small bevel the renders add to catch the light on hard edges
     tris = sum(len(p.vertices) - 2 for ob in objs for p in ob.data.polygons)
-    xd = (c["doors"][0] + c["doors"][1]) / 2
+    xd = (c["doors"][0] + c["doors"][-1]) / 2
     roof = max(curve(c["top"], x) for x in range(0, 451, 2)) - drop
     if c.get("open"):
         roof = curve(c["belt"], c["open"][1]) - drop + c.get("screen_h", 30)
@@ -1065,8 +1238,8 @@ def measure(c, objs, drop):
     sill = curve(c["bottom"], xd) - drop
     return {"tris": tris, "tire_d": 2 * c["wheel_r"], "shoulder": round(shoulder, 1), "roof": round(roof, 1), "ride": round(sill, 1),
             "wheel_to_shoulder": round(2 * c["wheel_r"] / shoulder, 3), "greenhouse": round((roof - shoulder) / (roof - sill), 3),
-            "arch_gap": round(c["arch_gap"] - drop, 1), "tire_inset": round(HWC * max(curve(c["width"], x) for x in c["wheels"]) - HWC * c.get("track", 0.97), 1),
-            "kind": c["kind"], "layout": c["layout"], "dash_to_axle": round(c["wheels"][1] - c["glass"][3], 1),
+            "arch_gap": round(c["arch_gap"] - drop, 1), "tire_inset": round(max(HWC * curve(c["width"], x) + sum(flare_at(c, x)) for x in c["wheels"]) - HWC * c.get("track", 0.97), 1),
+            "kind": c["kind"], "layout": c["layout"], "drive": c.get("drive", "rwd"), "dash_to_axle": round(c["wheels"][1] - c["glass"][3], 1),
             "dash_share": round((c["wheels"][1] - c["glass"][3]) / (c["wheels"][1] - c["wheels"][0]), 3)}
 
 
@@ -1122,6 +1295,8 @@ def render(c, name):
         shoot(cam, co, f"{OUT}/{c['id']}-{name}.png", tuple(t + off), tuple(t), 50)
         return
     shots = (("", (9.6, -8.0, 1.45), 80), ("-side", (0.0, -13.5, 0.85), 85), ("-rear", (-9.4, -7.6, 1.9), 80))
+    if os.environ.get("SHOTS") == "quick":
+        shots = (shots[0], shots[2])
     if name == "race":
         shots = (("", (9.6, -8.0, 1.45), 80), ("-rear", (-9.4, -7.6, 1.9), 80))
         if os.environ.get("SHOTS") == "light":
@@ -1167,9 +1342,11 @@ def main():
                 m = measure(c, objs, drop)
                 out[f"{cid}-{name}"] = m
                 print(cid, name, json.dumps(m))
+            if os.environ.get("SHOTS") == "none" or (os.environ.get("SHOTS") == "quick" and name != "stock"):
+                continue                                    # measure only, no renders (quick: the stock car alone)
             if not (os.environ.get("SHOTS") == "light" and name == "bay-race"):
                 render(c, name)
-    if not ONLY or "engines" in ONLY:
+    if (not ONLY or "engines" in ONLY) and os.environ.get("SHOTS") != "none":
         lineup()
     if out:
         old = {}

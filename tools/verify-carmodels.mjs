@@ -180,7 +180,8 @@ function section2(sab) {
 section2(false);
 section2(true);
 
-/* 4. THE GARAGE'S CARS (Jay, 22 December: "Test build first"; tools/blender/export_heroes.py -> models/heroes.glb): the American cars built to CAR-DESIGN.md, in their own file, each
+/* 4. THE GARAGE'S CARS (Jay, 22 December: "Test build first"; 23 December, Europe after "Look good ... we can move on"; tools/blender/export_heroes.py -> models/heroes.glb):
+   the American and European cars built to CAR-DESIGN.md, in their own file, each
    within the phone's budget (9,000 triangles, CAR-DESIGN.md section 11), on the road at its centre, the materials the game swaps named, its crash pieces and its upgrade parts there;
    in the game, drawn as the player's car, an upgrade adds its parts on their mounts and Handling 1 and up lowers the body by the car's own drop.
    SABOTAGE (run 23 December): HERO_BUDGET set to 7,000 FAILED the budget line for all eight cars; put back, all ok. */
@@ -191,16 +192,16 @@ const HERO_B64 = (await import("../src/game/three/models/heroes.glb.js")).defaul
 check(Buffer.from(HERO_B64, "base64").equals(hbuf), `heroes.glb.js holds the same ${hbuf.length} bytes as heroes.glb`);
 const hab = hbuf.buffer.slice(hbuf.byteOffset, hbuf.byteOffset + hbuf.byteLength);
 const hg = await new Promise((res, rej) => new GLTFLoader().parse(hab, "", res, rej));
-const AMERICA = CAR_IDS.filter((id) => CARS[id].region === "america");
-check(AMERICA.length === 8 && AMERICA.every((id) => !!loaded[`hero_${id}`]), `the game's loader adds a garage model for each of the ${AMERICA.length} American cars`);
-for (const id of AMERICA) {
+const BUILT = CAR_IDS.filter((id) => ["america", "europe"].includes(CARS[id].region));
+check(BUILT.length === 16 && BUILT.every((id) => !!loaded[`hero_${id}`]), `the game's loader adds a garage model for each of the ${BUILT.length} American and European cars`);
+for (const id of BUILT) {
   const n = hg.scene.getObjectByName(`hero_${id}`);
   if (!n) { check(false, `hero_${id} is in heroes.glb`); continue; }
   const b = new THREE.Box3().setFromObject(n), s = b.getSize(new THREE.Vector3()), t = trisOf(n), m = matsOf(n), ud = n.userData ?? {};
   const pieces = (ud.parts ?? []).filter((p) => hg.scene.getObjectByName(`hero_${id}~${p}`)), ups = (ud.ups ?? []).filter((u) => hg.scene.getObjectByName(`hero_${id}+${u}`));
-  check(t <= HERO_BUDGET, `${CARS[id].name}: ${t} triangles (budget ${HERO_BUDGET})`);
+  check(t <= HERO_BUDGET && ud.region === CARS[id].regionName, `${CARS[id].name}: ${t} triangles (budget ${HERO_BUDGET}), region ${ud.region}`);
   check(near(b.min.y, 0, 0.02) && near((b.min.x + b.max.x) / 2, 0, 0.03) && near((b.min.z + b.max.z) / 2, 0, 0.02) && near(s.x, 4.5, 0.05), `${CARS[id].name}: on the road at its centre, ${s.x.toFixed(2)} m long`);
-  const popups = id === "stingray";   // Downburst's lamps are under closed pop-up doors: no Head showing
+  const popups = ["stingray", "countach"].includes(id);   // Downburst's and Gavia's lamps are under closed pop-up doors: no Head showing
   check(["Paint", "Glass", "Tire", "Tail"].every((k) => m.has(k)) && (popups || m.has("Head")), `${CARS[id].name}: Paint, Glass, Tire${popups ? "" : ", Head"} and Tail named, so the game's paint and lamps take`);
   check(!!hg.scene.getObjectByName(`hero_${id}~core`) && ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr", "hood", "bumper_f", "bumper_r"].every((p) => pieces.includes(p)), `${CARS[id].name}: crash pieces ${pieces.join(", ")}`);
   check(["brakes1", "brakes2", "engine2", "engine3", "handling2", "handling3"].every((u) => ups.includes(u)), `${CARS[id].name}: upgrade parts ${ups.join(", ")}`);

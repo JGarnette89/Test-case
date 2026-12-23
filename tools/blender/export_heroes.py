@@ -1,6 +1,7 @@
-"""THE GARAGE'S CARS FOR THE GAME (Jay, 22 December 2026: "Test build first", the eight American cars driven in a test build before Europe and Asia are built).
+"""THE GARAGE'S CARS FOR THE GAME (Jay, 22 December 2026: "Test build first", the eight American cars driven in a test build before Europe and Asia are built;
+23 December: the eight European cars join them).
 
-Builds each American car of hero_cars.py the way the game draws a player's car (three/actors.js, carmodels.js), into src/game/three/models/heroes.glb and heroes.glb.js:
+Builds each American and European car of hero_cars.py the way the game draws a player's car (three/actors.js, carmodels.js), into src/game/three/models/heroes.glb and heroes.glb.js:
   hero_<id>            the whole car, stock, with extras: size [length, height, width], head and tail [x, height, half-spread] (three's axes), sill, cabin, region, drop,
                        parts (the crash pieces) and ups (the upgrade objects);
   hero_<id>~core       the car without its crash pieces, and hero_<id>~<piece> for each piece, placed where it sits (bumpers, hood, boot, roof, doors, the stock spoiler as
@@ -22,7 +23,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "src", "game", "three", "models", "heroes.glb")
 # cars.js id -> the hero sheet it is drawn with
 HEROES = {"hatch": "gust", "fastback": "squall", "stingray": "downburst", "wingedhatch": "gale",
-          "cobra": "derecho", "hellcat": "hailstone", "gt": "thunderhead", "longtail": "supercell"}
+          "cobra": "derecho", "hellcat": "hailstone", "gt": "thunderhead", "longtail": "supercell",
+          "wagon": "grimsel", "estate": "julier", "quattro": "spluga", "bigbrake": "albula",
+          "midengine": "furka", "countach": "gavia", "airbrake": "iseran", "mclarenf1": "bernina"}
+REGION = {hid: ("Europe" if hid in H.EUROPE else "America") for hid in HEROES.values()}
 STOCK = {"engine": 0, "brakes": 0, "handling": 0}
 DROP = 0.015    # m the body drops at Handling 1 and up, as the renders' race build [invented, for Jay: keeps the arch gap within the guide's 2 to 5 cm]
 
@@ -200,7 +204,7 @@ def build_one(gid, hid):
     whole["head"], whole["tail"] = head, tail
     whole["sill"] = round(sill, 3)
     whole["cabin"] = [round((xr1 - H.L / 2) / 100, 3), round((xf1 - H.L / 2) / 100, 3), round(belt, 3), round(roof if not c.get("open") else belt, 3)]
-    whole["region"] = "America"
+    whole["region"] = REGION[hid]
     whole["drop"] = DROP
     whole["parts"] = sorted(piece_obs)
     whole["ups"] = sorted(ups)
