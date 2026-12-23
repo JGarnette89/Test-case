@@ -186,8 +186,9 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);
       if (lean) packBeams(beams);
+      if (lean) points ??= pointsIn(scene);
       setLights(world, p.t, p.lights);
-      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, time: key, points: lean ? points ??= pointsIn(scene) : null }); }
+      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, points, time: key }); }
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
     },
