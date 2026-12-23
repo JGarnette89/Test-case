@@ -342,8 +342,9 @@ export function buildPlaces(sc, ctx) {
     bar(P, V(p, z + 0.8), V(p, z + 8.4), 0.16, 0x8f959b); bar(P, V(p, z + 8.4), V(spot(u, o - side * 1.1), z + 9.05), 0.12, 0x8f959b); bar(P, V(spot(u, o - side * 1.1), z + 9.05), V(i, z + 9.15), 0.1, 0x8f959b);
     lamps.push({ x: i.x, y: i.y, z, h: 9.1, r: 10, u, px: spot(u, o - side * 4.4) });
   }
+  const posted = group.children.filter((o) => o.userData.kind === "board").map((o) => site.unroll(o.position.x, o.position.z)).filter((q) => q.off > site.edge(q.u) && q.off < 60).map((q) => q.u);   // the signs beside the road: no mast in the last 70 m before one
   for (let u = 40, k = 0; u < LAP; u += 88, k++) {
-    if (share("metro", u) < 0.5) continue; const side = k % 2 ? 1 : -1, q = beside(u, side, 1.4), P = of(u); if (site.ramp(q.x, q.y) < 3) continue; const f = frame(q.x, q.y, q.land, q.h);
+    if (share("metro", u) < 0.5) continue; const side = k % 2 ? 1 : -1, q = beside(u, side, 1.4), P = of(u); if (site.ramp(q.x, q.y) < 3 || (side > 0 && posted.some((s) => wrap(s - u) < 70))) continue; const f = frame(q.x, q.y, q.land, q.h);
     drum(P, f, 0, -1, 0, 0.42, 0.2, 31, 0x9aa1a7, { n: 6, cap: null }); drum(P, f, 0, 29.6, 0, 1.5, 1.5, 0.3, 0x7d848a, { n: 6 });
     lamps.push({ x: q.x, y: q.y, z: q.land, h: 29.4, r: 27, u, px: spot(u, offOf(u, side, -11)), mast: true });
   }

@@ -52,14 +52,14 @@ const DRIVES = [
   { name: "smooth-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
   { name: "smooth-sideways", size: SIDEWAYS, keys: SMOOTH, road: { seed: 33, time: "day", season: "winter", weather: "snow" } },
   { name: "dashcam-sideways", size: SIDEWAYS, keys: DASH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
-  /* AN EXIT TAKEN (game/sideroads.js), so a side road is seen too, here one with its lanes under snow: `press`, the keys as frame, arrow (U, L, R) and frames held, from driving the same seed in Node with a hand that keeps the lane; and
+  /* AN EXIT TAKEN (game/sideroads.js), so a side road is seen too, here one with its lanes under snow: `press`, the keys as frame, arrow (U, L, R) and frames held, from driving the same seed in Node with a hand that keeps the lane (a key turns the wheel, both arrows together let it come back); and
      `see`, the pictures' frames. Where the road the seed draws or the traffic on it changes, the car may end up elsewhere: it is still a drive, and the pictures say so. */
-  { name: "side-road-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 17, time: "day", season: "summer", weather: "clear" },
-    press: keysOf("15U12 60R4 66R1 72R2 78R2 84R1 90R2 96R1 102R1 108R1 150L1 162L1 168L1 174L1 180L1 186L1 192L1 198L1 204L1 210L1 216L1 228L1 234L1 246L1 252L1 264L1 276L1 282R3 288R2 294R2 300R1 306R2 312R1 318R1 324R1 366L1 372L1 378L1 384L1 390L1 396L1 402L1 408L1 414L1 420L1 426L1 438L1 444L1 456L1 462L1 474L1 486L1 498L1 510L1 630R1 654R1 678R1 708R1 876R1 882R1 888R2 894R2 900R3 906R3 912R3 918R4 924R3 930R4 936R3 942R4 948R3 954R4 960R3 966R4 972R3 978R4 984R3 990R4 996R3 1002R3 1008R2 1014R3 1020R1 1026R2 1032R1 1038R1 1044R1 1050R1 1056R1 1062R1 1266R1"),
-    see: [[15, "1-start", "the start"], [500, "2-before", "before the exits"], [790, "3-exit", "where the roads part"], [900, "4-on", "on the side road"], [1080, "5-along", "farther along it"], [1280, "6-far", "farther still"]] },
+  { name: "side-road-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 18, time: "day", season: "summer", weather: "clear" },
+    press: keysOf("15U12 60R4 63L1 72R1 72L1 84R1 84L1 96R1 96L1 102R1 102L1 114R2 114L2 120R1 120L1 126R3 126L3 132R6 132L6 144L5 145R4 174L4 175R3 216R1 216L1 252R1 252L1 270R1 270L1 282R4 285L1 294R1 294L1 306R1 306L1 318R1 318L1 324R1 324L1 330R1 330L1 336R1 336L1 342R2 342L2 348R3 348L3 354R6 354L6 366L5 367R4 390L4 391R3 432R1 432L1 468R2 468L2 498R2 498L2 528R2 528L2 552R5 552L5 828R6 829L5 840R4 841L3 846R3 847L2 852R3 853L2 858R1 864R2 865L1 870R2 871L1 876R1 882R3 884L1 894R3 896L1 1032L1 1044R3 1045L2 1056R3 1057L2 1068R1 1068L1 1080R1 1080L1 1086R1 1086L1 1098R2 1098L2 1110R3 1110L3 1116R3 1116L3 1122R6 1122L6 1140L5 1141R4 1194R1 1194L1 1230R2 1230L2 1266L1 1272L3 1273R2 1278L2 1279R1 1284L3 1286R1 1290L4 1292R2 1296L1"),
+    see: [[15, "1-start", "the start"], [105, "2-tunnel", "a tunnel's way in"], [600, "3-before", "before the exits"], [776, "4-exit", "where the roads part"], [880, "5-on", "on the side road"], [1080, "6-along", "farther along it"], [1280, "7-far", "farther still"]] },
   /* A TUNNEL (game/places.js), by night, a few seconds into this seed's run */
-  { name: "tunnel-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 74, time: "night", season: "summer", weather: "clear" },
-    press: keysOf("15U12"), see: [[15, "1-start", "the start"], [140, "2-mouth", "the way in"], [330, "3-inside", "inside"], [450, "4-out", "the way out"], [640, "5-after", "after it"]] },
+  { name: "tunnel-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
+    press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way in"], [250, "3-inside", "inside"], [370, "4-out", "the way out"], [560, "5-after", "after it"]] },
 ];
 
 /* Put in the page before its own code: the clock, the frames, and what is drawn in each. */
