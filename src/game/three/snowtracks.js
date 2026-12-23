@@ -17,7 +17,7 @@ const HALF_W = 0.17, UP = 0.055;        // m: half a wheel's mark; above the roa
 const LOST = 8;                         // m: a vehicle that has moved farther than this between frames was put there, not driven [instrument]
 const WATER_FADE = 2, WET_A = 0.5;       // s, and how much of a freshly cleared line covers the wet road [restated: endless.js WATER.FADE; invented]
 export const WET_TONE = Object.freeze({ day: 0x23272c, dusk: 0x1f2126, night: 0x59616e });   // a cleared line: the dark road through the sheen by day, and by night less black than the water beside it [invented]
-const DEEP_T = 1e5;                     // s added to when a piece in deep snow was laid, so the shader knows which snow it fades back to [instrument: no run is that long, and a float still holds it to 0.01 s]
+export const DEEP_T = 1e5;                     // s added to when a piece in deep snow was laid, so the shader knows which snow it fades back to [instrument: no run is that long, and a float still holds it to 0.01 s]
 const V = 8;                            // corners a piece
 
 export function newSnowTracks(scene) {

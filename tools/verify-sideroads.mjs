@@ -39,7 +39,7 @@ import { placeOn, middleOf, bareHold } from "../src/sim/bare.js";
 import { TRACKS, packedAt, packedUnder, oldLine, holdOf, darkOf, gaugeOf } from "../src/sim/tracks.js";
 import { lateralOf } from "../src/sim/lanechange.js";
 import { weatherOf } from "../src/game/conditions.js";
-import { newSnowTracks, PIECES } from "../src/game/three/snowtracks.js";
+import { newSnowTracks, PIECES, DEEP_T } from "../src/game/three/snowtracks.js";
 import { LANE } from "../src/map/format.js";
 import { speedSlider } from "./lib/highway-drive.mjs";
 import { CARS, DEFAULT_CAR, inputsOf } from "../src/game/cars.js";
@@ -333,7 +333,7 @@ if (on(10)) {
     let slow = 0, n = 0, at0 = null, off = null;
     for (let t = 0; t < 190 && !es.end && !(off != null && t - off > 15); t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && at0 == null) at0 = es.dist; if (es.sec < 100 && at0 != null && off == null) off = t; if (at0 != null && es.dist - at0 > len - 1000) { n++; if (es.me.v * 3.6 < 0.75 * post) slow++; }
       if (snow && es.sec >= 100 && at0 != null && es.dist - at0 > 300 && Math.round(t * 20) % 20 === 0) for (const a of es.world.actors) if (!a.player && !a.crash && String(roadUnder(es.world, a)).startsWith(`lanes-10${i}-`) && Math.abs(a.s - es.me.s) < 200) pace[es.dist - at0 > len - 1000 ? 1 : 0].push(a.v); }
-    if (snow && at0 == null) continue;   // it swam past its exit: the next one
+    if (snow && off == null) continue;   // it swam past its exit, or crashed before the join: the next one
     if (snow) { snowSeen = true; const m = (v) => v.reduce((x, y) => x + y, 0) / (v.length || 1); console.log(`     case arose: on the snow, ${pace[0].length} and ${pace[1].length} looks at the traffic, ${(m(pace[0]) * 3.6).toFixed(0)} km/h and then ${(m(pace[1]) * 3.6).toFixed(0)} in the last kilometre`); check(pace[0].length > 50 && pace[1].length > 50 && m(pace[1]) > 0.85 * m(pace[0]), "on a snow road the traffic keeps its pace to the join"); continue; }
     flow.push({ seed, kind, n, slow: slow / (n || 1), end: es.end?.why ?? null });
   }
@@ -521,7 +521,7 @@ if (on(16)) {
         for (let k = 0; k < st.spent.pieces; k++) { const o = ((n0 + k) % PIECES) * 8, x = (pos.getX(o + 2) + pos.getX(o + 3)) / 2, y = (pos.getZ(o + 2) + pos.getZ(o + 3)) / 2; near = Math.min(near, Math.hypot(x - (q.x + Math.sin(h) * g), y - (q.y - Math.cos(h) * g))); }
         stray = Math.max(stray, near); }
       n0 = (n0 + st.spent.pieces) % PIECES; most = { pieces: Math.max(most.pieces, st.spent.pieces), bytes: Math.max(most.bytes, st.spent.bytes) };
-      if (st.laid === PIECES && st.spent.pieces) { const ix = st.mesh.geometry.index, first = born.getX(ix.getX(half.start)), end = born.getX(ix.getX(half.start + half.count - 1)); order += first <= end && end === Math.fround(w.t) ? 1 : -1e9; life = Math.min(life, end - first); }
+      if (st.laid === PIECES && st.spent.pieces) { const ix = st.mesh.geometry.index, first = born.getX(ix.getX(half.start)) % DEEP_T, end = born.getX(ix.getX(half.start + half.count - 1)) % DEEP_T; order += first <= end + 0.01 && Math.abs(end - w.t) < 0.01 ? 1 : -1e9; life = Math.min(life, end - first); }
       for (const c of w.crashes ?? []) if (!/player/.test(`${c.a}${c.b}`)) crash.push(`seed ${seed} ${c.a}|${c.b}`);
       if (Math.round(t * 20) % 10) continue;
       for (const a of w.actors) { if (a.player || a.crash) continue; const at = placeOn(w, a); if (!at || at.u < 130 || at.end - at.u < 130) continue;
@@ -532,7 +532,7 @@ if (on(16)) {
   const mean = (v) => v.reduce((a, b) => a + b, 0) / (v.length || 1);
   console.log(`     case arose: ${made} pieces of track laid on three roads, ${mineN} of them yours; ${sound.length} looks at sound drivers, ${poorOut.length} at poor ones`);
   check(made > 5000 && mineN > 500 && stray < 0.03, `every vehicle leaves a pair of tracks where its own wheels went (within ${(100 * stray).toFixed(0)} cm), yours too`);
-  { const st = newSnowTracks(new THREE.Scene()), sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader }; st.mesh.material.onBeforeCompile(sh); const v = sh.vertexShader;
+  { const st = newSnowTracks(new THREE.Scene()), sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; st.mesh.material.onBeforeCompile(sh); const v = sh.vertexShader;
     check(/attribute float born;/.test(v) && /#include <color_vertex>[\s\S]*vColor\.rgb = mix\(mix\(snowC, deepC, inDeep\), vColor\.rgb/.test(v) && sh.uniforms.tNow && sh.uniforms.snowC && sh.uniforms.deepC && st.mesh.material.blendDstAlpha === THREE.OneFactor && st.mesh.material.blendSrcAlpha === THREE.ZeroFactor && st.mesh.material.depthWrite === false && st.mesh.renderOrder < 0, "and they fade back to snow as they fill, in every look"); st.dispose(); }
   check(order > 100, "drawn oldest to newest, so a later track lies over an earlier one and none flickers");
   check(most.pieces <= 40 && most.bytes <= 9000 && life > 10, `the picture costs one draw, at most ${most.pieces} new pieces a frame (${(most.bytes / 1024).toFixed(1)} KB sent), whatever the run; the busiest road's last ${life.toFixed(0)} s are kept`);

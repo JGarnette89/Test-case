@@ -27,12 +27,12 @@ console.log("\n1. codes");
     const r = roadOf({ seed, time, season, weather, sky }), back = roadFromCode(r.code);
     n++; if (!back || back.seed !== seed || back.time !== time || back.season !== season || back.weather !== weather || back.sky !== sky || back.code !== r.code) bad++;
   }
-  ok(bad === 0 && n === 6 * 3 * 4 * 4 * 2, `every seed, time, season, weather and sky reads back from its code (${n - bad} of ${n})`);
+  ok(bad === 0 && n === 6 * 3 * 4 * 5 * 2, `every seed, time, season, weather and sky reads back from its code (${n - bad} of ${n})`);
   const r = roadOf({ seed: 123456789, time: "night", season: "winter", weather: "snow", sky: false });
   ok(/^[0-9A-Z]{7}-[0-9A-Z]{2}$/.test(r.code), `a code is seven characters, a dash and two (${r.code})`);
   const typed = [r.code.toLowerCase(), r.code.replace("-", " "), ` ${r.code.slice(0, 3)} ${r.code.slice(3)} `, r.code.replace(/0/g, "O").replace(/1/g, "l")];
   ok(typed.every((t) => roadFromCode(t)?.code === r.code), `lower case, spaces, no dash and O/l for 0/1 all read as ${r.code}`);
-  const junk = ["", "garbage", r.code.slice(0, -1), r.code + "0", "ZZZZZZZ-00", "0000000-C0", "0000000-08"];
+  const junk = ["", "garbage", r.code.slice(0, -1), r.code + "0", "ZZZZZZZ-00", "0000000-C0", "0000000-0A"];
   const refused = junk.filter((t) => roadFromCode(t) === null);
   ok(refused.length === junk.length, `${refused.length} of ${junk.length} strings that are not roads are refused (wrong length, seed past ${MAX_SEED}, conditions out of range)`);
   ok(roadOf({ seed: -1, time: "day", season: "winter", weather: "clear" }) === null && roadOf({ seed: 1, time: "noon", season: "winter", weather: "clear" }) === null, "a road with a seed or a condition out of range is not made");
