@@ -166,8 +166,8 @@ export const heightAt = (u, lay = CLASSIC) => (lay.climbs ? climbZ(u, lay.climbs
 /* CLIMBS AND DESCENTS (Jay, 23 December 2026: "I'd like to see the highway generate much more elevation changes. I was actually driving last weekend and I noticed the road is almost constantly changing in
    elevation to some degree. I'd like to see it exaggerated in the game somewhat with longer up and downhill sections"). A drawn lap's height is no longer hills between level plateaus: it is one unbroken line of
    grades round the whole lap, bends and junctions included, as a road is laid out by its engineers: `climbs` = [{ at, g }], from `at` u the road runs at grade g (rise over run) until the next one's `at`,
-   and where two grades meet a vertical curve rounds the change, a crest of CREST_R m or a hollow of SAG_R m, centred on the meeting point. So nothing is level but the moment at the top of a brow or the foot
-   of a hollow. The classic lap keeps its hills (above).
+   and where two grades meet a vertical curve rounds the change, a crest of CREST_R m or a hollow of SAG_R m, centred on the meeting point. Some of the grades are 0:
+   about an eighth of a lap is level (CLIMB.flat), in a few stretches between a climb and a descent. The classic lap keeps its hills (above).
    THE RULES (climbsWrong): the lap closes (it ends at the height it began); no two curves overlap; and a hollow keeps clear of the junctions, whose
    surface is drawn as one flat piece that would cover the road's paint across a tight curve (over a crest it lies under the road instead). A crest hides no more than the hills' did: the same circle (NEVER A BLIND CREST,
    above), only more of it. */
@@ -536,12 +536,13 @@ function levelsFor(rand, run) {
   return out;
 }
 
-/* THE CLIMBS OF A LAP (Jay, 23 December; the header at climbZ). The lap is a chain of long climbs and long descents by turns, each `long` m, and between some of them a run of short rollers. No grade is held for
+/* THE CLIMBS OF A LAP (Jay, 23 December; the header at climbZ). The lap is a chain of long climbs and long descents by turns, each `long` m, and between some of them a run of short rollers. No slope is held for
    long: a climb is made of pieces, steep and easier by turns, so the road keeps changing under the car even half way up. Every run opens on a climb, FIRST m into the lap, a few seconds past where the car is
    put, because a climb shows at once what a car has (Jay, of the drivetrain test build: it "immediately put the player uphill, which lets you see the difference in the vehicles very clearly").
    THE STEEP PIECES ARE SHORT AND THE LONG PULL IS EASIER: at full throttle the slowest cars (140 km/h on the level) hold 103 km/h on 6% and 92 on 8% [M, 23 December], and points need the limit's 100 (pace.js),
    so a whole climb averages about 5 to 6% and only a piece of it goes to 8.
    Every number [invented, for Jay]. */
+const LEVEL_G = 0.005;       // rise over run: under this a road reads as level [invented]
 export const CLIMB = Object.freeze({
   first: [1800, 1880],       // u of the first climb's foot (the car starts at about u 1710)
   long: [800, 1900],         // m a climb or a descent, its last brow or hollow besides
@@ -553,6 +554,8 @@ export const CLIMB = Object.freeze({
   roll: [0.022, 0.045],      // a roller's grade, up and down by turns
   rollPiece: [60, 180],      // m of steady grade on a roller, its curves besides
   rollCount: [2, 4],         // rises and dips in a run of them, each
+  flat: 0.12,                // of the lap, level: whole stretches of it between a climb and a descent [Jay, 23 December, having driven it at 3%: "can we try making flat be about 12% of total road instead of 3%?"]
+  flats: [4, 6],             // how many stretches that is shared among
   most: 0.085,               // the steepest grade anywhere, as the classic lap's (tools/verify-hills.mjs)
   range: 230,                // m between the lap's lowest and highest places, at most
   even: [0.85, 1.18],        // how far the climbs' grades may be scaled against the descents' to close the lap
@@ -562,11 +565,11 @@ export const CLIMB = Object.freeze({
 export function climbsFor(rand, J, how = CLIMB) {
   for (let t = 0; t < how.tries; t++) {
     /* the grades in order, up first; each { g, w: m of its own, between its curves } */
-    const legs = [], start = Math.round(between(rand, ...how.first));
+    const legs = [], turns = [], start = Math.round(between(rand, ...how.first));
     let sum = 0, up = true;
     const push = (g, w) => { legs.push({ g, w }); };
-    const size = () => { let a = 0; for (let i = 0; i < legs.length; i++) a += legs[i].w + reach(legs, i); return a; };
-    while ((sum = size()) < LAP - 900) {
+    const flatM = how.flat * LAP, size = () => { let a = 0; for (let i = 0; i < legs.length; i++) a += legs[i].w + reach(legs, i); return a; };
+    while ((sum = size()) < LAP - flatM - 900) {
       const dir = up ? 1 : -1, want = between(rand, ...(legs.length ? how.long : how.open));
       let steep = rand() < (legs.length ? 0.5 : 0.8), had = 0;   // the opening climb usually starts on its steep piece
       while (had < want) { const w = between(rand, ...how.piece); push(dir * between(rand, ...(steep ? how.steep : how.ease)), w); had += w + 120; steep = !steep; }
@@ -574,13 +577,22 @@ export function climbsFor(rand, J, how = CLIMB) {
         const n = 2 * Math.floor(between(rand, how.rollCount[0], how.rollCount[1] + 1));
         for (let k = 0; k < n; k++) push((k % 2 ? -1 : 1) * between(rand, ...how.roll), between(rand, ...how.rollPiece));
       }
-      up = !up;
+      up = !up; turns.push(legs.length);   // where this climb or descent ends
+    }
+    /* THE LEVEL STRETCHES, at some of the turns: a flat top before the way down, or a valley floor before the way up; never at the lap's last, so the opening climb is still met from a descent. A road is level for a moment
+       at every brow and hollow besides (LEVEL_G of a grade either way), which counts toward the share */
+    if (flatM > 0) {
+      const own = legs.reduce((a, l, i) => { const g = legs[(i + 1) % legs.length].g; return a + (l.g * g < 0 ? 2 * LEVEL_G * (g > l.g ? SAG_R : CREST_R) : 0); }, 0), at = turns.slice(0, -1), n = Math.min(at.length, Math.floor(between(rand, how.flats[0], how.flats[1] + 1)));
+      while (at.length > n) at.splice(Math.floor(rand() * at.length), 1);
+      const w = at.map(() => between(rand, 0.7, 1.3)), W = w.reduce((a, b) => a + b, 0), room = Math.max(0, flatM - own);
+      for (let i = at.length - 1; i >= 0; i--) legs.splice(at[i], 0, { g: 0, w: (room * w[i]) / W, flat: true });
+      sum = size();
     }
     /* it must come round to the first climb from a descent, and the lap must be filled: the pieces stretch or shrink together */
     if (!up || sum > LAP + 900) continue;
-    const curves = legs.reduce((a, _, i) => a + reach(legs, i), 0), k = (LAP - curves) / (sum - curves);
+    const curves = legs.reduce((a, _, i) => a + reach(legs, i), 0), held = legs.reduce((a, l) => a + (l.flat ? l.w : 0), 0), k = (LAP - curves - held) / (sum - curves - held);
     let at = start;
-    const line = legs.map((l, i) => { const o = { at, g: l.g }; at += l.w * k + reach(legs, i); return o; });
+    const line = legs.map((l, i) => { const o = { at, g: l.g }; at += (l.flat ? l.w : l.w * k) + reach(legs, i); return o; });
     /* a hollow on a junction moves along to clear road */
     for (let i = 1; i < line.length; i++) { if (line[i].g <= line[i - 1].g) continue; const T = ((line[i].g - line[i - 1].g) * SAG_R) / 2 + 15; for (const j of J) { const d = wrap(line[i].at - j.u + LAP / 2) - LAP / 2; if (Math.abs(d) < T + boxOf(j)) line[i].at += (d < 0 ? -1 : 1) * (T + boxOf(j)) - d; } }
     /* the lap closes: the climbs steeper and the descents easier, or the other way, by the same share */

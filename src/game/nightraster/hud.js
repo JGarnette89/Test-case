@@ -72,7 +72,8 @@ export function drawRasterCard(ctx, r, card) {
     const y = r.y + (two ? (z ? 14 + i * 25 : 19 + i * 36) : 24);
     if (two && q.lit) { ctx.fillStyle = "rgba(255,204,51,0.22)"; ctx.fillRect(r.x + 4, y - 2, r.w - 8, z ? 24 : 34); }
     drawPixelText(ctx, q.name, x, y, { px: two ? (z ? 1.25 : 1.5) : 2, colour: q.lit ? H.amber : H.ink });
-    drawPixelText(ctx, q.say.toUpperCase(), x, y + (two ? (z ? 12 : 16) : 21), { px: two ? 1 : 1.25, colour: H.ink });
+    const say = q.say.toUpperCase();
+    drawPixelText(ctx, say, x, y + (two ? (z ? 12 : 16) : 21), { px: Math.min(two ? 1 : 1.25, (r.w - 20) / pixelWidth(say, 1)), colour: H.ink });
     if (q.pay) drawPixelText(ctx, payText(q.pay), r.x + r.w - 10, two ? y - 1 : r.y + 8, { px: two ? (z ? 1.5 : 2) : 3, colour: H.amber, align: "right", glow: H.glow });
   });
   ctx.restore();

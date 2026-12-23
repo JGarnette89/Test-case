@@ -4,7 +4,7 @@
    sections"; and of the drivetrain test build, that it "immediately put the player uphill, which lets you see the difference in the vehicles very clearly").
    Expectations are restated here, not read from the module's constants. Every negative assertion has its case-arose line directly above it. The classic lap's hills are tools/verify-hills.mjs's.
 
-     1. HARDLY EVER LEVEL: over many seeds the road is on a grade nearly all the way round, steep for a good part of it, with climbs and descents a kilometre long and more, and no grade past the classic lap's steepest;
+     1. SELDOM LEVEL: over many seeds the road is on a grade nearly nine tenths of the way round, steep for a good part of it, with climbs and descents a kilometre long and more, and no grade past the classic lap's steepest;
         the lap closes with no step; the same seed draws the same road; and a gentler set of numbers draws a gentler road (`how`).
      2. A RUN OPENS ON A CLIMB, seconds from where the car is put.
      3. THE ROAD CODES KEEP THEIR ROADS: the sections, exits, work zones and shoulders of 300 seeds are what they were before the climbs (hashed on main a85ab1e), so a code or a ghost from before still fits.
@@ -12,10 +12,14 @@
      5. THE CARS STAY ON THE ROAD: every path, through every join and up and down every ramp, is at the road's own height, and none steps.
      6. THE LAND AND THE ROADSIDE on drawn laps: the land never shows through the road, no building is sunk in it, the yards lie on it (as verify-hills sections 5 and 8), and it costs no more triangles than before.
      7. THE CARS FEEL IT: flat out up the steepest long climb a slow car loses far more of its speed than a fast one, every car pulls harder down than up, and none is held under the pace that scores for long.
+     8. NO BUILDING STANDS ON A ROAD, in the scene the game builds: a ramp passed under a shop between the points its lot was tested at (seen drawn, 23 December, seeds 2 and 7).
    Usage: node tools/verify-climbs.mjs [sections, e.g. 1 4]
    ===================================================================== */
 import * as THREE from "three";
 import { createHash } from "node:crypto";
+import path from "node:path";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { layoutOf, climbsFor, CLIMB, heightAt, gradeAtU, uOf, LAP, junctions, sectionsLoop, CLASSIC } from "../src/game/sections.js";
 import { newEndless, endlessMap } from "../src/game/endless.js";
 import { hazeFor } from "../src/game/lowcam.js";
@@ -24,6 +28,7 @@ import { accelFor } from "../src/sim/player.js";
 import { rng } from "../src/core/rng.js";
 import { loadMap, groundFor } from "../src/map/load.js";
 import { buildWorld } from "../src/game/three/world.js";
+import { buildLamps, lampSites } from "../src/game/three/lamps.js";
 
 let failed = 0;
 const check = (ok, msg) => { console.log(`${ok ? " ok " : "FAIL"} ${msg}`); if (!ok) failed++; };
@@ -33,7 +38,8 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1);   // [instrument]
 const FLAT = 0.005, STEEP = 0.05;   // rise over run: under FLAT a road reads as level; STEEP a real highway's steep grade begins at about 5% [invented]
-const LEVEL_MOST = 0.08;            // of any lap level, at most [Jay: "almost constantly changing"; before, half of every lap (M, 21 seeds: 45 to 57%)]
+const LEVEL_IS = 0.12, LEVEL_OFF = 0.02;   // of a lap level, and how far any lap may be from it [Jay, 23 December, having driven 3%: "can we try making flat be about 12% of total road instead of 3%?"; before the climbs, half of every lap (M)]
+const FLAT_RUN = 150, FLAT_RUNS = 3;       // m a stretch reads as flat, and how many a lap has at least [invented: 4 s at the limit]
 const STEEP_LEAST = 0.2;            // of any lap steep, at least [before: 19% on average (M)]
 const LONG = 1000, LONGS = 6;       // m a long climb or descent, and how many a lap has at least [Jay: "longer up and downhill sections"; before, the longest was 941 m on average (M)]
 const MAX_GRADE = 0.086;            // [restated: verify-vary]
@@ -54,19 +60,20 @@ function runsOf(lay) {
 }
 
 if (on(1)) {
-  console.log("1. HARDLY EVER LEVEL");
+  console.log("1. SELDOM LEVEL");
   const lays = SEEDS.map((s) => layoutOf(s)), drawn = lays.filter((l) => l !== CLASSIC && l.climbs).length;
   check(drawn === lays.length, `every seed's lap has its own climbs (${drawn} of ${lays.length})`);
   const rows = lays.map((lay) => {
-    let level = 0, steep = 0, most = 0, n = 0, step = 0;
-    for (let u = 0; u < LAP; u += 10) { const g = Math.abs(gradeAtU(u, lay)); n++; if (g < FLAT) level++; if (g >= STEEP) steep++; most = Math.max(most, g); }
+    let level = 0, steep = 0, flatRun = 0; const flatRuns = []; let most = 0, n = 0, step = 0;
+    for (let u = 0; u < LAP; u += 10) { const g = Math.abs(gradeAtU(u, lay)); n++; if (g < FLAT) { level++; flatRun += 10; } else { if (flatRun >= FLAT_RUN) flatRuns.push(flatRun); flatRun = 0; } if (g >= STEEP) steep++; most = Math.max(most, g); }
     for (let u = -5; u < LAP + 5; u += 1) step = Math.max(step, Math.abs(heightAt(u + 1, lay) - heightAt(u, lay)));
     const r = runsOf(lay);
-    return { level: level / n, steep: steep / n, most, step, longs: r.filter((x) => x.n >= LONG).length, longest: Math.max(...r.map((x) => x.n)), tall: Math.max(...r.map((x) => Math.abs(x.h))) };
+    return { flats: flatRuns.length, flatLong: Math.max(0, ...flatRuns), level: level / n, steep: steep / n, most, step, longs: r.filter((x) => x.n >= LONG).length, longest: Math.max(...r.map((x) => x.n)), tall: Math.max(...r.map((x) => Math.abs(x.h))) };
   });
   const col = (k) => rows.map((r) => r[k]);
   console.log(`     case arose: ${rows.length} laps; level ${(mean(col("level")) * 100).toFixed(1)}% of the way on average, steep ${(mean(col("steep")) * 100).toFixed(0)}%, ${mean(col("longs")).toFixed(1)} climbs or descents of ${LONG} m or more, the longest ${mean(col("longest")).toFixed(0)} m, the tallest ${mean(col("tall")).toFixed(0)} m`);
-  check(Math.max(...col("level")) <= LEVEL_MOST, `no lap is level for more than ${LEVEL_MOST * 100}% of its length (most ${(Math.max(...col("level")) * 100).toFixed(1)}%)`);
+  check(Math.abs(mean(col("level")) - LEVEL_IS) < 0.01 && col("level").every((x) => Math.abs(x - LEVEL_IS) <= LEVEL_OFF), `about ${LEVEL_IS * 100}% of every lap is level (${(Math.min(...col("level")) * 100).toFixed(1)} to ${(Math.max(...col("level")) * 100).toFixed(1)}%)`);
+  check(Math.min(...col("flats")) >= FLAT_RUNS, `in whole stretches of ${FLAT_RUN} m or more, ${Math.min(...col("flats"))} to ${Math.max(...col("flats"))} a lap (the longest ${Math.max(...col("flatLong"))} m)`);
   check(Math.min(...col("steep")) >= STEEP_LEAST, `every lap is steep for at least ${STEEP_LEAST * 100}% of it (least ${(Math.min(...col("steep")) * 100).toFixed(0)}%)`);
   check(Math.min(...col("longs")) >= LONGS, `every lap has ${LONGS} climbs and descents of ${LONG} m or more (fewest ${Math.min(...col("longs"))})`);
   check(Math.max(...col("most")) <= MAX_GRADE, `none is steeper than ${(MAX_GRADE * 100).toFixed(1)}% (steepest ${(Math.max(...col("most")) * 100).toFixed(1)}%)`);
@@ -168,6 +175,18 @@ if (on(6)) {
   }
 }
 
+if (on(6)) {
+  /* the street lamps' pools of light lie on the slope: a point of each, near its rim up and down the road, over the road and not far over it */
+  const ld = loadMap(endlessMap(0.12, { sections: true, lay: layoutOf(2) })), roads = ld.roads.filter((r) => /^lanes-/.test(r.id)), sites = lampSites(roads.map((road) => ({ road }))), G = buildLamps({ roads: roads.map((road) => ({ road })) }).children[2], m = new THREE.Matrix4(), v = new THREE.Vector3();
+  let under = 0, over = 0, n = 0, slopes = 0;
+  sites.forEach((q, i) => {
+    G.getMatrixAt(i, m); const g = Math.hypot(q.gx, q.gy); if (g > 0.03) slopes++; if (g < 1e-6) return;
+    for (const d of [-7, 7]) { v.set((q.gx / g) * d, 0, (q.gy / g) * d).applyMatrix4(m); const gap = v.y - heightAt(uOf(v.x, v.z), layoutOf(2)); under = Math.min(under, gap); over = Math.max(over, gap); n++; }
+  });
+  console.log(`     case arose: ${sites.length} street lamps, ${slopes} on a grade of 3% or more; ${n} points of their pools`);
+  check(slopes > 100 && under >= -0.001 && over < 0.4, `a lamp's pool of light lies on the road up and down a hill (${under.toFixed(2)} to ${over.toFixed(2)} m over it)`);
+}
+
 if (on(7)) {
   console.log("7. THE CARS FEEL IT");
   const step = (c, v, g) => { const i = inputsOf(c, v); return Math.max(0, Math.min(i.vmax, v + accelFor(1, v, g, i.power, i.drag, i.brake) * 0.05)); };
@@ -180,6 +199,25 @@ if (on(7)) {
   for (const s of SEEDS.slice(0, 20)) { const lay = layoutOf(s); let v = 27.8, d = 0; while (d < LAP) { v = step(slow, v, gradeAtU(START_U + d, lay)); d += v * 0.05; n++; if (v < 27.4) under++; } }
   console.log(`     case arose: the slowest car flat out round 20 laps, ${((n * 0.05) / 60).toFixed(0)} minutes of driving`);
   check(under / n < 0.05, `it is under the pace that scores in full (100 km/h) for less than 5% of it (${((100 * under) / n).toFixed(1)}%)`);
+}
+
+if (on(8)) {
+  console.log("8. NO BUILDING STANDS ON A ROAD");
+  const { build } = await import("vite");
+  const dir = path.resolve("node_modules/.cache"); mkdirSync(dir, { recursive: true });
+  const tmp = mkdtempSync(path.join(dir, "climbs-")), at = (f) => JSON.stringify(path.resolve(f));
+  writeFileSync(path.join(tmp, "entry.js"), `export { sceneFor } from ${at("src/apps/MapRoad.jsx")}; export { sceneArgs } from ${at("src/game/round.js")}; export { buildWorld } from ${at("src/game/three/world.js")}; export { newEndless } from ${at("src/game/endless.js")};`);
+  await build({ logLevel: "silent", configFile: false, build: { ssr: true, outDir: path.join(tmp, "out"), emptyOutDir: true, minify: false, rollupOptions: { input: path.join(tmp, "entry.js"), output: { format: "es", entryFileNames: "scene.mjs" } } }, esbuild: { jsx: "automatic" } });
+  const G = await import(pathToFileURL(path.join(tmp, "out", "scene.mjs")).href);
+  const inside = (f, x, y) => { const q = [f[0], f[1], f[3], f[2]]; let c = false; for (let i = 0, j = 3; i < 4; j = i++) if ((q[i].y > y) !== (q[j].y > y) && x < ((q[j].x - q[i].x) * (y - q[i].y)) / (q[j].y - q[i].y) + q[i].x) c = !c; return c; };
+  let built = 0, bad = "", self = 0;
+  for (const s of [2, 7, 11]) {
+    const sc = G.sceneFor(...G.sceneArgs(G.newEndless(s, { car: "hatch", sections: true, vary: true }).def)), lots = G.buildWorld(sc).surroundings.lots.filter((l) => l.foot), pts = sc.roads.flatMap((r) => (r.road ?? r).pts.slice(1).flatMap((b, i) => { const a = (r.road ?? r).pts[i]; return [0, 0.25, 0.5, 0.75].map((f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, id: (r.road ?? r).id })); }));
+    built += lots.length;
+    for (const l of lots) { if (inside(l.foot, l.F.x, l.F.y)) self++; const p = pts.find((q) => inside(l.foot, q.x, q.y)); if (p) bad += ` seed ${s} on ${p.id}`; }
+  }
+  console.log(`     case arose: ${built} buildings on 3 laps, ${self} of whose footprints hold their own middle`);
+  check(self === built && built > 900 && !bad, `no building stands on a road or a ramp${bad}`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nALL PASSED");
