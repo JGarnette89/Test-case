@@ -79,6 +79,9 @@ def setup_mats(c):
     mat("Lens", "#f4f6f8", 0.0, 0.02, clear=1.0)
     mat("Smoked", "#4a525c", 0.0, 0.04, clear=0.85)
     mat("Reservoir", "#e6e1d2", 0.0, 0.35, clear=0.5)
+    mat("LampGlass", "#151a20", 0.3, 0.06)
+    mat("Leather", c.get("leather", "#3a2a22"), 0.0, 0.7)
+    mat("Screen", "#c7d3dc", 0.0, 0.02, clear=1.0)
     mat("Head", "#f6f2e6", 0.0, 0.2, emit="#fff1d6", strength=1.2)
     mat("Tail", "#5a0707", 0.0, 0.25, emit="#ff2416", strength=0.5)
     mat("Amber", "#c77a12", 0.0, 0.3, emit="#ff9a1a", strength=0.3)
@@ -191,6 +194,11 @@ def stations(c):
         xs |= {xw - R - 1.5, xw + R + 1.5}
     for x in (xr0, xr1, xf1, xf0):
         xs |= {x - 1.5, x + 1.5}
+    if c.get("scoop"):
+        sx0, sx1, _ = c["scoop"]
+        xs |= {sx0 + (sx1 - sx0) * k / 8 for k in range(9)} | {sx1 + 0.5}
+    if c.get("open"):
+        xs |= {c["open"][0] - 0.4, c["open"][0] + 0.4, c["open"][1] - 0.4, c["open"][1] + 0.4}
     gaps = []
     for x in c["doors"] + [c["hood_gap"], c["deck_gap"]]:
         gaps.append(x)
@@ -226,21 +234,27 @@ def section(c, x, drop):
     gy7 = (1 - g) * 0.44 * w + g * 0.84 * wr
     gz7 = (1 - g) * (zt - 0.12 * c["crown"]) + g * (zt - 1.2)
     tuck = c.get("tuck", 0.90)
+    d = 0.0
+    if c.get("scoop"):
+        sx0, sx1, depth = c["scoop"]
+        if sx0 < x < sx1:
+            d = depth * ((x - sx0) / (sx1 - sx0)) ** 0.8               # the side is pressed in, deepest at the scoop's sharp front edge
+    zt_mid = zt - c.get("bubble", 0.0)
     return [
         (0.0, zb),
         (tuck * w, zb if zsb == zb else zsb),
         (0.972 * w, zsb + 1.2),
-        (0.986 * w, zsb + 0.16 * h),
-        (c.get("scallop", 0.974) * w, zsb + (ch - 0.16) * h),
-        (1.00 * w, zsb + ch * h),
-        (0.984 * w, zsb + 0.93 * h),
+        (0.986 * w - 0.3 * d, zsb + 0.16 * h),
+        (c.get("scallop", 0.974) * w - d, zsb + (ch - 0.16) * h),
+        (1.00 * w - 0.8 * d, zsb + ch * h),
+        (0.984 * w - 0.15 * d, zsb + 0.93 * h),
         (0.955 * w, zbelt),
         (0.94 * w, zbelt + 0.5),
         (gy6, gz6),
         (gy7, gz7),
         (min(22.0, 0.5 * gy7), zt - 0.03 * c["crown"]),
         (min(6.0, 0.2 * gy7), zt),
-        (0.0, zt),
+        (0.0, zt_mid),
     ], g
 
 
@@ -280,9 +294,15 @@ def body(c, drop, bay=None):
         cabin = gm > 0.55 and xr1 - 2 < xm < xf1 + 4
         side = gm > 0.35 and sg0 < xm < sg1
         lid = hood[0] < xm < hood[1] or deck[0] < xm < deck[1]
+        f_ = c["face"]
+        lamp = f_["head"] == "band" and f_["head_x"][0] < xm < f_["head_x"][1] and gm < 0.3
+        scoop = c.get("scoop") and c["scoop"][0] + 0.12 * (c["scoop"][1] - c["scoop"][0]) < xm < c["scoop"][1]
+        cockpit = c.get("open") and c["open"][0] < xm < c["open"][1]
         for k in range(n):
             band = k if k < 13 else n - 1 - k
             if bay and band >= 8 and bay[0] < xm < bay[1]:
+                continue
+            if cockpit and band >= 8:
                 continue
             if bay and band == 0 and bay[0] < xm < bay[1] and a[1].co.z > (curve(c["bottom"], xm) - drop) * CM + 0.02:
                 continue                                         # over a wheel, the shell's underside would hump up through the bay's floor; the inner fenders stand in for it
@@ -291,6 +311,10 @@ def body(c, drop, bay=None):
             mi = paint
             if band <= 1:
                 mi = under
+            elif lamp and band in (7, 8):
+                mi = M.mi("Head") if band == 7 else M.mi("LampGlass")
+            elif scoop and band in (3, 4):
+                mi = gap
             elif door_gap and 2 <= band <= 6:
                 mi = gap
             elif band == 2:
@@ -300,7 +324,7 @@ def body(c, drop, bay=None):
             elif band == 8 and side:
                 mi = satin if (c.get("b_pillar") and abs(xm - c["b_pillar"]) < 4) else glass
             elif band >= 10 and gm > 0.4 and (xf1 < xm < xf0 or xr0 < xm < xr1):
-                mi = glass
+                mi = paint if (c.get("split") and band == 12 and xr0 < xm < xr1) else glass
             elif at_gap and not door_gap and band >= 7 and gm < 0.4:
                 mi = gap
             elif band == 11 and c.get("stripes"):
@@ -311,8 +335,8 @@ def body(c, drop, bay=None):
                 e = M.bm.edges.get([a[kk], b[kk]])
                 if e:
                     e.smooth = False
-    for _, _, ring in (rings[0], rings[-1]):
-        M.bm.faces.new(ring).material_index = paint
+    M.bm.faces.new(rings[0][2]).material_index = M.mi(c.get("tail_cap", "Paint"))
+    M.bm.faces.new(rings[-1][2]).material_index = paint
     return M.obj(sharp=30, bevel=0.5)
 
 
@@ -397,6 +421,12 @@ def wheel(c, xw, side, brake_grade):
         M.bm.faces.new(front).material_index = alloy
         for k in range(4):
             M.bm.faces.new([front[k], front[(k + 1) % 4], back[(k + 1) % 4], back[k]]).material_index = alloy
+    if c.get("hubcap"):
+        tube(M, "Chrome", (xw, yf - side * 1.0, r), (xw, yf - side * 2.2, r), 0.82 * rr, 0.62 * rr, seg=18)
+    if c.get("spinner"):
+        for k in range(2):
+            a = math.pi / 2 * k + math.pi / 4
+            obox(M, "Chrome", (xw, yf - side * 2.5, r), (math.cos(a) * 0.42 * rr, 0, math.sin(a) * 0.42 * rr), (0, 0.8, 0), (-math.sin(a) * 1.0, 0, math.cos(a) * 1.0))
     for s in range(c.get("lugs", 5)):
         a = 2 * math.pi * s / c.get("lugs", 5)
         lx, lz = xw + 0.12 * rr * math.cos(a), r + 0.12 * rr * math.sin(a)
@@ -441,6 +471,35 @@ def lamps(M, c, drop):
                 w = HWC * curve(c["width"], xx)
                 yy = (f["head_y0"] + f["head_y1"]) / 2 * w
                 tube_x(M, "Reflector", xx - 2, xx + 2, s * yy, surf_z(c, xx, yy, drop) - 0.4, 2.2, seg=12, cap0=False, cap1=True)
+        elif f["head"] == "rect":
+            for y0, y1, z0, z1 in f["rects"]:
+                ya, yb = sorted((s * y0 * nw, s * y1 * nw))
+                za, zb = z0 - drop, z1 - drop
+                box(M, "Satin", L - 1.2, L + 0.6, ya - 1, yb + 1, za - 1, zb + 1)
+                box(M, "Reflector", L - 0.6, L + 0.7, ya, yb, za, zb)
+                tube_x(M, "Head", L + 0.6, L + 1.0, (ya + yb) / 2, (za + zb) / 2, min(yb - ya, zb - za) * 0.25, seg=10)
+                box(M, "Lens", L + 1.0, L + 1.4, ya, yb, za, zb)
+        elif f["head"] == "popup":
+            xa, xb = f["head_x"]
+            for xx0, xx1 in ((xa, xb),):
+                w = HWC * curve(c["width"], (xx0 + xx1) / 2)
+                ya, yb = sorted((s * f["head_y0"] * w, s * f["head_y1"] * w))
+                # the seams round each lamp's door, laid on the surface in short pieces so they follow its slope
+                nseg = max(2, int((xx1 - xx0) // 7))
+                for k in range(nseg):
+                    xa_, xb_ = xx0 + (xx1 - xx0) * k / nseg, xx0 + (xx1 - xx0) * (k + 1) / nseg
+                    for yy in (ya, yb):
+                        za_, zb_ = surf_z(c, xa_, yy, drop), surf_z(c, xb_, yy, drop)
+                        prism_y(M, "Gap", [(xa_, za_ - 0.4), (xb_, zb_ - 0.4), (xb_, zb_ + 0.12), (xa_, za_ + 0.12)], yy - 0.2, yy + 0.2)
+                for xx in (xx0, xx1):
+                    for k in range(2):
+                        y_a, y_b = ya + (yb - ya) * k / 2, ya + (yb - ya) * (k + 1) / 2
+                        za_, zb_ = surf_z(c, xx, y_a, drop), surf_z(c, xx, y_b, drop)
+                        prism_x(M, "Gap", [(y_a, za_ - 0.4), (y_b, zb_ - 0.4), (y_b, zb_ + 0.12), (y_a, za_ + 0.12)], xx - 0.2, xx + 0.2)
+        if f.get("halo") and f["head"] == "round":
+            for dy in f["head_y"]:
+                y, z, r = s * dy * nw, f["head_z"] - drop, f["head_r"]
+                tube_x(M, "Head", L + 0.6, L + 0.9, y, z, r * 0.78, r * 0.78, seg=16, cap0=False, cap1=False)
         if c.get("markers"):
             box(M, "Amber", L - 16, L - 9, s * (nw - 0.5), s * (nw + 0.4), f["head_z"] - drop - 6, f["head_z"] - drop - 3)
     for s in (1, -1):
@@ -450,6 +509,15 @@ def lamps(M, c, drop):
             for k in range(2):
                 ya, yb = y0 + (y1 - y0) * k / 2, y0 + (y1 - y0) * (k + 1) / 2
                 box(M, "Tail", -1.2, 0.5, s * (ya * tw + 0.6), s * (yb * tw - 0.6), t["z"] - drop - t["h"] / 2, t["z"] - drop + t["h"] / 2)
+            for k in range(t.get("louvres", 0)):
+                zz = t["z"] - drop - t["h"] / 2 + t["h"] * (k + 1) / (t["louvres"] + 1)
+                box(M, "Satin", -1.6, -1.0, s * (y0 * tw), s * (y1 * tw), zz - 0.35, zz + 0.35)
+        elif t["kind"] == "bar":
+            if s > 0:
+                y1 = t["y"] * tw
+                box(M, "Satin", -0.9, 0.9, -y1 - 0.8, y1 + 0.8, t["z"] - drop - t["h"] / 2 - 0.8, t["z"] - drop + t["h"] / 2 + 0.8)
+                box(M, "Tail", -1.2, 0.5, -y1, y1, t["z"] - drop - t["h"] / 2, t["z"] - drop + t["h"] / 2)
+                box(M, "Satin", -1.4, 0.4, -8, 8, t["z"] - drop - t["h"] / 2, t["z"] - drop + t["h"] / 2)
         elif t["kind"] == "round":
             for dy in t["y"]:
                 y, z, r = s * dy * tw, t["z"] - drop, t["r"]
@@ -492,6 +560,9 @@ def details(c, drop):
         box(M, "Gap", L - 1.0, L + 0.3, -0.55 * nw, 0.55 * nw, zbf + 3, zbf + 7)             # the valance's air slot
         box(M, "Chrome", -1.6, 3, -0.94 * tw, 0.94 * tw, zbr + 12, zbr + 17)
         both(M, "Chrome", 2, 14, 0.86 * tw, 0.95 * tw, zbr + 12, zbr + 17)
+    elif c.get("bumper") == "corners":
+        both(M, "Chrome", L - 10, L + 1.2, 0.5 * nw, 0.96 * nw, zbf + 9, zbf + 12.5)
+        both(M, "Chrome", -1.2, 10, 0.5 * tw, 0.96 * tw, zbr + 10, zbr + 13.5)
     else:
         box(M, "Gap", L - 0.5, L + 0.25, -0.9 * nw, 0.9 * nw, zbf + 16, zbf + 16.5)
         box(M, "Gap", -0.25, 0.5, -0.9 * tw, 0.9 * tw, zbr + 20, zbr + 20.5)
@@ -499,6 +570,46 @@ def details(c, drop):
     box(M, "Satin", L - 0.4, L + 0.4, -15, 15, pz[0] - drop - 7, pz[0] - drop + 7)
     box(M, "Satin", -0.4, 0.4, -15, 15, pz[1] - drop - 7, pz[1] - drop + 7)
     lamps(M, c, drop)
+    if c.get("side_pipes"):
+        xa, xb = c["side_pipes"]
+        for s in (1, -1):
+            w = HWC * curve(c["width"], (xa + xb) / 2)
+            zp = curve(c["bottom"], (xa + xb) / 2) - drop + 5
+            tube_x(M, "Chrome", xa, xb, s * (w * 0.98 + 3.6), zp, 4.2, seg=12, cap0=True, cap1=True, capm="Gap")
+            prism_y(M, "Satin", [(xa + 12, zp + 3.0), (xb - 12, zp + 3.0), (xb - 14, zp + 5.2), (xa + 14, zp + 5.2)], *sorted((s * (w * 0.98 + 1.2), s * (w * 0.98 + 6.4))))
+    if c.get("gills"):
+        xg, ng = c["gills"]
+        for s in (1, -1):
+            for k in range(ng):
+                xx = xg - k * 6.5
+                p, _ = section(c, xx, drop)
+                ya, za, zb = p[5][0], p[3][1] + 4, p[6][1] - 3
+                prism_y(M, "Gap", [(xx - 1.4, za), (xx + 0.6, za), (xx + 3.4, zb), (xx + 1.4, zb)], *sorted((s * (ya - 3), s * (ya + 0.35))))
+    if c.get("open"):
+        xa, xb = c["open"]
+        w = HWC * curve(c["width"], (xa + xb) / 2)
+        zt_ = curve(c["belt"], (xa + xb) / 2) - drop
+        zf_ = curve(c["bottom"], (xa + xb) / 2) - drop + 4
+        ab(M, "Under", (xa + xb) / 2, 0, zf_, (xb - xa) / 2, 0.84 * w, 0.6)
+        for s in (1, -1):
+            ab(M, "Leather", (xa + xb) / 2, s * 0.86 * w, (zf_ + zt_) / 2, (xb - xa) / 2, 0.6, (zt_ - zf_) / 2)
+            ys_ = s * 0.4 * w
+            prism_y(M, "Leather", [(xa + 8, zf_ + 2), (xa + 40, zf_ + 2), (xa + 40, zf_ + 12), (xa + 14, zf_ + 12)], ys_ - 18, ys_ + 18)        # the seat's cushion
+            prism_y(M, "Leather", [(xa + 6, zf_ + 10), (xa + 14, zf_ + 12), (xa + 9, zf_ + 52), (xa + 1, zf_ + 50)], ys_ - 17, ys_ + 17)       # its back
+        ab(M, "Leather", xa + 1, 0, (zf_ + zt_) / 2, 1.2, 0.86 * w, (zt_ - zf_) / 2)
+        ab(M, "Satin", xb - 6, 0, zt_ - 6, 6, 0.84 * w, 5)                                                               # the dash
+        for k in range(12):                                                                                               # the steering wheel's rim
+            a0, a1 = 2 * math.pi * k / 12, 2 * math.pi * (k + 1) / 12
+            cw = Vector((xb - 22, 0.4 * w, zt_ + 4))
+            tilt = math.radians(24)
+            pt = lambda a: cw + Vector((-math.sin(tilt) * 18 * math.sin(a), 18 * math.cos(a), math.cos(tilt) * 18 * math.sin(a)))
+            tube(M, "Leather", pt(a0), pt(a1), 1.3, seg=5, caps=False)
+        tube(M, "Alu", (xb - 22, 0.4 * w, zt_ + 4), (xb - 8, 0.4 * w, zt_ - 2), 1.2, seg=8)
+        zs_, hs_ = zt_ - 0.5, c.get("screen_h", 30)
+        prism_y(M, "Screen", [(xb + 1.2, zs_), (xb + 2.0, zs_), (xb - 12, zs_ + hs_), (xb - 12.8, zs_ + hs_)], -0.76 * w, 0.76 * w)
+        prism_y(M, "Chrome", [(xb - 12, zs_ + hs_), (xb - 12.8, zs_ + hs_), (xb - 13.2, zs_ + hs_ + 1.4), (xb - 11.6, zs_ + hs_ + 1.4)], -0.77 * w, 0.77 * w)
+        for s in (1, -1):
+            prism_y(M, "Chrome", [(xb + 2.6, zs_ - 2), (xb + 0.6, zs_ - 2), (xb - 12.8, zs_ + hs_ + 1.4), (xb - 11.4, zs_ + hs_ + 1.4)], *sorted((s * 0.76 * w, s * 0.79 * w)))
     xm = xf0 - c.get("mirror_back", 16)
     zm = min(curve(c["belt"], xm), curve(c["top"], xm) - c["crown"]) - drop + 2
     wm = 0.94 * HWC * curve(c["width"], xm)
@@ -575,8 +686,13 @@ def parts(c, ups, drop, open_bay=False):
     elif stock_top == "cowl" or (e >= 1 and c["layout"] == "front"):
         x0, x1, hh = c.get("cowl", (xe - 40, xe + 30, 4))
         z = surf_z(c, (x0 + x1) / 2, 0, drop) - 0.5
-        prism_y(M, "Paint", [(x0, z), (x1, z), (x1 - 22, z + hh), (x0 + 4, z + hh), (x0, z + hh - 0.6)], -17, 17)
-        ab(M, "Gap", x0 + 0.2, 0, z + hh / 2, 0.4, 14, hh / 2 - 0.8)
+        if c.get("cowl_front"):
+            prism_y(M, "Paint", [(x0, z), (x1, z), (x1, z + hh - 0.6), (x1 - 4, z + hh), (x0 + 22, z + hh)], -c.get("cowl_w", 17), c.get("cowl_w", 17))
+            ab(M, "Gap", x1 - 0.2, 0, z + hh / 2, 0.4, c.get("cowl_w", 17) - 3, hh / 2 - 0.8)
+        else:
+            prism_y(M, "Paint", [(x0, z), (x1, z), (x1 - 22, z + hh), (x0 + 4, z + hh), (x0, z + hh - 0.6)], -c.get("cowl_w", 17), c.get("cowl_w", 17))
+            if c.get("cowl_mouth", True):
+                ab(M, "Gap", x0 + 0.2, 0, z + hh / 2, 0.4, c.get("cowl_w", 17) - 3, hh / 2 - 0.8)
     if (e >= 3 or stock_top == "vents") and not (open_bay and c["layout"] == "front"):
         for s in (1, -1):
             for k in range(5):
@@ -684,7 +800,7 @@ def bay(c, ups, drop):
     M = Mesh(c["id"] + "_bay")
     blown = ups["engine"] >= 2 and c["engine"] == "big"
     turbo = ups["engine"] >= 2 and c["engine"] == "small"
-    ind = "blower" if blown else "turbo" if turbo else "na"
+    ind = "blower" if blown else "turbo" if turbo else c.get("stock_ind", "na")
     front = c["layout"] == "front"
     x0, x1 = (c["hood_gap"], L - 8) if front else (8, c["deck_gap"])
     xm = (x0 + x1) / 2
@@ -753,19 +869,124 @@ CARS = {
     # on low tires, a ten-spoke. Character line: the shoulder rising from the door to the rear haunch.
     "supercell": dict(
         id="supercell", kind="supercar", layout="mid", engine="small", paint="#1b4796", metallic=True, stripe_color="#e9e7e0", wheel_color="#b9bdc2",
-        top=[(0, 70), (4, 94), (50, 100), (120, 104), (175, 109), (215, 112), (262, 108), (312, 86), (390, 74), (440, 64), (450, 50)],
+        top=[(0, 72), (2, 97), (7, 95), (50, 100), (120, 104), (175, 109), (215, 112), (262, 108), (312, 86), (390, 74), (440, 64), (450, 50)],
         belt=[(0, 92), (50, 95), (175, 90), (300, 76), (400, 70), (450, 58)],
         bottom=[(0, 22), (16, 13), (60, 11), (400, 11), (434, 13), (450, 20)],
-        width=[(0, 0.93), (20, 0.99), (90, 1.0), (200, 0.965), (310, 0.985), (420, 0.955), (450, 0.82)],
+        width=[(0, 0.88), (20, 0.98), (90, 1.0), (200, 0.965), (310, 0.985), (420, 0.955), (450, 0.82)],
         glass=(168, 192, 262, 316), side_glass=(176, 304), tumble=0.74, crown=3.0, waist=0.42, tuck=0.84,
         wheels=(80, 360), wheel_r=33, tire_w=28, rim_share=0.72, arch_gap=3.5, track=0.97, dish=2.5, spokes=10, spoke_w=0.09, lugs=5,
         doors=[178, 300], hood_gap=330, deck_gap=160,
-        face=dict(grille=(22, 34), grille_w=0.55, head="slim", head_z=48, head_y0=0.52, head_y1=0.90, head_x=(L - 40, L - 4), bars=3),
+        face=dict(grille=(22, 34), grille_w=0.55, head="band", head_z=48, head_x=(L - 40, L - 6), bars=3),
         tail=dict(kind="round", z=80, r=6.2, y=(0.60, 0.82)),
         bumper="split", stripes=True, fuel=(150, 92, 1), mirror_shape="wedge", mirror_r=3.0, char=0.52, scallop=0.965,
         motor="v8", engine_x=112, engine_z=36,
-        engine_stock="vents", vents_x=L - 42, intakes=(118, 174, 32, 72), louvres=(60, 158), spoiler=None, rear_deck=(2, 18), diffuser=True,
+        engine_stock="vents", vents_x=L - 42, scoop=(118, 176, 9.0), tail_cap="Satin", louvres=(60, 158), spoiler=None, rear_deck=(2, 18), diffuser=True,
         exhausts=((-7, 4.8), (7, 4.8)), caliper="#3a3c40",
+    ),
+    # GUST, from a 1987-93 Fox-body Mustang 5.0 hatchback. Recognized by: the upright, boxy eighties shape; flush square headlamps beside a slot of a grille; the hatch's long
+    # sloping rear glass; black lower cladding; louvred tail lamps; a hood bulge over the V8. Front engine, rear drive. Roof 132, sill 14, 15-inch wheels, a turbine-style rim.
+    "gust": dict(
+        id="gust", kind="muscle", layout="front", engine="big", paint="#e4e2dc", wheel_color="#a9adb2",
+        top=[(0, 62), (3, 92), (25, 97), (45, 100), (110, 118), (170, 131), (250, 132), (268, 124), (300, 97), (380, 92), (440, 88), (450, 82)],
+        belt=[(0, 92), (60, 95), (170, 92), (300, 90), (440, 86), (450, 82)],
+        bottom=[(0, 28), (14, 17), (60, 14), (400, 14), (436, 18), (450, 26)],
+        width=[(0, 0.92), (12, 0.97), (95, 0.99), (160, 0.98), (250, 0.975), (360, 0.985), (440, 0.95), (450, 0.9)],
+        glass=(45, 170, 250, 300), side_glass=(150, 292), tumble=0.82, crown=3.0, waist=0.5, char=0.55,
+        wheels=(95, 362), wheel_r=31, tire_w=23, rim_share=0.55, arch_gap=3.5, track=0.97, dish=3.0, spokes=5, spoke_w=0.26, lugs=4,
+        doors=[175, 296], hood_gap=308, deck_gap=40,
+        face=dict(grille=(54, 60), grille_w=0.5, head="rect", rects=[(0.42, 0.86, 64, 75)], bars=1),
+        tail=dict(kind="blocks", z=80, h=14, y=(0.35, 0.9), louvres=3),
+        bumper="split", rocker="Satin", mirror_mat="Satin", mirror_shape="wedge", mirror_r=3.0, handle_mat="Satin", fuel=(40, 78, -1),
+        engine_stock="cowl", cowl=(322, 400, 2.5), cowl_mouth=False, spoiler="lip", rear_deck=(2, 14),
+        exhausts=((-40, 3.2), (40, 3.2)), caliper="#2a2b2e", motor="v8", engine_x=372, engine_z=40,
+    ),
+    # SQUALL, from a 1987 Buick Grand National. Recognized by: the formal, square coupe roof with an upright rear window; all black; quad square headlamps either side of a
+    # grille of vertical bars; a power bulge on the hood; a turbocharged V6 from the factory. Front engine, rear drive. Roof 136, sill 15, 16-inch mesh-look wheels.
+    "squall": dict(
+        id="squall", kind="coupe", layout="front", engine="small", paint="#141518", metallic=True, wheel_color="#c9ccd0", stock_ind="turbo",
+        top=[(0, 72), (3, 92), (60, 96), (105, 97), (120, 104), (150, 134), (250, 136), (268, 128), (300, 99), (380, 96), (440, 93), (450, 86)],
+        belt=[(0, 94), (80, 96), (200, 94), (300, 93), (440, 90), (450, 86)],
+        bottom=[(0, 32), (14, 18), (60, 15), (400, 15), (436, 19), (450, 28)],
+        width=[(0, 0.93), (12, 0.97), (90, 0.98), (200, 0.975), (360, 0.98), (440, 0.95), (450, 0.91)],
+        glass=(108, 150, 252, 300), side_glass=(132, 292), tumble=0.86, crown=2.5, waist=0.5, char=0.5,
+        wheels=(90, 360), wheel_r=33, tire_w=24, rim_share=0.58, arch_gap=3.5, track=0.97, dish=2.5, spokes=14, spoke_w=0.07, lugs=5,
+        doors=[158, 296], hood_gap=306, deck_gap=104,
+        face=dict(grille=(54, 78), grille_w=0.34, head="rect", rects=[(0.42, 0.62, 64, 73), (0.64, 0.86, 64, 73)], bars=0,
+                  vbars=(-0.85, -0.6, -0.35, -0.1, 0.1, 0.35, 0.6, 0.85), grille_frame="Chrome"),
+        tail=dict(kind="blocks", z=78, h=12, y=(0.2, 0.92), louvres=2),
+        bumper="split", mirror_shape="wedge", mirror_r=3.0, handle_mat="Satin", fuel=(36, 80, -1),
+        engine_stock="cowl", cowl=(330, 410, 3.0), cowl_mouth=False, cowl_w=20, spoiler=None, rear_deck=(2, 14),
+        exhausts=((-38, 3.0), (38, 3.0)), caliper="#2a2b2e", motor="v6", engine_x=378, engine_z=40,
+    ),
+    # DOWNBURST, from a 1963 Corvette Sting Ray split-window coupe. Recognized by: the long, pointed nose with its lamps hidden under pop-up doors; the fastback with its rear
+    # window split by a spine; the sharp crease round the body's middle; the vents behind the front wheels; four round tail lamps; chrome blades at the corners; hubcaps.
+    # Front engine, rear drive. Roof 124, sill 13, 15-inch wheels.
+    "downburst": dict(
+        id="downburst", kind="sports", layout="front", engine="big", paint="#8ea3b6", metallic=True, wheel_color="#a9adb2",
+        top=[(0, 60), (3, 80), (20, 86), (50, 90), (90, 98), (150, 118), (190, 124), (225, 123), (245, 114), (280, 90), (380, 84), (428, 76), (444, 66), (450, 58)],
+        belt=[(0, 80), (60, 85), (150, 84), (280, 84), (440, 74), (450, 66)],
+        bottom=[(0, 26), (14, 16), (60, 13), (400, 13), (436, 17), (450, 30)],
+        width=[(0, 0.86), (20, 0.95), (88, 0.99), (170, 0.95), (260, 0.94), (352, 0.99), (430, 0.9), (450, 0.78)],
+        glass=(80, 190, 226, 280), side_glass=(160, 272), tumble=0.78, crown=3.0, waist=0.5, char=0.56, scallop=0.965, split=True,
+        wheels=(88, 352), wheel_r=31, tire_w=22, rim_share=0.58, arch_gap=3.5, track=0.97, dish=2.0, spokes=6, spoke_w=0.12, lugs=5, hubcap=True,
+        doors=[165, 278], hood_gap=284, deck_gap=60,
+        face=dict(grille=(24, 34), grille_w=0.62, head="popup", head_x=(L - 50, L - 22), head_y0=0.42, head_y1=0.78, head_z=60, bars=2, grille_frame="Chrome"),
+        tail=dict(kind="round", z=66, r=5.2, y=(0.52, 0.75)),
+        bumper="corners", gills=(318, 2), mirror_mat="Chrome", mirror_r=3.0,
+        engine_stock="vents", spoiler=None, rear_deck=(2, 14),
+        exhausts=((-30, 2.8), (30, 2.8)), caliper="#2a2b2e", motor="v8", engine_x=372, engine_z=36,
+    ),
+    # DERECHO, from a Shelby Cobra 427 roadster. Recognized by: no roof, a low windscreen in a chrome frame and the cockpit open behind it; huge hips over the rear wheels and a
+    # pinched waist; the oval mouth with round lamps above it; side exhausts along the sills; a forward-facing hood scoop; knock-off wheels; Le Mans stripes. Front engine set
+    # back behind the front axle, rear drive. Screen top 112, sill 12.
+    "derecho": dict(
+        id="derecho", kind="roadster", layout="front", engine="big", paint="#1c3557", stripes=True, stripe_color="#eae8e2", wheel_color="#b8bcc0",
+        top=[(0, 58), (4, 76), (40, 84), (100, 88), (150, 86), (250, 86), (270, 84), (345, 84), (420, 78), (445, 70), (450, 64)],
+        belt=[(0, 72), (100, 82), (200, 79), (345, 80), (450, 62)],
+        bottom=[(0, 26), (14, 15), (60, 12), (400, 12), (436, 15), (450, 24)],
+        width=[(0, 0.86), (30, 0.95), (100, 1.0), (165, 0.87), (230, 0.87), (345, 1.0), (420, 0.92), (450, 0.78)],
+        glass=(150, 150, 250, 250), side_glass=(0, 0), tumble=0.8, crown=3.0, waist=0.5, char=0.58, open=(152, 250), screen_h=33,
+        wheels=(100, 345), wheel_r=30, tire_w=26, rim_share=0.6, arch_gap=3.5, track=0.97, dish=3.0, spokes=6, spoke_w=0.12, lugs=0, spinner=True,
+        doors=[160, 245], hood_gap=262, deck_gap=120,
+        face=dict(grille=(30, 52), grille_w=0.42, head="round", head_z=66, head_r=7.0, head_y=(0.72,), bars=3, grille_frame="Chrome"),
+        tail=dict(kind="round", z=62, r=4.5, y=(0.55, 0.72)),
+        bumper="chrome", side_pipes=(140, 305), mirror_mat="Chrome", mirror_r=3.0, mirror_back=-4,
+        engine_stock="cowl", cowl=(300, 362, 4.0), cowl_front=True, cowl_w=14, spoiler=None, rear_deck=(2, 14),
+        exhausts=(), caliper="#2a2b2e", motor="v8", engine_x=318, engine_z=36,
+    ),
+    # HAILSTONE, from a Dodge Challenger SRT Hellcat. Recognized by: the long, square modern-retro body; four round lamps with lit rings sunk in a full-width grille; a
+    # forward-facing scoop on the hood; a full-width tail lamp bar; big dark wheels. A supercharged V8 from the factory. Front engine, rear drive. Roof 143, sill 14, 20-inch wheels.
+    "hailstone": dict(
+        id="hailstone", kind="modern_muscle", layout="front", engine="big", paint="#3e2457", metallic=True, wheel_color="#2b2c2f", stock_ind="blower",
+        top=[(0, 74), (3, 98), (40, 102), (98, 103), (112, 108), (150, 140), (250, 143), (272, 134), (302, 104), (380, 100), (440, 98), (450, 92)],
+        belt=[(0, 100), (80, 102), (200, 100), (300, 99), (440, 97), (450, 92)],
+        bottom=[(0, 32), (14, 18), (60, 14), (400, 14), (436, 18), (450, 28)],
+        width=[(0, 0.94), (12, 0.98), (88, 1.0), (180, 0.985), (260, 0.98), (368, 1.0), (440, 0.97), (450, 0.93)],
+        glass=(112, 150, 250, 302), side_glass=(132, 294), tumble=0.84, crown=3.5, waist=0.5, char=0.52,
+        wheels=(88, 368), wheel_r=35, tire_w=26, rim_share=0.66, arch_gap=3.5, track=0.97, dish=2.0, spokes=10, spoke_w=0.1, lugs=5,
+        doors=[160, 298], hood_gap=308, deck_gap=100,
+        face=dict(grille=(66, 92), grille_w=0.94, head="round", head_z=80, head_r=6.0, head_y=(0.66, 0.84), halo=True, bars=5, vbars=(-0.6, -0.3, 0, 0.3, 0.6)),
+        tail=dict(kind="bar", z=86, h=9, y=0.92),
+        bumper="split", mirror_shape="wedge", mirror_r=3.2, handle_mat="Satin", fuel=(60, 96, 1),
+        engine_stock="cowl", cowl=(330, 400, 3.5), cowl_front=True, cowl_w=12, spoiler="lip", rear_deck=(2, 14),
+        exhausts=((-42, 4.2), (42, 4.2)), caliper="#c8241f", motor="v8", engine_x=372, engine_z=44,
+    ),
+    # THUNDERHEAD, from a 1996 Dodge Viper GTS. Recognized by: a very long, low hood and the cab set far back; the double-bubble roof; gills behind the front wheels; vents in
+    # the hood; lamps set into the fenders' tops; an oval mouth; a ducktail; wide three-spoke wheels. A V10 set behind the front axle, rear drive. Roof 121, sill 12, 18-inch wheels.
+    "thunderhead": dict(
+        id="thunderhead", kind="sports", layout="front", engine="big", paint="#a51c1f", wheel_color="#b8bcc1",
+        top=[(0, 72), (4, 90), (30, 94), (70, 96), (100, 100), (150, 117), (190, 122), (225, 121), (245, 113), (290, 86), (360, 80), (420, 73), (442, 64), (450, 55)],
+        belt=[(0, 90), (60, 92), (150, 88), (290, 82), (420, 72), (450, 58)],
+        bottom=[(0, 24), (14, 14), (60, 12), (400, 12), (436, 16), (450, 27)],
+        width=[(0, 0.92), (20, 0.98), (82, 1.0), (160, 0.94), (260, 0.95), (350, 1.0), (430, 0.92), (450, 0.8)],
+        glass=(100, 150, 226, 290), side_glass=(140, 282), tumble=0.76, crown=3.0, waist=0.5, char=0.5, bubble=1.8,
+        wheels=(82, 350), wheel_r=33, tire_w=30, rim_share=0.64, arch_gap=3.5, track=0.97, dish=3.0, spokes=3, spoke_w=0.32, lugs=6,
+        doors=[158, 284], hood_gap=296, deck_gap=92,
+        face=dict(grille=(22, 40), grille_w=0.5, head="band", head_z=56, head_x=(L - 34, L - 8), bars=3),
+        tail=dict(kind="blocks", z=80, h=8, y=(0.55, 0.88)),
+        bumper="split", gills=(312, 3), mirror_shape="wedge", mirror_r=3.0,
+        engine_stock="vents", spoiler="ducktail", rear_deck=(2, 14),
+        exhausts=((-10, 3.6), (10, 3.6)), caliper="#3a3c40", motor="v10", engine_x=340, engine_z=34,
     ),
 }
 
@@ -801,6 +1022,8 @@ def measure(c, objs, drop):
     tris = sum(len(p.vertices) - 2 for ob in objs for p in ob.data.polygons)
     xd = (c["doors"][0] + c["doors"][1]) / 2
     roof = max(curve(c["top"], x) for x in range(0, 451, 2)) - drop
+    if c.get("open"):
+        roof = curve(c["belt"], c["open"][1]) - drop + c.get("screen_h", 30)
     shoulder = curve(c["belt"], xd) - drop
     sill = curve(c["bottom"], xd) - drop
     return {"tris": tris, "tire_d": 2 * c["wheel_r"], "shoulder": round(shoulder, 1), "roof": round(roof, 1), "ride": round(sill, 1),
@@ -864,6 +1087,8 @@ def render(c, name):
     shots = (("", (9.6, -8.0, 1.45), 80), ("-side", (0.0, -13.5, 0.85), 85), ("-rear", (-9.4, -7.6, 1.9), 80))
     if name == "race":
         shots = (("", (9.6, -8.0, 1.45), 80), ("-rear", (-9.4, -7.6, 1.9), 80))
+        if os.environ.get("SHOTS") == "light":
+            shots = shots[:1]
     for suffix, at, lens in shots:
         shoot(cam, co, f"{OUT}/{c['id']}-{name}{suffix}.png", at, car, lens)
 
@@ -905,12 +1130,18 @@ def main():
                 m = measure(c, objs, drop)
                 out[f"{cid}-{name}"] = m
                 print(cid, name, json.dumps(m))
-            render(c, name)
+            if not (os.environ.get("SHOTS") == "light" and name == "bay-race"):
+                render(c, name)
     if not ONLY or "engines" in ONLY:
         lineup()
     if out:
+        old = {}
+        if os.path.exists(f"{OUT}/measure.json"):
+            with open(f"{OUT}/measure.json") as f:
+                old = json.load(f)
+        old.update(out)
         with open(f"{OUT}/measure.json", "w") as f:
-            json.dump(out, f, indent=1)
+            json.dump(dict(sorted(old.items())), f, indent=1)
 
 
 if __name__ == "__main__":
