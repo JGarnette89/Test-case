@@ -1,6 +1,6 @@
 {
  "albula-race": {
-  "tris": 8264,
+  "tris": 8444,
   "tire_d": 64,
   "shoulder": 91.4,
   "roof": 139.5,
@@ -12,11 +12,11 @@
   "kind": "sedan",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 78,
+  "dash_to_axle": 78.0,
   "dash_share": 0.288
  },
  "albula-stock": {
-  "tris": 7644,
+  "tris": 7824,
   "tire_d": 64,
   "shoulder": 92.9,
   "roof": 141.0,
@@ -28,11 +28,11 @@
   "kind": "sedan",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 78,
+  "dash_to_axle": 78.0,
   "dash_share": 0.288
  },
  "barbary-race": {
-  "tris": 8544,
+  "tris": 8696,
   "tire_d": 66,
   "shoulder": 82.2,
   "roof": 126.3,
@@ -44,11 +44,11 @@
   "kind": "sports",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 74,
+  "dash_to_axle": 74.0,
   "dash_share": 0.291
  },
  "barbary-stock": {
-  "tris": 7810,
+  "tris": 7962,
   "tire_d": 66,
   "shoulder": 83.7,
   "roof": 127.8,
@@ -60,11 +60,11 @@
   "kind": "sports",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 74,
+  "dash_to_axle": 74.0,
   "dash_share": 0.291
  },
  "bernina-race": {
-  "tris": 7952,
+  "tris": 8016,
   "tire_d": 66,
   "shoulder": 77.9,
   "roof": 113.1,
@@ -76,11 +76,11 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 48,
+  "dash_to_axle": 45.8,
   "dash_share": 0.168
  },
  "bernina-stock": {
-  "tris": 7426,
+  "tris": 7490,
   "tire_d": 66,
   "shoulder": 79.4,
   "roof": 114.6,
@@ -92,11 +92,11 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 48,
+  "dash_to_axle": 45.8,
   "dash_share": 0.168
  },
  "derecho-race": {
-  "tris": 8772,
+  "tris": 8656,
   "tire_d": 60,
   "shoulder": 77.5,
   "roof": 111.3,
@@ -108,11 +108,11 @@
   "kind": "roadster",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 95,
+  "dash_to_axle": 88.8,
   "dash_share": 0.388
  },
  "derecho-stock": {
-  "tris": 8012,
+  "tris": 7896,
   "tire_d": 60,
   "shoulder": 79.0,
   "roof": 112.8,
@@ -124,11 +124,11 @@
   "kind": "roadster",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 95,
+  "dash_to_axle": 88.8,
   "dash_share": 0.388
  },
  "downburst-race": {
-  "tris": 8932,
+  "tris": 8984,
   "tire_d": 62,
   "shoulder": 83.1,
   "roof": 123.0,
@@ -140,11 +140,11 @@
   "kind": "sports",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 72,
+  "dash_to_axle": 67.9,
   "dash_share": 0.273
  },
  "downburst-stock": {
-  "tris": 8420,
+  "tris": 8472,
   "tire_d": 62,
   "shoulder": 84.6,
   "roof": 124.5,
@@ -156,11 +156,11 @@
   "kind": "sports",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 72,
+  "dash_to_axle": 67.9,
   "dash_share": 0.273
  },
  "furka-race": {
-  "tris": 8320,
+  "tris": 8256,
   "tire_d": 64,
   "shoulder": 83.4,
   "roof": 126.9,
@@ -172,11 +172,11 @@
   "kind": "sports",
   "layout": "rear",
   "drive": "rwd",
-  "dash_to_axle": 63,
+  "dash_to_axle": 60.1,
   "dash_share": 0.261
  },
  "furka-stock": {
-  "tris": 7752,
+  "tris": 7688,
   "tire_d": 64,
   "shoulder": 84.9,
   "roof": 128.4,
@@ -188,11 +188,11 @@
   "kind": "sports",
   "layout": "rear",
   "drive": "rwd",
-  "dash_to_axle": 63,
+  "dash_to_axle": 60.1,
   "dash_share": 0.261
  },
  "gale-race": {
-  "tris": 8464,
+  "tris": 8484,
   "tire_d": 64,
   "shoulder": 87.0,
   "roof": 129.5,
@@ -204,11 +204,11 @@
   "kind": "muscle",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 70,
+  "dash_to_axle": 70.0,
   "dash_share": 0.255
  },
  "gale-stock": {
-  "tris": 7876,
+  "tris": 7896,
   "tire_d": 64,
   "shoulder": 88.5,
   "roof": 131.0,
@@ -220,11 +220,11 @@
   "kind": "muscle",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 70,
+  "dash_to_axle": 70.0,
   "dash_share": 0.255
  },
  "gavia-race": {
-  "tris": 8096,
+  "tris": 7836,
   "tire_d": 64,
   "shoulder": 75.3,
   "roof": 108.0,
@@ -236,11 +236,11 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 43,
+  "dash_to_axle": 40.1,
   "dash_share": 0.162
  },
  "gavia-stock": {
-  "tris": 7864,
+  "tris": 7604,
   "tire_d": 64,
   "shoulder": 76.8,
   "roof": 109.5,
@@ -252,11 +252,11 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 43,
+  "dash_to_axle": 40.1,
   "dash_share": 0.162
  },
  "grimsel-race": {
-  "tris": 8292,
+  "tris": 8312,
   "tire_d": 66,
   "shoulder": 93.0,
   "roof": 143.3,
@@ -268,11 +268,11 @@
   "kind": "hatch",
   "layout": "front",
   "drive": "fwd",
-  "dash_to_axle": 38,
+  "dash_to_axle": 38.0,
   "dash_share": 0.148
  },
  "grimsel-stock": {
-  "tris": 7522,
+  "tris": 7542,
   "tire_d": 66,
   "shoulder": 94.5,
   "roof": 144.8,
@@ -284,11 +284,11 @@
   "kind": "hatch",
   "layout": "front",
   "drive": "fwd",
-  "dash_to_axle": 38,
+  "dash_to_axle": 38.0,
   "dash_share": 0.148
  },
  "gust-race": {
-  "tris": 7736,
+  "tris": 8160,
   "tire_d": 62,
   "shoulder": 89.6,
   "roof": 131.3,
@@ -300,11 +300,11 @@
   "kind": "muscle",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 62,
+  "dash_to_axle": 59.2,
   "dash_share": 0.232
  },
  "gust-stock": {
-  "tris": 7136,
+  "tris": 7560,
   "tire_d": 62,
   "shoulder": 91.1,
   "roof": 132.8,
@@ -316,11 +316,11 @@
   "kind": "muscle",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 62,
+  "dash_to_axle": 59.2,
   "dash_share": 0.232
  },
  "gyrfalcon-race": {
-  "tris": 8220,
+  "tris": 8304,
   "tire_d": 64,
   "shoulder": 80.1,
   "roof": 115.8,
@@ -332,11 +332,11 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 42,
+  "dash_to_axle": 42.0,
   "dash_share": 0.166
  },
  "gyrfalcon-stock": {
-  "tris": 7808,
+  "tris": 7892,
   "tire_d": 64,
   "shoulder": 81.6,
   "roof": 117.3,
@@ -348,11 +348,11 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 42,
+  "dash_to_axle": 42.0,
   "dash_share": 0.166
  },
  "hailstone-race": {
-  "tris": 8816,
+  "tris": 8876,
   "tire_d": 70,
   "shoulder": 98.2,
   "roof": 142.6,
@@ -364,11 +364,11 @@
   "kind": "modern_muscle",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 66,
+  "dash_to_axle": 66.0,
   "dash_share": 0.236
  },
  "hailstone-stock": {
-  "tris": 8228,
+  "tris": 8288,
   "tire_d": 70,
   "shoulder": 99.7,
   "roof": 144.1,
@@ -380,11 +380,11 @@
   "kind": "modern_muscle",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 66,
+  "dash_to_axle": 66.0,
   "dash_share": 0.236
  },
  "hobby-race": {
-  "tris": 8296,
+  "tris": 8252,
   "tire_d": 58,
   "shoulder": 78.5,
   "roof": 112.9,
@@ -396,11 +396,11 @@
   "kind": "roadster",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 84,
+  "dash_to_axle": 84.0,
   "dash_share": 0.367
  },
  "hobby-stock": {
-  "tris": 7510,
+  "tris": 7466,
   "tire_d": 58,
   "shoulder": 80.0,
   "roof": 114.4,
@@ -412,7 +412,7 @@
   "kind": "roadster",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 84,
+  "dash_to_axle": 84.0,
   "dash_share": 0.367
  },
  "iseran-race": {
@@ -428,7 +428,7 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 44,
+  "dash_to_axle": 42.6,
   "dash_share": 0.174
  },
  "iseran-stock": {
@@ -444,11 +444,11 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 44,
+  "dash_to_axle": 42.6,
   "dash_share": 0.174
  },
  "julier-race": {
-  "tris": 8860,
+  "tris": 8768,
   "tire_d": 64,
   "shoulder": 87.6,
   "roof": 134.6,
@@ -460,11 +460,11 @@
   "kind": "sedan",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 69,
+  "dash_to_axle": 69.0,
   "dash_share": 0.263
  },
  "julier-stock": {
-  "tris": 8204,
+  "tris": 8112,
   "tire_d": 64,
   "shoulder": 89.1,
   "roof": 136.1,
@@ -476,11 +476,11 @@
   "kind": "sedan",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 69,
+  "dash_to_axle": 69.0,
   "dash_share": 0.263
  },
  "kestrel-race": {
-  "tris": 8272,
+  "tris": 8256,
   "tire_d": 60,
   "shoulder": 84.6,
   "roof": 132.5,
@@ -492,11 +492,11 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 56,
+  "dash_to_axle": 56.0,
   "dash_share": 0.233
  },
  "kestrel-stock": {
-  "tris": 7502,
+  "tris": 7486,
   "tire_d": 60,
   "shoulder": 86.1,
   "roof": 134.0,
@@ -508,43 +508,43 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 56,
+  "dash_to_axle": 56.0,
   "dash_share": 0.233
  },
  "laggar-race": {
-  "tris": 8392,
+  "tris": 8736,
   "tire_d": 64,
-  "shoulder": 78.5,
-  "roof": 123.8,
+  "shoulder": 78.4,
+  "roof": 123.9,
   "ride": 10.2,
-  "wheel_to_shoulder": 0.815,
-  "greenhouse": 0.399,
+  "wheel_to_shoulder": 0.816,
+  "greenhouse": 0.4,
   "arch_gap": 2.0,
   "tire_inset": 1.5,
   "kind": "sports",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 74,
+  "dash_to_axle": 74.0,
   "dash_share": 0.305
  },
  "laggar-stock": {
-  "tris": 7736,
+  "tris": 8080,
   "tire_d": 64,
-  "shoulder": 80.0,
-  "roof": 125.3,
+  "shoulder": 79.9,
+  "roof": 125.4,
   "ride": 11.7,
-  "wheel_to_shoulder": 0.8,
-  "greenhouse": 0.399,
+  "wheel_to_shoulder": 0.801,
+  "greenhouse": 0.4,
   "arch_gap": 3.5,
   "tire_inset": 1.5,
   "kind": "sports",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 74,
+  "dash_to_axle": 74.0,
   "dash_share": 0.305
  },
  "lanner-race": {
-  "tris": 8088,
+  "tris": 8428,
   "tire_d": 66,
   "shoulder": 88.6,
   "roof": 135.5,
@@ -556,11 +556,11 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "awd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 60.0,
   "dash_share": 0.233
  },
  "lanner-stock": {
-  "tris": 7406,
+  "tris": 7746,
   "tire_d": 66,
   "shoulder": 90.1,
   "roof": 137.0,
@@ -572,11 +572,11 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "awd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 60.0,
   "dash_share": 0.233
  },
  "merlin-race": {
-  "tris": 8520,
+  "tris": 8820,
   "tire_d": 66,
   "shoulder": 92.4,
   "roof": 143.9,
@@ -588,11 +588,11 @@
   "kind": "rally_sedan",
   "layout": "front",
   "drive": "awd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 60.0,
   "dash_share": 0.234
  },
  "merlin-stock": {
-  "tris": 7930,
+  "tris": 8230,
   "tire_d": 66,
   "shoulder": 93.9,
   "roof": 145.4,
@@ -604,11 +604,11 @@
   "kind": "rally_sedan",
   "layout": "front",
   "drive": "awd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 60.0,
   "dash_share": 0.234
  },
  "peregrine-race": {
-  "tris": 8888,
+  "tris": 8792,
   "tire_d": 66,
   "shoulder": 87.5,
   "roof": 136.5,
@@ -620,11 +620,11 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "awd",
-  "dash_to_axle": 75,
+  "dash_to_axle": 75.0,
   "dash_share": 0.287
  },
  "peregrine-stock": {
-  "tris": 8190,
+  "tris": 8094,
   "tire_d": 66,
   "shoulder": 89.0,
   "roof": 138.0,
@@ -636,11 +636,11 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "awd",
-  "dash_to_axle": 75,
+  "dash_to_axle": 75.0,
   "dash_share": 0.287
  },
  "spluga-race": {
-  "tris": 8400,
+  "tris": 8476,
   "tire_d": 64,
   "shoulder": 90.8,
   "roof": 135.1,
@@ -652,11 +652,11 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "awd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 60.0,
   "dash_share": 0.233
  },
  "spluga-stock": {
-  "tris": 7630,
+  "tris": 7706,
   "tire_d": 64,
   "shoulder": 92.3,
   "roof": 136.6,
@@ -668,11 +668,11 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "awd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 60.0,
   "dash_share": 0.233
  },
  "squall-race": {
-  "tris": 8776,
+  "tris": 8800,
   "tire_d": 66,
   "shoulder": 92.2,
   "roof": 135.9,
@@ -684,11 +684,11 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 60.0,
   "dash_share": 0.222
  },
  "squall-stock": {
-  "tris": 8096,
+  "tris": 8120,
   "tire_d": 66,
   "shoulder": 93.7,
   "roof": 137.4,
@@ -700,11 +700,11 @@
   "kind": "coupe",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 60.0,
   "dash_share": 0.222
  },
  "supercell-race": {
-  "tris": 8600,
+  "tris": 8908,
   "tire_d": 66,
   "shoulder": 81.4,
   "roof": 110.5,
@@ -716,11 +716,11 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 44,
+  "dash_to_axle": 44.0,
   "dash_share": 0.157
  },
  "supercell-stock": {
-  "tris": 8220,
+  "tris": 8528,
   "tire_d": 66,
   "shoulder": 82.9,
   "roof": 112.0,
@@ -732,11 +732,11 @@
   "kind": "supercar",
   "layout": "mid",
   "drive": "rwd",
-  "dash_to_axle": 44,
+  "dash_to_axle": 44.0,
   "dash_share": 0.157
  },
  "thunderhead-race": {
-  "tris": 7848,
+  "tris": 7932,
   "tire_d": 66,
   "shoulder": 83.8,
   "roof": 120.9,
@@ -748,11 +748,11 @@
   "kind": "sports",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 54.6,
   "dash_share": 0.224
  },
  "thunderhead-stock": {
-  "tris": 7352,
+  "tris": 7436,
   "tire_d": 66,
   "shoulder": 85.3,
   "roof": 122.4,
@@ -764,7 +764,7 @@
   "kind": "sports",
   "layout": "front",
   "drive": "rwd",
-  "dash_to_axle": 60,
+  "dash_to_axle": 54.6,
   "dash_share": 0.224
  }
 }

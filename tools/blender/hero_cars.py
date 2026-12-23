@@ -259,7 +259,8 @@ def stations(c):
     sides of every panel gap."""
     xr0, xr1, xf1, xf0 = c["glass"]
     xs = {0.6, 2.5, 6.0, L - 6.0, L - 2.5, L - 0.6}
-    xs |= {float(x) for x in range(14, int(L) - 13, 14)}
+    st_ = c.get("step", 15)
+    xs |= {float(x) for x in range(st_, int(L) - st_ + 1, st_)}                 # every 15 cm (14 before the rebuild's bumpers and frames needed the triangles)
     for xw in c["wheels"]:
         E = arch_ext(c)
         corners = arch_corners(c)
@@ -454,7 +455,7 @@ def body(c, drop, bay=None, split=False):
             elif band == 8 and side:
                 sail = gm < 0.75 and xm > (xr1 + xf1) / 2                 # the mirror's sail: a shallow pane here would lie nearly flat and catch the sky as a white sliver
                 mi = satin if (sail or (c.get("b_pillar") and abs(xm - c["b_pillar"]) < 4)) else glass
-            elif band >= 9 and gm > 0.04 and (xf1 < xm < xf0 or xr0 < xm < xr1) and not (band == 9 and gm > 0.8):
+            elif band >= 9 and gm > 0.04 and (xf1 < xm < xf0 or xr0 < xm < xr1):
                 mi = paint if (c.get("split") and band == 12 and xr0 < xm < xr1) else glass   # the screen runs down to the hood's edge: no painted bar across the driver's view
             elif at_gap and not door_gap and band >= 7 and gm < 0.4:
                 mi = gap
@@ -728,7 +729,7 @@ def fascia(M, c, drop):
         zs = [(z0, bev), (z0 + bev, 0.0), (z1 - bev, 0.0), (z1, bev)] if bev else [(z0, 0.0), (z1, 0.0)]
         for z, inset in zs:
             zz = z - drop
-            xf = L + out - inset - lean * (z - z0) / max(1.0, z1 - z0)
+            xf = L + out - inset - lean * (z1 - z) / max(1.0, z1 - z0)          # the foot set back: the face looks down and holds a shadow
             xb = L - wrap
             hb, hf = body_hw(c, xb, zz, drop) + 0.35, body_hw(c, L - 1.5, zz, drop) + 0.35 - inset * 0.6
             if y_in is None:
@@ -751,24 +752,22 @@ def fascia(M, c, drop):
             # an opening in the bumper's face (y0 0: one across the middle; else a pair, one each side), a lip round it standing a little proud, bars across it
             y0, y1, z0, z1 = it[:4]
             nb_ = it[4] if len(it) > 4 else 0
-            xf = L + b.get("out", 4) - b.get("lean", 0) * ((z0 + z1) / 2 - b["z"][0]) / max(1.0, b["z"][1] - b["z"][0])
+            xf = L + b.get("out", 4) - b.get("lean", 0) * (b["z"][1] - (z0 + z1) / 2) / max(1.0, b["z"][1] - b["z"][0])
             for ya_, yb_ in ([(-y1, y1)] if y0 == 0 else [(y0, y1), (-y1, -y0)]):
                 box(M, "Gap", xf - 0.4, xf + 0.15, ya_, yb_, z0 - drop, z1 - drop)
                 fm_ = b.get("intake_frame", "Satin")
                 box(M, fm_, xf - 0.3, xf + 0.9, ya_ - 1.0, yb_ + 1.0, z1 - drop, z1 - drop + 1.0)
                 box(M, fm_, xf - 0.3, xf + 0.9, ya_ - 1.0, yb_ + 1.0, z0 - drop - 1.0, z0 - drop)
-                box(M, fm_, xf - 0.3, xf + 0.9, ya_ - 1.0, ya_, z0 - drop, z1 - drop)
-                box(M, fm_, xf - 0.3, xf + 0.9, yb_, yb_ + 1.0, z0 - drop, z1 - drop)
                 for k in range(nb_):
                     zz = z0 + (z1 - z0) * (k + 1) / (nb_ + 1) - drop
                     box(M, "Satin", xf - 0.3, xf + 0.4, ya_, yb_, zz - 0.4, zz + 0.4)
         for fy, fz, fr in b.get("fogs", ()):
-            xf = L + b.get("out", 4) - b.get("lean", 0) * (fz - b["z"][0]) / max(1.0, b["z"][1] - b["z"][0])
+            xf = L + b.get("out", 4) - b.get("lean", 0) * (b["z"][1] - fz) / max(1.0, b["z"][1] - b["z"][0])
             for s_ in (1, -1):
-                tube_x(M, "Satin", xf - 0.5, xf + 0.6, s_ * fy, fz - drop, fr + 1.0, seg=12, cap0=False, cap1=False)
-                tube_x(M, "Lens", xf - 0.3, xf + 0.4, s_ * fy, fz - drop, fr, seg=12, cap0=False, cap1=True)
+                tube_x(M, "Satin", xf - 0.5, xf + 0.6, s_ * fy, fz - drop, fr + 1.0, seg=8, cap0=False, cap1=False)
+                tube_x(M, "Lens", xf - 0.3, xf + 0.4, s_ * fy, fz - drop, fr, seg=8, cap0=False, cap1=True)
         for ty, tz, th, tw_ in b.get("turns", ()):
-            xf = L + b.get("out", 4) - b.get("lean", 0) * (tz - b["z"][0]) / max(1.0, b["z"][1] - b["z"][0])
+            xf = L + b.get("out", 4) - b.get("lean", 0) * (b["z"][1] - tz) / max(1.0, b["z"][1] - b["z"][0])
             for s_ in (1, -1):
                 box(M, "Amber", xf - 0.4, xf + 0.5, *sorted((s_ * ty, s_ * (ty + tw_))), tz - drop - th / 2, tz - drop + th / 2)
     for pc in F.get("pieces", ()):
@@ -781,15 +780,17 @@ def fascia(M, c, drop):
         for s_ in (1, -1):
             rows = piece(lp["z"][0], lp["z"][1], lp.get("out", 1.5), lp.get("wrap", 12), lp.get("cx", 6), lp.get("cy", 3), lp.get("bevel", 0.8), y_in=lp["y_in"])
             rows = [(z, [(x, s_ * y) for x, y in pts]) for z, pts in rows]
-            zloft(M, rows, lambda e, j: lp.get("lens", "LampGlass") if e in (1, 2, 3) else lp.get("housing", "Satin"))
+            zloft(M, rows, lambda e, j: (lp.get("face", "Head") if e == 1 and 0 < j < len(rows) - 2 else lp.get("lens", "LampGlass")) if e in (1, 2, 3) else lp.get("housing", "Satin"))   # the lit face between the bevels
             zc = (lp["z"][0] + lp["z"][1]) / 2 - drop
             hf = body_hw(c, L - 1.5, zc, drop)
             for k, (fy, fr) in enumerate(lp.get("pods", ())):
                 tube_x(M, "Reflector", L + lp.get("out", 1.5) - 3.2, L + lp.get("out", 1.5) - 0.7, s_ * fy * hf, zc, fr, seg=12, cap0=False, cap1=True)
-                tube_x(M, "Head", L + lp.get("out", 1.5) - 0.9, L + lp.get("out", 1.5) - 0.5, s_ * fy * hf, zc, fr * 0.45, seg=10)
             if lp.get("amber"):
                 ya = lp["amber"]
                 box(M, "Amber", L + lp.get("out", 1.5) - lp.get("cx", 6) - 1.0, L + lp.get("out", 1.5) - 0.8, *sorted((s_ * (hf - lp.get("cy", 3) - 0.3), s_ * (hf - lp.get("cy", 3) - ya))), lp["z"][0] - drop + 1.0, lp["z"][1] - drop - 1.0)
+    for ty, tz, th, tw_ in F.get("turns_body", ()):
+        for s_ in (1, -1):
+            box(M, "Amber", L - 0.3, L + 0.5, *sorted((s_ * ty, s_ * (ty + tw_))), tz - drop - th / 2, tz - drop + th / 2)
     nz = F.get("nose_line")
     if nz:
         # the hood's shut line across the nose, and the edge of the panel under it standing a little proud
@@ -832,7 +833,7 @@ def details(c, drop):
         fb = c["fascia"].get("bumper")
         if fb and fb.get("plate", True):
             pzf = fb.get("plate_z", (fb["z"][0] + fb["z"][1]) / 2)
-            xfp = L + fb.get("out", 4) - fb.get("lean", 0) * (pzf - fb["z"][0]) / max(1.0, fb["z"][1] - fb["z"][0])
+            xfp = L + fb.get("out", 4) - fb.get("lean", 0) * (fb["z"][1] - pzf) / max(1.0, fb["z"][1] - fb["z"][0])
             box(M, "Satin", xfp - 0.3, xfp + 0.5, -15, 15, pzf - drop - 6, pzf - drop + 6)
     if c.get("bumper") == "chrome":
         if not c.get("fascia"):
@@ -953,10 +954,20 @@ def details(c, drop):
         xfu, zfu, sfu = c["fuel"]
         wf = HWC * curve(c["width"], xfu) * 0.99
         box(M, "Gap", xfu - 4, xfu + 4, min(sfu * (wf - 0.1), sfu * (wf + 0.25)), max(sfu * (wf - 0.1), sfu * (wf + 0.25)), zfu - drop - 4, zfu - drop + 4)
+    # THE A-PILLARS (Jay, 23 December: nothing may cross the driver's view): one thin straight post each side along the screen's edge, from the hood to the roof
+    pr_ = c.get("pillar_r", 1.6)
+    for s in ((1, -1) if not c.get("open") else ()):
+        pts_ = []
+        for k in range(4):
+            xx = xf0 - 1.0 - (xf0 - xf1 - 1.0) * k / 3
+            p, _ = section(c, xx, drop)
+            pts_.append(Vector((xx, s * (p[9][0] + 0.1), p[9][1] + 0.1)))
+        for a_, b_ in zip(pts_, pts_[1:]):
+            tube(M, c.get("pillar_mat", "Paint"), tuple(a_), tuple(b_), pr_, seg=4, caps=False)      # laid along the screen's edge, so it sits on it
     if c.get("dlo"):
         # the side windows' own frame: a thin trim along the glass's top edge and down its ends (chrome on the old cars, black on the newer)
         sg0, sg1 = c["side_glass"]
-        xs_ = [sg0 + (sg1 - sg0) * k / 24 for k in range(25)]
+        xs_ = [sg0 + (sg1 - sg0) * k / 12 for k in range(13)]
         rows = []
         for xx in xs_:
             p, gg = section(c, xx, drop)
@@ -1373,6 +1384,9 @@ from hero_europe import EUROPE
 from hero_asia import ASIA
 CARS.update(EUROPE)
 CARS.update(ASIA)
+from hero_rebuild import REBUILD
+for _k, _f in REBUILD.items():
+    _f(CARS[_k])
 
 
 def clear():
@@ -1445,7 +1459,7 @@ def stage(fl="#5d6066"):
     sc.camera = co
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
-    sc.cycles.samples = 64
+    sc.cycles.samples = int(os.environ.get("SAMPLES", 64))
     sc.view_settings.view_transform = "AgX"
     sc.render.resolution_x, sc.render.resolution_y = 1400, 860
     return cam, co

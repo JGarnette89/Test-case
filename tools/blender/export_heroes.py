@@ -204,7 +204,7 @@ def build_one(gid, hid):
     belt = H.curve(c["belt"], (xr1 + xf1) / 2) / 100
     roof = max(H.curve(c["top"], x) for x in range(0, 451, 2)) / 100
     whole["size"] = [4.5, round(max(zs), 3), 1.8]
-    whole["length"] = round(H.L / 100, 3)          # drawn length: a small car is drawn shorter than the sim's 4.5 m, centred in it
+    whole["length"] = round(c.get("drawn_length", H.L) / 100, 3)          # drawn length, bumper included: a small car is drawn shorter than the sim's 4.5 m, centred in it
     whole["head"], whole["tail"] = head, tail
     whole["sill"] = round(sill, 3)
     whole["cabin"] = [round((xr1 - H.L / 2) / 100, 3), round((xf1 - H.L / 2) / 100, 3), round(belt, 3), round(roof if not c.get("open") else belt, 3)]
