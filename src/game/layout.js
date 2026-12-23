@@ -33,8 +33,16 @@ export const speedSpot = (size) => (sideways(size) ? { x: 12, y: 58, panel: true
    multiplier, the pace word under the score, the ghost's readout (or the test drive's line, which never shows with a ghost) under that, and the rival race under that.
    `top`: the score panel's top; `pop`: the chain's word; `pace`: the pace word; `gap`: the ghost's readout; `test`: the test drive's line; `race`: the rival race's line. */
 export const hudRows = (size) => (sideways(size) ? (size.mirror ? MIRROR_ROWS : { top: 8, pop: 52, pace: 58, gap: 84, gapX: null, test: 84, race: 110 }) : { top: 74, pop: 118, pace: 164, gap: 52, gapX: 12, test: 140, race: 180 });
-/* SIDEWAYS WITH THE REAR-VIEW MIRROR (game/mirror.js; `size.mirror`, set by HighwayRun each frame): the mirror takes the top row, so the score's lines move down 48 px, the same stack under it. */
-const MIRROR_ROWS = Object.freeze({ top: 56, pop: 100, pace: 106, gap: 132, gapX: null, test: 132, race: 158 });
+/* SIDEWAYS WITH THE REAR-VIEW MIRROR (game/mirror.js; `size.mirror`, set by HighwayRun each frame). The mirror takes the top row's middle. Stacked under it, the score's lines covered the road (Jay, 23 December,
+   with a screenshot: "Road totally blocked in landscape"), so they move out to the two sides (hudSides): at the left under the speed, the score panel with its wave sign under it and its multiplier to its right,
+   the chain's word under the multiplier; at the right under PAUSE, beside the throttle, the pace word, the ghost's readout (or the test drive's line) and the race, right-aligned. Nothing stands in the middle
+   under the mirror, which is kept clear of SCORE_REACH on either side (mirror.js). */
+const MIRROR_ROWS = Object.freeze({ top: 84, pop: 128, pace: 58, gap: 84, gapX: null, test: 84, race: 110 });
+/* Where the lines stand across in that case: `scoreX`, the score panel's left edge (under the speed, layout's speedSpot); `right`, the right edge of the lines at the right (the throttle cluster's, clusterRight).
+   Null in every other case: the lines are centred, as they always were. */
+/* How far the left block reaches across at most, px: 12 + the panel for "123,456" (147) + 8 + the multiplier "x3.5" (81) + 12 [M: nightraster/pixelfont.js pixelWidth, 23 December]. */
+export const SCORE_REACH = 260;
+export const hudSides = (size) => (sideways(size) && size.mirror ? { scoreX: 12, right: clusterRight(size) } : null);
 /* `gapX`: upright the ghost's readout stands left-aligned at this x, just under the LOOK toggle and above the score (Jay, 23 December: "Ahead of best ... it's overlapping with the flat out bonus indicator, it could be
    moved to" the top left, under LOOK); null, centred. It used to stand at 150, across the pace word at 164. */
 /* THE FRAME COUNTER (HighwayRun: the median and 90th percentile of the last frames): only while paused, both ways up. Sideways it sat over the road (21 December); upright its place under the LOOK toggle is the

@@ -25,7 +25,7 @@ import { withRigDrawn } from "./rigdraw.js";
 import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects, hornRect, steerGaugeRect } from "./signalbuttons.js";
-import { throttleTrack, speedSpot, hudRows, counterShown, wantsFullscreen } from "./layout.js";
+import { throttleTrack, speedSpot, hudRows, hudSides, counterShown, wantsFullscreen } from "./layout.js";
 import { mirrorShown, mirrorRect, mirrorView } from "./mirror.js";
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
@@ -332,16 +332,16 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     } else if (endless) {
       const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km`, ch = hs.chain ?? { links: 0, mult: 1 }, T = hudRows(size).top;   // T: the score's top (layout.js; 74 upright, so 78 is T + 4 as it always was)
       ctx.font = `700 18px ${FONT}`;
-      const bw = Math.min(size.w - 32, ctx.measureText(pts).width + 32), left = (size.w - bw) / 2;   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
+      const side = hudSides(size), bw = Math.min(size.w - 32, ctx.measureText(pts).width + 32), left = side ? side.scoreX : (size.w - bw) / 2, pcx = left + bw / 2;   // side: sideways with the mirror (layout.js)   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
       ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, T + 4, bw, 34, 17); ctx.fill();
-      ctx.fillStyle = AMBER; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pts, size.w / 2, T + 17);
-      ctx.font = `600 10px ${FONT}`; ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.fillText(kmText, size.w / 2, T + 30);
-      ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, left + bw + 10, T + 21);
+      ctx.fillStyle = AMBER; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pts, pcx, T + 17);
+      ctx.font = `600 10px ${FONT}`; ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.fillText(kmText, pcx, T + 30);
+      ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, side ? left + 4 : left + bw + 10, side ? T + 50 : T + 21);   // at the sides, under the pill
       /* POINTS NEED PACE (pace.js): under the pill. */
       const pw = paceWord(hs.paceNow);
-      if (pw) { ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = hs.paceNow.flat ? AMBER : "#ff6b5e"; ctx.fillText(pw, size.w / 2, hudRows(size).pace); }   // layout.js hudRows: upright 164, below the last link's word (118) and the test drive's line (140 to 155)
+      if (pw) { ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = hs.paceNow.flat ? AMBER : "#ff6b5e"; if (side) { ctx.textAlign = "right"; ctx.fillText(pw, side.right, hudRows(size).pace); } else ctx.fillText(pw, size.w / 2, hudRows(size).pace); }   // layout.js hudRows: upright 164, below the last link's word (118) and the test drive's line (140 to 155)
       if (ch.links > 0) {
-        const xr = left - 10, q = quietLeft(ch, world.t);
+        const xr = side ? left + bw + 10 + 56 : left - 10, q = quietLeft(ch, world.t);   // the multiplier's right edge: left of the pill, or at the sides to its right
         ctx.font = `700 19px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(multText(ch.mult), xr, T + 18);
         ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(xr - 56, T + 29, 56, 3);
         ctx.fillStyle = AMBER; ctx.fillRect(xr - 56 * q, T + 29, 56 * q, 3);
@@ -436,16 +436,17 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (endless && hs.limit != null && !hs.end) {
       const left = Math.max(0, Math.ceil(hs.limit - (world.t - hs.t0))), got = (hs.chain?.best ?? 1) >= TEST_MULT - 1e-9;
       ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.font = `700 15px ${FONT}`; ctx.fillStyle = got ? "#8fd694" : AMBER;
+      if (hudSides(size)) { ctx.textAlign = "right"; ctx.fillText(`TEST DRIVE ${left} s · ${got ? `${multText(TEST_MULT)} reached` : `reach ${multText(TEST_MULT)}`}`, hudSides(size).right, hudRows(size).test); } else
       ctx.fillText(`TEST DRIVE ${left} s · ${got ? `${multText(TEST_MULT)} reached` : `reach ${multText(TEST_MULT)}`}`, size.w / 2, hudRows(size).test);
     }
     /* THE GHOST'S READOUT (runghost.js gapOf): under the score and below the chain's word (which pops at 118 to 140 left of centre), ahead in green, behind in amber. */
     const gap = best && ghostShown && !hs.end && !paused ? gapOf(best, world.t - hs.t0, hs.dist) : null;   // not while paused: the frame counter takes its place upright (layout.js counterShown)
     if (gap) {
-      const GAP_Y = hudRows(size).gap, gx = hudRows(size).gapX, col = gap.kind === "ahead" ? "#8fd694" : gap.kind === "behind" ? AMBER : "rgba(230,232,236,0.9)";   // gx: upright, left-aligned there (layout.js); null, centred
-      if (nrOn) { const gw = pixelWidth(gap.text, 2) + 12, bx = gx ?? (size.w - gw) / 2; ctx.fillStyle = NR.hud.panel; ctx.fillRect(Math.round(bx), GAP_Y, Math.round(gw), 22); drawPixelText(ctx, gap.text, bx + gw / 2, GAP_Y + 4, { px: 2, colour: gap.kind === "ahead" ? NR.hud.green : gap.kind === "behind" ? NR.hud.amber : NR.hud.ink, align: "center" }); }
+      const GAP_Y = hudRows(size).gap, gside = hudSides(size), gx = hudRows(size).gapX, col = gap.kind === "ahead" ? "#8fd694" : gap.kind === "behind" ? AMBER : "rgba(230,232,236,0.9)";   // gx: upright, left-aligned there (layout.js); null, centred
+      if (nrOn) { const gw = pixelWidth(gap.text, 2) + 12, bx = gside ? gside.right - gw : gx ?? (size.w - gw) / 2; ctx.fillStyle = NR.hud.panel; ctx.fillRect(Math.round(bx), GAP_Y, Math.round(gw), 22); drawPixelText(ctx, gap.text, bx + gw / 2, GAP_Y + 4, { px: 2, colour: gap.kind === "ahead" ? NR.hud.green : gap.kind === "behind" ? NR.hud.amber : NR.hud.ink, align: "center" }); }
       else {
         ctx.font = `600 13px ${FONT}`; const gw = ctx.measureText(gap.text).width + 20;
-        const bx = gx ?? (size.w - gw) / 2;
+        const bx = gside ? gside.right - gw : gx ?? (size.w - gw) / 2;
         ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(bx, GAP_Y, gw, 22, 11); ctx.fill();
         ctx.fillStyle = col; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(gap.text, bx + gw / 2, GAP_Y + 11); ctx.textBaseline = "top";
       }
@@ -519,12 +520,12 @@ function drawRace(ctx, size, rs, view, t) {
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   if (view) {
     const ahead = view.gap > 0, m = Math.round(Math.abs(view.gap));
-    const say = `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;
+    const say = hudSides(size) ? `${ahead ? view.name.toUpperCase() : "YOU"} +${m} m · ${(view.left / 1000).toFixed(1)} km left` : `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;   // at the side, shorter, so it stays out of the road's middle
     ctx.font = `700 15px ${FONT}`;
-    const bw = ctx.measureText(say).width + 44, x = (size.w - bw) / 2;
+    const bw = ctx.measureText(say).width + 44, x = hudSides(size) ? hudSides(size).right - bw : (size.w - bw) / 2;   // sideways with the mirror, right-aligned beside the throttle (layout.js)
     ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, hudRows(size).race, bw, 26, 13); ctx.fill();
     ctx.fillStyle = colourOf(view.name); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, hudRows(size).race + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, size.w / 2 + 10, hudRows(size).race + 13);
+    ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, x + bw / 2 + 10, hudRows(size).race + 13);
   }
   const show = rs.show;
   if (!show) { ctx.textBaseline = "top"; return; }

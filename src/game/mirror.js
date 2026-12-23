@@ -13,11 +13,13 @@
    Pure, no three, no React: HighwayRun.js asks for the strip and its view, three/mirror.js draws it, and a check reads it here. Every number [invented, for Jay].
    ===================================================================== */
 import { LOOK_TOGGLE } from "./glance.js";
+import { sideways, SCORE_REACH } from "./layout.js";
 
 export const MIRROR = Object.freeze({
   y: 8, h: 44,        // px: the strip's top and height, the LOOK toggle's row
   gap: 12,            // px between the strip and the LOOK toggle and PAUSE on either side
   maxW: 240,          // px: the widest strip
+  minW: 120,          // px: the narrowest
   back: 2.6,          // m behind the car's middle: past its tail, so the player's own car is not in the glass
   up: 1.5,            // m over the road
   look: 40, aim: 1,   // m further back, and m up, the point it looks at
@@ -33,7 +35,8 @@ export const mirrorShown = (lowOn, watching) => !!lowOn && !watching;
 
 /* The strip on the screen: centred, between the LOOK toggle (glance.js, from the left margin) and PAUSE (pause.js, its mirror on the right), at most maxW wide. */
 export const mirrorRect = (size) => {
-  const room = size.w - 2 * (LOOK_TOGGLE.x + LOOK_TOGGLE.w + MIRROR.gap), w = Math.max(0, Math.min(MIRROR.maxW, room));
+  /* Sideways the score's block stands at the left of the top rows (layout.js hudSides), so the strip keeps SCORE_REACH clear on either side, narrower on a narrow phone. */
+  const room = sideways(size) ? size.w - 2 * SCORE_REACH : size.w - 2 * (LOOK_TOGGLE.x + LOOK_TOGGLE.w + MIRROR.gap), w = Math.max(MIRROR.minW, Math.min(MIRROR.maxW, room));
   return { kind: "mirror", x: Math.round((size.w - w) / 2), y: MIRROR.y, w: Math.round(w), h: MIRROR.h };
 };
 
