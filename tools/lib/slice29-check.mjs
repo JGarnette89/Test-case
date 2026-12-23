@@ -4,6 +4,7 @@
    the player reacts after T_REACT s holding speed; then holds full brake; and stops short of it. The deceleration is the sim's own (stepPlayerOn with the car's inputs, DT 0.05 s), not v^2/2a by hand.
    Every negative line has its case-arose line directly above it (CLAUDE.md item 3). Every number is marked [M] (a run printed it), [D], [invented, for Jay], [Jay] or [instrument].
    ===================================================================== */
+import { hudRows } from "../../src/game/layout.js";
 import { readFileSync } from "node:fs";
 import { CARS, CAR_IDS, TIERS, inputsOf, driveAt, brakeAt, V_REF } from "../../src/game/cars.js";
 import { endlessZoom } from "../../src/game/endless.js";
@@ -55,7 +56,8 @@ const decelAt = (car, v) => (v - stepPlayerOn({ ...newPlayer(0, 0, 0), v }, { st
 export function brakingChecks(check) {
   console.log("  17.0 THE BAR: a stopped car at the top of the screen is always avoidable");
   const src = readFileSync(new URL("../../src/game/HighwayRun.js", import.meta.url), "utf8");
-  check(/roundRect\(\(size\.w - bw\) \/ 2, 78, bw, 34, 17\)/.test(src) && HUD_BOTTOM === 78 + 34, `the element at the top centre is the distance pill (HighwayRun.js, y 78 to ${HUD_BOTTOM} px), so the top of the screen is measured from its lower edge, ${HUD_BOTTOM} px  [D: 78 + 34, source text]`);
+  /* REVISED 23 December: the pill's top is layout.js hudRows' `top` + 4, 74 + 4 upright (sideways it moved up, but the bar is a portrait one, cars.js V_REF). */
+  check(/roundRect\(\(size\.w - bw\) \/ 2, T \+ 4, bw, 34, 17\)/.test(src) && /T = hudRows\(size\)\.top/.test(src) && hudRows({ w: 390, h: 844 }).top + 4 === 78 && HUD_BOTTOM === 78 + 34, `the element at the top centre is the distance pill (HighwayRun.js, upright y 78 to ${HUD_BOTTOM} px), so the top of the screen is measured from its lower edge, ${HUD_BOTTOM} px  [D: 78 + 34, source text and layout.js]`);
   const d = deriveVref();
   check(V_REF === d.rounded && meets(withRef(V_REF)) && !meets(withRef(V_REF + 0.1)), `V_REF is ${V_REF} m/s (${(V_REF * KMH).toFixed(1)} km/h): the largest, to 0.1 m/s, that meets the bar for all ${CAR_IDS.length} cars at every tenth of their tops and at 60%, and 0.1 m/s more does not (bisection gave ${d.exact.toFixed(3)} m/s)  [D: bisection over the 15 cars, the stepped sim, ${SCREENS.length} portrait screens]`);
   /* CASE AROSE: with slice 28's constant, the bar bites */
