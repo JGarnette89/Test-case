@@ -185,7 +185,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const eyes = [low ? lowCamera : camera, ...(p.eyes ?? []), ...(mirrorOn ? [mirror.camera] : [])];   // `p.eyes`: any other camera this frame's scene will be drawn through, so what only it sees is there too
       scenery?.show(low ? eyes : null, sun.target.position);
       actors.fleet?.begin(eyes, c.x, c.z ?? 0, c.y, SHADOW_REACH / Math.max(0.2, sunAt.y) + 10);
-      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.groundAt : null;
+      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null;
       updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);

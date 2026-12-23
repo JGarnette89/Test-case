@@ -230,17 +230,17 @@ if (on(7)) {
   console.log("\n7. THE CARS");
   const W = hillWorld, road = crestRoad.road;
   let steep = 0, sAt = 0; for (let s = 5; s < road.length - 5; s += 5) { const g = (poseAt(road, s + 2).z - poseAt(road, s - 2).z) / 4; if (g > steep) { steep = g; sAt = s; } }
-  const p = poseAt(road, sAt), A = newActors(new THREE.Group()); A.groundAt = W.groundAt;
+  const p = poseAt(road, sAt), A = newActors(new THREE.Group()); A.groundAt = W.standAt;   // as three/stage.js sets it (REVISED 23 December 2026: the road's own height, world.standAt, and the land past its edge; verify-climbs 10)
   updateActors(A, [{ id: "c", kind: "car", x: p.x, y: p.y, z: p.z, heading: p.heading, length: 4.5, width: 1.8 }], 0);
   const pitch = A.byId.get("c").root.rotation.z;
   console.log(`     case arose: a car on a ${(steep * 100).toFixed(2)}% climb; its pitch ${pitch.toFixed(4)} rad, the road's ${Math.atan(steep).toFixed(4)}`);
   check(Math.abs(pitch - Math.atan(steep)) < PITCH_TOL, "the car pitches with the road");
-  /* a wreck slid 12 m off the road's line keeps the height it crashed at in the sim; drawn, it rides the land */
-  const off = { x: p.x + 12 * Math.cos((p.heading * Math.PI) / 180), y: p.y + 12 * Math.sin((p.heading * Math.PI) / 180) };
+  /* a wreck slid 12 m off the road's line keeps the height it crashed at in the sim; drawn, it rides the road it is on */
+  const on12 = poseAt(road, sAt + 12), off = { x: p.x + 12 * Math.cos((p.heading * Math.PI) / 180), y: p.y + 12 * Math.sin((p.heading * Math.PI) / 180) };
   updateActors(A, [{ id: "w", kind: "car", x: off.x, y: off.y, z: p.z, heading: p.heading, length: 4.5, width: 1.8, wrecked: true }], 0.1);
-  const wy = A.byId.get("w").root.position.y, land = W.groundAt(off.x, off.y);
-  console.log(`     a wreck 12 m on from where it crashed: crash height ${p.z.toFixed(2)} m, the land ${land.toFixed(2)} m, drawn at ${wy.toFixed(2)} m`);
-  check(Math.abs(land - p.z) > 0.2 && Math.abs(wy - land) < 1e-9, "a wreck is drawn on the land, not at the height it crashed at");
+  const wy = A.byId.get("w").root.position.y, land = on12.z;
+  console.log(`     a wreck 12 m on from where it crashed: crash height ${p.z.toFixed(2)} m, the road there ${land.toFixed(2)} m, drawn at ${wy.toFixed(2)} m`);
+  check(Math.abs(land - p.z) > 0.2 && Math.abs(wy - land) < 0.02, "a wreck is drawn on the road where it lies, not at the height it crashed at");
   const B = newActors(new THREE.Group());
   updateActors(B, [{ id: "c", kind: "car", x: 0, y: 0, z: 0, heading: 30, length: 4.5, width: 1.8 }], 0);
   check(B.byId.get("c").root.rotation.z === 0, "where the land is flat, nothing pitches");

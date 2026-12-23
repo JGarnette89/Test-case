@@ -20,7 +20,7 @@
 
    Not built yet (in the plan, later): the cross-tier bonus of 7 December and selling an upgrade.
    ===================================================================== */
-import { CARS, CAR_IDS, TIERS, deriveCar, t100Of } from "./cars.js";
+import { CARS, CAR_IDS, TIERS, deriveCar, downOf, t100Of } from "./cars.js";
 
 export const SLOTS = ["engine", "brakes", "handling"];
 export const SLOT_NAMES = { engine: "Engine", brakes: "Brakes", handling: "Handling" };
@@ -82,7 +82,7 @@ export function tunedCar(id, u) {
   const m = ceilingOf(id), at = (x0, x1, n) => x0 + ((x1 - x0) * n) / LEVELS;
   const topKmh = at(base.topKmh, m.topKmh, e), stated = at(base.stated, m.stated, e), top = topKmh / 3.6;
   const d = e ? deriveCar(top, stated, base.drag) : { A0: base.A0, P: base.P, exact: base.exact };
-  car = Object.freeze({ ...base, topKmh, stated, top, A0: d.A0, P: d.P, exact: d.exact, t100: e ? Math.round(t100Of(d.A0, d.P, base.drag) * 10) / 10 : base.t100, brake: at(base.brake, m.brake, b), grip: at(base.grip, m.grip, h), ups: Object.freeze({ engine: e, brakes: b, handling: h }) });
+  car = Object.freeze({ ...base, topKmh, stated, top, down: e ? downOf(top, d.P, base.drag) : base.down, A0: d.A0, P: d.P, exact: d.exact, t100: e ? Math.round(t100Of(d.A0, d.P, base.drag) * 10) / 10 : base.t100, brake: at(base.brake, m.brake, b), grip: at(base.grip, m.grip, h), ups: Object.freeze({ engine: e, brakes: b, handling: h }) });
   memo.set(key, car);
   return car;
 }
