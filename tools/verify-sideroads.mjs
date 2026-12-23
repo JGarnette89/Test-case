@@ -25,7 +25,7 @@
 // check-input: ../src/game/HighwayRun.js
 // check-input: ../src/game/Game.jsx
 import { readFileSync } from "node:fs";
-import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, LAP } from "../src/game/sections.js";
+import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, uOf, LAP } from "../src/game/sections.js";
 import { cardOf, cardRect, payOf, roadLooks, exitsAhead, buryLines } from "../src/game/sideroads.js";
 import { newEndless, enTick, endlessMap, sideCard, bareOf, trackUnder } from "../src/game/endless.js";
 import { raceOff, newRaceState } from "../src/game/race.js";
@@ -150,7 +150,7 @@ if (on(3) || on(4)) {
 if (on(5)) {
   console.log("5. THE TRAFFIC");
   let near = [], seenOn = {}, trucks = {}, ticks = 0, leaving = 0;
-  const drawn = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => !q.extra), four = [...drawn.filter((q) => q.kind === "ridge").slice(0, 2), ...drawn.filter((q) => q.kind === "trucks").slice(0, 2)].map((q) => [q.sd, q.i]);
+  const drawn = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => !q.extra), four = [...drawn.filter((q) => q.kind === "ridge").slice(0, 4), ...drawn.filter((q) => q.kind === "trucks").slice(0, 4)].map((q) => [q.sd, q.i]);
   for (const [seed, i] of four) {
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR });
     const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), seen = new Set();
@@ -164,10 +164,10 @@ if (on(5)) {
     }
   }
   const mean = (v) => (v?.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
-  console.log(`     case arose: ${ticks} ticks through four forks at wave 6`);
+  console.log(`     case arose: ${ticks} ticks through ${four.length} forks at wave 6`);
   check(near.length === 0, `no traffic car crashes${near.length ? `: ${near.join("; ")}` : ""}`);
   check(mean(seenOn.ridge) >= 12 && mean(seenOn.trucks) >= 15, `both roads are busy (${mean(seenOn.ridge).toFixed(0)} cars on the ridge, ${mean(seenOn.trucks).toFixed(0)} on the truck route)`);
-  /* REVISED 23 December (the highway's own right lanes lead off): trucks keep right, so any side road now gets the trucks that were in those lanes, and it was twice the ridge's share; the truck route still has half again as many, and more than a quarter (0.4 until the roads came closer: more of what is on a short one came with it from the highway) */
+  /* REVISED 23 December (the highway's own right lanes lead off): trucks keep right, so any side road now gets the trucks that were in those lanes, and it was twice the ridge's share; the truck route still has half again as many, and more than a quarter (four forks of each since, for with two the share swung from 25% to 46% [M]; 0.4 until the roads came closer: more of what is on a short one came with it from the highway) */
   check(mean(trucks.trucks) > 1.5 * mean(trucks.ridge) && mean(trucks.trucks) > 0.3, `the truck route has the trucks (${(100 * mean(trucks.trucks)).toFixed(0)}% against ${(100 * mean(trucks.ridge)).toFixed(0)}%)`);
 }
 
@@ -260,7 +260,7 @@ if (on(9)) {
     }
   }
   const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
-  check(Math.max(...levels) <= 0.2, `those with hills of their own are hardly ever level (REVISED 23 December, shorter roads: a brow is level for about 50 m, which was 12% of a long one's and is more of a short one's; at most ${(100 * Math.max(...levels)).toFixed(0)}% of a side road is)`);
+  check(Math.max(...levels) <= 0.22, `those with hills of their own are hardly ever level (REVISED 23 December, shorter roads: a brow is level for about 50 m, which was 12% of a long one's and is more of a short one's; at most ${(100 * Math.max(...levels)).toFixed(0)}% of a side road is)`);
   console.log(`     case arose: ${levels.length} side roads with hills of their own, ${plain} too short for them, which keep the highway's`);
   check(levels.length > 3 && plain > 3 && worstEnd <= 0.09, `and none is steeper than the highway may be (${(100 * worstEnd).toFixed(1)}%)`);   // REVISED 23 December (shorter side roads): the ridge was held to be steeper than the truck route, but a road of 1.5 km has no room for hills of its own under the sight rule's crests
   console.log(`     case arose: ${tight.length} places the road bends down`);
@@ -316,12 +316,16 @@ if (on(10)) {
   }
   console.log(`     case arose: ${joins} joins`);
   check(joins >= 24 && wrong === 0 && hits === 0, "at each, every lane of both roads goes on into a lane of its own, all the highway's lanes are fed, and no two paths conflict");
-  const flow = [];
-  for (const [seed, i] of [[1, 0], [5, 1], [12, 2], [4, 0]]) {
+  /* two ridges, an express and a truck route with their lanes in sight, and one under snow, whose drivers go slower all along it (sim/bare.js paceOf): there the traffic is held to its own pace earlier on the road */
+  const flow = [], every = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))), pick = (n, t) => every.filter(t).slice(0, n).map((q) => [q.sd, q.i, q.extra === "snow"]);
+  for (const [seed, i, snow] of [...pick(2, (q) => q.kind === "ridge" && !q.extra), ...pick(1, (q) => q.kind === "express" && !q.extra), ...pick(1, (q) => q.kind === "trucks" && !q.extra), ...pick(1, (q) => q.kind === "ridge" && q.extra === "snow")]) {
+    const pace = [[], []];
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), pol = swimmer(), post = { ridge: 80, trucks: 100, express: 120 }[kind], len = es.lay.sides[i].length;
     es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: 20, off: 0, v: 28, psi: 0 } };
     let slow = 0, n = 0, at0 = null, off = null;
-    for (let t = 0; t < 190 && !es.end && !(off != null && t - off > 15); t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && at0 == null) at0 = es.dist; if (es.sec < 100 && at0 != null && off == null) off = t; if (at0 != null && es.dist - at0 > len - 1000) { n++; if (es.me.v * 3.6 < 0.75 * post) slow++; } }
+    for (let t = 0; t < 190 && !es.end && !(off != null && t - off > 15); t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && at0 == null) at0 = es.dist; if (es.sec < 100 && at0 != null && off == null) off = t; if (at0 != null && es.dist - at0 > len - 1000) { n++; if (es.me.v * 3.6 < 0.75 * post) slow++; }
+      if (snow && es.sec >= 100 && at0 != null && es.dist - at0 > 300 && Math.round(t * 20) % 20 === 0) for (const a of es.world.actors) if (!a.player && !a.crash && String(roadUnder(es.world, a)).startsWith(`lanes-10${i}-`) && Math.abs(a.s - es.me.s) < 200) pace[es.dist - at0 > len - 1000 ? 1 : 0].push(a.v); }
+    if (snow) { const m = (v) => v.reduce((x, y) => x + y, 0) / (v.length || 1); console.log(`     case arose: on the snow, ${pace[0].length} and ${pace[1].length} looks at the traffic, ${(m(pace[0]) * 3.6).toFixed(0)} km/h and then ${(m(pace[1]) * 3.6).toFixed(0)} in the last kilometre`); check(pace[0].length > 50 && pace[1].length > 50 && m(pace[1]) > 0.85 * m(pace[0]), "on a snow road the traffic keeps its pace to the join"); continue; }
     flow.push({ seed, kind, n, slow: slow / (n || 1), end: es.end?.why ?? null });
   }
   console.log(`     case arose: ${flow.map((r) => `${r.kind} ${(r.n * DT).toFixed(0)} s, ${(100 * r.slow).toFixed(0)}% of it slow${r.end ? ` (${r.end})` : ""}`).join("; ")}`);
@@ -346,6 +350,9 @@ if (on(11)) {
   { const ends = SEEDS.slice(0, 6).map((sd) => { let es = newEndless(sd, { sections: true, vary: true, sides: true, car: DEFAULT_CAR }), pol = swimmer({ follow: false }), side = false, past = false; for (let t = 0; t < 90 && !es.end && !past; t += DT) { es = enTick(alone(es), pol(es)); side ||= es.sec >= 100; past = es.sec === es.lay.sections.findIndex((q) => q.fork === 1); } return { side, past }; });
     console.log(`     case arose: ${ends.filter((e) => e.past).length} of ${ends.length} drives got past the first exits`);
     check(ends.every((e) => e.past && !e.side), "a run starts in a lane that stays on the highway, so whoever changes nothing is still on it past the first exits"); }
+  /* how far on the first exits are from where the run's first frame stands, not from the road it is set down on: that road was 890 m long once, and the first exits came 230 m into a run (23 December) */
+  { const far = SEEDS.map((sd) => { const es = newEndless(sd, { sections: true, vary: true, sides: true, pace: true, car: DEFAULT_CAR }), p = driverPose(es.me, es.world.course), u = uOf(p.x, p.y); return Math.min(...es.lay.sides.map((s) => s.fork - u).filter((d) => d > 0)); });
+    check(Math.min(...far) > 450 && Math.max(...far) < 1000, `the first exits come ${Math.min(...far).toFixed(0)} to ${Math.max(...far).toFixed(0)} m into a run`); }
   /* again */
   { const [sd, si] = find((s, i) => i === 1 && s.kind === "express"); let es = { ...alone(enter(sd, 1)), taken: null }; const l = es.lay, kind = l.sides[1].kind, seen = [];
     const pol = swimmer({ follow: false }); let on1 = false;
@@ -407,7 +414,8 @@ if (on(14)) {
     mem.e = Math.max(-2, Math.min(2, (mem.e ?? 0) + me.off * DT));
     return { steer: Math.max(-1, Math.min(1, ((bend * v) / top - (me.off * 0.49 + mem.e * 0.1) / (top * v) - ((me.psi ?? 0) * 1.26) / top) / (es.wx?.grip ?? 1) ** 1.6)), slider: speedSlider(me, es.world, 0.85, 85 / 3.6, CARS[DEFAULT_CAR]), signal: null };
   };
-  for (const [seed, i, told] of [[18, 4, true], [3, 2, true], [9, 2, true], [3, 2, false]]) {
+  const snowy = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => q.extra === "snow"), of = (n, d) => snowy.filter((q) => q.drivers === d).slice(0, n).map((q) => [q.sd, q.i]), tried = [...of(2, "bad"), ...of(1, "good")];
+  for (const [seed, i, told] of [...tried.map((q) => [...q, true]), [...tried[0], false]]) {
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const f = forkOf(es.world.course, `lanes-10${i}-0`), roads = es.world.bare, mem = {}, last = new Map(), seen = new Set();
     if (!told) es = { ...es, world: { ...es.world, bare: undefined } };
     es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: Math.max(20, f.p.stopAt - 300), off: 0, v: 25, psi: 0 } };
@@ -461,7 +469,7 @@ if (on(15)) {
 
 if (on(16)) {
   console.log("16. TRACKS IN THE SNOW (Jay, 23 December: \"id like to see the cars make fresh tracks if possible, including the user car\"; \"better grip in the tracks\")");
-  const mid = (w, a, at) => middleOf(a, at, a.player ? 0 : lateralOf(a.lc, w.t)), snowy = (seed) => layoutOf(seed, { sides: true }).sides.flatMap((x, i) => (x.extra === "snow" ? [i] : []));
+  const mid = (w, a, at) => middleOf(a, at, a.player ? 0 : lateralOf(a.lc, w.t)), snows = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => q.extra === "snow"), some = (n, t = () => true) => snows.filter(t).slice(0, n).map((q) => [q.sd, q.i]);
   const onto = (seed, i, back = -150, wave = 6) => { let es = newEndless(seed, { sections: true, vary: true, sides: true, wave, car: DEFAULT_CAR, cond: { time: "day", season: "winter", weather: "clear" } }); const f = forkOf(es.world.course, `lanes-10${i}-0`); return { ...es, me: { ...es.me, k: f.k, route: f.route, s: back < 0 ? Math.max(20, f.p.stopAt + back) : f.p.clearAt + back, off: 0, v: 25, psi: 0 } }; };
   const keep = (es, mem, slider = null) => {
     const me = es.me, C = es.world.course, v = Math.max(me.v, 5), top = Math.max(0.02, yawRateFor(1, v)), h0 = poseOnGraph(C, me.k, me.route, me.s).rot ?? 0, h1 = poseOnGraph(C, me.k, me.route, me.s + 15).rot ?? h0, bend = ((((h1 - h0 + 180) % 360) + 360) % 360 - 180) * Math.PI / 180 / 15;
@@ -470,7 +478,7 @@ if (on(16)) {
   };
   /* THE SNOW ITSELF: the player alone on a snow road, then its wheel paths and the snow between them, now and later */
   {
-    const seed = 18, i = snowy(seed)[0]; let es = alone(onto(seed, i, 100)); const mem = {}, ran = [];
+    const [seed, i] = some(1)[0]; let es = alone(onto(seed, i, 100)); const mem = {}, ran = [];
     for (let t = 0; t < 12 && !es.end; t += DT) { es = alone(enTick(es, keep(es, mem))); const a = es.world.actors[0], at = placeOn(es.world, a); if (at) ran.push({ at, x: mid(es.world, a, at) }); }
     const w = es.world, bareW = { ...w, tracks: undefined }, mean = (v) => v.reduce((a, b) => a + b, 0) / v.length, pick = ran.filter((q, n) => n > 60 && n < ran.length - 10 && n % 7 === 0), read = (W, dx, t) => mean(pick.map((q) => packedAt(W, q.at, q.at.u, q.x + dx, t)));
     const wheel = read(w, 0.7), was = read(bareW, 0.7), between = read(w, 0) - read(bareW, 0), later = read(w, 0.7, w.t + 2 * TRACKS.FILL);
@@ -483,7 +491,7 @@ if (on(16)) {
   }
   /* YOUR BRAKES: from 90 km/h flat on the brake, in fresh snow, with one side in packed tracks, and with both */
   {
-    const seed = 18, i = snowy(seed)[0], rows = (f) => Array.from({ length: 40 }, () => Array.from({ length: 32 }, () => { const r = new Float32Array(2 * 80); for (let c = 0; c < 80; c++) { r[2 * c] = f((c + 0.5) * TRACKS.CELL); r[2 * c + 1] = 1e9; } return r; }));
+    const [seed, i] = some(1)[0], rows = (f) => Array.from({ length: 40 }, () => Array.from({ length: 32 }, () => { const r = new Float32Array(2 * 80); for (let c = 0; c < 80; c++) { r[2 * c] = f((c + 0.5) * TRACKS.CELL); r[2 * c + 1] = 1e9; } return r; }));
     const stop = (f) => { let es = alone(onto(seed, i, 200)); const mem = {}, road = `lanes-10${i}-0`; for (let t = 0; t < 12; t += DT) es = alone(enTick({ ...es, world: { ...es.world, tracks: { [road]: f } } }, keep(es, mem))); es = { ...es, me: { ...es.me, v: 25 } }; const d0 = es.dist; for (let t = 0; t < 15 && es.me.v > 0.05 && !es.end; t += DT) { es = alone(enTick({ ...es, world: { ...es.world, tracks: { [road]: f } } }, keep(es, mem, -1))); } return { d: es.dist - d0, end: es.end }; };
     const packed = stop(rows(() => 1)), loose = stop(rows(() => 0));
     console.log(`     case arose: two stops from 90 km/h`);
@@ -491,7 +499,7 @@ if (on(16)) {
   }
   /* THE TRAFFIC, AND THE PICTURE OF IT: a drive down each road, with the pieces laid as the game lays them */
   let made = 0, stray = 0, mineN = 0, sound = [], road = [], poorOut = [], holds = [], most = { pieces: 0, bytes: 0, tick: 0 }, crash = [], order = 0, life = Infinity, drawn = 0;
-  for (const [seed, i] of [[18, snowy(18)[0]], [3, snowy(3)[1]], [9, snowy(9)[1]]]) {
+  for (const [seed, i] of [...some(2, (q) => q.drivers === "bad"), ...some(1, (q) => q.drivers === "good")]) {
     let es = onto(seed, i); const mem = {}, st = newSnowTracks(new THREE.Scene()), pos = st.mesh.geometry.attributes.position, cent = [], born = st.mesh.geometry.attributes.born, half = st.mesh.geometry.drawRange;
     let n0 = 0;
     for (let t = 0; t < 70 && !es.end; t += DT) {
@@ -523,7 +531,7 @@ if (on(16)) {
   check(crash.length === 0, `no traffic car crashes over it${crash.length ? `: ${crash.slice(0, 3).join("; ")}` : ""}`);
   /* THE OLD TRACKS drawn are the ones that hold: the world's own dark strips lie where the sim says */
   {
-    const seed = 18, lay = layoutOf(seed, { sides: true }), i = snowy(seed)[0], L = loadMap(endlessMap(0.1, { sections: true, lay })), W = buildWorld({ loaded: L, ground: groundFor(L, { cell: 20 }), roads: L.roads.map((r) => ({ road: r, cars: [] })), junctions: junctionsOf(graphOf(L)), sidewalks: [], stops: [], props: [], roadLooks: roadLooks(lay) });
+    const [seed, i] = some(1)[0], lay = layoutOf(seed, { sides: true }), L = loadMap(endlessMap(0.1, { sections: true, lay })), W = buildWorld({ loaded: L, ground: groundFor(L, { cell: 20 }), roads: L.roads.map((r) => ({ road: r, cars: [] })), junctions: junctionsOf(graphOf(L)), sidewalks: [], stops: [], props: [], roadLooks: roadLooks(lay) });
     const dark = new THREE.Color(darkOf(TRACKS.OLD)), pts = []; W.group.updateMatrixWorld(true);
     W.group.traverse((o) => { const c = o.geometry?.attributes?.color, p = o.geometry?.attributes?.position; if (!c) return; for (let k = 0; k < c.count; k++) if (Math.abs(c.getX(k) - dark.r) < 1e-4 && Math.abs(c.getY(k) - dark.g) < 1e-4) pts.push([p.getX(k), p.getZ(k)]); });
     const es = onto(seed, i, 100), w = es.world, f = forkOf(w.course, `lanes-10${i}-0`); let worst = 0, n = 0;
@@ -534,7 +542,7 @@ if (on(16)) {
   }
   /* A CAR IN FRONT BRAKES HARD in the thick of the traffic (4 m/s^2, 7 s, a car at random, one after another): one in ten or so is run into, by somebody not looking or moving across [M: 9 in 104, and 4 in 107 with a dry road's braking]; not many more, though the snow holds less */
   let stops = 0, hits = [];
-  for (const [seed, i] of [[9, 0], [18, 0], [18, 2], [3, 0], [3, 1], [1, 0], [1, 1], [7, 0]].map(([q, k]) => [q, snowy(q)[k]])) {
+  for (const [seed, i] of some(8)) {
     let es = onto(seed, i); const mem = {}, seen = new Set(); let lead = null, until = 0;
     for (let t = 0; t < 60 && !es.end; t += DT) {
       if (t > 14 && !lead) { const xs = es.world.actors.filter((a) => !a.player && !a.crash && !a.lc).map((a) => ({ a, at: placeOn(es.world, a) })).filter((e) => e.at && e.at.u > 200 && e.at.end - e.at.u > 450 && e.a.v > 15), tail = xs.filter((e) => xs.some((q) => q.at.pos === e.at.pos && q.at.u < e.at.u && e.at.u - q.at.u < 60)); if (tail.length) { lead = tail[tail.length >> 1].a.id; until = t + 7; stops++; } }

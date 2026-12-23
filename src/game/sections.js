@@ -39,6 +39,8 @@ export const START_SECTION = 0;
 /* WHERE THE RUN STARTS: the player is put half way along the road they start on (sim/drive.js playerOn) and rolled START_PREROLL s (endless.js), so the start road is a short one, cut by
    two plain joins that change nothing (SPLITS), from START_AT: about 1 km of the 3-lane section before the first new one [invented]. */
 export const SPLITS = [1300, 1700], START_AT = 1300;
+const START_ROAD = 240;   // m, the road a run starts on, on a lap with side roads [invented]
+export const FIRST_FRAME = START_ROAD / 2 + 210;   // m past `startAt`, where its first frame is, near enough
 /* WORK ZONES (Jay, 18 December: "some road hazards like potholes and construction zones would add some flavor to the driving experience"; 20 December: "Build construction zones"). A zone closes
    the right lane at `at` u: the lane stays open ZONE_OPEN m and tapers away as a lane drop's does (the traffic merges out of it as at a drop), and opens again at `to`, a join that adds it back
    (with OPEN_RUN m of road before the next plain join, as every add has). Through the zone the limit is ZONE_KMH, the closed lane is coned off with barrels along the open road's edge (three/world.js),
@@ -668,7 +670,8 @@ export const SIDES = Object.freeze({
 function wantOf(key) { const r = rng((roadSeedOf(key) ^ 0x2545f491) >>> 0), n = Math.floor(r() * KIND_IDS.length); return { kinds: [...KIND_IDS.filter((_, i) => i !== n), KIND_IDS[n]], second: r() < 0.6 ? ["pair", "pair"] : r() < 0.5 ? ["pair", "single"] : ["single", "pair"] }; }   // the kind the first pair leaves out, each as likely
 /* The lap's points in the order a run meets them: it starts just past the first join of the first straight, meets that straight's other two, the second straight's three, and round the bend the one it started past (`r` 2: the first straight again, a lap on). */
 function draftSides(rand, seed, want) {   // `want`: what the seed asks for while it can be had: the first pair's kinds and the one left, and what the second straight's first two points are; else any
-  const bag = () => KIND_IDS.slice().sort(() => rand() - 0.5), first = want?.kinds ?? bag(), sides = [], points = [], spans = [...STRAIGHTS, STRAIGHTS[0].map((u) => u + LAP)];
+  const bag = () => { const l = KIND_IDS.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; },   // shuffled by hand: a sort with a random comparison asks it a different number of times in different browsers, and a road's code gave another road in each
+    first = want?.kinds ?? bag(), sides = [], points = [], spans = [...STRAIGHTS, STRAIGHTS[0].map((u) => u + LAP)];
   const second = want?.second ?? [rand() < 0.6 ? "pair" : "single", rand() < 0.6 ? "pair" : "single"];
   const head = Math.round(between(rand, ...SIDES.first)), headRun = Math.round(between(rand, ...SIDES.short)), startAt = head + headRun + OPEN_RUN;   // the point a run starts past
   for (const [r, whats] of [[0, ["pair", "short"]], [1, [...second, "short"]], [2, ["head"]]]) {
@@ -715,7 +718,8 @@ function draftSides(rand, seed, want) {   // `want`: what the seed asks for whil
   sections.unshift(sections.pop());   // the lap's first section is the one a run starts in: past the last point's join
   for (const q of [...sections, ...sides]) for (const e of ["at", "fork", "join"]) if (e === "at" ? q.at != null : q.kind && q[e] != null) q[e] = Math.round(wrap(q[e]));   // a lap on is the same place, in whole metres
   const zones = [];   // no stretch between the exits is long enough to close a lane on
-  const base = { seed, sections, interchanges: [], splits: [], startAt, hills: [], shoulders: [], zones, sides };
+  /* a run is set down halfway along the road that begins at `startAt` and rolls START_PREROLL s before its first frame (endless.js), about 210 m, so that road is cut short here: the first frame is some 330 m past `startAt`, not 660, and the first exits half a kilometre on */
+  const base = { seed, sections, interchanges: [], splits: [Math.round(startAt + START_ROAD)], startAt, hills: [], shoulders: [], zones, sides };
   const J = junctions(base).map((j) => ({ ...j, u: wrap(j.u) })).sort((a, b) => a.u - b.u);
   const LN = (u) => J.reduce((best, j) => (j.u <= u + 1e-6 && (!best || j.u >= best.u) ? j : best), null).lanes;
   /* THEIR BENDS, before the climbs, which take the longest to draw: a road whose swings do not fit its length, or its twin's, swings another way */
