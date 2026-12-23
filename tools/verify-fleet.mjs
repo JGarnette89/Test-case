@@ -13,6 +13,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { newActors, updateActors, useFleet, setCarModels, TRAFFIC_MODEL_IDS } from "../src/game/three/actors.js";
+import { CARS, CAR_IDS } from "../src/game/cars.js";
 import { loadCarModels } from "../src/game/three/carmodels.js";
 import { tilesOf, newScenery, LONG } from "../src/game/three/scenery.js";
 import { newBeams, updateBeams, packBeams, COLS } from "../src/game/three/beams.js";
@@ -121,6 +122,24 @@ console.log("1. the fleet draws what the cars were");
   run(P, ring, 0.2, [cam, back]);
   const fb = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(back.projectionMatrix, back.matrixWorldInverse)), behind = meshesOf(P.own.group).filter((q) => fb.containsPoint(V.set(q[0], q[1], q[2])));
   check(behind.length > 0 && missing(behind, b) > 0 && missing(behind, fleetOf(P.fl)) === 0, `with a second camera looking back, what it sees (${behind.length} triangles) is there too`);
+}
+
+{
+  /* EVERY CAR THE PLAYER CAN DRIVE (Jay, 23 December: "Make sure this works with the updated models in the pipeline"), so a new model is checked by being in cars.js: stock, with every upgrade, and wrecked */
+  const bad = []; let own = 0, most = 0;
+  for (const id of CAR_IDS) for (const ups of [null, { engine: 1, brakes: 1, handling: 1 }, { engine: 3, brakes: 3, handling: 3 }]) {
+    const P = pair(); P.fl.fleetU = LAMPS;
+    const a = { ...player, carId: id, ups, x: 0 }, b = { ...car(3), x: 5, y: 0.5, heading: 0 };
+    run(P, [{ ...a, x: -1 }, b], 0.05); run(P, [a, b], 0.1);
+    const whole = meshesOf(P.own.group), m = missing(whole, fleetOf(P.fl)), left = meshesOf(P.fl.group).length;
+    for (let i = 0; i < 20; i++) run(P, [{ ...a, crashed: true, wrecked: true }, { ...b, crashed: true }], 0.15 + i * 0.05);
+    const broken = meshesOf(P.own.group), mw = missing(broken, fleetOf(P.fl)), leftW = meshesOf(P.fl.group).length;
+    const apart = Math.max(0, ...P.own.debris.map((q, i) => q.obj.position.distanceTo(P.fl.debris[i]?.obj.position ?? new THREE.Vector3(1e3, 0, 0))));
+    if (m || left || mw || leftW || apart > 1e-3 || !P.own.debris.length) bad.push(`${CARS[id].name}${ups ? ` with upgrades ${ups.engine}` : ""}: ${m} and ${left} whole, ${mw} and ${leftW} wrecked, pieces ${apart.toFixed(3)} m apart`);
+    if (/^hero_/.test(P.own.byId.get("me").tpl?.name ?? "")) own++;
+    most = Math.max(most, whole.length);
+  }
+  check(bad.length === 0, `every one of the ${CAR_IDS.length} cars, stock, part and fully upgraded, whole and wrecked, is drawn as its own meshes were (${own / 3} with their own garage model; the most detailed scene ${most} triangles)${bad.length ? `: ${bad.join("; ")}` : ""}`);
 }
 
 console.log("2. a crash is the same crash");
