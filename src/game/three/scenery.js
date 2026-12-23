@@ -52,7 +52,7 @@ export function newScenery(world) {
   }
   root.updateMatrixWorld(true);
   root.matrixWorldAutoUpdate = false;   // nothing in it moves
-  for (const parent of [root, world.surroundings?.group].filter(Boolean)) for (const o of parent.children) {
+  for (const parent of [root, world.surroundings?.group, world.places?.group].filter(Boolean)) for (const o of parent.children) {
     if (!o.isMesh || !o.frustumCulled || !o.visible) continue;
     if (o.isInstancedMesh) { o.computeBoundingSphere(); things.push({ o, s: o.boundingSphere.clone().applyMatrix4(o.matrixWorld) }); continue; }
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();

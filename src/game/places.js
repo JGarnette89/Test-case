@@ -1,0 +1,119 @@
+/* =====================================================================
+   PLACES (Jay, 23 December 2026: "fill in the surrounding area with varying environment. Sometimes the user should feel like they're driving over a major city, or a rural road, something like the 401 in
+   Ontario or even a winding mountain road with thick forest on each side of the road"). A drawn lap (sections.js layoutOf) runs through PLACES, one after another, and each turns into the next over BLEND m:
+
+     city     a raised expressway through downtown, as Toronto's Gardiner: concrete parapets, towers standing in the streets below, the other carriageway across a wall, tall arm lamps;
+     metro    the 401 through the suburbs: a tall concrete median wall with the other carriageway beyond it, noise walls, high-mast lights, sign gantries, apartment slabs and warehouses;
+     country  the 401 between Windsor and London: the same wall and the other carriageway, dead straight through flat fields, county road overpasses, wind turbines;
+     rural    a back road's country: crops to the edge of the road, barns and silos, poles and wires, lines of trees, no lamps at night;
+     forest   the mountain: thick woods up the slopes on both sides, rock cuts, guardrail, and the road itself WINDS (WIND, below).
+
+   Pure: which place is where, and the winding. three/places.js draws them. A place belongs to a lane section (the road narrows into the country and widens into the city), a long section is shared by two, and which it is
+   depends on the section's lanes (FIT) and on its neighbours (NEXT: no forest beside downtown). Every number [invented, for Jay].
+   THE ROAD CODES KEEP THEIR ROADS: places and winding are drawn from a stream of their own after the lap is settled, so a seed's sections, exits, work zone, shoulders and climbs are what they were.
+   ===================================================================== */
+export const KINDS = Object.freeze(["city", "metro", "country", "rural", "forest"]);
+export const BLEND = 320;            // m over which one place turns into the next, centred on the boundary
+export const UNIT = [1000, 2700];    // m: a shorter section is joined to its neighbour's place, a longer one has two or more places
+/* How well a place suits a road of so many lanes, 0 (never) to 3. */
+export const FIT = Object.freeze({
+  city: { 2: 0, 3: 0.6, 4: 2, 5: 3, 6: 3, 7: 2.4 },
+  metro: { 2: 0, 3: 0.6, 4: 1.6, 5: 2.6, 6: 3, 7: 3 },
+  country: { 2: 1, 3: 3, 4: 2.6, 5: 1.6, 6: 0.8, 7: 0.4 },
+  rural: { 2: 3, 3: 2.6, 4: 1.4, 5: 0.5, 6: 0, 7: 0 },
+  forest: { 2: 3, 3: 2.8, 4: 2.2, 5: 0.9, 6: 0.2, 7: 0 },
+});
+/* How believably one place turns into another, 0 (never) to 1. The same one twice running is no change of place. */
+const PAIR = { "city|metro": 1, "city|country": 0.5, "city|rural": 0.1, "city|forest": 0, "country|metro": 0.9, "metro|rural": 0.6, "forest|metro": 0.45, "country|rural": 0.75, "country|forest": 0.9, "forest|rural": 1 };
+export const nextTo = (a, b) => (a === b ? 0.05 : PAIR[[a, b].sort().join("|")]);
+
+/* The stretches of a lap that can each be one place: [{ at, length, lanes }], u m round, from the lap's first section on. */
+export function unitsOf(lay, LAP) {
+  const S = lay.sections, n = S.length, raw = S.map((s, i) => ({ at: s.at, length: (i + 1 < n ? S[i + 1].at : S[0].at + LAP) - s.at, lanes: s.lanes }));
+  const out = [];
+  for (const r of raw) { const last = out[out.length - 1]; if (last && (r.length < UNIT[0] || last.length < UNIT[0])) { if (r.length > last.length) last.lanes = r.lanes; last.length += r.length; } else out.push({ ...r }); }
+  return out.flatMap((r) => { const k = Math.max(1, Math.ceil(r.length / UNIT[1])); return Array.from({ length: k }, (_, i) => ({ at: r.at + (r.length * i) / k, length: r.length / k, lanes: r.lanes })); });
+}
+
+/* THE PLACES OF A LAP: [{ at, length, kind, lanes }] in order round it. Of many draws the one that suits best: each place its lanes, each change believable, every kind of place on the lap, and the three the run comes to first
+   all different, so a short run too passes through more than one; and a forest where the road has room to wind. */
+export function placesFor(rand, lay, LAP, room = () => 0) {   // `room(unit)`: 0 to 1, how much of it could wind, were it forest
+  const units = unitsOf(lay, LAP), n = units.length, winding = units.map(room);
+  let best = null, top = -Infinity;
+  for (let t = 0; t < 500; t++) {
+    const ks = [];
+    for (const u of units) {   // each drawn by its fit, and by the one before it
+      const w = KINDS.map((k) => (FIT[k][u.lanes] ?? 1) * (ks.length ? nextTo(ks[ks.length - 1], k) : 1)), W = w.reduce((a, b) => a + b, 0);
+      let x = rand() * W, i = 0; while (i < w.length - 1 && (x -= w[i]) > 0) i++;
+      ks.push(KINDS[i]);
+    }
+    let score = 0;
+    ks.forEach((k, i) => { score += (FIT[k][units[i].lanes] ?? 1) / 3 + 1.2 * nextTo(k, ks[(i + 1) % n]); if (FIT[k][units[i].lanes] === 0) score -= 6; });
+    const many = KINDS.reduce((a, k) => { const c = ks.filter((q) => q === k).length; return a + Math.max(0, c - n / KINDS.length) ** 2; }, 0);   // no lap mostly city
+    score = score / n + 1.6 * new Set(ks).size + 0.5 * new Set(ks.slice(0, 3)).size - 0.3 * many + 0.8 * Math.max(0, ...ks.map((k, i) => (k === "forest" ? winding[i] : 0))) + rand() * 0.25;
+    if (score > top) { top = score; best = ks; }
+  }
+  return Object.freeze(units.map((u, i) => Object.freeze({ at: Math.round(u.at) % LAP, length: Math.round(u.length), lanes: u.lanes, kind: best[i] })));
+}
+
+const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+/* What the place is at u: { a, b, f }: f of the way from a to b (f 1 and a = b away from the boundaries). */
+export function placeAt(places, u, LAP) {
+  const n = places.length, w = (x) => ((x % LAP) + LAP) % LAP;
+  let i = 0, d = Infinity;
+  for (let k = 0; k < n; k++) { const q = w(u - places[k].at); if (q < d) { d = q; i = k; } }
+  const here = places[i], len = w(places[(i + 1) % n].at - here.at) || LAP;
+  if (d < BLEND / 2) return { a: places[(i + n - 1) % n].kind, b: here.kind, f: smooth(0.5 + d / BLEND) };
+  if (len - d < BLEND / 2) return { a: here.kind, b: places[(i + 1) % n].kind, f: smooth(0.5 - (len - d) / BLEND) };
+  return { a: here.kind, b: here.kind, f: 1 };
+}
+/* How much of `kind` there is at u, 0 to 1. */
+export const shareOf = (p, kind) => (p.a === kind ? (p.b === kind ? 1 : 1 - p.f) : p.b === kind ? p.f : 0);
+
+/* THE ROAD WINDS THROUGH THE FOREST ("a winding mountain road"): on each stretch of a forest clear of the junctions, the loop's straight swings side to side, `wave` m from one swing to the next, never tighter than WIND.radius m (the loop's own
+   bends are 600, and a 100 km/h road needs 524), easing in and out of the straight at the stretch's ends. `winds` = [{ at, length, k (swings), amp (m), sign }]. */
+export const WIND = Object.freeze({
+  radius: 640,          // m, the tightest
+  wave: [860, 1180],    // m from swing to swing the same way
+  least: 620,           // m a stretch must have
+  clear: 70,            // m kept straight beside a join; a ramp's own box is longer (`box`)
+});
+/* A swing's sideways place (m to the right) at x of 0..1 along it: k half waves under an ease at each end. */
+const swing = (w, x) => { const L = w.length, e = Math.min(1, (x * L) / w.ease, ((1 - x) * L) / w.ease); return w.amp * w.sign * smooth(e) * Math.sin(Math.PI * w.k * x); };
+export function windAt(winds, u, LAP) {
+  if (winds) for (const w of winds) { const d = (((u - w.at) % LAP) + LAP) % LAP; if (d < w.length) return swing(w, d / w.length); }
+  return 0;
+}
+const EPS = 2;
+export const windSlope = (winds, u, LAP) => (winds?.length ? (windAt(winds, u + EPS, LAP) - windAt(winds, u - EPS, LAP)) / (2 * EPS) : 0);
+/* The tightest radius of a swing. */
+export function tightest(w) {
+  let c = 0;
+  for (let d = EPS; d < w.length - EPS; d += 4) { const f = (x) => swing(w, Math.max(0, Math.min(1, x / w.length))); c = Math.max(c, Math.abs(f(d + EPS) - 2 * f(d) + f(d - EPS)) / (EPS * EPS)); }
+  return 1 / Math.max(1e-9, c);
+}
+/* `J`: the lap's junctions ({ u, kind }); `straights`: the loop's [from, to]; `box(j)`: m a junction keeps either side. */
+export function windsFor(rand, places, J, straights, box, LAP) {
+  const out = [];
+  for (const p of places) {
+    if (p.kind !== "forest") continue;
+    const a = p.at + 60, b = p.at + p.length - 60;
+    for (const [s0, s1] of straights) for (const turn of [0, LAP]) {
+      const lo = Math.max(a, s0 + turn + 30), hi = Math.min(b, s1 + turn - 30);
+      if (hi - lo < WIND.least) continue;
+      const cuts = J.flatMap((j) => [0, LAP].map((q) => ({ u: (((j.u % LAP) + LAP) % LAP) + q, r: Math.max(WIND.clear, box(j) + 30) }))).filter((c) => c.u + c.r > lo && c.u - c.r < hi).sort((x, y) => x.u - y.u);
+      let from = lo;
+      for (const c of [...cuts, { u: hi, r: 0 }]) {
+        const to = Math.min(hi, c.u - c.r), length = Math.floor(to - from);
+        if (length >= WIND.least) {
+          const half = (WIND.wave[0] + rand() * (WIND.wave[1] - WIND.wave[0])) / 2, k = Math.max(2, Math.round(length / half));
+          const w = { at: Math.ceil(from) % LAP, length, k, amp: 10, sign: rand() < 0.5 ? 1 : -1, ease: Math.min(length / 2, (length / k) * 0.9) };
+          w.amp = Math.floor(100 * Math.min(70, (10 * tightest(w)) / WIND.radius)) / 100;   // as wide as the radius lets it
+          out.push(Object.freeze(w));
+        }
+        from = Math.max(from, c.u + c.r);
+      }
+    }
+  }
+  return Object.freeze(out);
+}

@@ -1,0 +1,118 @@
+/* =====================================================================
+   THE WOODS (three/places.js): every tree of a lap, some thousands, drawn in a handful of calls. A tree is a line in a list until it is near: as the camera moves the ones it can see are packed into four instanced
+   meshes, two kinds of tree (a spruce, a maple) each drawn in full close by and as a few faces farther off, where the haze has them. Only the near ones throw a shadow.
+   Built in code; nothing here is read by the sim.
+   ===================================================================== */
+import * as THREE from "three";
+
+export const NEAR = 85, STEP = 14, TURN = 0.12;   // m drawn in full; m the camera moves, and radians it turns, before the lists are packed again [instrument]
+const C = new THREE.Color();
+const lin = (hex) => { C.set(hex); return [C.r, C.g, C.b]; };
+
+/* triangles with a colour (a shade of the instance's own) each vertex */
+function shape(tris) {
+  const g = new THREE.BufferGeometry(), pos = [], col = [];
+  for (const [a, b, c, ka, kb, kc] of tris) { pos.push(...a, ...b, ...c); for (const k of [ka, kb ?? ka, kc ?? ka]) col.push(...(Array.isArray(k) ? k : [k, k, k])); }
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  return g;
+}
+const noise = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+/* The bark is brown whatever the leaves' colour: the instance's colour multiplies it, so it is given as brown over a middling green. */
+const BARK = [1.6, 0.55, 1.1];
+const trunk = (r, h, n = 5, top = 0.6) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283, b = ((i + 1) / n) * 6.283, p = (t, rr, y) => [Math.cos(t) * rr, y, Math.sin(t) * rr]; return [[p(a, r, -0.06), p(b, r, -0.06), p(b, r * top, h), BARK], [p(a, r, -0.06), p(b, r * top, h), p(a, r * top, h), BARK]]; }).flat();
+
+/* A SPRUCE, 1 tall: tiers of drooping boughs, each tier's edge a ragged star, dark in under the tier above and lighter at the tips. */
+function spruce(tiers, points) {
+  const t = tiers > 3 ? trunk(0.018, 0.2, 4) : [];
+  for (let k = 0; k < tiers; k++) {
+    const f = k / tiers, y0 = 0.1 + 0.78 * f, y1 = Math.min(1, y0 + 0.36 - 0.14 * f), r = 0.19 * (1 - f) ** 0.85 + 0.028, n = points * 2, ring = [];
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + k * 0.7, q = r * (i % 2 ? 0.62 : 0.92 + 0.3 * noise(i * 3.1 + k * 17)); ring.push([Math.cos(a) * q, y0 - (i % 2 ? -0.02 : 0.035), Math.sin(a) * q]); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; t.push([ring[i], ring[j], [0, y1, 0], i % 2 ? 0.55 : 1.15, i % 2 ? 1.15 : 0.55, 0.62]); }
+  }
+  return shape(t);
+}
+/* A MAPLE, 1 tall: a trunk, a dark heart, and round it a crown of leaves in clumps, each a ragged triangle leaning its own way, lit on top and dark beneath (a dented ball read as a toy's tree). */
+function heart(r, y, G = THREE.IcosahedronGeometry) { const g0 = new G(1, 0), g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position, out = []; for (let i = 0; i < p.count; i += 3) out.push([...[0, 1, 2].map((k) => [p.getX(i + k) * r, y + p.getY(i + k) * r * 0.9, p.getZ(i + k) * r]), 0.42, 0.42, 0.42]); return out; }
+function crown(n, size, seed) {
+  const out = [], G = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, yy = 1 - 1.75 * t, rr = Math.sqrt(Math.max(0, 1 - Math.min(1, yy * yy))), a = i * G, q = noise(i * 1.7 + seed), dent = 0.8 + 0.3 * Math.sin(3 * a + seed) * Math.sin(5 * yy + seed) + 0.16 * q;
+    const c = [Math.cos(a) * rr * 0.33 * dent, 0.63 + yy * 0.33 * dent, Math.sin(a) * rr * 0.33 * dent], s = size * (0.75 + 0.5 * noise(i * 5.3 + seed)), spin = q * 6.28;
+    /* two ways across the clump, near the crown's own skin but tilted */
+    const nx = Math.cos(a) * rr + (noise(i * 2.1) - 0.5) * 0.9, ny = yy + (noise(i * 3.3) - 0.35) * 0.9, nz = Math.sin(a) * rr + (noise(i * 4.7) - 0.5) * 0.9, l = Math.hypot(nx, ny, nz) || 1, N = [nx / l, ny / l, nz / l];
+    const T = Math.abs(N[1]) > 0.9 ? [1, 0, 0] : [-N[2], 0, N[0]], tl = Math.hypot(...T), U = T.map((v) => v / tl), W = [N[1] * U[2] - N[2] * U[1], N[2] * U[0] - N[0] * U[2], N[0] * U[1] - N[1] * U[0]];
+    const at = (ang, k) => c.map((v, j) => v + (U[j] * Math.cos(ang) + W[j] * Math.sin(ang)) * s * k), lit = 0.62 + 0.42 * (yy * 0.5 + 0.5) + 0.2 * (q - 0.5);
+    out.push([at(spin, 1), at(spin + 2.2, 0.85), at(spin + 4.1, 1.05), lit, lit * 0.86, lit * 1.08]);
+  }
+  return out;
+}
+const maple = () => shape([...trunk(0.028, 0.45), ...heart(0.25, 0.62), ...crown(112, 0.1, 2)]);
+const mapleFar = () => shape([...trunk(0.03, 0.35, 3).filter((_, i) => i % 2 === 0), ...heart(0.29, 0.62, THREE.OctahedronGeometry), ...crown(22, 0.2, 6)]);
+/* and in winter: the bare limbs */
+function bare(limbs) {
+  const BARK = 1, t = trunk(0.026, 0.42, 4).map(([a, b, c]) => [a, b, c, 1]), up = (a, len, tilt, y) => [Math.cos(a) * len * Math.sin(tilt), y + len * Math.cos(tilt), Math.sin(a) * len * Math.sin(tilt)];
+  for (let i = 0; i < limbs; i++) {
+    const a = i * 2.4, y = 0.22 + 0.32 * (i / limbs), len = 0.52 - 0.24 * (i / limbs), tip = up(a, len, 0.62 - 0.3 * (i / limbs), y), s = 0.014, px = -Math.sin(a) * s, pz = Math.cos(a) * s;
+    t.push([[px, y, pz], [-px, y, -pz], tip, BARK], [[0, y - s, 0], [0, y + s * 1.6, 0], tip, BARK]);
+    for (const q of [-1, 1]) { const m = tip.map((v, k) => v * 0.55 + [0, y, 0][k] * 0.45), e = up(a + q * 0.8, len * 0.5, 0.7, m[1]); t.push([[m[0] + px * 0.6, m[1], m[2] + pz * 0.6], [m[0] - px * 0.6, m[1], m[2] - pz * 0.6], [m[0] + e[0], e[1], m[2] + e[2]], BARK]); }
+  }
+  return shape(t);
+}
+
+/* The leaves' colours by season; a tree keeps its place in the list (`tint` 0 to 1). */
+const LEAVES = {
+  spruce: { summer: [0x2b4a30, 0x34563a, 0x3d6038, 0x264433], winter: [0x5c7568, 0x708779, 0x4d6759, 0x839790], deep: 1 },
+  maple: { spring: [0x7ea34a, 0x8fb457, 0x6f9545], summer: [0x4a7034, 0x587d3a, 0x3f642f, 0x68893f], fall: [0xb5532a, 0xc9822e, 0x8f3b26, 0xd2a53c, 0x7d7a35], winter: [0x6a645c, 0x5d5750, 0x77706a] },
+};
+const palette = (kind, season) => (LEAVES[kind][season] ?? LEAVES[kind].summer).map(lin);
+
+/* `trees`: [{ x, y, z, h (m tall), kind "spruce" | "maple", tint, turn }]. */
+export function newWoods(trees) {
+  const group = new THREE.Group(); group.userData.kind = "woods";
+  const kinds = ["spruce", "maple"], CELL = 60, cells = new Map(), mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0, flatShading: true, side: THREE.DoubleSide });
+  for (const t of trees) { const k = `${Math.floor(t.x / CELL)},${Math.floor(t.y / CELL)}`; let c = cells.get(k); if (!c) cells.set(k, c = { x: (Math.floor(t.x / CELL) + 0.5) * CELL, y: (Math.floor(t.y / CELL) + 0.5) * CELL, list: [] }); c.list.push(t); }
+  const G = { spruce: [spruce(6, 4), spruce(2, 3)], maple: [maple(), mapleFar()], bare: [bare(9), bare(4)] }, all = [...cells.values()];
+  const mk = (geo, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 256); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(256 * 3), 3); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = shadow; m.userData.kind = "trees"; group.add(m); return m; };
+  const sets = kinds.map((k) => [mk(G[k][0], true), mk(G[k][1], false)]);
+  let season = "summer", pals = kinds.map((k) => palette(k, season)), last = null;
+  const grow = (m, n) => { if (m.instanceMatrix.count >= n) return; const c = Math.ceil(n * 1.4); m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(c * 16), 16).setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c * 3), 3).setUsage(THREE.DynamicDrawUsage); };
+  /* Pack what the eyes see: [{ x, y, dx, dy (the way it looks on the ground), reach, spread (cos of half its view, with room) }]. */
+  function pack(eyes) {
+    const pick = [[[], []], [[], []]];
+    for (const c of all) {
+      let near = false, seen = false;
+      for (const e of eyes) {
+        const vx = c.x - e.x, vy = c.y - e.y, d = Math.hypot(vx, vy);
+        if (d > e.reach + CELL) continue;
+        if (d < CELL * 1.6 || (vx * e.dx + vy * e.dy) / d > e.spread - CELL / d) { seen = true; if (d < NEAR + CELL) near = true; }
+      }
+      if (!seen) continue;
+      for (const t of c.list) {
+        let full = false, any = false;
+        for (const e of eyes) { const vx = t.x - e.x, vy = t.y - e.y, d = Math.hypot(vx, vy); if (d > e.reach) continue; if (d > 40 && (vx * e.dx + vy * e.dy) / d < e.spread - 6 / d) continue; any = true; if (near && d < NEAR) full = true; }
+        if (any) pick[t.kind === "maple" ? 1 : 0][full ? 0 : 1].push(t);
+      }
+    }
+    pick.forEach((two, k) => two.forEach((list, f) => {
+      const m = sets[k][f], pal = pals[k]; grow(m, list.length);
+      const M = m.instanceMatrix.array, K = m.instanceColor.array;
+      list.forEach((t, i) => {
+        const s = t.h, w = s * (t.wide ?? 1), c = Math.cos(t.turn) * w, n = Math.sin(t.turn) * w, o = i * 16, p = pal[Math.floor(t.tint * pal.length) % pal.length], b = 0.86 + 0.28 * ((t.tint * 7.3) % 1);
+        M[o] = c; M[o + 1] = 0; M[o + 2] = -n; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = n; M[o + 9] = 0; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = t.x; M[o + 13] = t.z; M[o + 14] = t.y; M[o + 15] = 1;
+        K[i * 3] = p[0] * b; K[i * 3 + 1] = p[1] * b; K[i * 3 + 2] = p[2] * b;
+      });
+      m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+    }));
+  }
+  return {
+    group, count: trees.length, sets,
+    setSeason(s) { if (s === season) return; season = s; pals = kinds.map((k) => palette(k, s)); const g = s === "winter" ? G.bare : G.maple; sets[1].forEach((m, i) => { m.geometry = g[i]; }); last = null; },
+    show(eyes) {
+      if (!trees.length) return;
+      const e = eyes[0], a = Math.atan2(e.dy, e.dx);
+      if (last && last.n === eyes.length && Math.hypot(e.x - last.x, e.y - last.y) < STEP && Math.abs(Math.atan2(Math.sin(a - last.a), Math.cos(a - last.a))) < TURN && Math.abs(e.reach - last.reach) < 20) return;
+      last = { x: e.x, y: e.y, a, n: eyes.length, reach: e.reach }; pack(eyes);
+    },
+    dispose() { for (const g of Object.values(G).flat()) g.dispose(); mat.dispose(); },
+  };
+}

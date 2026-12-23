@@ -35,7 +35,7 @@ import { raceView, RACE } from "./race.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
-import { CARS, hudSpeed } from "./cars.js";
+import { CARS, hudSpeed, isRig } from "./cars.js";
 import { racesGhost, newTape, dueAt, recordAt, packTape, ghostAt, ghostAlpha, gapOf, ghostRect, ghostLabel, GHOST_KEYS } from "./runghost.js";
 import { paintCarCue } from "./carlook.js";
 import { drawBeams, nightLayer } from "./beam.js";
@@ -107,6 +107,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
   if (hs0.potholes) sc.potholes = hs0.potholes;
   if (hs0.workZones) sc.workZones = hs0.workZones;   // WORK ZONES (sections.js ZONES): the stage draws their closed lane, barrels and signs   // POTHOLES (potholes.js): only a run with the low camera has them, and the stage draws them
+  if (lowOn && hs0.lay?.places) { sc.lay = hs0.lay; sc.tall = isRig(hs0.car); }   // THE PLACES (places.js; three/places.js): only where the low camera looks along the road; `tall`: the truck's camera is higher than a bridge
   if (stage) { stage.setScene(sc); stage.setTime(cond ?? time); }
   const fx = cond ? newWeatherFx(cond.weather, def.seed) : null;   // falling snow or rain over the picture (weatherfx.js); none in clear weather or fog
   /* WEATHER THAT CHANGES DURING THE RUN (conditions.js skyPlan, endless.js skyTick): each weather's own flakes or drops, made the first time it comes, faded across a change; the haze moves from the one to the other; the
