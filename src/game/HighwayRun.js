@@ -26,6 +26,7 @@ import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects, hornRect, steerGaugeRect } from "./signalbuttons.js";
 import { THROTTLE_LEN, throttleTrack, speedSpot, hudRows, counterShown, wantsFullscreen } from "./layout.js";
+import { mirrorShown, mirrorRect, mirrorView } from "./mirror.js";
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
@@ -189,7 +190,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
 
   const tick = (now) => {
     if (stopped) return;
-    const size = fit(), dt = paused ? 0 : lastAt ? Math.min(0.25, Math.max(0, (now - lastAt) / 1000)) : 0;
+    const size = fit(); size.mirror = mirrorShown(lowOn, watchAt != null);   // THE REAR-VIEW MIRROR (mirror.js): read by layout.js hudRows sideways
+    const dt = paused ? 0 : lastAt ? Math.min(0.25, Math.max(0, (now - lastAt) / 1000)) : 0;
     const raw = lastAt ? now - lastAt : 0;
     lastAt = now;
     if (lowOn && raw > 0) { frames.push(raw); if (frames.length > 90) frames.shift(); if (frames.length >= 10 && (tickN++ % 15) === 0) { const q = frames.slice().sort((a, b) => a - b); counter = `${q[Math.floor(q.length / 2)].toFixed(1)} ms median · ${q[Math.floor(q.length * 0.9)].toFixed(1)} ms p90 · ${dashOn ? "dashcam" : "low cam"}`; } }
@@ -246,7 +248,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const camDz = dashOn ? jz + (watchAt == null && !paused ? shakeAt(t, me.v ?? 0) : 0) : jz * 0.5;
     const allJ = dashOn && insideBody(hs0.car, lensNow) ? allJ0.filter((a) => !a.player) : allJ0;
     const cockpit = dashOn && cockpitShown(hs0.car, lensNow, gl8.yaw, watchAt != null) ? cockpitFor(hs0.car, lensNow, car.colour) : null;   // the cockpit in the car's place, looking ahead from the seat (three/cockpit.js)
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: (p.z ?? 0) + camDz }, rot: cam.rot, offset: null, actors: allJ, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, hazeNow.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw + mount, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, dash: dashOn, band: bandOf(size), cockpit, lens: glanceLens(lens0, gl8.back) }, ghost: ghostA });   // the car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: (p.z ?? 0) + camDz }, rot: cam.rot, offset: null, actors: allJ, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, hazeNow.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw + mount, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, dash: dashOn, band: bandOf(size), cockpit, lens: glanceLens(lens0, gl8.back) }, ghost: ghostA, mirror: size.mirror ? { rect: mirrorRect(size), ...mirrorView({ x: p.x, y: p.y, z: (p.z ?? 0) + jz * 0.5, heading: p.heading }, stage.world?.land ? stage.world.groundAt : null, !!hs.me.body) } : null });   // `mirror`: the rear-view mirror (mirror.js; hs.me.body is the truck's). The car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) }, ghost: ghostA }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
@@ -317,6 +319,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (recOn(now)) { ctx.beginPath(); ctx.arc(size.w / 2 + 14 - lw / 2 - 8 - ctx.measureText("REC").width - 9, sy + 24.5, 4.5, 0, Math.PI * 2); ctx.fill(); }
     }
     /* THE HUD, on the canvas. */
+    if (size.mirror) { const mr = mirrorRect(size); ctx.strokeStyle = nrOn ? NR.hud.border : "rgba(20,22,26,0.9)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(mr.x - 2, mr.y - 2, mr.w + 4, mr.h + 4, 8); ctx.stroke(); ctx.fillStyle = ctx.strokeStyle; ctx.fillRect(mr.x + mr.w / 2 - 3, 0, 6, mr.y - 2); }   // the mirror's frame and its stem (mirror.js); the glass is the 3D canvas under this one
     if (lowOn && counter && counterShown(size, paused)) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     /* ENDLESS draws its SCORE here, on the canvas (slice 31): points with a thousands separator, the km beneath it, smaller; the wave on the right; and on the left, with a chain live, the multiplier with a thin bar that drains over the

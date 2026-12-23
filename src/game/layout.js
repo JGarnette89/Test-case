@@ -32,7 +32,9 @@ export const speedSpot = (size) => (sideways(size) ? { x: 12, y: 58, panel: true
    stood. Sideways the score panel moves up into the top row between the LOOK toggle and PAUSE, and the lines under it follow in the sky, in a stack that never puts two of them on one line: the chain's word under the
    multiplier, the pace word under the score, the ghost's readout (or the test drive's line, which never shows with a ghost) under that, and the rival race under that.
    `top`: the score panel's top; `pop`: the chain's word; `pace`: the pace word; `gap`: the ghost's readout; `test`: the test drive's line; `race`: the rival race's line. */
-export const hudRows = (size) => (sideways(size) ? { top: 8, pop: 52, pace: 58, gap: 84, gapX: null, test: 84, race: 110 } : { top: 74, pop: 118, pace: 164, gap: 52, gapX: 12, test: 140, race: 180 });
+export const hudRows = (size) => (sideways(size) ? (size.mirror ? MIRROR_ROWS : { top: 8, pop: 52, pace: 58, gap: 84, gapX: null, test: 84, race: 110 }) : { top: 74, pop: 118, pace: 164, gap: 52, gapX: 12, test: 140, race: 180 });
+/* SIDEWAYS WITH THE REAR-VIEW MIRROR (game/mirror.js; `size.mirror`, set by HighwayRun each frame): the mirror takes the top row, so the score's lines move down 48 px, the same stack under it. */
+const MIRROR_ROWS = Object.freeze({ top: 56, pop: 100, pace: 106, gap: 132, gapX: null, test: 132, race: 158 });
 /* `gapX`: upright the ghost's readout stands left-aligned at this x, just under the LOOK toggle and above the score (Jay, 23 December: "Ahead of best ... it's overlapping with the flat out bonus indicator, it could be
    moved to" the top left, under LOOK); null, centred. It used to stand at 150, across the pace word at 164. */
 /* THE FRAME COUNTER (HighwayRun: the median and 90th percentile of the last frames): only while paused, both ways up. Sideways it sat over the road (21 December); upright its place under the LOOK toggle is the

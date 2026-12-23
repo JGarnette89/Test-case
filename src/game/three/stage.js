@@ -16,6 +16,7 @@ import { buildLamps } from "./lamps.js";
 import { newBeams, updateBeams, DRAW_M } from "./beams.js";
 import { newRaster } from "../nightraster/post.js";
 import { newDashcam } from "./dashpost.js";
+import { newMirror, canMirror } from "./mirror.js";
 import { newCockpit } from "./cockpit.js";
 import { newTrails } from "../nightraster/trails.js";
 import { dressWorld, undress } from "../nightraster/dress.js";
@@ -82,7 +83,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
   scene.add(sun, sun.target);
   let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
-  let dash = null, cockpit = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
+  let dash = null, cockpit = null, mirror = null;   // `mirror`: THE REAR-VIEW MIRROR (three/mirror.js, game/mirror.js), made the first time a frame asks for it   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
   const sunAt = L0.at.clone();
   const size = { w: 0, h: 0 };
   const api = {
@@ -174,8 +175,10 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, time: key }); }
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
+      /* THE REAR-VIEW MIRROR (game/mirror.js): `p.mirror` = { rect, from, to, fov, far }, drawn last, into its strip, in the main picture's haze (not with a check's stand-in renderer, which cannot draw into a target). */
+      if (low && p.mirror && canMirror(renderer)) (mirror ??= newMirror(renderer)).render(scene, { ...p.mirror, fog: { near: low.fogNear, far: low.fogFar } }, size);
     },
-    dispose() { cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { mirror?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
