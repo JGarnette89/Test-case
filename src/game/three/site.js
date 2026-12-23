@@ -4,7 +4,7 @@
    Read by three/places.js (what stands there) and three/world.js landOf (the ground). Drawing only.
    ===================================================================== */
 import { lapAt, uOf, heightAt, LAP, BEND_R, STRAIGHT } from "../sections.js";
-import { placeAt, shareOf, KINDS, windAt } from "../places.js";
+import { placeAt, shareOf, KINDS, windAt, boreAt } from "../places.js";
 import { danglingEnds, CONT_LEN } from "./surroundings.js";
 
 export const DU = 8;                 // m between the tables' entries [instrument]
@@ -67,7 +67,10 @@ export function newSite(lay, roads, junctions) {
   const roadZ = (u) => heightAt(u, lay);
 
   /* THE HILLS OF THE FOREST beside the road: how far the ground climbs (or falls, negative) by the time it is well away, m; `side` 1 the right, -1 the left. Mostly up on one side and down or level on the other, by turns */
-  const hill = (u, side) => { const a = wave(u, seed), b = wave(u, seed + 2.6); return side > 0 ? 24 + 44 * a + 14 * b : 24 - 44 * a + 14 * b; };
+  const hill0 = (u, side) => { const a = wave(u, seed), b = wave(u, seed + 2.6); return side > 0 ? 24 + 44 * a + 14 * b : 24 - 44 * a + 14 * b; };
+  /* THE MOUNTAIN A TUNNEL GOES THROUGH: high on both sides for 200 m about it; and its top over the bore, m over the sea, from the stone front's height at a mouth up to CREST in the middle, falling away to the sides */
+  const CREST = 27, bore = (u) => boreAt(lay.tunnels, u, LAP), hill = (u, side) => { const H = hill0(u, side), m = bore(u).m, k = smooth((m + 200) / 150); return k > 0 ? H + (Math.max(H, 52) - H) * k : H; };
+  const top = (u, off) => { const b = bore(u), d = Math.max(0, off > 0 ? off - solid(u) : -off - left(u)); return roadZ(u) + (12.5 + (CREST - 12.5) * smooth(b.m / 80)) * (1 - 0.25 * smooth(d / 75)); };
   /* how high the land stands over the road (m) d m past the road's edge, or null where it is left as it was */
   function rise(u, side, d) {
     const f = at("forest", u), c = at("city", u), out = 1 - smooth((d - 330) / 130);
@@ -84,7 +87,8 @@ export function newSite(lay, roads, junctions) {
       const R = edge(p.u) + 1, L = beside(p.u) > 0.02 ? otherOut(p.u) + 1 : LEFT + 1, side = p.off > 0 ? 1 : -1, d = side > 0 ? p.off - R : -p.off - L, z = roadZ(p.u);
       /* between the two carriageways, and under them, the land is the road's own height */
       if (beside(p.u) > 0.02 && p.off < 0 && d < 24) h[v] += (z - h[v]) * (1 - smooth((d - 6) / 18));
-      if (d <= 0) continue;
+      const sunk = smooth((bore(p.u).m + 22) / 8) * (1 - smooth((d - 20) / 16)), sink = () => { if (sunk > 0) h[v] += (Math.min(h[v], z - 1.2) - h[v]) * sunk; };   // out of the way under a tunnel's floor, a square of the grid past its mouths too (tunnel.js lays the floor)
+      if (d <= 0) { sink(); continue; }
       const r = rise(p.u, side, d); if (!r) continue;
       /* ground that climbs starts only past the last of the grid's squares the pavement touches, or that square's far corner would lift the grass over the lane */
       const w = lapAt(p.u, lay).h, wide = side > 0 ? p.off - solid0(p.u) : -p.off - L - 1.8, room = wide - (X(1) - X(0)) * (Math.abs(Math.sin(w)) + Math.abs(Math.cos(w)));
@@ -92,6 +96,7 @@ export function newSite(lay, roads, junctions) {
       const away = ramp(x, y), free = smooth((away - 7) / 60);
       if (r.city > 0) h[v] += (z + r.street - h[v]) * r.city * free;
       h[v] += r.up * (r.up > 0 ? smooth((away - 28) / 42) : free);
+      sink();
     }
   }
   /* THE GROUND A CAR STANDS ON at (x, y): the pavement's own height as far as whatever runs along its edge, a ramp's on a ramp, and past that the land, given as `land` (x, y). A wreck was set on the land's grid, which in the city goes down
@@ -106,9 +111,9 @@ export function newSite(lay, roads, junctions) {
   /* A WRECK STOPS AT A WALL: (x, y) moved back to where a car L by W pointing along `hd` just touches the parapet, the noise wall or the median wall, where there is one. Drawing only. */
   function held(x, y, hd, L, W) {
     const p = unroll(x, y), t = hd - lapAt(p.u, lay).h, half = (Math.abs(Math.sin(t)) * L + Math.abs(Math.cos(t)) * W) / 2; if (Math.abs(p.off) > 60 || ramp(x, y) < 6) return null;
-    const right = at("city", p.u) > 0.5 ? solid(p.u) - half : Infinity, lft = beside(p.u) > 0.5 ? LEFT + OTHER.wall - half : Infinity, to = p.off > right ? right : -p.off > lft ? -lft : null;
+    const inside = bore(p.u).m > 0, right = inside || at("city", p.u) > 0.5 ? solid(p.u) - half : Infinity, lft = inside ? left(p.u) - half : beside(p.u) > 0.5 ? LEFT + OTHER.wall - half : Infinity, to = p.off > right ? right : -p.off > lft ? -lft : null;
     return to == null ? null : spot(p.u, to);
   }
-  return { lay, surface, held, share: at, unroll, spot, roadZ, edge, solid, left, beside, otherIn, otherOut, ramp, shape, hill, seed, ends: danglingEnds };
+  return { lay, surface, held, bore, top, share: at, unroll, spot, roadZ, edge, solid, left, beside, otherIn, otherOut, ramp, shape, hill, seed, ends: danglingEnds };
 }
 export { smooth, wrap, wave };

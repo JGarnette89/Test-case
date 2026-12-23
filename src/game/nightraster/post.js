@@ -39,7 +39,7 @@ uniform sampler2D tColor;
 uniform sampler2D tDepth;
 uniform sampler2D tSky;
 uniform vec2 res;
-uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze, leafCut;
+uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze, leafCut, tunnelCut, tunnelGate;
 uniform vec3 hazeCol, edgeCol;
 uniform sampler2D tFarA, tFarB;   // the horizon of the place and of the next one (three/horizon.js), each sunk by its share
 uniform float farA, farB;
@@ -70,7 +70,8 @@ void main() {
     bool lamp = src.a < lampCut;   // a lamp or reflector dot (dress.js, far.js write RASTER.markAlpha)
     bool sprite = !lamp && src.a < spriteCut;   // a far car's stand-in (far.js writes RASTER.spriteAlpha)
     col = toSRGB(aces(src.rgb));
-    float f = clamp((viewDist(d) - fogNear) / (fogFar - fogNear), 0.0, 1.0);
+    bool bored = src.a >= leafCut && src.a < tunnelCut;
+    float f = clamp(((bored ? min(viewDist(d), tunnelGate) : viewDist(d)) - fogNear) / (fogFar - fogNear), 0.0, 1.0);
     f = clamp(floor(f * steps + t) / steps, 0.0, 1.0);
     f *= 1.0 - lightCut * (lamp ? 1.0 : smoothstep(lightFrom, lightTo, max(col.r, max(col.g, col.b))));
     if (sprite) f *= 1.0 - spriteHaze;
@@ -95,7 +96,7 @@ export function newRaster(renderer) {
     skyH: { value: 50 }, skyW: { value: 200 }, skyU0: { value: 0 }, levels: { value: RASTER.levels }, steps: { value: RASTER.hazeSteps }, exposure: { value: 1 },
     lightCut: { value: RASTER.lightCut }, lightFrom: { value: RASTER.lightFrom }, lightTo: { value: RASTER.lightTo },
     hazeCol: { value: raw(timeLook("night").haze) }, edgeCol: { value: raw(timeLook("night").outline) }, tFarA: { value: null }, tFarB: { value: null }, farA: { value: 0 }, farB: { value: 0 }, edgeMix: { value: timeLook("night").outlineMix },
-    edgeK: { value: RASTER.edgeK }, edgeHaze: { value: RASTER.edgeHaze }, lampCut: { value: (RASTER.markAlpha + RASTER.spriteAlpha) / 2 }, spriteCut: { value: (RASTER.spriteAlpha + RASTER.leafAlpha) / 2 }, leafCut: { value: (RASTER.leafAlpha + 1) / 2 }, spriteHaze: { value: RASTER.spriteHaze },
+    edgeK: { value: RASTER.edgeK }, edgeHaze: { value: RASTER.edgeHaze }, lampCut: { value: (RASTER.markAlpha + RASTER.spriteAlpha) / 2 }, spriteCut: { value: (RASTER.spriteAlpha + RASTER.leafAlpha) / 2 }, leafCut: { value: (RASTER.leafAlpha + RASTER.tunnelAlpha) / 2 }, tunnelCut: { value: (RASTER.tunnelAlpha + 1) / 2 }, tunnelGate: { value: 1e6 }, spriteHaze: { value: RASTER.spriteHaze },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -168,6 +169,7 @@ export function newRaster(renderer) {
       ahead.copy(camera.position).addScaledVector(dir.normalize(), camera.far * 0.9).project(camera);
       U.horizon.value = Math.min(1.2, Math.max(-0.2, (ahead.y + 1) / 2));
       U.cNear.value = camera.near; U.cFar.value = camera.far;
+      U.tunnelGate.value = place?.gate ?? 1e6;
       U.fogNear.value = fogNear; U.fogFar.value = fogFar;
       U.skyU0.value = ((((heading * Math.PI) / 180) / (2 * Math.PI)) * RASTER.skyRepeat) % 1;
       U.exposure.value = renderer.toneMappingExposure;

@@ -102,6 +102,7 @@ export const RASTER = Object.freeze({
   markAlpha: 0.25,    // the alpha a lamp or reflector dot writes into the small picture, so the pass knows a light: it never takes an edge and cuts the haze fully
   spriteAlpha: 0.5,   // the alpha a far car's stand-in writes (far.js), so the pass knows one: it takes no edge of its own (the pass draws one round it) and cuts spriteHaze of the haze
   leafAlpha: 0.85,    // the alpha a tree writes (three/woods.js), so the pass outlines the woods against the sky and not every leaf
+  tunnelAlpha: 0.93,  // the alpha a tunnel's inside writes (three/tunnel.js): the haze reaches it only as far as its mouth
   spriteHaze: 0.55,   // of the haze a far car's stand-in cuts through, so its paint still reads at the haze's far end
   farBelow: 6,        // internal px: a car narrower than this on the picture is drawn as its stand-in, a little car of pixels (far.js); nearer, its own body
   farMin: 5,          // internal px: the stand-in is at least this wide (a roof, a body, two lamps and a bumper need four rows), however far

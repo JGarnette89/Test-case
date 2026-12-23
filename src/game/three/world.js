@@ -14,6 +14,7 @@ import * as TX from "./textures.js";
 import { buildSurroundings, danglingEnds, CONT_LEN } from "./surroundings.js";
 import { newSite } from "./site.js";
 import { buildPlaces, tintLand } from "./places.js";
+import { shadeRoads } from "./tunnel.js";
 import { HALF_LEN as POT_LEN, HALF_WID as POT_WID } from "../potholes.js";
 
 export const CURB_H = 0.15;             // sidewalks are raised 0.15 m with a curb face [the spec's]
@@ -270,7 +271,7 @@ export function buildWorld(sc, opts = {}) {
     return { pts, left: on(l), right: on(r), verge: CONT_VERGE };
   }) : [];
   /* THE PLACES (game/places.js; Jay, 23 December: "fill in the surrounding area with varying environment"): only where the screen gives the lap (`sc.lay`, the low camera's) and it has them */
-  const site = sc.lay?.places?.length ? newSite(sc.lay, roads, junctions) : null;
+  const site = sc.lay?.places?.length ? newSite(sc.tall ? { ...sc.lay, tunnels: [] } : sc.lay, roads, junctions) : null;
   const land = landOf(sc, [...roads, ...beds], { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN }, site?.shape);
   world.groundAt = land ? (site ? (x, y) => site.surface(x, y, land.at) : land.at) : () => zLow; world.held = site && land ? site.held : null; world.land = !!land; world.standAt = land ? standOn(roads, site ? (x, y) => site.surface(x, y, land.drawn) : land.drawn) : null;
   if (land) {
@@ -457,7 +458,7 @@ export function buildWorld(sc, opts = {}) {
   world.workZones = zonesDrawn(sc.workZones ?? [], roads, mat, add, S_ASPH);
   world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
   add(world.surroundings.group);
-  if (site && land) { world.places = buildPlaces(sc, { site, Buf, mat, S_ASPH, add, ground: land.drawn }); add(world.places.group); }
+  if (site && land) { world.places = buildPlaces(sc, { site, Buf, mat, S_ASPH, add, ground: land.drawn }); add(world.places.group); shadeRoads(site, group, [mat.asphalt, mat.white, mat.yellow]); }
 
   world.extent = { x0, y0, x1, y1 };
   world.stats = { roads: world.roads.length, junctions: world.junctions.length, heads: world.heads.length, props: world.props.length, trees: world.trees.length, ...world.surroundings.stats, signs: world.signs.length };

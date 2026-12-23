@@ -98,7 +98,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let life = null;   // what moves in the places (placelife.js), where the lap has them
   let dash = null, cockpit = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
   let veil = 0;   // how much of the far horizon the weather hides
-  const sunAt = L0.at.clone();
+  const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
+  let sunI = L0.sunI;
   const size = { w: 0, h: 0 };
   const api = {
     renderer, scene, camera,
@@ -118,7 +119,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const L = LOOKS[time], o = cond ? OVERCAST[cond.weather] ?? 0 : 0;
       scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o);
       hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGround); hemi.intensity = L.hemi;
-      sun.color.set(L.sun); sun.intensity = L.sunI * (1 - DIM_SUN * o); sunAt.copy(L.at);
+      sun.color.set(L.sun); sunI = sun.intensity = L.sunI * (1 - DIM_SUN * o); sunAt.copy(L.at);
       renderer.toneMappingExposure = L.exposure;
       if (world && cond) {
         const M = world.materials ?? {};
@@ -154,7 +155,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (!k || !cond) return;
       const L = LOOKS[time], mix = (a, b) => a + (b - a) * k.f, o = mix(OVERCAST[k.from] ?? 0, OVERCAST[k.to] ?? 0), wet = mix(k.from === "rain" ? 1 : 0, k.to === "rain" ? 1 : 0);
       scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o);
-      sun.intensity = L.sunI * (1 - DIM_SUN * o);
+      sunI = sun.intensity = L.sunI * (1 - DIM_SUN * o);
       const A = world?.materials?.asphalt;
       if (A) wetRoad(A, wet);
     },
@@ -190,6 +191,10 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const eyes = [low ? lowCamera : camera, ...(p.eyes ?? [])];   // `p.eyes`: any other camera this frame's scene will be drawn through (a mirror), so what only it sees is there too
       scenery?.show(low ? eyes : null, sun.target.position);
       const place = low && life ? life.update(eyes, low.fogFar, p.t, scene.background, veil, !(nr && raster.ok)) : null;   // the woods, the other carriageway's cars, the turbines, the horizon
+      {   /* INSIDE A TUNNEL the cars are lit by its lamps, brighter under each: by day the hill's shadow has taken the sun already, and at dusk and by night, when nothing built casts one, the sun or the moon is put out */
+        const L = LOOKS[time], k = place?.lit ?? 0;
+        if (k > 0 || hemi.userData.in) { hemi.intensity = L.hemi + (0.75 + 1.1 * (place?.lamp ?? 0) - L.hemi) * k; hemi.color.set(L.hemiSky).lerp(LAMPLIGHT, k); hemi.groundColor.set(L.hemiGround).lerp(LAMPLIGHT, k * 0.5); sun.intensity = time === "day" ? sunI : sunI * (1 - k); hemi.userData.in = k > 0; }
+      }
       actors.fleet?.begin(eyes, c.x, c.z ?? 0, c.y, SHADOW_REACH / Math.max(0.2, sunAt.y) + 10);
       actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null;
       updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins

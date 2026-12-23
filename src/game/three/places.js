@@ -15,6 +15,7 @@ import { placeAt } from "../places.js";
 import { DU, LEFT, OTHER, STREET, smooth, wrap, wave } from "./site.js";
 import { Pour, kitMaterial, frame, box, gable, drum, bar, LAYER, SKINS, THIN, quiet, mixHex, pointIn } from "./kit.js";
 import { newWoods } from "./woods.js";
+import { buildTunnels } from "./tunnel.js";
 import * as TX from "./textures.js";
 
 export const CHUNK = 160, WIRE_FAR = 130;
@@ -45,7 +46,7 @@ export function buildPlaces(sc, ctx) {
   /* a place beside the road: `d` m past the solid line on that side (1 right, -1 left) */
   const offOf = (u, side, d) => (side > 0 ? site.solid(u) + d : -(site.left(u) + d));
   const beside = (u, side, d) => { const off = offOf(u, side, d), p = spot(u, off); return { ...p, off, land: ground(p.x, p.y) }; };
-  for (const k of ["asphalt", "ground", "white", "yellow"]) quiet(mat[k]);   // the pavement and the land: no black line in Night Raster where one is a hand's breadth under the other
+  for (const [k, c] of [["asphalt", 0x67676b], ["ground", 0x67676b], ["white", 0xf2efe6], ["yellow", 0xe0a92c]]) quiet(mat[k], c);   // the pavement and the land: no black line in Night Raster where one is a hand's breadth under the other
   const V = (p, z) => [p.x, z, p.y];   // three's own order
   /* a standing thing's frame there, its x along the road and its z away from it */
   const stand = (u, side, d, z, turn = 0) => { const q = beside(u, side, d); return { ...frame(q.x, q.y, z ?? q.land, q.h + (side > 0 ? 0 : Math.PI) + turn), q }; };
@@ -54,7 +55,8 @@ export function buildPlaces(sc, ctx) {
   const plant = (x, y, h, kind, wide = 1) => {   // never on a road, nor its boughs over one (a farmhouse's trees, set round the house, came down on the lanes)
     if (site.ramp(x, y) < 3 + h * 0.2) return;
     const q = site.unroll(x, y); if ((q.off > 0 ? q.off - site.solid(q.u) : -q.off - site.left(q.u)) < h * 0.2) return;
-    trees.push({ x, y, z: ground(x, y), h, kind, wide, tint: R(), turn: R() * 6.28 });
+    const over = site.bore(q.u).m > 1 && Math.abs(q.off) < 95, z = over ? Math.max(ground(x, y), site.top(q.u, q.off) - 0.5) : ground(x, y);   // on the hill over a tunnel
+    trees.push({ x, y, z, h, kind, wide, tint: R(), turn: R() * 6.28 });
   };
   const steps = (from, to, by) => Array.from({ length: Math.max(0, Math.floor((to - from) / by)) }, (_, i) => from + i * by);
   const N = Math.round(LAP / DU), grid = Array.from({ length: N }, (_, i) => (i * LAP) / N), du = LAP / N;
@@ -66,8 +68,11 @@ export function buildPlaces(sc, ctx) {
   };
   const turf = (u) => mixHex(0xffffff, 0xbababf, share("forest", u));   // the land's own cover, darker under trees
   const other = new Buf(S_ASPH), oWhite = new Buf(), oYellow = new Buf();
-  for (const u of grid) {
-    const v = u + du, town = Math.min(1, share("city", u) + share("metro", u)), city = share("city", u), hex = mixHex(0x5f5b53, CONC_D, town), s0 = site.beside(u), s1 = site.beside(v);
+  for (const g of grid) {
+    let u = g, v = g + du; const m0 = site.bore(u).m, m1 = site.bore(v).m;
+    if (Math.min(m0, m1) > 0) continue;   // a tunnel lays its own floor (tunnel.js), and the ground beside the road ends at its mouth
+    if (m0 > 0) u += m0; if (m1 > 0) v -= m1;
+    const town = Math.min(1, share("city", u) + share("metro", u)), city = share("city", u), hex = mixHex(0x5f5b53, CONC_D, town), s0 = site.beside(u), s1 = site.beside(v);
     const er = [site.edge(u), site.edge(v)], q = spot(u, er[0] + 1.2);
     if (site.ramp(q.x, q.y) > 1.6) {
       const out = city > 0.5 ? [site.solid(u) + 0.2, site.solid(v) + 0.2] : [er[0] + 1.1, er[1] + 1.1];
@@ -115,6 +120,7 @@ export function buildPlaces(sc, ctx) {
   const noiseOn = (u, side) => wave(u * 1.7, site.seed + side * 3) > -0.12;
   const railOn = (u, side) => { const f = share("forest", u); return f > 0.45 && (site.hill(u, side) < 9 || Math.abs(site.spot(u + 60, 0).h - site.spot(u, 0).h) > 0.075); };
   for (const u of grid) {
+    if (Math.max(site.bore(u).m, site.bore(u + du).m) > -2) continue;
     const v = u + du, city = share("city", u) > 0.5 && share("city", v) > 0.45, metro = share("metro", u) > 0.4;
     for (const side of [1, -1]) {
       const o0 = offOf(u, side, 0), o1 = offOf(v, side, 0), q = spot(u, o0), q2 = spot(v, o1); if (Math.min(site.ramp(q.x, q.y), site.ramp(q2.x, q2.y)) < 1.8 || Math.abs(o1 - o0) > 4) continue;
@@ -286,7 +292,7 @@ export function buildPlaces(sc, ctx) {
   const cuts = [];
   for (const side of [1, -1]) for (let u = 60 + R() * 200; u < LAP - 260; u += range(90, 260)) {
     const len = range(70, 190); if (share("forest", u) < 0.8 || share("forest", u + len) < 0.8 || site.hill(u + len / 2, side) < 16) continue;
-    let ok = true; for (let d = -20; d <= len + 20; d += 20) if (!clearOf(u + d, side, 8, 26)) ok = false; if (!ok) continue;
+    let ok = true; for (let d = -20; d <= len + 20; d += 20) if (!clearOf(u + d, side, 8, 26) || site.bore(u + d).m > -14) ok = false; if (!ok) continue;
     cuts.push([u, u + len, side]);
     const tall = range(5, 11), n = Math.round(len / 4.5), rows = [[0.8, 0], [2, 0.42], [2.9, 0.62], [4.1, 0.97], [8.5, 1.05], [17, null]], hex = pick([0x9a8f88, 0xa89486, 0x8d8a87, 0xb09a90]);
     const P0 = Array.from({ length: n + 1 }, (_, i) => { const f = i / n, uu = u + len * f, h = tall * smooth(f * 5) * smooth((1 - f) * 5) * (0.75 + 0.5 * R()); return rows.map(([d, k], j) => { const q = beside(uu, side, 1.2 + d + (j && k != null ? range(-0.7, 0.7) : 0)); return [q.x, k == null ? q.land - 0.4 : j ? Math.max(q.land - 0.3, Z(uu) - 0.6 + h * k + range(-0.35, 0.35)) : Math.min(q.land, Z(uu)) - 0.8, q.y]; }); });
@@ -302,9 +308,18 @@ export function buildPlaces(sc, ctx) {
   }
   /* chevrons round the outside of each swing */
   for (const w of sc.lay.winds ?? []) for (let d = 60; d < w.length - 40; d += 26) {
-    const u = w.at + d, bend = site.spot(u + 40, 0).h - site.spot(u - 40, 0).h, side = bend > 0 ? -1 : 1; if (Math.abs(bend) < 0.085) continue;
+    const u = w.at + d, bend = site.spot(u + 40, 0).h - site.spot(u - 40, 0).h, side = bend > 0 ? -1 : 1; if (Math.abs(bend) < 0.085 || site.bore(u).m > -8) continue;
     const q = stand(u, side, 1.1, Math.max(beside(u, side, 1.1).land, Z(u) - 0.6)), P = of(u), y = Z(u) - q.z; box(P, q, 0, -0.5, 0, 0.09, y + 2.2, 0.09, 0x9a9da3, { roof: null });
     board(q.x - Math.cos(q.q.h) * 0.12, q.y - Math.sin(q.q.h) * 0.12, q.z + y + 1.55, q.q.h, 0.75, 0.95, [bend > 0 ? ">" : "<"], "chevron");
+  }
+
+  /* the tunnels, and a sign half a kilometre before each */
+  const bores = buildTunnels({ site, of, ground, seed: (sc.lay.seed ?? 1) * 31 + 7, plantTop: (u, off, h, kind) => { const p = spot(u, off); trees.push({ x: p.x, y: p.y, z: site.top(u, off) - 0.6, h, kind, wide: 1.1, tint: R(), turn: R() * 6.28 }); } });
+  for (const o of bores) group.add(o);
+  for (const t of site.lay.tunnels ?? []) for (const back of [500, 460, 540, 420]) {
+    const u = wrap(t.at - back), q = stand(u, 1, 3.2, Math.max(Z(u) - 0.4, beside(u, 1, 3.2).land)); if (site.ramp(q.x, q.y) < 14 || cuts.some(([a, b, s]) => s === 1 && u > a - 30 && u < b + 5)) continue;
+    for (const x of [-1.7, 1.7]) box(of(u), { ...q, c: Math.cos(q.q.h + Math.PI / 2), s: Math.sin(q.q.h + Math.PI / 2) }, x, -1, 0, 0.16, 4.6, 0.16, 0x8a7a63, { roof: null });
+    board(q.x - Math.cos(q.q.h) * 0.15, q.y - Math.sin(q.q.h) * 0.15, q.z + 2.6, q.q.h, 4.6, 2, ["TUNNEL", "500 m"], "green"); break;
   }
 
   /* ---- 9. THE LAMPS (lamps.js draws their light): the city's arm lamps on the parapets, the suburbs' high masts, and a few at a country exit; none on the back road or in the forest ---- */
@@ -330,5 +345,5 @@ export function buildPlaces(sc, ctx) {
     const w = new THREE.LineSegments(g, wm); w.frustumCulled = false; w.userData = { kind: "wires" }; group.add(w); }
   const woods = newWoods(trees); stats.trees = trees.length; group.add(woods.group);
   stats.triangles = kids.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0);
-  return { group, site, ground: mat.ground, woods, trees, told, lamps, turbines, stats, kit, chunks: kids, texts: [...texts.values()], cuts };
+  return { group, site, ground: mat.ground, woods, trees, told, lamps, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
 }

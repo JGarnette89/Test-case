@@ -117,3 +117,34 @@ export function windsFor(rand, places, J, straights, box, LAP) {
   }
   return Object.freeze(out);
 }
+
+/* A TUNNEL THROUGH THE MOUNTAIN (Jay, 23 December, picking from three ideas: "Add a tunnel first"): in each forest that has the room, one bore through a hill, clear of every join and ramp, its mouths well inside the woods; on a
+   winding stretch where there is one, so the far mouth comes round a bend. `tunnels` = [{ at, length }]. Drawing and sound only: the road through it is the same road. */
+export const TUNNEL = Object.freeze({
+  length: [300, 520],   // m
+  inside: 230,          // m from the forest's ends to a mouth
+  clear: 170,           // m from a join's or a ramp's own box to a mouth
+});
+export function tunnelsFor(rand, places, winds, J, box, LAP) {
+  const out = [], gap = (a, b) => { const d = (((a - b) % LAP) + LAP) % LAP; return Math.min(d, LAP - d); };
+  for (const p of places) {
+    if (p.kind !== "forest") continue;
+    let best = null;
+    for (let t = 0; t < 60; t++) {
+      const length = Math.round(TUNNEL.length[0] + rand() * (TUNNEL.length[1] - TUNNEL.length[0])), room = p.length - 2 * TUNNEL.inside - length; if (room < 0) continue;
+      const at = p.at + TUNNEL.inside + rand() * room; let near = Infinity;
+      for (const j of J) for (let d = 0; d <= length; d += 20) near = Math.min(near, gap(j.u, at + d) - box(j));
+      if (near < TUNNEL.clear) continue;
+      const bend = Math.abs(windSlope(winds, at + length, LAP) - windSlope(winds, at, LAP)) + Math.abs(windSlope(winds, at + length / 2, LAP) - windSlope(winds, at, LAP)), score = 6 * bend + length / 2000;
+      if (!best || score > best.score) best = { at: Math.round(at) % LAP, length, score };
+    }
+    if (best) out.push(Object.freeze({ at: best.at, length: best.length }));
+  }
+  return Object.freeze(out);
+}
+/* How far inside a tunnel u is, m (negative: how far to the nearest mouth), and which tunnel. */
+export function boreAt(tunnels, u, LAP) {
+  let best = { m: -Infinity, t: null };
+  for (const t of tunnels ?? []) { let d = (((u - t.at) % LAP) + LAP) % LAP; if (d > (LAP + t.length) / 2) d -= LAP; const m = Math.min(d, t.length - d); if (m > best.m) best = { m, t, d }; }
+  return best;
+}

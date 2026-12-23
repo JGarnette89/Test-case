@@ -47,7 +47,8 @@ import { drawPixelText, pixelWidth } from "./nightraster/pixelfont.js";
 import { NR, RASTER } from "./nightraster/palette.js";
 import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
 import { skyAt } from "./conditions.js";
-import { poseOn, layoutOf, CLASSIC } from "./sections.js";
+import { poseOn, layoutOf, uOf, CLASSIC, LAP } from "./sections.js";
+import { boreAt } from "./places.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
@@ -108,6 +109,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   if (hs0.potholes) sc.potholes = hs0.potholes;
   if (hs0.workZones) sc.workZones = hs0.workZones;   // WORK ZONES (sections.js ZONES): the stage draws their closed lane, barrels and signs   // POTHOLES (potholes.js): only a run with the low camera has them, and the stage draws them
   if (lowOn && hs0.lay?.places) { sc.lay = hs0.lay; sc.tall = isRig(hs0.car); }   // THE PLACES (places.js; three/places.js): only where the low camera looks along the road; `tall`: the truck's camera is higher than a bridge
+  /* how far the car is inside a tunnel (places.js tunnelsFor), 0 to 1: its sound echoes and no rain or snow falls on it */
+  const insideNow = () => { if (!sc.lay?.tunnels?.length || sc.tall) return 0; const p = driverPose(hs.me, hs.world.course), m = boreAt(sc.lay.tunnels, uOf(p.x, p.y), LAP).m; return Math.max(0, Math.min(1, (m + 2) / 8)); };
   if (stage) { stage.setScene(sc); stage.setTime(cond ?? time); }
   const fx = cond ? newWeatherFx(cond.weather, def.seed) : null;   // falling snow or rain over the picture (weatherfx.js); none in clear weather or fog
   /* WEATHER THAT CHANGES DURING THE RUN (conditions.js skyPlan, endless.js skyTick): each weather's own flakes or drops, made the first time it comes, faded across a change; the haze moves from the one to the other; the
@@ -208,7 +211,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }
     }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
-    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000 });
+    const inside = insideNow();
+    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside });
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */
@@ -304,8 +308,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const band = bandOf(size);
     if ((fx || sk) && band) { ctx.save(); ctx.beginPath(); ctx.rect(0, band.y, size.w, band.h); ctx.clip(); }   // upright, the dashcam's rain and snow fall only in its picture
     const fxPx = nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0;
-    if (sk) for (const [w, amount] of sk.f < 1 ? [[sk.from, 1 - sk.f], [sk.to, sk.f]] : [[sk.to, 1]]) { const f = fxOf(w); if (f) { stepWeatherFx(f, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, f, size, { low: lowOn, px: fxPx, v: me.v ?? 0, amount }); } }
-    else if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: fxPx, v: me.v ?? 0 }); }
+    const dry = 1 - insideNow();   // no snow or rain falls inside a tunnel
+    if (sk) for (const [w, amount] of sk.f < 1 ? [[sk.from, 1 - sk.f], [sk.to, sk.f]] : [[sk.to, 1]]) { const f = fxOf(w); if (f) { stepWeatherFx(f, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, f, size, { low: lowOn, px: fxPx, v: me.v ?? 0, amount: amount * dry }); } }
+    else if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: fxPx, v: me.v ?? 0, amount: dry }); }
     if ((fx || sk) && band) ctx.restore();
     /* THE DASHCAM'S STAMP (dashcam.js stampLines): the device's date and time, the speed and a blinking REC, white on a dark outline at the top of the picture: between the look toggle and PAUSE, or upright inside the band's top. */
     if (dashOn) {

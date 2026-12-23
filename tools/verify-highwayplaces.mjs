@@ -12,6 +12,7 @@
      7. A GHOST KEEPS ITS LANE where this road winds and its own did not, and the other way round.
      8. A WRECK STAYS ON THE ROAD it was on, and stops at a wall that stands beside it (Jay, 23 December: "I had one wreck disappear under the road, on a hill in the city biome").
      9. THE SIGNS ARE TRUE: each says what kind of road comes next and how far it is.
+    10. EVERY LAP HAS A TUNNEL (Jay, 23 December: "Add a tunnel first"), inside a forest and clear of every ramp, with room over each lane and beside it, the road in it lit by its lamps, and none for the truck's high camera.
    Usage: node tools/verify-highwayplaces.mjs [sections, e.g. 1 4]
    ===================================================================== */
 import { createHash } from "node:crypto";
@@ -195,6 +196,38 @@ if (on(7)) {
   check(was > 8 && now < 0.1 && turn < 0.6, `moved across, it is within ${(now * 100).toFixed(1)} cm of its lane and ${turn.toFixed(2)} degrees of the road's heading`);
   const tape = newTape(); for (let i = 0; i < 9; i++) recordAt(tape, i * 0.25, { x: i, y: 0, z: 0, heading: 0 }, i);
   check(unpackGhost(packTape(tape, DEFAULT_CAR, 1, 5, true), DEFAULT_CAR)?.winds === true && unpackGhost(packTape(tape, DEFAULT_CAR, 1, 5), DEFAULT_CAR)?.winds === false, "a ghost keeps whether its road wound");
+}
+
+if (on(10)) {
+  console.log("10. EVERY LAP HAS A TUNNEL");
+  let none = 0, out = 0, near = 0, count = 0, short = Infinity;
+  for (const s of SEEDS) {
+    const lay = layoutOf(s), T = lay.tunnels, js = junctions(lay).map((j) => j.u ?? j.at).filter(Number.isFinite); if (!T.length) none++;
+    for (const t of T) { count++; short = Math.min(short, t.length); for (let d = -20; d <= t.length + 20; d += 20) { if (shareOf(placeAt(lay.places, mod(t.at + d), LAP), "forest") < 0.9) out++; if (js.some((u) => Math.min(mod(u - t.at - d), mod(t.at + d - u)) < 120)) near++; } }
+  }
+  console.log(`     case arose: ${count} tunnels on ${SEEDS.length} laps, the shortest ${short.toFixed(0)} m`);
+  check(none === 0 && short >= 250, `every lap has one, long enough to be in for a while (${none} without)`);
+  check(out === 0 && near === 0, `each is inside a forest and clear of the joins (${out} points outside one, ${near} by a join)`);
+  for (const s of [7, 9, 4]) {
+    const lay = layoutOf(s), ld = loadMap(endlessMap(0.12, { sections: true, lay })), sc = { lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] }, W = buildWorld(sc), S = W.places.site;
+    let low = Infinity, tight = Infinity, n = 0, over = 0, ramps = Infinity, wall = -Infinity, hit = 0, dark = 0, road = 0;
+    const place = (x, y) => { const u = uOf(x, y, lay), p = lapAt(u, lay); return { u, o: -(x - p.x) * Math.sin(p.h) + (y - p.y) * Math.cos(p.h) }; };
+    const roof = (o, all) => { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) for (const [a, b] of [[1, 0], [0, 1], [0, 0], [0.5, 0.5], [0.5, 0], [0, 0.5], [0.34, 0.33]]) {   // each triangle's corners, the middles of its sides and its own
+      const c = 1 - a - b, x = p.getX(i) * a + p.getX(i + 1) * b + p.getX(i + 2) * c, y = p.getZ(i) * a + p.getZ(i + 1) * b + p.getZ(i + 2) * c, q = place(x, y); if (!all && !(S.bore(q.u).m > -4)) continue;
+      const h = p.getY(i) * a + p.getY(i + 1) * b + p.getY(i + 2) * c - heightAt(q.u, lay), past = q.o > 0 ? q.o - S.edge(q.u) : -q.o - 5.4; n++;
+      if (h < 0.3) continue; if (past < 0) { over++; low = Math.min(low, h); } else if (h < TALL) tight = Math.min(tight, past); } };
+    for (const o of W.places.bores) roof(o, true); for (const o of W.places.chunks) roof(o, false);
+    for (const t of lay.tunnels) for (let d = 0; d <= t.length; d += 7) for (let o = -8; o <= S.edge(t.at + d) + 4; o += 1.5) {
+      const u = mod(t.at + d), p = lapAt(u, lay), x = p.x - Math.sin(p.h) * o, y = p.y + Math.cos(p.h) * o; ramps = Math.min(ramps, S.ramp(x, y));
+      const q = W.held(x, y, p.h + 1.2, 4.5, 1.9); if (q) { hit++; const k = place(q.x, q.y).o, r = Math.sin(1.2) * 2.25 + Math.cos(1.2) * 0.95; wall = Math.max(wall, k > 0 ? k + r - S.solid(u) : -k + r - S.left(u)); }
+    }
+    W.group.traverse((o) => { if (o.userData?.kind !== "road") return; const p = o.geometry.attributes.position, T = o.geometry.attributes.tun; for (let i = 0; i < p.count; i++) { const q = place(p.getX(i), p.getZ(i)); if (Math.abs(q.o) > 30 || !(S.bore(q.u).m > 1)) continue; road++; if (!(T?.getY(i) > 1000)) dark++; } });
+    console.log(`     case arose: seed ${s}, ${W.places.bores.length} tunnels, ${n} points of the lining, the fronts and the hill, ${over} of them over the lanes, ${road} corners of road inside, ${hit} wrecks held off a wall`);
+    check(over > 500 && low >= 5 && tight >= BODY, `seed ${s}: ${low.toFixed(2)} m of room over the lanes, and the walls ${tight.toFixed(2)} m past the pavement at the closest`);
+    check(road > 50 && dark === 0, `seed ${s}: all the road inside is lit by the lamps (${dark} corners not)`);
+    check(hit > 50 && wall < 0.35 && ramps > 20, `seed ${s}: a wreck stops at the tunnel's wall (${wall.toFixed(2)} m into it at most), and no ramp comes near (${ramps.toFixed(0)} m)`);
+    if (s === 7) check(buildWorld({ ...sc, tall: true }).places.bores.length === 0, "the truck, whose camera stands over the tunnel's roof, has an open road there");
+  }
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

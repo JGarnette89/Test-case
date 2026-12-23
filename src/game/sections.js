@@ -19,7 +19,7 @@
    ===================================================================== */
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
-import { placesFor, windsFor, windAt, windSlope } from "./places.js";
+import { placesFor, windsFor, windAt, windSlope, tunnelsFor } from "./places.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
 export const STRAIGHT = 7000, BEND_R = 600;   // a lap of 17.8 km, the old loop's 10.4
@@ -654,8 +654,8 @@ export function layoutOf(seed) {
     lay = climbs ? { ...d, hills: [], climbs } : d;
     /* THE PLACES the lap runs through and the winding of its forests (places.js), from a stream of their own, after everything a road code draws */
     const pr = rng((roadSeedOf(key) ^ 0x2c1b3c6d) >>> 0), JJ = junctions(d);
-    const wind = (list) => windsFor(pr, list, JJ, STRAIGHTS, boxOf, LAP), places = placesFor(pr, lay, LAP, (q) => wind([{ ...q, kind: "forest" }]).reduce((a, w) => a + w.length, 0) / q.length), winds = wind(places);
-    lay = Object.freeze({ ...lay, places, winds });
+    const wind = (list) => windsFor(pr, list, JJ, STRAIGHTS, boxOf, LAP), places = placesFor(pr, lay, LAP, (q) => wind([{ ...q, kind: "forest" }]).reduce((a, w) => a + w.length, 0) / q.length), winds = wind(places), tunnels = tunnelsFor(pr, places, winds, JJ, boxOf, LAP);
+    lay = Object.freeze({ ...lay, places, winds, tunnels });
     sectionsLoop(lay);
     break;
   }

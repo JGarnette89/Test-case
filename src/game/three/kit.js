@@ -134,8 +134,22 @@ function skinSheet() {
    layer number (LIFT, below), so a field can be cut to stubble without being built again. */
 export const LIFT = 0.1;
 export const THIN_FAR = 75, QUIET = RASTER.leafAlpha.toFixed(2), THIN = RASTER.spriteAlpha.toFixed(2);   // m past which a rail is not drawn: under a pixel thick, it only flickers
-/* A material of the ground's own, told to the raster pass as such. */
-export const quiet = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${QUIET};`); }; m.customProgramCacheKey = () => "quiet"; return m; };
+/* THE TUNNEL'S LIGHT (tunnel.js), shared by its lining and the road through it: `gate`, m from the eye to the nearer mouth (0 inside), as far as the haze reaches into a tunnel; `sky`, the daylight at a mouth now. */
+export const TUN = { gate: { value: 1e6 }, sky: { value: new THREE.Color(1, 1, 1) } };
+export const TUN_GLSL = "uniform vec3 uTunSky;\nuniform float uTunGate;\nvec3 tunLight(vec3 t) { float a = t.x / 10.0, q = abs(fract(a) - 0.5) * 2.0, far = smoothstep(0.12, 0.45, fwidth(a)); return vec3(1.0, 0.80, 0.54) * (0.34 + 0.62 * mix(1.0 - smoothstep(0.0, 1.0, q), 0.5, far)) + uTunSky * t.y * t.y; }";
+export const tunFog = (src, inside) => src.replace("#include <fog_fragment>", `#ifdef USE_FOG\n{ float fd = (${inside}) ? min(vFogDepth, uTunGate) : vFogDepth; gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, fd)); }\n#endif`);
+/* A material of the ground's own, told to the raster pass as such, and lit by the lamps inside a tunnel (`tun`, tunnel.js shadeRoads; a mesh without it is outside). */
+export const quiet = (m, inTunnel = 0x6b6b6e) => {   // `inTunnel`: its colour under a tunnel's lamps, the same by day and by night, wet or snowy out
+  const road = { value: new THREE.Color(inTunnel) };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTunSky = TUN.sky; s.uniforms.uTunGate = TUN.gate; s.uniforms.uTunRoad = road;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 tun;\nvarying vec3 vTun;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvTun = tun;");
+    s.fragmentShader = tunFog(s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vTun;\nuniform vec3 uTunRoad;\n${TUN_GLSL}`)
+      .replace("#include <opaque_fragment>", "float tm = vTun.y - 1000.0, tin = smoothstep(-3.0, 0.0, tm);\nif (tin > 0.001) outgoingLight = mix(outgoingLight, uTunRoad * tunLight(vec3(vTun.x, exp(-max(tm, 0.0) / 16.0), 1.0)), tin);\n#include <opaque_fragment>")
+      .replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = vTun.y > 999.0 ? ${RASTER.tunnelAlpha.toFixed(2)} : ${QUIET};`), "vTun.y > 999.0");
+  };
+  m.customProgramCacheKey = () => "quiet"; return m;
+};
 export function kitMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, flatShading: true }), tex = skinSheet(), lit = { value: 0 };
   const ground = { value: new THREE.Color(0.1, 0.18, 0.05) }, snow = { value: 0 }, crop = { value: new THREE.Vector2(0, 0) }, ripe = { value: new THREE.Color(0xb79a5a) };

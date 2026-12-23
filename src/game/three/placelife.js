@@ -5,8 +5,8 @@
 import * as THREE from "three";
 import { LAP, uOf } from "../sections.js";
 import { placeAt } from "../places.js";
-import { OTHER, wrap } from "./site.js";
-import { Pour, frame, box, LAYER, SKINS, pointIn, mixHex } from "./kit.js";
+import { OTHER, wrap, smooth } from "./site.js";
+import { Pour, frame, box, LAYER, SKINS, TUN, pointIn, mixHex } from "./kit.js";
 import { newRing } from "./horizon.js";
 
 void LAYER; void SKINS;
@@ -58,6 +58,8 @@ export function newPlaceLife(scene, places) {
       woods.show(list);
       { const g = places.ground; kit.userData.ground.value.copy(g.color); if (g.map) kit.userData.ground.value.multiply(GRASS); }
       const e0 = list[0], u = uOf(e0.x, e0.y), p = placeAt(lay.places, u, LAP);
+      const hole = site.bore(u); p.gate = TUN.gate.value = Math.max(0, -hole.m); p.inside = smooth((hole.m + 3) / 12); p.lit = time === "day" ? smooth((hole.m - 2) / 36) : p.inside; p.lamp = p.inside > 0 ? 1 - smooth(Math.abs((((hole.d / 10) % 1) + 1) % 1 - 0.5) * 2) : 0;   // how far the haze may reach into a tunnel, how far the eye is inside one, how far its light has gone over to the lamps' (by day the daylight reaches in), and how near under a lamp
+      TUN.sky.value.copy(sky).multiplyScalar(time === "day" ? 1.25 : time === "dusk" ? 0.6 : 0.12);
       let n = [0, 0], h = 0;
       const back = list.length > 1 ? reach : 30;
       if (site.beside(u + reach) + site.beside(u) + site.beside(u - back) > 0) for (const c of cars) {
