@@ -237,8 +237,8 @@ for (const r of pairs) r.was = { draws: before.get(r.name).draws, tris: before.g
 const fewer = pairs.filter((r) => r.tris < LESS * r.was.tris), notes = [];
 for (const r of fewer) {
   const words = `${r.tris} triangles a frame where main has ${r.was.tris}`;
-  if (fewer.length > pairs.length / 2) r.bad.push(`${words}, and most drives are like it: something is no longer drawn (if that is on purpose, look at the pictures and say so in the pull request)`);
-  else notes.push(`${r.name}: ${words}. Look at its pictures.`);
+  if (fewer.length > pairs.length / 2) { r.bad.push(`${words}, and most drives are like it: something is no longer drawn (if that is on purpose, look at the pictures and say so in the pull request)`); console.log(`FAIL ${r.name}: ${r.bad.at(-1)}`); }
+  else { notes.push(`${r.name}: ${words}. Look at its pictures.`); console.log(`note ${notes.at(-1)}`); }
 }
 
 /* ---- one sheet of every driving picture, for a quick look */
