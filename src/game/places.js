@@ -131,7 +131,7 @@ export const TUNNEL = Object.freeze({
   inside: 230,          // m from the forest's ends to a mouth
   clear: 170,           // m from a join's or a ramp's own box to a mouth
 });
-/* `shut`: stretches [from, to] with no tunnel in them (a side road's length, sections.js besideOf). */
+/* `shut`: stretches [from, to] with no tunnel in them (a side road's length, sections.js besideOf, and its big signs). */
 export function tunnelsFor(rand, places, winds, J, box, LAP, shut = []) {
   const out = [], gap = (a, b) => { const d = (((a - b) % LAP) + LAP) % LAP; return Math.min(d, LAP - d); };
   for (const p of places) {
@@ -156,19 +156,18 @@ export function tunnelsFor(rand, places, winds, J, box, LAP, shut = []) {
 export const FILL = Object.freeze({
   length: [300, 260, 220],      // m, the longest that fits
   inside: 220,                  // m from its own forest's ends to a mouth
-  clear: 80,                    // m from a join's or a ramp's own box to a mouth
+  clear: 100,                   // m from a join's or a ramp's own box to a mouth
   sight: 110,                   // m before a big sign with no tunnel, so it is read in the open
   first: 4000, gap: 6000,       // m, between a mouth and the next tunnel's mouth
   least: 1800,                  // m, no nearer one another than this
   rest: 500,                    // m: a shorter piece left of the place it stands in goes to its forest
 });
-/* Where one could stand: [{ at, length }], `signs`: the big signs' own places. */
-export function fillSpots(J, box, LAP, shut, signs, base) {
+/* Where one could stand: [{ at, length }]; `base`: where the lap's first place begins. */
+export function fillSpots(J, box, LAP, shut, base) {
   const w = (x) => ((x % LAP) + LAP) % LAP, gap = (a, b) => { const d = w(a - b); return Math.min(d, LAP - d); }, out = [];
   for (let at = 0; at < LAP; at += 30) for (const length of FILL.length) {
     const lo = w(at - base); if (lo < FILL.inside || lo + length + FILL.inside > LAP) continue;
     if (shut.some(([a, b]) => w(at - a) < b - a || w(a - at) < length)) continue;
-    if (signs.some((s) => w(s - at) < length + 5 || w(at - s) > LAP - 5 || w(at + length - s) > LAP - 5) || signs.some((s) => w(s - at - length) < FILL.sight)) continue;
     let ok = true; for (let d = 0; d <= length && ok; d += 20) for (const j of J) if (gap(j.u, at + d) - box(j) < FILL.clear) { ok = false; break; }
     if (ok) { out.push({ at, length }); break; }
   }
@@ -218,6 +217,11 @@ export function woodsIn(places, tunnels, LAP) {
     out.push({ kind: "forest", lanes, lo: w.lo, length: w.hi - w.lo }); list = out.sort((a, b) => a.lo - b.lo);
   }
   const joined = []; for (const p of list) { const q = joined[joined.length - 1]; if (q?.kind === "forest" && p.kind === "forest" && tunnels.some((t) => t.own)) q.length += p.length; else joined.push({ ...p }); }
+  for (const kind of new Set(places.map((p) => p.kind))) {   // a kind of place the woods have taken the last of has another's: the one that suits it best, of a kind there are more of
+    if (joined.some((p) => p.kind === kind)) continue;
+    const n = joined.length, fit = (p, i) => (p.kind === "forest" || joined.filter((q) => q.kind === p.kind).length < 2 ? 0 : (FIT[kind][p.lanes] ?? 1) * nextTo(joined[(i + n - 1) % n].kind, kind) * nextTo(kind, joined[(i + 1) % n].kind)), k = joined.reduce((b, p, i) => (fit(p, i) > fit(joined[b], b) ? i : b), 0);
+    if (fit(joined[k], k) > 0) joined[k].kind = kind;
+  }
   return Object.freeze(joined.map((p) => Object.freeze({ at: Math.round(base + p.lo) % LAP, length: Math.round(p.length), lanes: p.lanes, kind: p.kind })));
 }
 /* How far inside a tunnel u is, m (negative: how far to the nearest mouth), and which tunnel. */
