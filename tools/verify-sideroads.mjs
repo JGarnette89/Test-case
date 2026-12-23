@@ -16,13 +16,14 @@
         early keeps its speed and is on the highway to everybody else; every lane of a side road is a lane of the highway after it; and busy traffic flows through the join at the pace of the road.
     11. THE EXTRAS: snow falls on a snow road and nowhere else, a street racer comes on a road that says so; and a kind of road taken before pays more the next time (Jay, 23 December: "pushing the user to specialize").
      12. HOW EACH ROAD LOOKS: the ridge's forest, the truck route's depots, the express's barriers and the snow are there, none of it on a road, none tall enough to hide one.
+     13. THE NAMES: each road's says what is on it, and the exit signs, the card and the list for any sign on the way all give the same one.
    Usage: node tools/verify-sideroads.mjs [sections, e.g. 2 3]
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
 // check-input: ../src/game/Game.jsx
 import { readFileSync } from "node:fs";
 import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, LAP } from "../src/game/sections.js";
-import { cardOf, cardRect, payOf, roadLooks } from "../src/game/sideroads.js";
+import { cardOf, cardRect, payOf, roadLooks, exitsAhead } from "../src/game/sideroads.js";
 import { newEndless, enTick, endlessMap, sideCard } from "../src/game/endless.js";
 import { raceOff, newRaceState } from "../src/game/race.js";
 import { loadMap } from "../src/map/load.js";
@@ -161,9 +162,9 @@ if (on(6)) {
   check(at(15 * 130 / 3.6) && !at(1500) && !at(-200), "it shows 15 s before the fork at 130 km/h, and neither far before it nor after");
   const c = at(500), one = cardOf({ lay, sec: 0, u: lay.sides[2].fork - 500, lap: LAP });
   console.log(`     case arose: ${c.head} / ${c.rows.map((r) => `${r.name} ×${r.pay} (${r.say})`).join(" / ")}`);
-  check(c.rows.length === 2 && /2 exits.*500 m/i.test(c.head) && c.rows[0].name.startsWith("L: EXPRESS") && c.rows[1].name.startsWith("R: RIDGE") && c.rows[0].pay === payFor(lay.sides[1]) && c.rows[1].pay === payFor(lay.sides[0]) && c.rows[1].say.includes(`${lay.sides[0].drivers} drivers`), "at a pair it gives both roads, the left lane's first, each with its pay and its drivers");
+  check(c.rows.length === 2 && /2 exits.*500 m/i.test(c.head) && c.rows[0].name === `L: ${lay.sides[1].name.toUpperCase()}` && c.rows[1].name === `R: ${lay.sides[0].name.toUpperCase()}` && c.rows[0].pay === payFor(lay.sides[1]) && c.rows[1].pay === payFor(lay.sides[0]) && c.rows[1].say.includes(`${lay.sides[0].drivers} drivers`), "at a pair it gives both roads, the left lane's first, each with its pay and its drivers");
   check(at(500, { lane: 0 }).rows[1].lit && !at(500, { lane: 0 }).rows[0].lit && one.rows.length === 1 && /right lane, 500 m/i.test(one.head), "the road whose lane you are in lights, and a single exit has one line");
-  check(/LAST EXIT/.test(at(-60).head) && at(-60).rows[0].name.includes("EXPRESS") && at(500, { taken: { ridge: 2 } }).rows[1].pay === payFor(lay.sides[0]) + 2 * AGAIN, "past the first of a pair the other is still offered, and the pay counts the times its kind was taken before");
+  check(/LAST EXIT/.test(at(-60).head) && at(-60).rows[0].name === lay.sides[1].name.toUpperCase() && at(500, { taken: { ridge: 2 } }).rows[1].pay === payFor(lay.sides[0]) + 2 * AGAIN, "past the first of a pair the other is still offered, and the pay counts the times its kind was taken before");
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   let over = [], n = 0;
   for (const [a, b] of [[360, 640], [360, 780], [412, 915], [430, 932], [768, 1024], [850, 295]]) for (const size of a > b ? [{ w: a, h: b }] : [{ w: a, h: b }, { w: b, h: a }]) {
@@ -344,6 +345,20 @@ if (on(12)) {
   check(kinds.size === 4, `each kind of road has its own (${[...kinds].join(", ")})`);
   check(on2 === 0, `nothing stands on a road${worst ? ` (${worst})` : ""}`);
   check(high === 0, `and nothing is tall enough to hide a road from the overhead camera${w2 ? ` (${high}: ${w2})` : ""}`);
+}
+
+if (on(13)) {
+  console.log("13. THE NAMES");
+  /* what each word promises [restated: sideroads.js WORDS], held against the road as drawn */
+  const steepest = (s) => Math.max(...s.climbs.map((c) => Math.abs(c.g))), HAS = [[/^(Blizzard|Whiteout|Frozen|Snowbound) /, (s) => s.extra === "snow"], [/^(Racer|Rival|Outlaw|Showdown) /, (s) => s.extra === "racers"], [/^(Steep|Sheer|Towering) /, (s) => s.kind === "ridge" && steepest(s) >= 0.075], [/^(Winding|Twisty|Crooked) /, (s) => s.kind === "ridge" && steepest(s) < 0.075], [/^(Rolling|Hilly) /, (s) => s.kind !== "ridge" && steepest(s) >= 0.055], [/^(Heavy|Loaded|Big Rig) /, (s) => s.kind === "trucks"], [/^(Fast|Open|Full Speed) /, (s) => s.kind === "express"],
+    [/ (Ridge|Summit|Peak) /, (s) => s.kind === "ridge"], [/ (Truck|Freight|Cargo) /, (s) => s.kind === "trucks"], [/ (Express|Freeway) /, (s) => s.kind === "express"], [/ (Chaos|Gamble|Mayhem|Scramble)$/, (s) => s.drivers === "bad"], [/ (Drive|Cruise|Stroll)$/, (s) => s.drivers === "good"]];
+  const lays = SEEDS.map((s) => layoutOf(s, { sides: true })), all = lays.flatMap((l) => l.sides), seen = HAS.map(() => 0);
+  let wrong = "";
+  for (const s of all) { let n = 0; HAS.forEach(([re, is], i) => { if (re.test(s.name)) { n++; seen[i]++; if (!is(s)) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; } }); if (n !== 3 || (s.extra === "snow") !== HAS[0][0].test(s.name) || (s.extra === "racers") !== HAS[1][0].test(s.name)) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; }
+  console.log(`     case arose: ${all.length} roads, ${new Set(all.map((s) => s.name)).size} names, like ${lays[0].sides.map((s) => s.name).join(", ")}; the least used kind of word ${Math.min(...seen)} times`);
+  check(!wrong && Math.min(...seen) > 0, `every name says what is on its road: what stands out, the kind, who drives there${wrong ? ` (${wrong})` : ""}`);
+  check(all.every((s) => s.name.length <= 21) && lays.every((l) => new Set(l.sides.map((s) => s.name)).size === l.sides.length), "short enough to read (21 letters at most), and no two of a lap the same");
+  check(lays.every((l) => { const signs = sideSigns(l).map((q) => q.lines[1]), ex = exitsAhead(l, 100, LAP); return l.sides.every((s) => signs.filter((q) => q === s.name.toUpperCase()).length === 3) && ex.flatMap((e) => e.roads).length === l.sides.length && ex.every((e, i) => !i || e.d > ex[i - 1].d) && ex.every((e) => e.roads.every((r) => signs.includes(r.name))); }), "each road's three signs carry its name, and so does the list of exits ahead");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

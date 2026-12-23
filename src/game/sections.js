@@ -19,7 +19,7 @@
    ===================================================================== */
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
-import { LANE_BEFORE, KINDS, KIND_IDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, piecesOf, planOf, buildSide } from "./sideroads.js";
+import { LANE_BEFORE, KINDS, KIND_IDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, piecesOf, planOf, buildSide, nameSides } from "./sideroads.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
 export const STRAIGHT = 7000, BEND_R = 600;   // a lap of 17.8 km, the old loop's 10.4
@@ -706,6 +706,7 @@ function draftSides(rand, seed, want) {   // `want`: what the seed asks for whil
     if (!line) throw new Error("side road: its climbs do not fit");
     return { ...s, length: S, leaves: p.X, follow, climbs: line };
   });
+  lay.sides = nameSides(lay.sides, rand);   // last, so the names take nothing from the road's own draws
   return lay;
 }
 /* What a block needs before the next one: its own road after it, and more where a work zone follows an add. */

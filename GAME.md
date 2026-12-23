@@ -133,6 +133,8 @@ A road is a kind, who drives there, and sometimes an extra:
 - **Snow** adds 0.5: it snows on that road only, the grip falls to 0.6 as you drive on, and the land lies deep in it with plowed banks. **A street racer** adds 0.5: one comes for you at once, whatever the wave (never on the ridge).
 - **The same kind again** in one run pays 0.25 more each time, to 1 more at most. A pair never offers the same kind twice, so it is always a choice between keeping to your kind and the better pay.
 
+**Each road has its own name, made from what is on it** (Jay, 23 December, having driven it: "the signs should just match the exits the player is going to take. The names should be generated and descriptive of the parameters you'll face on that route"): what stands out (its snow, its racer, or steep, winding, rolling, heavy or fast), the kind of road, and who drives there (bad drivers a Chaos or a Gamble, good ones a Cruise or a Drive), like Blizzard Ridge Cruise or Rival Truck Gamble. A road code always has the same names. `exitsAhead` in `sideroads.js` lists the exits to come with their names, for any sign on the way.
+
 It is one run: the wave goes up by one on to the road and by one off it, and the score, the chain and the distance carry on. A rival race is called off, neither won nor lost. The heights are the highway's own climbs (`sections.js` `climbZ`), steeper on the ridge and easier on the truck route; a side road keeps the highway's height until it is clear of it.
 
 How they look is `three/surroundings.js` section 3, by `roadLooks` ({ kind, snow } for a section of road): any lane section can be given a look, not only a side road.
