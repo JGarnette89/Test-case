@@ -37,15 +37,21 @@ def lin(hexstr):
 
 
 MATS = {}
+EXPORT = False      # set by export_heroes.py: shapes as counted, plain materials for a phone
 
 
 def mat(name, hexstr, metal=0.0, rough=0.5, coat=0.0, coat_rough=0.08, emit=None, strength=0.0, clear=0.0):
+    if EXPORT and name in ("Paint", "Glass", "Tire", "Head", "Tail") and bpy.data.materials.get(name):
+        MATS[name] = bpy.data.materials[name]                 # the game swaps these by name, so every car shares one of each
+        return MATS[name]
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     p = m.node_tree.nodes.get("Principled BSDF")
     p.inputs["Base Color"].default_value = lin(hexstr)
     p.inputs["Metallic"].default_value = metal
     p.inputs["Roughness"].default_value = rough
+    if EXPORT:
+        coat, clear = 0.0, 0.0
     if coat:
         p.inputs["Coat Weight"].default_value = coat
         p.inputs["Coat Roughness"].default_value = coat_rough
@@ -143,7 +149,7 @@ class Mesh:
         bpy.context.scene.collection.objects.link(ob)
         for p in me.polygons:
             p.use_smooth = smooth
-        if bevel:
+        if bevel and not EXPORT:
             mod = ob.modifiers.new("edges", "BEVEL")
             mod.width = bevel * CM
             mod.segments = 2
@@ -269,7 +275,26 @@ def surf_z(c, x, y, drop):
     return top[-1][1] if y < top[-1][0] else top[0][1]
 
 
-def body(c, drop, bay=None):
+def piece_of(c, xm, band, k, n, gm):
+    """Which crash piece a face of the shell belongs to (three/actors.js shedOf): the bumpers at the ends, the doors, the hood, the boot lid, the roof; the rest is the core."""
+    side = "l" if k < 13 else "r"                               # the first half of a ring is +y, the car's left
+    xr0, xr1, xf1, xf0 = c["glass"]
+    if xm > L - 12:
+        return "bumper_f"
+    if xm < 12:
+        return "bumper_r"
+    if c["doors"][0] + 0.5 < xm < c["doors"][1] - 0.5 and 2 <= band <= 8:
+        return "door_" + side
+    if c["hood_gap"] + 0.5 < xm < L - 6 and band >= 8:
+        return "hood"
+    if 6 < xm < c["deck_gap"] - 0.5 and band >= 8:
+        return "boot"
+    if gm > 0.55 and xr1 < xm < xf1 and band >= 9 and not c.get("open"):
+        return "roof"
+    return "core"
+
+
+def body(c, drop, bay=None, split=False):
     """The shell (CAR-DESIGN.md sections 3, 4 and 6): rings of 26 points at stations along x, closed at the nose and the tail. No smoothing: flat panels, and every edge
     sharper than 30 degrees, and the sill, character and belt lines, are hard, with a small bevel. The frame round the glass and the panel gaps are bands of the shell itself.
     bay: an x range whose top panel (the hood, or a mid-engine car's engine cover) is left off, to show the engine."""
@@ -279,6 +304,7 @@ def body(c, drop, bay=None):
     xr0, xr1, xf1, xf0 = c["glass"]
     sg0, sg1 = c["side_glass"]
     xs, gaps = stations(c)
+    groups = []
     rings = []
     for x in xs:
         p, g = section(c, x, drop)
@@ -292,7 +318,7 @@ def body(c, drop, bay=None):
         at_gap = any(abs(xm - x) < 0.5 for x in gaps)
         door_gap = any(abs(xm - x) < 0.5 for x in c["doors"])
         cabin = gm > 0.55 and xr1 - 2 < xm < xf1 + 4
-        side = gm > 0.35 and sg0 < xm < sg1
+        side = gm > 0.08 and sg0 < xm < sg1
         lid = hood[0] < xm < hood[1] or deck[0] < xm < deck[1]
         f_ = c["face"]
         lamp = f_["head"] == "band" and f_["head_x"][0] < xm < f_["head_x"][1] and gm < 0.3
@@ -308,6 +334,8 @@ def body(c, drop, bay=None):
                 continue                                         # over a wheel, the shell's underside would hump up through the bay's floor; the inner fenders stand in for it
             k1 = (k + 1) % n
             f = M.bm.faces.new([a[k], b[k], b[k1], a[k1]])
+            if split:
+                groups.append(piece_of(c, xm, band, k, n, gm))
             mi = paint
             if band <= 1:
                 mi = under
@@ -337,6 +365,8 @@ def body(c, drop, bay=None):
                     e.smooth = False
     M.bm.faces.new(rings[0][2]).material_index = M.mi(c.get("tail_cap", "Paint"))
     M.bm.faces.new(rings[-1][2]).material_index = paint
+    if split:
+        return M, groups + ["bumper_r", "bumper_f"]
     return M.obj(sharp=30, bevel=0.5)
 
 
@@ -664,16 +694,17 @@ def mounts(c):
     }
 
 
-def parts(c, ups, drop, open_bay=False):
+def parts(c, ups, drop, open_bay=False, only=None):
     """Every part that can change on the outside, built on its mount for the grade fitted (ups: engine, brakes, handling, 0 to 3); stock parts where nothing replaces them.
     Each is drawn as a section and pulled straight (a wing's airfoil, a splitter's wedge, a skirt's profile), then its edges bevelled."""
     M = Mesh(c["id"] + "_parts")
+    want = lambda part: only is None or part in only           # top, vents, exhaust, intakes, louvres, lip, skirts, deck, diffuser
     mnt = mounts(c)
     e, h = ups["engine"], ups["handling"]
     blown = e >= 2 and c["engine"] == "big"
     xe, _, ze = mnt["engine_top"]
     stock_top = c.get("engine_stock")
-    if open_bay and c["layout"] == "front":
+    if (open_bay and c["layout"] == "front") or not want("top"):
         pass                                                    # the hood is off: nothing sits on it
     elif blown and c["layout"] == "front":
         # the blower's scoop comes through the hood: a trim ring where it passes
@@ -693,14 +724,16 @@ def parts(c, ups, drop, open_bay=False):
             prism_y(M, "Paint", [(x0, z), (x1, z), (x1 - 22, z + hh), (x0 + 4, z + hh), (x0, z + hh - 0.6)], -c.get("cowl_w", 17), c.get("cowl_w", 17))
             if c.get("cowl_mouth", True):
                 ab(M, "Gap", x0 + 0.2, 0, z + hh / 2, 0.4, c.get("cowl_w", 17) - 3, hh / 2 - 0.8)
-    if (e >= 3 or stock_top == "vents") and not (open_bay and c["layout"] == "front"):
+    if (e >= 3 or stock_top == "vents") and not (open_bay and c["layout"] == "front") and want("vents"):
         for s in (1, -1):
             for k in range(5):
                 xx = (xe if c["layout"] == "front" else c.get("vents_x", L - 40)) + (k - 2) * 6
                 zz = surf_z(c, xx, 30, drop)
                 prism_y(M, "Satin", [(xx - 2.2, zz - 0.3), (xx + 2.2, zz - 0.3), (xx + 1.0, zz + 0.9), (xx - 2.2, zz + 0.4)], min(s * 20, s * 40), max(s * 20, s * 40))
     zx = mnt["exhaust"][2] - drop
-    if e >= 3:
+    if not want("exhaust"):
+        pass
+    elif e >= 3:
         for y in (-7, 7):
             tube_x(M, "Chrome", -2.5, 6, y, zx + 4, 5.5, seg=16, cap0=False, cap1=False)
             tube_x(M, "Gap", -2.0, -1.0, y, zx + 4, 4.6, seg=16, cap0=True, cap1=False)
@@ -709,7 +742,7 @@ def parts(c, ups, drop, open_bay=False):
         for y, r in c["exhausts"]:
             tube_x(M, "Chrome", -2.0, 6, y, zx, r * rr, seg=16, cap0=False, cap1=False)
             tube_x(M, "Gap", -1.6, -0.8, y, zx, r * rr * 0.8, seg=16, cap0=True, cap1=False)
-    if c.get("intakes"):
+    if c.get("intakes") and want("intakes"):
         # intake_side: one deep recess cut into the side, its mouth a trapezoid that narrows toward the back, with strakes across it
         x0, x1, z0, z1 = c["intakes"]
         if e >= 3:
@@ -735,7 +768,7 @@ def parts(c, ups, drop, open_bay=False):
                 xv = x0 + (x1 - x0) * t
                 zl, zh = at(xv, True), at(xv, False)
                 prism_y(M, "Satin", [(xv - 0.5, zl), (xv + 0.5, zl), (xv + 0.5, zh), (xv - 0.5, zh)], *rng(ys - 7, ys - 0.2))
-    if c.get("louvres") and not open_bay:
+    if c.get("louvres") and not open_bay and want("louvres"):
         x0, x1 = c["louvres"]
         for k in range(int((x1 - x0) // 9)):
             xx = x0 + 4 + k * 9
@@ -745,14 +778,16 @@ def parts(c, ups, drop, open_bay=False):
     # front_lip: a lip (handling 1-2), a splitter on stays (handling 3)
     zf = mnt["front_lip"][2] - drop
     nw = nose_w(c, L - 6)
-    if h >= 3:
-        prism_y(M, "Satin", [(L - 26, zf - 1.6), (L + 7, zf - 1.6), (L + 7, zf - 0.6), (L - 26, zf + 0.2)], -0.95 * nw, 0.95 * nw)
+    if not want("lip"):
+        pass
+    elif h >= 3:
+        prism_y(M, "Satin", [(L - 26, zf - 1.6), (L + 4, zf - 1.6), (L + 4, zf - 0.6), (L - 26, zf + 0.2)], -0.95 * nw, 0.95 * nw)
         for y in (-0.6 * nw, 0.6 * nw):
             ab(M, "Satin", L + 3, y, zf + 2, 0.4, 0.4, 3.5)
     elif h >= 1:
         prism_y(M, "Satin", [(L - 10, zf + 0.6), (L + 3, zf - 1.4), (L + 3.4, zf - 0.6), (L - 4, zf + 1.4)], -0.86 * nw, 0.86 * nw)
     # sills: side skirts (handling 2 and up), drawn as a profile with a lip that turns out at the bottom
-    if h >= 2:
+    if h >= 2 and want("skirts"):
         xa, xb, zs = mnt["sills"]
         R = c["wheel_r"] + c["arch_gap"]
         segs = 8
@@ -768,7 +803,9 @@ def parts(c, ups, drop, open_bay=False):
     x0, x1 = c["rear_deck"]
     zd = surf_z(c, x0 + 4, 0, drop)
     tw = HWC * curve(c["width"], x0 + 4)
-    if h >= 3:
+    if not want("deck"):
+        pass
+    elif h >= 3:
         wz = zd + c.get("wing_h", 22)
         foil = [(x0 + 22, wz + 0.9), (x0 + 19, wz + 2.4), (x0 + 12, wz + 2.9), (x0 + 2, wz + 2.0), (x0 - 2.5, wz + 1.4), (x0 - 2.5, wz + 0.4), (x0 + 6, wz - 0.2), (x0 + 16, wz - 0.1)]
         prism_y(M, "Satin", foil, -0.88 * tw, 0.88 * tw)
@@ -784,7 +821,7 @@ def parts(c, ups, drop, open_bay=False):
         prism_y(M, "Paint", [(x1 + 6, zd - 0.6), (x1 + 6, zd + 0.2), (x0 + 0.8, zd + 3.2), (x0, zd + 3.0), (x0, zd - 0.6)], -0.86 * tw, 0.86 * tw)
     # rear_valance: a diffuser (handling 3, or the car's own): a plate at the floor and fins
     zr = curve(c["bottom"], 24) - drop
-    if h >= 3 or c.get("diffuser"):
+    if (h >= 3 or c.get("diffuser")) and want("diffuser"):
         rw = HWC * curve(c["width"], 3)
         prism_y(M, "Satin", [(-1.5, zr + 6), (26, zr - 0.5), (26, zr + 0.5), (-1.5, zr + 7)], -0.75 * rw, 0.75 * rw)
         for k in range(6):

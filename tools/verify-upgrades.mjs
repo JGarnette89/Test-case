@@ -31,7 +31,7 @@ import * as U from "../src/game/upgrades.js";
 import { newEndless, enTick, sightFor } from "../src/game/endless.js";
 import { lowSightFor } from "../src/game/lowcam.js";
 import { loadCarModels } from "../src/game/three/carmodels.js";
-import { setCarModels, newActors, updateActors, UP_DROP } from "../src/game/three/actors.js";
+import { setCarModels, newActors, updateActors, UP_DROP, carModelIdOf } from "../src/game/three/actors.js";
 
 let failed = 0;
 const check = (ok, what) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
@@ -95,24 +95,29 @@ function built(id, ups) {
   (look ?? e.body).traverse((o) => { if (o.name) names.add(o.name); if (!o.isMesh || o.isSprite || o.userData.effect) return; meshes++; b.expandByObject(o); });
   return { e, look, meshes, b, names };
 }
-const s0 = built("hatch", null);
-let adds = true;
-for (const slot of U.SLOTS) for (let n = 1; n <= U.LEVELS; n++) {
-  const a = built("hatch", { ...U.noUps(), [slot]: n - 1 }), b = built("hatch", { ...U.noUps(), [slot]: n });
-  const ok = slot === "handling" && n === 1 ? true : b.meshes > a.meshes || [...b.names].some((x) => !a.names.has(x));
-  if (!ok) { adds = false; console.log(`     hatch ${slot} ${n} adds nothing`); }
+/* Two cars: the Gust (hatch), drawn with its garage model (heroes.glb, 23 December), and the Grimsel (wagon), still drawn with its body's model. Both must behave the same way. */
+for (const id of ["hatch", "wagon"]) {
+  const name = CARS[id].name, model = carModelIdOf(pose(id, null)), tpl = models[model], drop = tpl.userData.drop ?? UP_DROP;
+  const s0 = built(id, null);
+  let adds = true;
+  for (const slot of U.SLOTS) for (let n = 1; n <= U.LEVELS; n++) {
+    const a = built(id, { ...U.noUps(), [slot]: n - 1 }), b = built(id, { ...U.noUps(), [slot]: n });
+    const ok = slot === "handling" && n === 1 ? true : b.meshes > a.meshes || [...b.names].some((x) => !a.names.has(x));
+    if (!ok) { adds = false; console.log(`     ${id} ${slot} ${n} adds nothing`); }
+  }
+  check(adds, `on the ${name} (${model}), every engine, brakes and handling level adds a part you can see (handling 1 is the lower stance)`);
+  const br = built(id, { engine: 0, brakes: 1, handling: 0 });
+  const wheels = []; br.look.traverse((o) => { if (o.name === `${model}+brakes1`) wheels.push(o); });
+  const stockWheels = [...s0.names].filter((n) => /~wheel_/.test(n));
+  check(wheels.length === 4 && ![...br.names].some((n) => /~wheel_/.test(n)) && new Set(wheels.map((w) => Math.sign(w.scale.z))).size === 2, `${name}: brakes 1 puts four upgraded wheels where the stock ones were, two of them mirrored (${wheels.length} wheels; stock ${stockWheels.length || "whole model"})`);
+  const hd = built(id, { engine: 0, brakes: 0, handling: 1 });
+  const bodyY = []; hd.look.traverse((o) => { if (o.isGroup && o.position.y < 0) bodyY.push(o.position.y); });
+  check(bodyY.some((y) => Math.abs(y + drop) < 1e-9), `${name}: handling 1 lowers the body ${(drop * 100).toFixed(1)} cm on its wheels`);
+  check(built(id, null).meshes === s0.meshes && s0.names.has(model), `${name}: a stock car is drawn from its whole model, as before`);
 }
-check(adds, "on the Hatch, every engine, brakes and handling level adds a part you can see (handling 1 is the lower stance)");
-const br = built("hatch", { engine: 0, brakes: 1, handling: 0 });
-const wheels = []; br.look.traverse((o) => { if (o.name === `${CARS.hatch.body}+brakes1`) wheels.push(o); });
-const stockWheels = [...s0.names].filter((n) => /~wheel_/.test(n));
-check(wheels.length === 4 && ![...br.names].some((n) => /~wheel_/.test(n)) && new Set(wheels.map((w) => Math.sign(w.scale.z))).size === 2, `brakes 1 puts four upgraded wheels where the stock ones were, two of them mirrored (${wheels.length} wheels; stock ${stockWheels.length || "whole model"})`);
-const hd = built("hatch", { engine: 0, brakes: 0, handling: 1 });
-const bodyY = []; hd.look.traverse((o) => { if (o.isGroup && o.position.y < 0) bodyY.push(o.position.y); });
-check(bodyY.some((y) => Math.abs(y + U.LEVELS * 0 + UP_DROP) < 1e-9), `handling 1 lowers the body ${UP_DROP * 100} cm on its wheels`);
-const fits = CAR_IDS.map((id) => { const m = built(id, MAX), s = m.b.getSize(new THREE.Vector3()); return { id, ok: s.x <= 4.5 + 0.1 && s.z <= 1.8 + 0.01 && m.b.min.y >= -0.001, s }; });
-check(fits.every((f) => f.ok), `fully upgraded, every car is drawn inside 4.5 by 1.8 m (widest ${Math.max(...fits.map((f) => f.s.z)).toFixed(3)} m)${fits.filter((f) => !f.ok).map((f) => ` ${f.id}`).join("")}`);
-check(built("hatch", null).meshes === s0.meshes && s0.names.has(CARS.hatch.body), "a stock car is drawn from its whole body model, as before");
+/* a garage car's mirrors (and a roadster's side pipes) stand out of the sim's 1.8 m, up to 1.96 m in all, as verify-carmodels allows */
+const fits = CAR_IDS.map((id) => { const m = built(id, MAX), s = m.b.getSize(new THREE.Vector3()), hero = carModelIdOf(pose(id, null)).startsWith("hero_"); return { id, ok: s.x <= 4.5 + 0.1 && s.z <= (hero ? 1.96 : 1.8 + 0.01) && m.b.min.y >= -0.001, s }; });
+check(fits.every((f) => f.ok), `fully upgraded, every car is drawn inside 4.5 m by 1.8 m (garage cars with their mirrors 1.96 m; widest ${Math.max(...fits.map((f) => f.s.z)).toFixed(3)} m)${fits.filter((f) => !f.ok).map((f) => ` ${f.id}`).join("")}`);
 
 console.log("5. the screens");
 const { build } = await import("vite");
