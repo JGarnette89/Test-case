@@ -11,7 +11,8 @@
      - a run that never starts, stops drawing, or never comes to its end card, or a car that went nowhere;
      - a blank picture (the part of the screen ahead of the car is all one shade), or one that does not change as the car drives;
      - cars with no pictures in the garage;
-     - with --base, a picture drawn from far less than the base's (LESS): scenery, cars or road that stopped being drawn.
+     - with --base, most drives drawn from clearly fewer triangles than the base's (LESS): scenery, cars or road that stopped being drawn. One drive alone is only
+       noted, since a run that crashes earlier looks at other things. Putting more in one draw keeps the triangles, so it does not count.
    IT DOES NOT SAY how fast a phone is. There is no graphics chip here, so the frame time in the corner means nothing; what is comparable is the number of draws and triangles.
 
    THE CLOCK IS THE FRAME COUNT. The page's clock moves STEP a frame however long the frame took, and Math.random is seeded, so a slow computer plays the same run as a
@@ -39,7 +40,7 @@ mkdirSync(OUT, { recursive: true });
 const FPS = 30;                 // frames a second of the page's own clock [instrument: half a phone's, for half the drawing]
 const EVERY = 6;                // [instrument]
 const S = (s) => Math.round(s * FPS);
-const LESS = 0.6;               // of the base's draws or triangles: under it, something is no longer drawn [instrument]
+const LESS = 0.85;              // of the base's triangles [instrument: with every building left out on purpose, the five drives had 0.79 to 0.84 of them; the same build twice has exactly 1]
 const UPRIGHT = { width: 412, height: 915 }, SIDEWAYS = { width: 915, height: 412 };
 
 /* THE DRIVES. Each look has its own shaders and its own light, so each is driven; `keys` are the player's stored choices (Game.jsx's storage keys). */
@@ -231,10 +232,13 @@ results.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
 
 /* ---- against the base */
 const before = BASE && existsSync(join(resolve(ROOT, BASE), "report.json")) ? new Map(JSON.parse(readFileSync(join(resolve(ROOT, BASE), "report.json"), "utf8")).results.map((r) => [r.name, r])) : new Map();
-for (const r of results) {
-  const b = before.get(r.name); if (!b?.draws || !r.draws) continue;
-  r.was = { draws: b.draws, tris: b.tris };
-  for (const [k, words] of [["draws", "draws"], ["tris", "triangles"]]) if (r[k] < LESS * b[k]) r.bad.push(`${r[k]} ${words} a frame where the base has ${b[k]}: something is no longer drawn`);
+const pairs = results.filter((r) => r.draws && before.get(r.name)?.draws);
+for (const r of pairs) r.was = { draws: before.get(r.name).draws, tris: before.get(r.name).tris };
+const fewer = pairs.filter((r) => r.tris < LESS * r.was.tris), notes = [];
+for (const r of fewer) {
+  const words = `${r.tris} triangles a frame where main has ${r.was.tris}`;
+  if (fewer.length > pairs.length / 2) r.bad.push(`${words}, and most drives are like it: something is no longer drawn (if that is on purpose, look at the pictures and say so in the pull request)`);
+  else notes.push(`${r.name}: ${words}. Look at its pictures.`);
 }
 
 /* ---- one sheet of every driving picture, for a quick look */
@@ -254,6 +258,7 @@ const md = [`### ${failed.length ? `${failed.length} of ${results.length} visits
   `| Visit | Result | Drove | How it ended | Draws a frame${before.size ? " (main)" : ""} | Triangles a frame${before.size ? " (main)" : ""} |`, "|---|---|---|---|---|---|",
   ...results.map((r) => `| ${r.name} | ${r.bad.length ? "FAILED" : "ok"} | ${r.km != null ? `${r.km} km` : ""} | ${r.why ?? ""} | ${num(r.draws, r.was?.draws)} | ${num(r.tris, r.was?.tris)} |`), "",
   ...failed.flatMap((r) => [`**${r.name}**`, "", ...r.bad.map((b) => `- \`${b.replace(/[`\n]/g, " ")}\``), ""]),
+  ...notes.map((n) => `- ${n}`), ...(notes.length ? [""] : []),
   "The pictures are in this run's artifacts; `overview.jpg` has every drive on one sheet. There is no graphics chip here, so frame times say nothing about a phone.", ""].join("\n");
 writeFileSync(join(OUT, "summary.md"), md);
 writeFileSync(join(OUT, "README.md"), [md, "![Every drive](overview.jpg)", "", ...results.flatMap((r) => [`#### ${r.name}`, "", ...shots.filter((s) => s.name === r.name).flatMap((s) => [`${s.words}`, "", `![${s.words}](${s.file})`, ""])])].join("\n"));
