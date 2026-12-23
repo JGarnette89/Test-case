@@ -1,0 +1,284 @@
+/* =====================================================================
+   THE FLEET: every vehicle's parts drawn in a few calls (phone speed; Jay, 23 December 2026: "Start 1", cut the drawing work per car). DRAWING ONLY, and the picture is the one actors.js always made.
+
+   A car built by actors.js is 13 to 20 separate things to draw (its paint, glass, tyres, trim, lamps, indicators and shadow boxes) and up to nine glows, so twenty cars in view were some 300 of a
+   frame's 400 draw calls [M: a run at wave 11, seed 7, 23 December], and a phone pays for calls more than for triangles. Here each KIND of vehicle is fused once: actors.js builds it as it always has, its
+   parts are poured into one geometry in which every vertex carries its own part's colour, roughness, metalness and glow, and every vehicle of that kind is then one instance of it. The light is three's own
+   standard material, given those numbers per vertex in place of per material, so a pixel comes out as it did.
+     - What changes from car to car is per instance: where it is, its paint, its tail lamps (off, running, braking) and its indicators.
+     - Its glows are one mesh of camera-facing squares (as three's sprites are), its brake pools one of quads, the shadow boxes one of boxes.
+     - A wreck is fused again as it broke, for itself alone; each piece thrown off it is an instance too.
+   Kept as actors.js builds them: people, the ghost of the best run, and any vehicle with a part this cannot carry (a picture on it, a see-through part, a shadow that is not a box).
+   Only the stage asks for a fleet, and only with a real WebGL2 renderer; the checks in Node, and the showroom, see actors.js's own meshes as before.
+   ===================================================================== */
+import * as THREE from "three";
+
+const FIXED = 0, PAINT = 1, TAIL = 2, LEFT = 3, RIGHT = 4;   // what a vertex takes from its instance
+const M = new THREE.Matrix4(), INV = new THREE.Matrix4(), N3 = new THREE.Matrix3(), P = new THREE.Vector3(), S = new THREE.Sphere();
+
+/* three's standard material, its colour, roughness, metalness and glow read from the vertex (flat: a part's number is one number, never blended into the next part's). */
+function fusedMaterial(side, lamps) {
+  const m = new THREE.MeshStandardMaterial({ side });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, lamps);
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", `#include <common>
+attribute vec3 fCol; attribute vec3 fEmi; attribute vec3 fKind; attribute vec3 iPaint; attribute vec2 iLamp;
+uniform vec3 tailCol[3]; uniform vec3 tailEmi[3]; uniform vec3 blinkCol[2]; uniform vec3 blinkEmi[2];
+flat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+vFCol = fCol; vFEmi = fEmi; vFRM = fKind.xy;
+int slot = int(fKind.z + 0.5);
+if (slot == ${PAINT}) vFCol = iPaint;
+else if (slot == ${TAIL}) { int k = int(iLamp.x + 0.5); vFCol = tailCol[k]; vFEmi = tailEmi[k]; }
+else if (slot == ${LEFT}) { int k = iLamp.y < -0.5 ? 1 : 0; vFCol = blinkCol[k]; vFEmi = blinkEmi[k]; }
+else if (slot == ${RIGHT}) { int k = iLamp.y > 0.5 ? 1 : 0; vFCol = blinkCol[k]; vFEmi = blinkEmi[k]; }`);
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nflat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM;")
+      .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = vFEmi;")
+      .replace("#include <color_fragment>", "diffuseColor.rgb = vFCol;")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vFRM.x;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vFRM.y;");
+  };
+  m.customProgramCacheKey = () => "fleet";
+  return m;
+}
+
+/* The glows: three's sprite, instanced. A square facing the camera, `aSize` m across, at a point; its texture, its colour and its strength as the sprite's; added onto the picture. */
+const GLOW_VERT = /* glsl */ `
+attribute vec4 aAt; attribute vec4 aCol;
+varying vec2 vUv; varying vec4 vCol;
+void main() { vUv = uv; vCol = aCol; vec4 mv = viewMatrix * vec4(aAt.xyz, 1.0); mv.xy += position.xy * aAt.w; gl_Position = projectionMatrix * mv; }`;
+const GLOW_FRAG = /* glsl */ `
+#include <common>
+uniform sampler2D map;
+varying vec2 vUv; varying vec4 vCol;
+void main() {
+  vec4 t = texture2D(map, vUv);
+  gl_FragColor = vec4(vCol.rgb * t.rgb, vCol.a * t.a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+/* Parts poured into one geometry: `parts` = [{ geo, matrix, col, emi, rough, metal, slot, side }]; the one-sided parts first, then the two-sided, each its own group (a side is a state of the draw, so it is
+   the one thing that cannot be a vertex's). */
+function pour(parts) {
+  parts = [...parts.filter((p) => p.side === THREE.FrontSide), ...parts.filter((p) => p.side !== THREE.FrontSide)];
+  let nv = 0, ni = 0;
+  for (const p of parts) { nv += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), emi = new Float32Array(nv * 3), kind = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+  let v = 0, k = 0, twoSidedAt = -1;
+  for (const p of parts) {
+    if (p.side !== THREE.FrontSide && twoSidedAt < 0) twoSidedAt = k;
+    const A = p.geo.attributes, n = A.position.count, flip = p.matrix.determinant() < 0;
+    N3.getNormalMatrix(p.matrix);
+    for (let i = 0; i < n; i++) {
+      P.fromBufferAttribute(A.position, i).applyMatrix4(p.matrix).toArray(pos, (v + i) * 3);
+      P.fromBufferAttribute(A.normal, i).applyMatrix3(N3).normalize().toArray(nor, (v + i) * 3);
+      col.set(p.col, (v + i) * 3); emi.set(p.emi, (v + i) * 3); kind[(v + i) * 3] = p.rough; kind[(v + i) * 3 + 1] = p.metal; kind[(v + i) * 3 + 2] = p.slot;
+    }
+    const m = p.geo.index ? p.geo.index.count : n, at = (i) => v + (p.geo.index ? p.geo.index.getX(i) : i);
+    for (let i = 0; i < m; i += 3) { idx[k++] = at(i); idx[k++] = at(flip ? i + 2 : i + 1); idx[k++] = at(flip ? i + 1 : i + 2); }   // a mirrored part's triangles turned back, as three turns the winding for a mirrored mesh
+    v += n;
+  }
+  const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(a, n);
+  g.setAttribute("position", F(pos, 3)); g.setAttribute("normal", F(nor, 3)); g.setAttribute("fCol", F(col, 3)); g.setAttribute("fEmi", F(emi, 3)); g.setAttribute("fKind", F(kind, 3));
+  g.setIndex(new THREE.BufferAttribute(nv < 65536 ? new Uint16Array(idx) : idx, 1));
+  const one = twoSidedAt < 0 ? ni : twoSidedAt;
+  if (one > 0) g.addGroup(0, one, 0);
+  if (ni > one) g.addGroup(one, ni - one, 1);
+  g.computeBoundingSphere();
+  return g;
+}
+
+/* Shapes alone, with no colours: what only casts a shadow, and the ghost, which is one tint all over. */
+function plain(parts) {
+  const pos = [];
+  for (const { geo, matrix } of parts) {
+    const A = geo.attributes.position, n = geo.index ? geo.index.count : A.count, flip = matrix.determinant() < 0;
+    for (let i = 0; i < n; i += 3) for (const j of flip ? [0, 2, 1] : [0, 1, 2]) { P.fromBufferAttribute(A, geo.index ? geo.index.getX(i + j) : i + j).applyMatrix4(matrix); pos.push(P.x, P.y, P.z); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeBoundingSphere();
+  return g;
+}
+
+/* `use` is actors.js's own: { box, tail: [off, run, on], blink: [off, on], shadowOnly, pool: { geo, mat }, glow(kind) -> its sprite material }: the materials and shapes a part is recognised by. */
+export function newFleet(parent, use) {
+  const group = new THREE.Group(); group.userData.kind = "fleet"; parent.add(group);
+  const linear = (m) => m.color.clone(), lit = (m) => m.emissive.clone().multiplyScalar(m.emissiveIntensity);
+  const lampU = { tailCol: { value: use.tail.map(linear) }, tailEmi: { value: use.tail.map(lit) }, blinkCol: { value: use.blink.map(linear) }, blinkEmi: { value: use.blink.map(lit) } };
+  const mats = [fusedMaterial(THREE.FrontSide, lampU), fusedMaterial(THREE.DoubleSide, lampU)];
+  const kinds = new Map(), live = new Set(), ids = new WeakMap();
+  let nextId = 1;
+  const idOf = (o) => { if (!o) return 0; if (!ids.has(o)) ids.set(o, nextId++); return ids.get(o); };
+  const PV = new THREE.Matrix4(), at = new THREE.Vector3();
+  let frusta = [], everywhere = true, reach = Infinity;
+
+  /* ---- a mesh of instances that grows ---- */
+  const swarm = (geo, mat, { cast = false, own = true } = {}) => {
+    const s = { geo, n: 0, cap: 0, mesh: null, paint: null, lamp: null };
+    s.grow = () => {
+      const cap = Math.max(1, s.cap * 2), old = s.mesh, mesh = new THREE.InstancedMesh(geo, mat, cap);
+      mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = own; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); mesh.renderOrder = old.renderOrder; group.remove(old); old.dispose(); }
+      if (own) for (const [k, name, w] of [["paint", "iPaint", 3], ["lamp", "iLamp", 2]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * w), w).setUsage(THREE.DynamicDrawUsage); if (s[k]) a.array.set(s[k].array); s[k] = a; geo.setAttribute(name, a); }
+      s.mesh = mesh; s.cap = cap; group.add(mesh);
+    };
+    s.add = (m, colour, tail, blink) => {
+      if (s.n >= s.cap) s.grow();
+      m.toArray(s.mesh.instanceMatrix.array, s.n * 16);
+      if (own) { const p = s.paint.array, l = s.lamp.array, i = s.n * 3; p[i] = colour.r; p[i + 1] = colour.g; p[i + 2] = colour.b; l[s.n * 2] = tail; l[s.n * 2 + 1] = blink; }
+      s.n++;
+    };
+    s.done = () => {
+      if (!s.mesh) return;
+      s.mesh.count = s.n; s.mesh.visible = s.n > 0;
+      if (s.n) { s.mesh.instanceMatrix.needsUpdate = true; if (own) s.paint.needsUpdate = s.lamp.needsUpdate = true; }
+    };
+    s.dispose = () => { if (s.mesh) { group.remove(s.mesh); s.mesh.dispose(); } if (geo !== use.box && geo !== use.pool.geo) geo.dispose(); };
+    return s;
+  };
+  const shadows = swarm(use.box, use.shadowOnly, { cast: true, own: false }), pools = swarm(use.pool.geo, use.pool.mat, { own: false });
+
+  /* ---- the glows ---- */
+  const GLOWS = 1024, glowGeo = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(1, 1);
+  glowGeo.index = quad.index; glowGeo.setAttribute("position", quad.attributes.position); glowGeo.setAttribute("uv", quad.attributes.uv);
+  const gAt = new THREE.InstancedBufferAttribute(new Float32Array(GLOWS * 4), 4).setUsage(THREE.DynamicDrawUsage), gCol = new THREE.InstancedBufferAttribute(new Float32Array(GLOWS * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  glowGeo.setAttribute("aAt", gAt); glowGeo.setAttribute("aCol", gCol);
+  const glowMesh = new THREE.Mesh(glowGeo, new THREE.ShaderMaterial({ uniforms: { map: { value: use.glow("head").map } }, vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  glowMesh.frustumCulled = false; glowMesh.renderOrder = 3; group.add(glowMesh);
+  let nGlow = 0;
+  const glow = (m, q, kind, size) => {
+    if (nGlow >= GLOWS) return;
+    const c = use.glow(kind), a = gAt.array, b = gCol.array, i = nGlow * 4;
+    at.set(q[0], q[1], q[2]).applyMatrix4(m);
+    a[i] = at.x; a[i + 1] = at.y; a[i + 2] = at.z; a[i + 3] = size;
+    b[i] = c.color.r; b[i + 1] = c.color.g; b[i + 2] = c.color.b; b[i + 3] = c.opacity;
+    nGlow++;
+  };
+
+  /* ---- fusing ---- */
+  /* A mesh as a part, or null where the fused material cannot carry it. */
+  const partOf = (o, matrix, paint) => {
+    const m = o.material;
+    if (Array.isArray(m) || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.map || m.emissiveMap || m.normalMap || m.vertexColors || m.flatShading || !o.geometry.attributes.normal) return null;
+    const slot = use.tail.includes(m) ? TAIL : use.blink.includes(m) ? (o.userData.side > 0 ? RIGHT : LEFT) : paint.has(o) ? PAINT : FIXED, e = lit(m);
+    return { geo: o.geometry, matrix, col: [m.color.r, m.color.g, m.color.b], emi: [e.r, e.g, e.b], rough: m.roughness, metal: m.metalness, slot, side: m.side };
+  };
+  const gather = (node, paint, skip = null) => {
+    const parts = []; let ok = true;
+    node.updateWorldMatrix(true, true);
+    INV.copy(node.matrixWorld).invert();
+    const base = INV.clone();
+    const walk = (o) => {
+      if (o === skip || !ok) return;
+      if (o.isMesh && o.material !== use.shadowOnly && !o.userData.effect) { const p = partOf(o, new THREE.Matrix4().multiplyMatrices(base, o.matrixWorld), paint); if (p) parts.push(p); else ok = false; }
+      for (const c of o.children) walk(c);
+    };
+    walk(node);
+    return ok ? parts : null;
+  };
+  /* A vehicle as actors.js built it (`e`), fused: { body, base (its wheels, which do not lean with it), boxes (its shadow's), glows, pool }, or null. */
+  const fuse = (e) => {
+    const paint = new Set(e.paintParts), boxes = [];
+    const body = gather(e.body, paint), base = gather(e.root, paint, e.tilt);
+    if (!body || !base || !body.length) return null;
+    const shapes = [];
+    e.root.updateWorldMatrix(true, true); INV.copy(e.root.matrixWorld).invert();
+    e.root.traverse((o) => { if (o.isMesh && o.material === use.shadowOnly) { const matrix = new THREE.Matrix4().multiplyMatrices(INV, o.matrixWorld); if (o.geometry === use.box) boxes.push(matrix); else shapes.push({ geo: o.geometry, matrix }); } });
+    const spot = (g) => [...g.position.toArray(), g.userData.side ?? 0], L = e.lamps;
+    return { body: swarm(pour(body), mats), base: base.length ? swarm(pour(base), mats, { cast: true }) : null, shade: shapes.length ? swarm(plain(shapes), use.shadowOnly, { cast: true, own: false }) : null, boxes, head: L.headGlow.map(spot), tail: L.tailGlow.map(spot), blink: L.blinkGlow.map(spot), pool: L.pool ? L.pool.position.toArray() : null };
+  };
+  const track = (f) => { for (const s of [f.body, f.base, f.shade]) if (s) live.add(s); return f; };
+  const forget = (f) => { for (const s of [f.body, f.base, f.shade]) if (s) { live.delete(s); s.dispose(); } };
+  /* The three empties a fleet vehicle needs in the scene: actors.js poses them as it poses a whole car's, and the horn's answer hangs on the root. */
+  const lightOf = (e, fused, own) => {
+    const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group();
+    tilt.add(body); root.add(tilt);
+    return { ...e, root, tilt, body, paintParts: [], look: null, lamps: { tail: [], blink: [], headGlow: [], tailGlow: [], blinkGlow: [], pool: null, cue: null }, fleet: fused, own };
+  };
+
+  const api = {
+    group, kinds,
+    /* The vehicle `a`, from its kind's fused parts: built by `build` (actors.js buildVehicle) the first time a kind is seen, and never again. Its own `build` where it cannot be fused. */
+    vehicle(a, tpl, build) {
+      const u = a.ups, key = `${a.kind ?? "car"}|${idOf(tpl)}|${a.length}|${a.width}|${a.height}|${a.shape}|${u ? `${u.engine}.${u.brakes}.${u.handling}` : ""}|${a.kind === "bus" && a.crashed ? a.colour : ""}|${a.stripe ?? ""}`;
+      let k = kinds.get(key);
+      if (!k) { const e = build(a), f = fuse(e); kinds.set(key, k = f ? { fused: track(f), L: e.L, W: e.W, H: e.H } : { fused: null }); if (!f) return e; else k.proto = { L: e.L, W: e.W, H: e.H, kind: e.kind, model: e.model, tpl: e.tpl }; }
+      if (!k.fused) return build(a);
+      return lightOf({ ...k.proto, shape: a.shape ?? null, tier: a.tier ?? 0, broken: false, colour: null }, k.fused, false);
+    },
+    /* The ghost of the best run, just built: every part of it is the same see-through tint (actors.js ghostLook), so the order they are drawn in is nothing and they are one shape, and its shadow's boxes, which show
+       in the tint too, another. It never leans. */
+    ghost(e) {
+      const look = [], shade = [];
+      e.root.updateMatrixWorld(true); INV.copy(e.root.matrixWorld).invert();
+      e.root.traverse((o) => { if (o.isMesh && !o.userData.effect) (o.castShadow ? shade : look).push({ geo: o.geometry, matrix: new THREE.Matrix4().multiplyMatrices(INV, o.matrixWorld) }); });
+      e.root.remove(...e.root.children);
+      for (const [parts, cast] of [[look, false], [shade, true]]) if (parts.length) { const m = new THREE.Mesh(plain(parts)); m.castShadow = cast; e.root.add(m); }
+      Object.assign(e, { paintParts: [], look: null, lamps: { tail: [], blink: [], headGlow: [], tailGlow: [], blinkGlow: [], pool: null, cue: null } });
+      return e;
+    },
+    /* A wreck, as it stands after its parts came off: fused for itself alone. Answers false where it cannot be, and it is drawn as it was built. */
+    wreck(e) {
+      const f = fuse(e);
+      if (!f) return false;
+      const old = e.root, tilt = e.tilt, body = e.body;
+      Object.assign(e, lightOf(e, track(f), true));
+      for (const [to, from] of [[e.root, old], [e.tilt, tilt], [e.body, body]]) { to.position.copy(from.position); to.rotation.copy(from.rotation); }
+      old.parent?.add(e.root); e.root.userData = old.userData; old.removeFromParent();
+      return true;
+    },
+    /* A piece thrown off a car (`name` of the model `tpl`): its meshes give way to an instance of the piece. `paint` is its colour. Its own boxes are kept, so it bounces where it did (actors.js boundsOf). */
+    piece(node, tpl, name, paint) {
+      const key = `${idOf(tpl)}|${name}`; let k = kinds.get(key);
+      const painted = new Set(); node.traverse((o) => { if (o.isMesh && o.material === paint) painted.add(o); });
+      if (!k) { const parts = gather(node, painted); kinds.set(key, k = { fused: parts?.length ? track({ body: swarm(pour(parts), mats) }) : null }); }
+      if (!k.fused) return node;
+      const boxes = [];
+      node.updateWorldMatrix(true, true); INV.copy(node.matrixWorld).invert();
+      node.traverse((o) => { if (o.isMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); boxes.push({ box: o.geometry.boundingBox, matrix: new THREE.Matrix4().multiplyMatrices(INV, o.matrixWorld) }); } });
+      const bare = new THREE.Object3D();
+      bare.position.copy(node.position); bare.quaternion.copy(node.quaternion); bare.scale.copy(node.scale);
+      bare.userData = { boxes, fleet: k.fused, paint: paint.color, tail: 0 };
+      return bare;
+    },
+    drop(e) { if (e?.own && e.fleet) { forget(e.fleet); e.fleet = null; } },
+    /* One frame: the `cameras` it is drawn through (a mirror's as well as the driver's; none, everything is drawn) and the point the shadows are round. */
+    begin(cameras, x = 0, y = 0, z = 0, shadowReach = Infinity) {
+      for (const s of live) s.n = 0;
+      shadows.n = pools.n = nGlow = 0;
+      everywhere = !cameras?.length; reach = shadowReach; api.at = [x, y, z];
+      frusta = (cameras ?? []).map((c, i) => (frusta[i] ?? new THREE.Frustum()).setFromProjectionMatrix(PV.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
+    },
+    sees(s, m) { if (everywhere) return true; S.copy(s.geo.boundingSphere).applyMatrix4(m); return frusta.some((f) => f.intersectsSphere(S)); },
+    /* A posed vehicle: `tail` 0 off, 1 running, 2 braking; `blink` -1 left, 0 none, 1 right; `sizes` its glows' (m); `lit` night or dusk. */
+    add(e, { colour, tail, blink, lit: dark, tailSize, headSize, pulse, braking }) {
+      const f = e.fleet;
+      e.root.updateMatrixWorld(true);
+      const B = e.body.matrixWorld, R = e.root.matrixWorld, r = R.elements;
+      if (api.sees(f.body, B)) f.body.add(B, colour, tail, blink);
+      const near = Math.abs(r[12] - api.at[0]) <= reach && Math.abs(r[14] - api.at[2]) <= reach;
+      if (f.base && (near || api.sees(f.base, R))) f.base.add(R, colour, tail, blink);
+      if (near && f.shade) f.shade.add(R);
+      if (near) for (const b of f.boxes) shadows.add(M.multiplyMatrices(R, b));
+      if (dark) {
+        for (const q of f.tail) glow(B, q, braking ? "tailBrake" : "tailRun", tailSize);
+        for (const q of f.head) glow(B, q, "head", headSize);
+        if (braking && f.pool) pools.add(M.makeTranslation(f.pool[0], f.pool[1], f.pool[2]).premultiply(R));
+      }
+      if (blink) for (const q of f.blink) if (q[3] === blink) glow(B, q, "blink", pulse);
+    },
+    /* A thrown piece where it lies. */
+    addPiece(o) { const u = o.userData; if (!u.fleet) return; o.updateMatrixWorld(); if (api.sees(u.fleet.body, o.matrixWorld)) u.fleet.body.add(o.matrixWorld, u.paint, u.tail, 0); },
+    end() {
+      for (const s of live) s.done();
+      shadows.done(); pools.done();
+      if (pools.mesh) pools.mesh.renderOrder = 1;
+      glowGeo.instanceCount = nGlow; glowMesh.visible = nGlow > 0;
+      if (nGlow) for (const a of [gAt, gCol]) { a.clearUpdateRanges(); a.addUpdateRange(0, nGlow * 4); a.needsUpdate = true; }
+    },
+    dispose() { for (const s of [...live, shadows, pools]) s.dispose(); live.clear(); kinds.clear(); glowGeo.dispose(); glowMesh.material.dispose(); parent.remove(group); },
+  };
+  return api;
+}
