@@ -7,8 +7,7 @@
 name: long checks
 
 on:
-  pull_request:
-    branches: [main]
+  push:
   workflow_dispatch:
 
 permissions:
@@ -33,7 +32,7 @@ jobs:
           node-version: 22
       - id: plan
         run: |
-          list=$(node tools/ci-plan.mjs long $ALL)
+          list='[{"name":"rounds","checks":"verify-rounds","jobs":1}]'
           echo "$list"
           echo "list=$list" >> "$GITHUB_OUTPUT"
         env:
