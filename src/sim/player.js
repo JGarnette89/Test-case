@@ -311,6 +311,11 @@ export function stepPlayerOn(me, input, geom, dt) {
   /* SLICE 26: `input.grip` replaces GRIP and `input.brake` replaces BRAKE_MAX for the player's own car only (the traffic's corner speeds, sim/corner.js, stay on GRIP); the scrub band keeps its share of the limit. */
   const vmax = input.vmax ?? V_MAX, drag = input.drag ?? DRAG, grip = input.grip ?? GRIP, brake = input.brake ?? BRAKE_MAX, clean = input.grip == null ? CLEAN : CLEAN * (grip / GRIP);
   let a = accelFor(input.slider, me.v, grade, input.power ?? 1, drag, brake) - (onRoad ? 0 : 1.5);
+  /* OPT-IN `over` (m/s; the game's cars, cars.js `down`): how far past `vmax` the road may carry the car, so a descent's momentum is kept and the next level or climb takes it back. Absent, nothing below changes.
+     WITH IT, NO THROTTLE BEATS FULL THROTTLE: the maintain band answers "hold this speed" with no acceleration at all, even where the engine has not the drive to hold it (up a steep hill, and now past the top on the flat), so half
+     throttle would keep a speed that full throttle loses. The band may hold what the engine can pay for and no more. */
+  const over = input.over ?? 0;
+  if (input.over != null && input.slider > NEUTRAL) a = Math.min(a, (input.power ?? 1) * T_MAX - resistance(me.v, grade, drag) - (onRoad ? 0 : 1.5));
   let kappa = 0, lat = 0, scrub = 0;
   if (inBox) {
     kappa = geom.arcAt ? geom.arcAt(me.s) : 0;
@@ -318,7 +323,7 @@ export function stepPlayerOn(me, input, geom, dt) {
     scrub = SCRUB * Math.max(0, Math.min(1, (lat - clean) / (grip - clean)));
     a -= scrub;
   } else kappa = curvatureOf(geom, me.s, geom.box);
-  const v = Math.max(0, Math.min(onRoad ? vmax : vmax / 4, me.v + a * dt));
+  const v = Math.max(0, Math.min(onRoad ? vmax + over : vmax / 4, me.v + a * dt));
   /* The wheel the car actually gets: the player's, plus the lane assist where it may act (assistSteer). */
   /* How long the hands have been off the wheel: reset by any input past the
      dead band, AND by the wheel MOVING -- a thumb easing through centre is

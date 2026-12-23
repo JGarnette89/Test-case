@@ -34,7 +34,7 @@ import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf, isRig, carIn } from "./cars.js
 import { weatherOf, skyAt, mixWeather } from "./conditions.js";
 import { withRig } from "../sim/rig.js";
 import { newChainState, chainObserve, chainStep } from "./chain.js";
-import { lowSightFor } from "./lowcam.js";
+import { lowSightFor, hazeAt } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
 import { raceTick, newRaceState, RACE } from "./race.js";
@@ -67,19 +67,27 @@ export function viewAhead(w, h, k, lead = LEAD_MAX) {
 }
 /* THE ENDLESS CAMERA'S ZOOM: the chase zoom (iso/chase.js zoomFor), widened until the road ahead is at least VIEW_S seconds at the car's speed v. The game's own, in src/game only: no sim or iso file is changed. At the old zoom the view ahead
    was 119 m, 1.7 s at 250 km/h and 2.3 s at 190 [M, tools/verify-endless.mjs section 11]. Never narrower than the chase zoom: below about 171 km/h the old zoom already shows VIEW_S. */
-export function endlessZoom(w, h, lead, k0, v) {
-  const need = VIEW_S * Math.max(0, v);
+export function endlessZoom(w, h, lead, k0, v, need = VIEW_S * Math.max(0, v)) {   // `need`: the road ahead to show, m (viewPast, for a car past its top)
   if (viewAhead(w, h, k0, lead) >= need) return k0;
   let lo = k0 * 0.1, hi = k0;
   for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (viewAhead(w, h, mid, lead) < need) hi = mid; else lo = mid; }
   return lo;
 }
+/* PAST THE TOP, DOWNHILL (cars.js `down`; Jay, 23 December): the road ahead the top-down camera shows a car going faster than its top. VIEW_S seconds of it is less than a car needs to stop there, so the view opens from what it is
+   at the top to the stop on the steepest hill at `down` (lowcam.js hazeAt, the low camera's own bar), all of it by a third of the way there [invented: evenly, the slowest cars were a metre short just past the top], over PILL_CLEAR, the share of the view the distance pill leaves on the narrowest screen. At or below the top, VIEW_S as ever. */
+export const PILL_CLEAR = 0.78;   // [M: slice29-check.mjs topCentreAt over the view asked for is 0.78 to 0.87 past the cars' tops; the least of them]
+export function viewPast(id, car, v) {
+  if (!car || v <= car.top) return VIEW_S * Math.max(0, v);
+  const at = Math.max(VIEW_FLOOR, VIEW_S * car.top), end = Math.max(VIEW_S * car.down, hazeAt(id, null, car, car.down).start / PILL_CLEAR);
+  return at + Math.min(1, (3 * (v - car.top)) / (car.down - car.top)) * (end - at);
+}
+export const VIEW_FLOOR = 119;   // m the chase zoom shows with no widening [M, tools/verify-endless.mjs section 11]
 const SCREENS = [[360, 780], [393, 851], [412, 915], [430, 932], [768, 1024], [820, 1180], [1024, 1366]];   // the screens verify-shaping lists, held either way
 /* The farthest ground point a screen corner shows from the car, over the screens, with the camera at the zoom the game gives a car at speed v. */
-export function sightAt(v) {
+export function sightAt(v, need) {
   let widest = 0;
   for (const [a, b] of SCREENS) for (const [w, h] of [[a, b], [b, a]]) {
-    const k = endlessZoom(w, h, LEAD_MAX, zoomFor(w, h, LEAD_MAX), v), cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h }, me = groundAt(cam, canvas, w / 2, h * CENTRE_Y + 0.707 * k * LEAD_MAX);
+    const k = endlessZoom(w, h, LEAD_MAX, zoomFor(w, h, LEAD_MAX), v, need), cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h }, me = groundAt(cam, canvas, w / 2, h * CENTRE_Y + 0.707 * k * LEAD_MAX);
     for (const [px, py] of [[0, 0], [w, 0], [0, h], [w, h]]) { const g = groundAt(cam, canvas, px, py); widest = Math.max(widest, Math.hypot(g.x - me.x, g.y - me.y)); }
   }
   return widest;
@@ -88,6 +96,13 @@ export function sightAt(v) {
 /* never under today's 200 (the constant SIGHT_GAME was before this slice): the Sedan's own camera is 185 m, and placing its traffic 15 m nearer than today's made the swimmer hold 8.0 km/h over the traffic where today's 200 held 10.9 [M, controlled comparison on the same ten seeds, 4 December]. */
 export const SIGHT_TODAY = 200;
 export const sightFor = (id, car = id == null ? null : CARS[id]) => (id == null ? SIGHT_TODAY : Math.max(SIGHT_TODAY, Math.ceil(sightAt(car.top) / 5) * 5));   // null: today's car, today's 200 m
+/* The same past the car's top (viewPast): what the corners show at `down`, the widest a descent opens the camera. A run places beyond it only while the car is past its top (enTick), so at or below it every run's traffic is as it was. */
+const pasts = new Map();
+export function sightPast(id, car = CARS[id]) {
+  const ck = `${id}|${car.top}|${car.brake}`;
+  if (!pasts.has(ck)) pasts.set(ck, Math.max(sightFor(id, car), Math.ceil(sightAt(car.down, viewPast(id, car, car.down)) / 5) * 5));
+  return pasts.get(ck);
+}
 export const SIGHT_GAME = Math.max(...Object.keys(CARS).map((id) => sightFor(id)));
 /* BEFORE THE FIRST FRAME the run is filled around the player: START_PREROLL s of the shaped world with the car rolling at 95% of the limit (scene.js pacerStep), placing cars as near as START_SIGHT
    [invented, for Jay], since nothing is on screen yet; then the player is cleared by verify-start's rule (drive.js placePlayer) and the screen's own SIGHT_GAME holds from the first frame. */
@@ -282,6 +297,11 @@ export function skyTick(es) {
 export function enTick(es, inp) {
   es = skyTick(es);
   const myCar = es.car ? carIn(es.spec ?? CARS[es.car], es.wx ?? es.cond?.weather ?? null) : null;   // the car as upgraded (es.spec) and as the run's weather lets it grip and brake (cars.js carIn): clear and stock, the car itself
+  /* THE TOP-DOWN CAMERA PAST THE TOP: it opens wider on a descent (viewPast), so new traffic is placed beyond that, and at the car's own sight again once it is back under its top. The low camera's sight already covers it (hazeAt). */
+  if (es.car && !es.lowSight && ((es.me.v ?? 0) > myCar.top) !== !!es.past) {
+    const past = !es.past, sight = (past ? sightPast : sightFor)(es.car, es.spec ?? CARS[es.car]);
+    es = { ...es, past, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) } };
+  }
   const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(myCar, es.me.v ?? 0, shaped), DT) : 0;
   let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(myCar, es.me.v ?? 0) : {}), ...(es.car ? { strafe } : {}) }, es.world, DT);
   /* THE HORN: the target is asked of the world as it stands before the tick, as the sim's own playerHonk is. */

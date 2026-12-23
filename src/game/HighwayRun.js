@@ -28,7 +28,7 @@ import { signalRects, hornRect } from "./signalbuttons.js";
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
-import { enTick, kmOf, endlessZoom, HORN_MAX } from "./endless.js";
+import { enTick, kmOf, endlessZoom, viewPast, HORN_MAX } from "./endless.js";
 import { CHAIN, pointsText, multText, quietLeft, isHotWord } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
@@ -102,7 +102,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const dashOn = lowOn && !!dash && !nrOn;
   const bandOf = (size) => (dashOn ? dashBand(size.w, size.h) : null);   // upright, the dashcam's picture is a band across the middle (dashcam.js)
   const lensOf = (size) => (dashOn ? dashLensFor(hs0.car, size.w, bandOf(size)?.h ?? size.h) : lowCamFor(hs0.car));   // the dashcam's fov follows the picture's shape
-  const haze = lowOn ? (dashOn ? fogFor(hs0.car, lensOf({ w: 1, h: 1 }), wx, car) : lowFog(hs0.car, wx, car)) : null;   // the same haze on the road, measured through the lens that sees it (lowcam.js)
+  const hazeIn = (w, v) => (dashOn ? fogFor(hs0.car, lensOf({ w: 1, h: 1 }), w, car, v) : lowFog(hs0.car, w, car, v));   // the same haze on the road, measured through the lens that sees it (lowcam.js); `v`: past the car's top it starts farther out
   const sound = endless ? carSound(car) : null;   // the make's engine and horn (sound.js, audio.js); the sound button is on the pause screen and M mutes
   const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
   if (hs0.potholes) sc.potholes = hs0.potholes;
@@ -219,15 +219,16 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const p = driverPose(carriedPlayer(me, owed), world.course);
     /* THE GHOST (runghost.js): where the best run was at this moment of its own run, as a see-through copy of the car, fading as it overlaps the player's own; gone once the run has ended. Never in the world. */
     const gAt0 = best && ghostShown && !hs.end ? ghostAt(best, t - hs.t0) : null, mineA = gAt0 ? all.find((a) => a.player) : null;
-    /* A GHOST FROM ANOTHER ROAD (sections.js layoutOf: a different road every run): its path is where it drove, set on this road's own height there, so it neither floats nor sinks where this road's hills differ */
-    const gAt = gAt0 && hs.sections && (best.road ?? null) !== (hs.lay?.seed ?? null) ? { ...gAt0, z: heightAt(uOf(gAt0.x, gAt0.y), hs.lay ?? CLASSIC) } : gAt0;
+    /* THE GHOST IS SET ON THIS ROAD'S OWN HEIGHT where it is: its path is where it drove, but a ghost from another road (sections.js layoutOf: a different road every run), or from this one before its
+       hills changed (the climbs, 23 December), would float or sink where the height differs */
+    const gAt = gAt0 && hs.sections ? { ...gAt0, z: heightAt(uOf(gAt0.x, gAt0.y), hs.lay ?? CLASSIC) } : gAt0;
     const ghostA = gAt ? { id: "best-ghost", kind: "car", x: gAt.x, y: gAt.y, z: gAt.z, heading: gAt.heading, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(mineA?.length ? { length: mineA.length, width: mineA.width } : {}), runGhost: { alpha: ghostAlpha(Math.hypot(gAt.x - p.x, gAt.y - p.y)) } } : null;
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const vs = lowOn ? { live: all, poly: null, ghosts: [], mem } : viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
     mem = vs.mem;
     const shown = vs.live, shownC = withCues(shown, world, byId, cueDone), allC = withCues(all, world, byId, cueDone);   // slice 35: the horn's answer on the poses that have one (hornCue.js)
     chase = chase ? chaseStep(chase, { ...p, ...(me.slide ? { heading: me.slide.h0 } : {}), v: me.v }, dt, { rotate: true }) : newChase({ x: p.x, y: p.y, z: p.z ?? 0 }, p.heading);   // a wreck that spins (sim/wreck.js): the camera keeps the way the car pointed when it hit
-    const k0 = zoomFor(size.w, size.h, chase.lead, 0.55, 30), k = endless ? endlessZoom(size.w, size.h, chase.lead, k0, me.v) : speedZoom(k0, me.v, zoomFor(1e6, size.h, chase.lead, 0.55, 30)), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
+    const k0 = zoomFor(size.w, size.h, chase.lead, 0.55, 30), k = endless ? endlessZoom(size.w, size.h, chase.lead, k0, me.v, car ? viewPast(hs0.car, car, me.v) : undefined) : speedZoom(k0, me.v, zoomFor(1e6, size.h, chase.lead, 0.55, 30)), cam = { x: chase.x, y: chase.y, z: chase.z, rot: chase.rot };
     if (stage) ctx.clearRect(0, 0, size.w, size.h);
     const view = viewOf(k, { ...cam, id: null }, cam.rot, size);
     const frameScene = { roads: sc.roads, terrain: sc.terrain, cam: { ...cam, id: null }, rot: cam.rot, k, tilt: false, actors: shown, groundAt: sc.ground, junctions: sc.junctions, sidewalks: sc.sidewalks, stops: sc.stops, props: sc.props, t, lights: world.lights };
@@ -236,8 +237,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (sk && stage && sk.now !== lookWx) { lookWx = sk.now; stage.setTime({ ...cond, weather: sk.now }); }
     if (sk && stage) stage.setWeather?.(sk);
     const fogIn = (fn) => (sk && sk.f < 1 ? mixFog(fn(sk.from), fn(sk.to), sk.f) : fn(sk ? sk.to : wx));
-    const hazeNow = lowOn && sk ? fogIn((w) => (dashOn ? fogFor(hs0.car, lensOf({ w: 1, h: 1 }), w, car) : lowFog(hs0.car, w, car))) : haze;
-    const fogNow = lowOn && watchAt != null ? fogIn((w) => fogFor(hs0.car, glanceLens(lens0, gl8.back), w, car)) : hazeNow;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
+    const hazeNow = lowOn ? fogIn((w) => hazeIn(w, me.v ?? 0)) : null;
+    const fogNow = lowOn && watchAt != null ? fogIn((w) => fogFor(hs0.car, glanceLens(lens0, gl8.back), w, car, me.v ?? 0)) : hazeNow;   // in the watch the haze stays where it is on the road (lowcam.js fogFor)
     /* A POTHOLE'S JOLT (potholes.js joltOf): the car drops and bounces back, and the camera, riding on it, half as much */
     const jz = lowOn && hs.holes?.at != null ? joltOf(t - hs.holes.at, hs.holes.wheels) : 0, allJ0 = jz ? allC.map((a) => (a.player ? { ...a, z: (a.z ?? 0) + jz } : a)) : allC;
     /* THE DASHCAM (dashcam.js): fixed to the car, it turns with the car's own heading (`mount`: that less the chase camera's eased one) and rides the jolt whole, with a small shake; until the crash's watch, whose camera

@@ -172,6 +172,8 @@ export function buildSurroundings(sc, ctx, opts = {}) {
     const sample = [[-W / 2, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2], [W / 2, D / 2], [0, 0], [0, -D / 2], [-W / 2, 0], [W / 2, 0]].map(([a, b]) => worldOf(F, a, b));
     const minD = o.minD ?? WK - 0.3;
     if (sample.some((p) => edgeDist(p.x, p.y) < minD - 0.01 || inProp(p.x, p.y))) return false;
+    /* nor may a road run through it between those points: a ramp is narrower than a lot, and one passed under a shop that stood across it (one run in six [M, 12 seeds]) */
+    if (segs.some((g) => { const dx = g.a.x - F.cx, dy = g.a.y - F.cy; return Math.abs(dx * F.X.x + dy * F.X.y) < W / 2 + g.hw && Math.abs(dx * F.Z.x + dy * F.Z.y) < D / 2 + g.hw; })) return false;
     const rad = Math.hypot(W, D) / 2;
     if (placed.some((q) => Math.hypot(q.x - F.cx, q.y - F.cy) < (q.r + rad) * 0.8)) return false;
     placed.push({ x: F.cx, y: F.cy, r: rad });

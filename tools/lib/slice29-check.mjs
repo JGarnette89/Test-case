@@ -21,10 +21,10 @@ const FLAT = { length: 1e7, headingAt: () => 0, edges: { left: -500, right: 500 
 const KMH = 3.6;
 
 /* The ground distance (m) from the car to the top centre of the screen below the pill, on the narrowest screen, at the zoom the game gives at speed v. */
-export function topCentreAt(v) {
+export function topCentreAt(v, need) {   // `need`: the road ahead to show, m, for a car past its top (endless.js viewPast)
   let narrow = Infinity;
   for (const [a, b] of SCREENS) for (const [w, h] of [[a, b]]) {
-    const k = endlessZoom(w, h, LEAD_MAX, zoomFor(w, h, LEAD_MAX), v), cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h };
+    const k = endlessZoom(w, h, LEAD_MAX, zoomFor(w, h, LEAD_MAX), v, need), cam = { x: 0, y: 0, k, rot: 0 }, canvas = { w, h };
     const me = groundAt(cam, canvas, w / 2, h * CENTRE_Y + 0.707 * k * LEAD_MAX), top = groundAt(cam, canvas, w / 2, HUD_BOTTOM);
     narrow = Math.min(narrow, Math.hypot(top.x - me.x, top.y - me.y));
   }
@@ -85,7 +85,8 @@ export function brakingChecks(check) {
   for (const id of CAR_IDS) {
     const c = CARS[id];
     for (let v = 0; v <= 1.5 * V_REF; v += V_REF / 8) {
-      const was28 = { power: driveAt(c.A0, c.P, v) / T_MAX, vmax: c.top, drag: c.drag, brake: c.brake, grip: c.grip }, now = inputsOf(c, v);   // slice 28's expression, restated
+      const was28 = { power: driveAt(c.A0, c.P, v) / T_MAX, vmax: c.top, drag: c.drag, brake: c.brake, grip: c.grip }, { over, ...now } = inputsOf(c, v);   // REVISED 23 December: `over`, how far past its top a hill may carry the car, is new and is verify-climbs.mjs 9's
+      if (!(over > 0)) same = false;   // slice 28's expression, restated
       if (v <= V_REF) { n++; if (JSON.stringify(now) !== JSON.stringify(was28)) same = false; }
       else { above++; if (!(Math.abs(now.brake - c.brake * v / V_REF) < 1e-12 && now.brake > c.brake && JSON.stringify({ ...now, brake: 0 }) === JSON.stringify({ ...was28, brake: 0 }))) aboveOk = false; }
     }
