@@ -10,6 +10,8 @@
      6. THE CARD: it comes at least 15 s before the fork at 130 km/h, says the road, the pay and the lane, never covers a button, the throttle, the score or the lines under it, held either way.
      7. THE RACE is called off, neither won nor lost, when the player leaves; a ghost from another road is not drawn off this one.
      8. WITHOUT `sides` nothing is different; the game asks for them on every Endless run; the big signs are built.
+     9. THE CLIMBS: a side road is hardly ever level, the ridge is hillier than the truck route and never a blind crest; it leaves and meets the loop with no step; every path on it is at the road's height; the land never
+        shows through it, not even where it runs beside the loop at another height.
    Usage: node tools/verify-sideroads.mjs [sections, e.g. 2 3]
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -20,7 +22,8 @@ import { cardOf, cardRect } from "../src/game/sideroads.js";
 import { newEndless, enTick, endlessMap, sideCard } from "../src/game/endless.js";
 import { raceOff, newRaceState } from "../src/game/race.js";
 import { loadMap } from "../src/map/load.js";
-import { graphOf } from "../src/sim/graph.js";
+import { groundFor } from "../src/map/load.js";
+import { graphOf, junctionsOf } from "../src/sim/graph.js";
 import { DT } from "../src/sim/crossing.js";
 import { CARS, DEFAULT_CAR } from "../src/game/cars.js";
 import { signalRects, hornRect } from "../src/game/signalbuttons.js";
@@ -191,6 +194,51 @@ if (on(8)) {
   const w = buildWorld({ roads: near.map((road) => ({ road })), junctions: [], sideSigns: signs });
   let boards = 0, clear = Infinity; w.group.traverse((o) => { if (o.userData?.kind === "big-sign") { boards++; clear = Math.min(clear, o.position.y - 2.25); } });
   check(signs.length === 6 && boards === 6 && w.bigSigns === 6, `three big signs for each side road (${boards} built)`);
+}
+
+if (on(9)) {
+  console.log("9. THE CLIMBS");
+  const steepOf = { ridge: [], trucks: [] }, levels = [], tight = [];
+  let off = 0, offAt = "", step = 0, stepAt = "", n = 0, sag = 0;
+  for (const s of SEEDS.slice(0, 12)) {
+    const lay = layoutOf(s, { sides: true }), raw = endlessMap(0.1, { sections: true, lay }), L = loadMap(raw);   // raw: the roads as drawn, before the loader cuts their ends back at a join, each carried on 8 m past its end, where the next begins a lane to one side
+    lay.sides.forEach((side, i) => {
+      const g = [];
+      for (const r of L.roads.filter((q) => String(q.id).startsWith(`lanes-10${i}-`))) {
+        const P = r.pts, own = [];
+        for (let k = 3; k < P.length; k++) own.push({ g: (P[k].z - P[k - 3].z) / (r.at[k] - r.at[k - 3]), at: r.at[k] });
+        for (let k = 6; k < own.length; k++) { const c = (own[k - 6].g - own[k].g) / (own[k].at - own[k - 6].at); if (c > 0) tight.push(1 / c); }   // a brow's radius, over about 24 m
+        g.push(...own);
+      }
+      steepOf[side.kind].push(g.filter((q) => Math.abs(q.g) > 0.05).length / g.length); levels.push(g.filter((q) => Math.abs(q.g) < 0.005).length / g.length);
+    });
+    const g = graphOf(L), near = (x, y) => { let best = Infinity, z = 0; for (const r of raw.roads) for (let k = 1; k < r.points.length; k++) { const a = r.points[k - 1], b = r.points[k]; if (Math.abs(a.x - x) > 40 || Math.abs(a.y - y) > 40) continue; const dx = b.x - a.x, dy = b.y - a.y, f = Math.max(k === 1 ? -2 : 0, Math.min(k === r.points.length - 1 ? 3 : 1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(a.x + dx * f - x, a.y + dy * f - y); if (d < best) { best = d; z = a.z + (b.z - a.z) * f; } } return z; };
+    if (s <= 4) for (const spot of g.at) for (const [id, p] of Object.entries(spot.layout?.paths ?? {})) {
+      if (!isSideRoad(String(spot.layout.legs[p.to].road)) && !isSideRoad(String(spot.layout.legs[p.from].road))) continue;
+      for (let k = 1; k < p.pts.length; k++) {
+        const a = p.pts[k - 1], b = p.pts[k], d = p.at[k] - p.at[k - 1], q = Math.abs(b.z - a.z) - 0.09 * d; n++;
+        if (q > step) { step = q; stepAt = `seed ${s}, ${id}`; }
+        const e = Math.abs((a.z + b.z) / 2 - near((a.x + b.x) / 2, (a.y + b.y) / 2)); if (e > off) { off = e; offAt = `seed ${s}, ${id} at ${p.at[k].toFixed(0)} m`; }
+      }
+    }
+  }
+  const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+  check(Math.max(...levels) <= 0.12, `hardly ever level (at most ${(100 * Math.max(...levels)).toFixed(0)}% of a side road is)`);
+  check(mean(steepOf.ridge) >= 0.25 && mean(steepOf.ridge) > 1.5 * mean(steepOf.trucks), `the ridge is steep for ${(100 * mean(steepOf.ridge)).toFixed(0)}% of its way, the truck route for ${(100 * mean(steepOf.trucks)).toFixed(0)}%`);
+  console.log(`     case arose: ${tight.length} places the road bends down`);
+  check(Math.min(...tight) >= 4300, `no brow is tighter than the loop's own (${Math.min(...tight).toFixed(0)} m radius against 4800)`);
+  console.log(`     case arose: ${n} pieces of path on and off side roads`);
+  check(n > 1000 && step <= 0.06, `no path steps (at most ${(100 * step).toFixed(1)} cm past an even grade${stepAt ? `, ${stepAt}` : ""})`);
+  check(off <= 0.05, `every path is at its road's height (furthest ${(100 * off).toFixed(1)} cm, ${offAt})`);
+  for (const s of [1, 2]) {
+    const L = loadMap(endlessMap(0.1, { sections: true, lay: layoutOf(s, { sides: true }) })), W = buildWorld({ loaded: L, ground: groundFor(L, { cell: 20 }), roads: L.roads.map((road) => ({ road, cars: [] })), junctions: junctionsOf(graphOf(L)), sidewalks: [], stops: [], props: [] });
+    const ground = W.group.children.find((o) => o.userData?.kind === "ground"), pos = ground.geometry.attributes.position, G = ground.geometry.parameters, nx = G.widthSegments + 1, cw = G.width / G.widthSegments, cd = G.height / G.heightSegments, ox = ground.position.x - G.width / 2, oy = ground.position.z - G.height / 2;
+    const drawn = (x, y) => { const u = (x - ox) / cw, v = (y - oy) / cd, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j, q = (a, b) => pos.getY(b * nx + a), a = q(i, j), b = q(i + 1, j), c = q(i, j + 1), d = q(i + 1, j + 1); return fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy); };
+    let worst = Infinity, at = "", m = 0;
+    for (const r of L.roads) for (let i = 0; i + 1 < r.pts.length; i++) for (const e of [r.left, r.pts, r.right]) { const gap = r.pts[i].z - drawn(e[i].x, e[i].y); m++; if (gap < worst) { worst = gap; at = `${r.id} at ${r.at[i].toFixed(0)} m`; } }
+    console.log(`     case arose: seed ${s}, ${m} points on the roads and their edges`);
+    check(worst >= 0.3, `seed ${s}: the land never shows through a road (closest ${worst.toFixed(2)} m under, ${at})`);
+  }
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

@@ -20,9 +20,9 @@ import { road, LANE } from "../map/format.js";
 
 export const KINDS = Object.freeze({
   /* two lanes, one bend after another, over hills: nowhere to hide from a slow car */
-  ridge: Object.freeze({ id: "ridge", name: "RIDGE ROAD", say: "2 lanes, hills", lanes: 2, kmh: 80, pay: 2, trucks: 0.05, busy: 1.15, bend: 385, swing: [170, 480], turns: 4, hills: true }),
+  ridge: Object.freeze({ id: "ridge", name: "RIDGE ROAD", say: "2 lanes, hills", lanes: 2, kmh: 80, pay: 2, trucks: 0.05, busy: 1.15, bend: 385, swing: [170, 480], turns: 4, climb: { grade: [0.055, 0.08], steady: [30, 160] } }),
   /* three lanes, nearly straight, half of it trucks, and more of everything */
-  trucks: Object.freeze({ id: "trucks", name: "TRUCK ROUTE", say: "3 lanes, trucks", lanes: 3, kmh: 100, pay: 1.5, trucks: 0.5, busy: 1.3, bend: 620, swing: [230, 360], turns: 2, hills: false }),
+  trucks: Object.freeze({ id: "trucks", name: "TRUCK ROUTE", say: "3 lanes, trucks", lanes: 3, kmh: 100, pay: 1.5, trucks: 0.5, busy: 1.3, bend: 620, swing: [230, 360], turns: 2, climb: { grade: [0.02, 0.035], steady: [150, 400] } }),
 });
 /* WHO DRIVES THERE (Jay, 23 December: "I'm interested to see how modifying [the drivers' skill ratings] could change the player experience dynamically ... This is in line with the player making destination choices at the
    interchanges, maybe it can be one factor that adds or takes away from accumulation of points"). Each side road also draws its drivers: `skill` is the sim's own dial (sim/skill.js, -1 to 1) while the player is on it, in
@@ -106,50 +106,62 @@ export function piecesOf(kind, S) {
   return out;
 }
 
-/* A DRAW OF ONE SIDE ROAD, or null where it does not fit: its kind, where on the loop it leaves (`fork`) and comes back (`join`), how it swings, and its hills. `z0`, `z1` are the loop's heights at its two ends; `hill` is
-   sections.js's own shape of a climb (its longest rise for a length, and how much is kept level round a junction). */
+/* A DRAW OF ONE SIDE ROAD, or null where it does not fit: its kind, where on the loop it leaves (`fork`) and comes back (`join`), who drives there and how it swings. */
 export function drawSide(rand, kind, fork, join) {
   const K = KINDS[kind], D = join - fork, [lo, hi] = K.swing;
   const out = rand() < 0.5, ys = Array.from({ length: K.turns }, (_, i) => { const far = (i % 2 === 0) === out, mid = (lo + hi) / 2; return Math.round(far ? mid + (0.55 + 0.45 * rand()) * (hi - mid) : lo + 0.45 * rand() * (mid - lo)); });
   return { kind, drivers: DRIVER_IDS[Math.floor(rand() * DRIVER_IDS.length)], fork, join, ys };
 }
 
-/* The hills of a side road `S` m long, from z0 to z1: [{ at, length, from, to, rise }], `at` m along it, each in a stretch clear of its junctions; the last brings it to z1. */
-export function hillsAlong(rand, kind, S, z0, z1, { LEVEL, riseFor, levels }) {
-  const P = piecesOf(kind, S), edges = [...P.slice(1).map((p) => p.from), S], free = [];
-  let a = RAMP + LEVEL;
-  for (const e of edges.slice(1)) { if (e - LEVEL - a >= 600) free.push([a, e - LEVEL]); a = e + LEVEL; }
-  const run = [];
-  for (const [p, q] of free) {
-    const room = q - p, n = Math.max(1, Math.floor((room + 60) / (KINDS[kind].hills ? 700 : 1100))), L = Math.min(1500, (room - 60 * (n - 1)) / n);
-    for (let k = 0; k < n; k++) run.push({ at: Math.round(p + k * (L + 60)), length: Math.floor(L) });
+/* THE CLIMBS OF A SIDE ROAD `S` m long: the loop's own kind of line (sections.js climbZ: grades joined by vertical curves), drawn by the kind's numbers in `climb`. Over its first FOLLOW m, beside the loop and through its
+   own first junctions, and over its last, it is at the loop's height; between, it rises and falls by turns, leaving the one at the loop's grade there and meeting the other at the loop's. `ends` = { z0, g0, z1, g1 }: the
+   loop's height and grade FOLLOW m in and FOLLOW m from the end. Returns the grades [{ at, g }], `at` counted from LEAD m before the side road so the line never closes on itself; null where none fits. */
+export const FOLLOW = 240;          // m: past the add and the split (piecesOf), with room for their joins
+const LEAD = 1000, HOLLOW = 40;     // m; and a hollow's room from a join (sections.js JOIN_BOX)
+export function climbsAlong(rand, kind, S, ends, { SAG_R, CREST_R }) {
+  const { grade, steady } = KINDS[kind].climb, a = FOLLOW, b = S - FOLLOW, joins = piecesOf(kind, S).map((p) => p.from), most = 0.085;
+  const T = (x, y) => (Math.abs(y - x) * (y > x ? SAG_R : CREST_R)) / 2;
+  for (let t = 0; t < 400; t++) {
+    const g = []; let dir = rand() < 0.5 ? 1 : -1, room = b - a;
+    for (;;) { const next = dir * (grade[0] + rand() * (grade[1] - grade[0])), use = 2 * T(g[g.length - 1] ?? ends.g0, next) + steady[0] + rand() * (steady[1] - steady[0]); if (use > room - 2 * T(next, ends.g1)) break; g.push(next); room -= use; dir = -dir; }
+    if (g.length < 2) continue;
+    /* where they meet, the steady lengths shared out unevenly; then every grade tipped by the same little to end at the right height */
+    const w = Array.from({ length: g.length + 2 }, () => 0.4 + rand()), W = w.reduce((x, y) => x + y, 0);
+    let at = null, off = 0;
+    for (let k = 0; k < 20; k++) {
+      const all = [ends.g0, ...g, ends.g1], R = all.slice(1).map((y, i) => T(all[i], y)), slack = b - a - 2 * R.reduce((x, y) => x + y, 0);
+      if (slack < 0) { at = null; break; }
+      let x = a; at = R.map((r, i) => { x += (slack * w[i]) / W + r; const u = x; x += r; return u; });
+      const have = all.reduce((z, y, i) => z + y * ((at[i] ?? b) - (at[i - 1] ?? a)), 0);
+      off = ends.z1 - ends.z0 - have;
+      if (Math.abs(off) < 1e-4) break;
+      const d = off / (at[at.length - 1] - at[0]);
+      for (let i = 0; i < g.length; i++) g[i] += d;
+    }
+    if (!at || Math.abs(off) > 0.002 || g.some((y, i) => Math.abs(y) > most || Math.sign(y) !== Math.sign(g[0]) * (i % 2 ? -1 : 1) || Math.abs(y) < grade[0] * 0.6)) continue;
+    const all = [ends.g0, ...g, ends.g1];
+    if (at.some((u, i) => all[i + 1] > all[i] && joins.some((j) => Math.abs(j - u) < T(all[i], all[i + 1]) + HOLLOW))) continue;   // a hollow keeps clear of a join, as on the loop
+    return Object.freeze([{ at: 0, g: ends.g0 }, ...at.map((u, i) => ({ at: LEAD + u, g: all[i + 1] }))].map(Object.freeze));
   }
-  const R = run.map((h) => riseFor(h.length) * (KINDS[kind].hills ? 0.97 : 0.55)), out = [];
-  let z = z0, up = rand() < 0.5;
-  run.forEach((h, k) => {
-    const back = R.slice(k + 1).reduce((x, y) => x + y, 0), lo = Math.max(levels[0], z - R[k], z1 - back), hi = Math.min(levels[1], z + R[k], z1 + back);
-    let to = k === run.length - 1 ? z1 : Math.max(lo, Math.min(hi, z + (up ? 1 : -1) * R[k] * (0.8 + 0.2 * rand())));
-    to = Math.round(to * 100) / 100;
-    if (k === run.length - 1) to = z1;
-    if (Math.abs(to - z) > R[k] + 1e-6 || lo > hi + 1e-6) throw new Error(`side road: its hills cannot come back to ${z1} m`);
-    if (Math.abs(to - z) > 0.5) out.push({ ...h, from: z, to, rise: to - z }); else to = z;
-    z = to; up = !up;
-  });
-  if (Math.abs(z - z1) > 0.5) throw new Error("side road: it does not end at the loop's height");
-  return out;
+  return null;
+}
+/* The height `s` m along side road `side`, `loop(u)` the loop's height at u. */
+export function sideZ(side, s, S, loop, climbZ) {
+  if (s <= FOLLOW || !side.climbs) return loop(side.fork + s);
+  if (s >= S - FOLLOW) return loop(side.join - (S - s));
+  return loop(side.fork + FOLLOW) + climbZ(LEAD + s, side.climbs) - climbZ(LEAD + FOLLOW, side.climbs);
 }
 
-/* BUILD side road `i` of a layout onto the map `m`: its roads and its joins. `ends` = { fork: { x, y, h, z, y0 }, join: { z, y1 }, before, after, from, to } where x, y, h are the loop's line where it leaves, y0 and y1 the
-   side road's distance right of it at each end, before / after the loop roads either side of the fork, from / to those either side of the join. `heightOn(hills, s, z0)`: the height s m along (sections.js). */
-export function buildSide(m, i, side, ends, heightOn, seams) {
+/* BUILD side road `i` of a layout onto the map `m`: its roads and its joins. `ends` = { fork: { x, y, h, y0 }, join: { y1 }, before, after, from, to } where x, y, h are the loop's line where it leaves, y0 and y1 the
+   side road's distance right of it at each end, before / after the loop roads either side of the fork, from / to those either side of the join. `zAt(s, S)`: the height s m along its S (sideZ). */
+export function buildSide(m, i, side, ends, zAt, seams) {
   const plan = planOf(side.kind, side.join - side.fork, ends.y0, ends.y1, side.ys);
   if (!plan) throw new Error(`side road ${i}: its bends do not fit`);
   const S = plan[plan.length - 1].s, c = Math.cos(ends.h), sn = Math.sin(ends.h);
-  const hills = side.hills ?? [];
   const at = (k, off) => {   // point k of the plan, `off` m to its right
     const p = plan[k], a = plan[Math.max(0, k - 1)], b = plan[Math.min(plan.length - 1, k + 1)], h = Math.atan2(b.Y - a.Y, b.X - a.X);
     const X = p.X - Math.sin(h) * off, Y = p.Y + Math.cos(h) * off;
-    return { x: r2(ends.x + X * c - Y * sn), y: r2(ends.y + X * sn + Y * c), z: r2(heightOn(hills, p.s, ends.z0, ends.z1)) };
+    return { x: r2(ends.x + X * c - Y * sn), y: r2(ends.y + X * sn + Y * c), z: r2(zAt(p.s, S)) };
   };
   const P = piecesOf(side.kind, S), ids = P.map((_, k) => `lanes-${SIDE_BASE + i}-${k}`), idx = (s) => Math.max(0, Math.min(plan.length - 1, Math.round(s / STEP)));
   const K = KINDS[side.kind];

@@ -11,7 +11,7 @@ import { cornersOf } from "../../iso/gamelook.js";
 import { lightAt, arrowAt, movementLight } from "../../sim/signal.js";
 import { signalMast } from "./signals.js";
 import * as TX from "./textures.js";
-import { buildSurroundings } from "./surroundings.js";
+import { buildSurroundings, danglingEnds, CONT_LEN } from "./surroundings.js";
 import { HALF_LEN as POT_LEN, HALF_WID as POT_WID } from "../potholes.js";
 
 export const CURB_H = 0.15;             // sidewalks are raised 0.15 m with a curb face [the spec's]
@@ -64,7 +64,8 @@ export const SIGNAL_LINE = { red: 0xff3b30, amber: 0xffa600, green: 0x2fd468 }; 
    road and BED_EDGE m past its edge, then easing to the land over VERGE m, so the land never shows through a lane on a dip (groundFor pins only the nodes nearest the centreline, and on a
    dip the nodes beside the road would sit above the road's outer lanes) and a road on a crest stands on an embankment, not in the air. [invented: every number here, for the look.]
    Returns { at(x, y), x0, y0, cell, nx, ny, h } over the box `b`, the grid's corners on the scene's own 20 m grid when it has one. */
-export const LAND_CELL = 20, VERGE = 40, BED_EDGE = 2, LAND_DROP = 0.6;   // [instrument: rendering the 8% dips, 18 December] at 8 cm the grass showed through the road in a tight dip (the land's 20 m grid cut across it stood 15 cm over the outer lanes); at 60 cm it stays 37 cm under (verify-hills section 5)
+export const LAND_CELL = 20, VERGE = 40, BED_EDGE = 8, LAND_DROP = 0.6, CONT_VERGE = 160, END_ON = 12;   // END_ON: m past a road's end its grade is carried on: a side road (sideroads.js) ends beside the highway it joins, whose own line is farther away, and on an 8% grade the land there stood 0.5 m high
+// LAND_DROP:   // [instrument: rendering the 8% dips, 18 December] at 8 cm the grass showed through the road in a tight dip (the land's 20 m grid cut across it stood 15 cm over the outer lanes); at 60 cm it stays 37 cm under (verify-hills section 5)
 export function landOf(sc, roads, b) {
   if (!roads.some((r) => (r.pts ?? []).some((q) => Math.abs(q.z ?? 0) > 0.05))) return null;
   const cell = LAND_CELL, base = typeof sc.ground === "function" ? sc.ground : () => 0;
@@ -74,16 +75,17 @@ export function landOf(sc, roads, b) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = base(x0 + i * cell, y0 + j * cell);
   const bed = new Float64Array(nx * ny), near = new Float64Array(nx * ny).fill(Infinity);
   for (const r of roads) {
-    const pts = r.pts ?? [];
+    const pts = r.pts ?? [], verge = r.verge ?? VERGE;
     pts.forEach((c, k) => {
       const l = r.left?.[k], rr = r.right?.[k], half = Math.max(l ? Math.hypot(l.x - c.x, l.y - c.y) : 3.6, rr ? Math.hypot(rr.x - c.x, rr.y - c.y) : 3.6);
-      const reach = half + BED_EDGE + VERGE, i0 = Math.max(0, Math.floor((c.x - reach - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((c.x + reach - x0) / cell));
+      const p = pts[Math.max(0, k - 1)], q = pts[Math.min(pts.length - 1, k + 1)], run = Math.hypot(q.x - p.x, q.y - p.y) || 1, tx = (q.x - p.x) / run, ty = (q.y - p.y) / run, g = ((q.z ?? 0) - (p.z ?? 0)) / run, gap = k > 0 && k < pts.length - 1 ? run / 4 : END_ON;
+      const reach = half + BED_EDGE + verge, i0 = Math.max(0, Math.floor((c.x - reach - x0) / cell)), i1 = Math.min(nx - 1, Math.ceil((c.x + reach - x0) / cell));
       const j0 = Math.max(0, Math.floor((c.y - reach - y0) / cell)), j1 = Math.min(ny - 1, Math.ceil((c.y + reach - y0) / cell));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const d = Math.hypot(x0 + i * cell - c.x, y0 + j * cell - c.y), over = d - half - BED_EDGE;
-        const w = over <= 0 ? 1 : over >= VERGE ? 0 : 1 - (over / VERGE) ** 2 * (3 - 2 * over / VERGE);   // smoothstep down over the verge
+        const w = over <= 0 ? 1 : over >= verge ? 0 : 1 - (over / verge) ** 2 * (3 - 2 * over / verge);   // smoothstep down over the verge
         const v = j * nx + i;
-        if (w > wt[v] || (w === wt[v] && d < near[v])) { wt[v] = w; bed[v] = c.z ?? 0; near[v] = d; }   // the nearest centreline point's height (points 4 m apart: within 6 cm on a 3% grade)
+        if (w > wt[v] || (w === wt[v] && d < near[v])) { const t = Math.max(-gap, Math.min(gap, (x0 + i * cell - c.x) * tx + (y0 + j * cell - c.y) * ty)); wt[v] = w; bed[v] = (c.z ?? 0) + g * t; near[v] = d; }   // the road's height level with the node: the nearest centreline point's, and the grade from there (without it a node on an 8% grade was up to 0.16 m high)
       }
     });
   }
@@ -244,7 +246,14 @@ export function buildWorld(sc, opts = {}) {
   for (const r of roads) for (const q of [...r.left, ...r.right]) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; zLow = Math.min(zLow, q.z ?? 0); }
   if (!isFinite(x0)) { x0 = y0 = -50; x1 = y1 = 50; }
   const MARGIN = 400;
-  const land = landOf(sc, roads, { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN });
+  /* A road that goes on past the map's edge (surroundings.js continuations, dead level from the end's height) has its bed too, with a wider verge: on the climbs a ramp ends tens of metres over or under the land beyond it, and
+     the road it goes on as hung in the air or ran underground */
+  const beds = roads.some((r) => r.pts.some((q) => Math.abs(q.z ?? 0) > 0.05)) ? danglingEnds(roads, junctions).map((e) => {
+    const l = e.road.left?.[e.index], r = e.road.right?.[e.index], pts = Array.from({ length: CONT_LEN / 10 }, (_, i) => ({ x: e.x + e.dx * 10 * (i + 1), y: e.y + e.dy * 10 * (i + 1), z: e.z }));
+    const on = (q) => (q ? pts.map((p) => ({ x: p.x + q.x - e.x, y: p.y + q.y - e.y })) : undefined);
+    return { pts, left: on(l), right: on(r), verge: CONT_VERGE };
+  }) : [];
+  const land = landOf(sc, [...roads, ...beds], { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN });
   world.groundAt = land ? land.at : () => zLow; world.land = !!land;
   if (land) {
     /* THE LAND FOLLOWS THE ROAD (the hills, Jay 18 December): a ground mesh with a corner on every node of landOf's grid, LAND_DROP under its height so the road stays on top */

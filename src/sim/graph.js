@@ -507,7 +507,7 @@ export function graphOf(loaded, { lane = 3.6, control = null, conflicts: withCon
          back, so a car waiting at it is clear of the people crossing. */
       if (roadOf[A.road]?.crosswalk?.[A.end]) { A.lineAt += CROSSWALK_W; A.crosswalk = true; }
     }
-    const place = { lane, boxHalf, lineAt, control: Object.fromEntries(ids.map((id) => [id, legs[id].control])), at: n.at, reach: 0, turnPolicy };
+    const place = { lane, boxHalf, lineAt, control: Object.fromEntries(ids.map((id) => [id, legs[id].control])), at: n.at, reach: 0, turnPolicy, ...(loaded.climbs ? { climbs: true } : {}) };   // `climbs`: OPT-IN, a map whose junctions lie on grades (map/load.js): the paths through them follow the road's height
     /* A SIGNAL IS A CONTROL THAT CHANGES WITH TIME (signal.js). The
        phases are derived from these legs' own bearings, so a node that
        gains a leg gets the phase it needs and nobody writes a timing
@@ -625,6 +625,20 @@ export function curbLegOf(course, roadId, end, { through = false } = {}) {
    nothing tighter than which a car can follow. Read only by the turn
    policies below that are not the default (SIMULATOR IN FLIGHT 22). */
 export const TURN_LOCK = 5.5;
+/* A STRAIGHT PATH OVER A BROW (Endless's climbs, 23 December: a junction may lie on a crest). The path crosses the box in one straight piece, up to 100 m long beside a ramp, so on a crest it cut under the road and a car
+   on it sank up to 0.2 m into the pavement. Here are points along that same straight piece, every STEP_Z m, at the height of the lanes it joins; none where the road between is one even grade. Only on a map that asks (`climbs`). */
+const STEP_Z = 8, FLAT_Z = 0.005;   // m [instrument]
+function overTheBrow(inL, s0, outL, s1, a, b) {
+  const L = dist(a, b), n = Math.floor(L / STEP_Z), before = inL.length - s0, all = before + s1, out = [];
+  if (n < 2 || !(all > 0)) return out;
+  let off = 0;
+  for (let i = 1; i < n; i++) {
+    const f = i / n, d = f * all, z = (d < before ? cut(inL, s0 + d, inL.length) : cut(outL, d - before, outL.length))[0].z ?? 0;
+    off = Math.max(off, Math.abs(z - ((a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * f)));
+    out.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z });
+  }
+  return off > FLAT_Z ? out : [];
+}
 /* ---- a path between two legs of one node ---------------------------- */
 /* Approach along the inbound lane to the stop line, an arc where a
    driver turns the wheel, out along the outbound lane to the seam. The
@@ -660,7 +674,7 @@ function pathBetween(place, A, B, meta) {
   let pts, iStop, iClear, exitFrom, laneAt0 = null;
   if (Math.abs(turn) < ARC_FROM) {
     /* Straight on: line to box edge to the way out. */
-    pts = [...approach, exit0[0]];
+    pts = [...approach, ...(place.climbs ? overTheBrow(inL, Math.min(inL.length, turnS), outL, leaveS, stop, exit0[0]) : []), exit0[0]];
     iStop = toLine.length - 1;
     iClear = pts.length - 1;
     exitFrom = leaveS;
@@ -733,6 +747,12 @@ function pathBetween(place, A, B, meta) {
        found by the seam-following check. `clearAt` is the arc's end
        either way; only the lane mapping moves. */
     exitFrom = nearestAlong(outL, pts[pts.length - 1]).s;
+    /* ON A GRADE (Endless's climbs, 23 December: the ramps leave and join on a slope), the arc climbs or falls evenly from the stop point to the lane it lands on; it was flat at the stop point's height, and a car
+       on it stepped up or down where it landed. Only on a map that asks (`climbs`). */
+    if (place.climbs) {
+      const zEnd = cut(outL, exitFrom, Math.min(outL.length, exitFrom + 1))[0]?.z ?? 0, z0 = stop.z ?? 0, n0 = pts.length - arc.length;
+      if (Math.abs(zEnd - z0) > 1e-6) for (let i = 0; i < arc.length; i++) pts[n0 + i].z = z0 + ((zEnd - z0) * i) / Math.max(1, arc.length - 1);
+    }
     /* ...AND WHERE IT LANDS BEFORE THE LANE EVEN BEGINS -- a slip road
        coming in from behind the node, whose arc ends 6.4 m short of the
        acceleration lane's first point -- that shortfall is part of the

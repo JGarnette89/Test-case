@@ -5,8 +5,9 @@
 
      1. DIFFERENT ROADS: over many seeds every lap is a drawn one (none falls back to the classic lap), the lane order, the interchange, the work zone, the hills and the shoulders differ between
         seeds, every lap has a narrow and a wide section, and the same seed draws the same road in another process (a seed can bring a road back).
-     2. EVERY LAP KEEPS THE LOOP'S RULES: each loads with no lane capped, no closing or slip-road lane too long, no repeated point; hills no steeper than the classic lap's, level 0 at the
-        near bend and at the interchange, the far bend level from end to end; real hills on every lap (Jay, 20 December, on the first build: "Not seeing much in the way of elevation changes up or down"); the work zone in a section of 3 lanes or more; potholes on each lap, and not the classic lap's.
+     2. EVERY LAP KEEPS THE LOOP'S RULES: each loads with no lane capped, no closing or slip-road lane too long, no repeated point; hills no steeper than the classic lap's, and
+        real ones on every lap (Jay, 20 December, on the first build: "Not seeing much in the way of elevation changes up or down"; since 23 December the road climbs and falls all the way round, bends and
+        junctions included, which tools/verify-climbs.mjs holds in full); the work zone in a section of 3 lanes or more; potholes on each lap, and not the classic lap's.
      3. A RUN ON IT: a run with `vary` is on its seed's lap (its start road, the first section's lanes for wave 1), and a swimmer drives it for a minute and a half without leaving the road at the start
         and with the wave rising section by section. A run without `vary` is on the classic lap, exactly as before.
      4. THE WEATHER'S SPELLS: each spell a change, every weather one the season has, the same seed the same spells; a run with `sky` moves its car's grip and braking, the traffic's speed and gaps and
@@ -22,7 +23,7 @@ import { readFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { layoutOf, CLASSIC, sectionsLoop, sectionShoulders, junctions, hillsOf, gradeOf, heightAt, hillZ, uOf, LAP, sectionsStartRoad, zonesOf, lanesOfSection } from "../src/game/sections.js";
+import { layoutOf, CLASSIC, sectionsLoop, sectionShoulders, junctions, hillsOf, gradeAtU, heightAt, uOf, LAP, sectionsStartRoad, zonesOf, lanesOfSection } from "../src/game/sections.js";
 import { potholes } from "../src/game/potholes.js";
 import { newEndless, withLowCam, enTick, skyTick, sectionNow, levelOf } from "../src/game/endless.js";
 import { skyPlan, skyAt, ODDS, WEATHER } from "../src/game/conditions.js";
@@ -42,9 +43,8 @@ const on = (n) => want.length === 0 || want.includes(n);
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);   // [instrument]
 const MAX_GRADE = 0.085;          // the classic lap's steepest is about 8.3% [M: verify-hills]; a drawn hill no steeper [restated]
-const STRAIGHT = 7000, BEND = Math.PI * 600;   // m [restated: sections.js STRAIGHT, BEND_R]
-const NEAR = [0, 2 * STRAIGHT + BEND];   // where the near bend meets the straights [restated]
-const LAP_CLIMB = 180, MEAN_CLIMB = 250;   // m climbed and fallen round a lap, at least on every lap and on average [Jay: "Not seeing much ... elevation"; the first build's laps averaged 123 m, the classic lap's is 388 (M, this check's own sum)]
+const STRAIGHT = 7000;            // m [restated: sections.js STRAIGHT]
+const LAP_CLIMB = 600, MEAN_CLIMB = 700;   // m climbed and fallen round a lap, at least on every lap and on average [Jay, 23 December: "much more elevation changes"; the classic lap's is 388 (M, this check's own sum), the varied laps' before the climbs 264 on average (M)]
 const NARROW = 3, WIDE = 6;       // [Jay, 16 December: "both wider and narrow sections"; restated]
 const SEASON_HAS = { winter: ["clear", "snow", "fog"], spring: ["clear", "rain", "fog"], summer: ["clear", "rain"], fall: ["clear", "rain", "fog"] };   // [restated: conditions.js ODDS]
 
@@ -56,7 +56,7 @@ if (on(1)) {
   console.log(`     case arose: ${lays.length} seeds drawn`);
   check(fell === 0, `every seed draws a lap of its own (${fell} fell back to the classic lap)`);
   const key = (f) => new Set(lays.map(f)).size;
-  const orders = key((l) => l.sections.map((x) => x.lanes).join("")), ics = key((l) => l.interchanges.join()), zs = key((l) => JSON.stringify(l.zones)), hs = key((l) => JSON.stringify(l.hills)), sh = key((l) => JSON.stringify(l.shoulders)), lens = key((l) => l.sections.map((x) => x.at).join());
+  const orders = key((l) => l.sections.map((x) => x.lanes).join("")), ics = key((l) => l.interchanges.join()), zs = key((l) => JSON.stringify(l.zones)), hs = key((l) => JSON.stringify(l.climbs)), sh = key((l) => JSON.stringify(l.shoulders)), lens = key((l) => l.sections.map((x) => x.at).join());
   check(orders >= 30, `the lane order differs between seeds (${orders} orders in ${lays.length})`);
   check(lens >= 35, `the sections' lengths differ (${lens} in ${lays.length})`);
   check(ics >= 30 && zs >= 30, `the interchange (${ics} places) and the work zone (${zs}) are in different places`);
@@ -78,17 +78,14 @@ if (on(1)) {
 /* ---------------------------------------------------------------- 2. EVERY LAP KEEPS THE LOOP'S RULES */
 if (on(2)) {
   console.log("2. EVERY LAP KEEPS THE LOOP'S RULES");
-  let maps = 0, warned = 0, repeated = 0, steep = 0, notLevel = 0, narrowZone = 0, holes = 0, sameHoles = 0, worst = 0, zoneLanes = [];
+  let maps = 0, warned = 0, repeated = 0, steep = 0, narrowZone = 0, holes = 0, sameHoles = 0, worst = 0, zoneLanes = [];
   const classicHoles = JSON.stringify(potholes(CLASSIC).map((p) => [Math.round(p.u), p.lane]));
   for (const s of SEEDS.slice(0, 12)) {
     const lay = layoutOf(s), map = sectionsLoop(lay), L = loadMap(map);
     maps++;
     if (L.ok === false || L.error || (L.warnings ?? []).some((w) => /lanes-capped|accel-too-long/.test(JSON.stringify(w)))) warned++;
     for (const r of map.roads) for (let i = 1; i < r.points.length; i++) if (Math.hypot(r.points[i].x - r.points[i - 1].x, r.points[i].y - r.points[i - 1].y) < 0.1) repeated++;
-    for (const h of hillsOf(lay)) { const g = gradeOf(h); worst = Math.max(worst, g); if (!(g <= MAX_GRADE)) steep++; }
-    for (const u of NEAR) if (Math.abs(hillZ(u - 1, lay)) > 1e-9 || Math.abs(hillZ(u + 1, lay)) > 1e-9) notLevel++;
-    if (Math.abs(hillZ(STRAIGHT + 1, lay) - hillZ(STRAIGHT + BEND - 1, lay)) > 1e-9) notLevel++;
-    for (const j of junctions(lay)) if ((j.kind === "exit" || j.kind === "entrance") && Math.abs(hillZ(j.u, lay)) > 1e-9) notLevel++;
+    for (let u = 0; u < LAP; u += 10) { const g = Math.abs(gradeAtU(u, lay)); worst = Math.max(worst, g); if (!(g <= MAX_GRADE)) steep++; }
     for (const z of zonesOf(lay)) { zoneLanes.push(z.lanes); if (z.lanes < 2) narrowZone++; }
     const ph = potholes(lay);
     holes += ph.length;
@@ -97,12 +94,11 @@ if (on(2)) {
   console.log(`     case arose: ${maps} laps built and loaded`);
   check(warned === 0, `each loads, with no lane capped and no closing or slip-road lane too long for its road (${warned} did not)`);
   check(repeated === 0, `no road repeats a point (${repeated})`);
-  console.log(`     case arose: ${SEEDS.slice(0, 12).reduce((a, s) => a + hillsOf(layoutOf(s)).length, 0)} hills; the steepest ${(worst * 100).toFixed(1)}%`);
-  check(steep === 0, `no hill steeper than ${(MAX_GRADE * 100).toFixed(1)}% (${steep})`);
-  check(notLevel === 0, `level 0 where the near bend meets the straights and at the interchange, and the far bend level end to end (${notLevel} places not)`);
-  const climbs = SEEDS.map((s) => hillsOf(layoutOf(s)).reduce((a, h) => a + Math.abs(h.rise), 0)), classicClimb = hillsOf(CLASSIC).reduce((a, h) => a + Math.abs(h.rise), 0);
-  const mean = climbs.reduce((a, b) => a + b, 0) / climbs.length, farUp = SEEDS.filter((s) => Math.abs(hillZ(STRAIGHT + 1, layoutOf(s))) > 1).length;
-  console.log(`     case arose: ${SEEDS.length} laps climb and fall ${Math.round(Math.min(...climbs))} to ${Math.round(Math.max(...climbs))} m, ${Math.round(mean)} m on average (the classic lap ${classicClimb} m); ${farUp} take the far bend off 0 m`);
+  console.log(`     case arose: the steepest grade on them ${(worst * 100).toFixed(1)}%`);
+  check(steep === 0, `no hill steeper than ${(MAX_GRADE * 100).toFixed(1)}% (${steep} places)`);
+  const climbed = (lay) => { let a = 0; for (let u = 0; u < LAP; u += 10) a += Math.abs(heightAt(u + 10, lay) - heightAt(u, lay)); return a; };
+  const climbs = SEEDS.map((s) => climbed(layoutOf(s))), classicClimb = hillsOf(CLASSIC).reduce((a, h) => a + Math.abs(h.rise), 0), mean = climbs.reduce((a, b) => a + b, 0) / climbs.length;
+  console.log(`     case arose: ${SEEDS.length} laps climb and fall ${Math.round(Math.min(...climbs))} to ${Math.round(Math.max(...climbs))} m, ${Math.round(mean)} m on average (the classic lap ${classicClimb} m)`);
   check(Math.min(...climbs) >= LAP_CLIMB && mean >= MEAN_CLIMB, `every lap climbs and falls ${LAP_CLIMB} m or more, ${MEAN_CLIMB} m on average`);
   console.log(`     case arose: work zones with ${zoneLanes.join(", ")} lanes open`);
   check(narrowZone === 0, "every work zone leaves two lanes open or more");
@@ -234,7 +230,7 @@ if (on(6)) {
   console.log(`     case arose: ${n} road points round a drawn lap`);
   check(worst < 0.05, `uOf finds each road point's place round the lap: the road's height there within 5 cm (worst ${(worst * 100).toFixed(1)} cm)`);
   const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
-  check(/best\.road \?\? null\) !== \(hs\.lay\?\.seed \?\? null\)/.test(src) && /packTape\(tape, hs0\.car, hs\.score \?\? 0, hs0\.lay\?\.seed \?\? null\)/.test(src), "the run records its road with its ghost, and sets a ghost from another road on this road's height");
+  check(/const gAt = gAt0 && hs\.sections \? \{ \.\.\.gAt0, z: heightAt\(uOf\(gAt0\.x, gAt0\.y\), hs\.lay \?\? CLASSIC\) \} : gAt0/.test(src) && /packTape\(tape, hs0\.car, hs\.score \?\? 0, hs0\.lay\?\.seed \?\? null\)/.test(src), "the run records its road with its ghost, and sets every ghost on this road's height (one from another road, or from this one before its hills changed, would float or sink)");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

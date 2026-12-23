@@ -621,7 +621,8 @@ export function loadMap(map) {
   const traffic = Number.isFinite(tr) || map.traffic?.shape === true || cars > 0 || sorted > 0 || sideRule || carsMax > 0 || bends
     ? { ...(bends ? { bends } : {}), ...(carsMax > 0 ? { carsMax: Math.round(carsMax) } : {}), ...(sorted > 0 ? { spawnSort: Math.min(1, sorted) } : {}), ...(sideRule ? { spawnSide: true } : {}), ...(Number.isFinite(tr) ? { trucks: Math.max(0, Math.min(0.5, tr)) } : {}), ...(map.traffic?.shape === true ? { shape: true } : {}), ...(cars > 0 ? { cars: Math.round(cars) } : {}) }
     : null;
-  return { ok: true, id: map.id, name: map.name, bounds, roads, nodes, crossings, chunks, props, zones, sections, signs, stops, laneKm, warnings, ...(traffic ? { traffic } : {}) };
+  /* `climbs`: the map's junctions lie on grades (game/sections.js), so the paths through them take the road's height (sim/graph.js pathBetween). */
+  return { ok: true, id: map.id, name: map.name, ...(map.climbs === true ? { climbs: true } : {}), bounds, roads, nodes, crossings, chunks, props, zones, sections, signs, stops, laneKm, warnings, ...(traffic ? { traffic } : {}) };
 }
 
 /* THE LAND, WHERE THE MAP GIVES NONE.
