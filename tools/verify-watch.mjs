@@ -61,9 +61,9 @@ console.log("3. THE TRAFFIC'S OWN CRASHES (20 s watched, seeds 1 to 4)");
 
 console.log("4. THE BUTTONS");
 for (const size of [{ w: 360, h: 640 }, { w: 412, h: 915 }]) {
-  const W = watchRects(size), row = signalRects(size)[0], looks = lookRects(size), speed = { x: 0, y: size.h - 132, w: 200, h: 16 }, slider = { x: size.w - 64, y: 0, w: 64, h: size.h };
+  const W = watchRects(size), row = { y: size.h - 52 - 56, h: 56 }, looks = lookRects(size), speed = { x: 0, y: size.h - 132, w: 200, h: 16 }, slider = { x: size.w - 64, y: 0, w: 64, h: size.h };
   check(W.map((r) => r.kind).join() === "again,score" && W.every((r) => r.w >= 44 && r.h >= 44), `${size.w} x ${size.h}: AGAIN and SCORE, each at least 44 px (${W[0].w} by ${W[0].h})`);
-  check(W.every((r) => r.y === row.y && r.h === row.h) && !overlap(W[0], W[1]), "in the signals' row, apart");
+  check(W.every((r) => r.y === row.y && r.h === row.h) && !overlap(W[0], W[1]), "in the bottom row, where the signals stood until they moved to the middle of the left side (21 December; the row stated here: 52 px up, 56 tall), apart");
   check(W.every((r) => !looks.some((l) => overlap(r, l)) && !overlap(r, speed) && !overlap(r, slider)), `clear of the look buttons, the speed line and the slider's track (the row ends at ${W[1].x + W[1].w} px)`);
 }
 check(WATCH.armMs >= 300, `the buttons wait ${WATCH.armMs} ms before they take a tap`);

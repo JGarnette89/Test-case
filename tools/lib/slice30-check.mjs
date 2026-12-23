@@ -176,8 +176,12 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   console.log("  18.2 THE FRAME COUNTER works in the low camera");
   const counter = (r) => r.log.texts.filter((t) => /ms median/.test(t));
   check(on.frames >= 60, `the case arose: ${on.frames} frames drawn with the low camera, past the counter's ten-frame start`);
-  check(counter(on).length >= 20 && /^\d+\.\d ms median · \d+\.\d ms p90 · low cam$/.test(counter(on).at(-1)), `the low camera draws a counter, median and p90 of the last frames, on the canvas (${counter(on).length} frames carried it; last "${counter(on).at(-1)}")  [M, this run]`);
-  check(/50\.0 ms median/.test(counter(on).at(-1) ?? ""), "and it reads the frame time it was given (the run's frames were 50 ms apart)  [M, this run]");
+  /* REVISED 23 December (src/game/layout.js counterShown; Jay, 21 December, of the sideways screen: the text "is right where the player needs to look"; upright its place went to the ghost's readout): the counter is drawn only
+     while the run is paused, so it is read from a run paused with P at frame 60. */
+  const held = await drive(esOf(day, "fastback", true), { low: true, frames: 100, hold: { from: 60, to: 61, key: "p" } });
+  check(counter(on).length === 0, `in a run it is not drawn (${counter(on).length} frames carried it)  [M, this run]`);
+  check(counter(held).length >= 20 && /^\d+\.\d ms median · \d+\.\d ms p90 · low cam$/.test(counter(held).at(-1)), `paused, the low camera draws a counter, median and p90 of the last frames, on the canvas (${counter(held).length} frames carried it; last "${counter(held).at(-1)}")  [M, this run]`);
+  check(/50\.0 ms median/.test(counter(held).at(-1) ?? ""), "and it reads the frame time it was given (the run's frames were 50 ms apart)  [M, this run]");
   check(counter(off).length === 0, `and the usual camera draws none (${counter(off).length})`);
 
   /* ---- 18.3 the overlays left out ---- */
