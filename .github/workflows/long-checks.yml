@@ -33,9 +33,11 @@ jobs:
           node-version: 22
       - id: plan
         run: |
-          list=$(node tools/ci-plan.mjs long --all)
+          list=$(node tools/ci-plan.mjs long $ALL)
           echo "$list"
           echo "list=$list" >> "$GITHUB_OUTPUT"
+        env:
+          ALL: ${{ github.event_name == 'workflow_dispatch' && '--all' || '' }}
 
   check:
     needs: plan

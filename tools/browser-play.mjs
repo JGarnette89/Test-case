@@ -219,13 +219,15 @@ async function drive(d, { page, bad, res, shoot }) {
   if (d.menus) await shoot("6-end", "the end card", true);
 }
 
-const wanted = DRIVES.filter((d) => !only || only.includes(d.name));
-for (const d of wanted) await visit(d.name, d.size, (v) => drive(d, v));
-if (!only) await visit("developer-app", SIDEWAYS, async ({ page, bad, shoot }) => {   // index.html, built beside the game
+const visits = DRIVES.map((d) => [d.name, d.size, (v) => drive(d, v)]);
+visits.push(["developer-app", SIDEWAYS, async ({ page, bad, shoot }) => {   // index.html, built beside the game
   await page.goto(`${HOST}/index.html`);
   await page.waitForFunction(() => document.getElementById("root")?.innerText.trim().length > 20, null, { polling: 100, timeout: 30000 }).catch(() => bad.push("the developer app is empty"));
   await shoot("1-menu", "the developer app");
-});
+}]);
+const wanted = visits.filter(([n]) => !only || only.includes(n)), queue = wanted.slice(), ORDER = wanted.map(([n]) => n);
+await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) await visit(...queue.shift()); }));   // two at once: the clock is the frame count, so neither changes the other's run
+results.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
 
 /* ---- against the base */
 const before = BASE && existsSync(join(resolve(ROOT, BASE), "report.json")) ? new Map(JSON.parse(readFileSync(join(resolve(ROOT, BASE), "report.json"), "utf8")).results.map((r) => [r.name, r])) : new Map();

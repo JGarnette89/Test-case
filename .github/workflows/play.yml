@@ -115,7 +115,7 @@ jobs:
       - run: npm ci
       - name: The quick checks this branch can break
         run: |
-          list=$(node tools/ci-plan.mjs short --all)
+          list=$(node tools/ci-plan.mjs short)
           if [ -z "$list" ]; then echo "Nothing a quick check can see."; exit 0; fi
           node tools/check.mjs $list --jobs 3 --timeout 1200
       - if: failure()
