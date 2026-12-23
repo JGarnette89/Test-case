@@ -101,7 +101,7 @@ export const RASTER = Object.freeze({
   edgeHaze: 0.4,      // and the haze takes away at most this share of the edge, so a bunch far ahead stays separate (0.6 until Jay's horizon screenshot, 14 December)
   markAlpha: 0.25,    // the alpha a lamp or reflector dot writes into the small picture, so the pass knows a light: it never takes an edge and cuts the haze fully
   spriteAlpha: 0.5,   // the alpha a far car's stand-in writes (far.js), so the pass knows one: it takes no edge of its own (the pass draws one round it) and cuts spriteHaze of the haze
-  leafAlpha: 0.85,    // the alpha a tree writes (three/woods.js), so the pass draws an edge round the woods and not round every leaf
+  leafAlpha: 0.85,    // the alpha a tree writes (three/woods.js), so the pass outlines the woods against the sky and not every leaf
   spriteHaze: 0.55,   // of the haze a far car's stand-in cuts through, so its paint still reads at the haze's far end
   farBelow: 6,        // internal px: a car narrower than this on the picture is drawn as its stand-in, a little car of pixels (far.js); nearer, its own body
   farMin: 5,          // internal px: the stand-in is at least this wide (a roof, a body, two lamps and a bumper need four rows), however far

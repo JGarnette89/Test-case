@@ -76,9 +76,10 @@ void main() {
     if (sprite) f *= 1.0 - spriteHaze;
     col = mix(col, hazeCol, f);
     vec2 px1 = 1.0 / res;
-    float dn = (texture2D(tDepth, uv - vec2(px1.x, 0.0)).x + texture2D(tDepth, uv + vec2(px1.x, 0.0)).x + texture2D(tDepth, uv - vec2(0.0, px1.y)).x + texture2D(tDepth, uv + vec2(0.0, px1.y)).x) * 0.25;
-    bool leaf = !lamp && !sprite && src.a < leafCut;   // a tree (three/woods.js writes RASTER.leafAlpha): an edge only where it stands well in front, or every leaf is drawn round
-    if (!lamp && !sprite && dn - d > (leaf ? 7.0 : 1.0) * edgeK * (1.0 - d)) col = mix(col, edgeCol, edgeMix * (1.0 - edgeHaze * f));
+    vec4 near4 = vec4(texture2D(tDepth, uv - vec2(px1.x, 0.0)).x, texture2D(tDepth, uv + vec2(px1.x, 0.0)).x, texture2D(tDepth, uv - vec2(0.0, px1.y)).x, texture2D(tDepth, uv + vec2(0.0, px1.y)).x);
+    float dn = dot(near4, vec4(0.25)), top4 = max(max(near4.x, near4.y), max(near4.z, near4.w));
+    bool leaf = !lamp && !sprite && src.a < leafCut;   // a tree (three/woods.js) or the ground (three/kit.js) writes RASTER.leafAlpha: outlined against the sky and nothing else, or every leaf and verge is drawn round, in dots that crawl as the car moves
+    if (!lamp && !sprite && (leaf ? top4 >= 0.99999 : dn - d > edgeK * (1.0 - d))) col = mix(col, edgeCol, edgeMix * (1.0 - edgeHaze * f));
   }
   col = clamp(floor(col * (levels - 1.0) + t) / (levels - 1.0), 0.0, 1.0);
   gl_FragColor = vec4(col, 1.0);
