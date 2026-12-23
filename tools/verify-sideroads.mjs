@@ -17,19 +17,23 @@
     11. THE EXTRAS: snow falls on a snow road and nowhere else, a street racer comes on a road that says so; and a kind of road taken before pays more the next time (Jay, 23 December: "pushing the user to specialize").
      12. HOW EACH ROAD LOOKS: the ridge's forest, the truck route's depots, the express's barriers and the snow are there, none of it on a road, none tall enough to hide one.
      13. THE NAMES: each road's says what is on it, and the exit signs, the card and the list for any sign on the way all give the same one.
+     14. LANES UNDER SNOW (sim/bare.js): on a snow road the lines are gone, each driver keeps a line of their own by their skill, who is in front is a matter of bodies, and nobody crashes for it.
    Usage: node tools/verify-sideroads.mjs [sections, e.g. 2 3]
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
 // check-input: ../src/game/Game.jsx
 import { readFileSync } from "node:fs";
 import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, LAP } from "../src/game/sections.js";
-import { cardOf, cardRect, payOf, roadLooks, exitsAhead } from "../src/game/sideroads.js";
-import { newEndless, enTick, endlessMap, sideCard } from "../src/game/endless.js";
+import { cardOf, cardRect, payOf, roadLooks, exitsAhead, buryLines } from "../src/game/sideroads.js";
+import { newEndless, enTick, endlessMap, sideCard, bareOf } from "../src/game/endless.js";
 import { raceOff, newRaceState } from "../src/game/race.js";
 import { loadMap } from "../src/map/load.js";
 import { groundFor } from "../src/map/load.js";
 import { graphOf, junctionsOf, poseOnGraph } from "../src/sim/graph.js";
-import { DT } from "../src/sim/crossing.js";
+import { DT, poseOf, strayOf } from "../src/sim/crossing.js";
+import { placeOn } from "../src/sim/bare.js";
+import { LANE } from "../src/map/format.js";
+import { speedSlider } from "./lib/highway-drive.mjs";
 import { CARS, DEFAULT_CAR } from "../src/game/cars.js";
 import { signalRects, hornRect } from "../src/game/signalbuttons.js";
 import { lookRects, lookToggleRect, warnRect } from "../src/game/glance.js";
@@ -369,6 +373,58 @@ if (on(13)) {
   check(!wrong && Math.min(...seen) > 0, `every name says what is on its road: what stands out, the kind, who drives there${wrong ? ` (${wrong})` : ""}`);
   check(all.every((s) => s.name.length <= 21) && lays.every((l) => new Set(l.sides.map((s) => s.name)).size === l.sides.length), "short enough to read (21 letters at most), and no two of a lap the same");
   check(lays.every((l) => { const signs = sideSigns(l).map((q) => q.lines[1]), ex = exitsAhead(l, 100, LAP); return l.sides.every((s) => signs.filter((q) => q === s.name.toUpperCase()).length === 3) && ex.flatMap((e) => e.roads).length === l.sides.length && ex.every((e, i) => !i || e.d > ex[i - 1].d) && ex.every((e) => e.roads.every((r) => signs.includes(r.name))); }), "each road's three signs carry its name, and so does the list of exits ahead");
+}
+
+if (on(14)) {
+  console.log("14. LANES UNDER SNOW");
+  /* what is drawn and what the traffic is told: the snow roads, and no others */
+  let told = 0, plain = 0, buried = 0, ends = 0, kept = 0, wrong = 0;
+  for (const s of SEEDS.slice(0, 8)) {
+    const lay = layoutOf(s, { sides: true }), snowy = lay.sides.flatMap((x, i) => (x.extra === "snow" ? [`lanes-10${i}-0`] : [])), bare = bareOf(lay).bare ?? [];
+    if (JSON.stringify(bare) !== JSON.stringify(snowy)) wrong++;
+    told += bare.length; plain += lay.sides.length - bare.length;
+    const rows = loadMap(endlessMap(0.1, { sections: true, lay })).roads.map((road) => ({ road })), out = buryLines(rows, lay);
+    out.forEach(({ road }, n) => { const was = rows[n].road; if (!snowy.includes(String(road.id))) { kept++; if (road !== was) wrong++; return; } let d = 0; const at = road.pts.map((p, i) => (d += i ? Math.hypot(p.x - road.pts[i - 1].x, p.y - road.pts[i - 1].y) : 0)); for (const line of road.laneLines) line.forEach((q, i) => { const mid = at[i] > 80 && d - at[i] > 80; if (mid) { if (q) wrong++; else buried++; } else if (at[i] < 60 || d - at[i] < 60) { if (q) ends++; } }); });
+  }
+  console.log(`     case arose: ${told} snow roads and ${plain} others on 8 laps`);
+  check(told >= 8 && wrong === 0 && buried > 500 && ends > 100 && kept > 50, "the lane lines are gone from the snow roads, but for their ends, and from no other road; and the traffic is told of the same roads");
+  /* the drivers: how far off their lane's line, by how good they are, over roads of good and of bad drivers, to past the join */
+  const by = { sound: [], poor: [] }, astride = { sound: 0, poor: 0 }, lane = [];
+  let near = [], most = 0, pairs = 0, ticks = 0, tail = 0;
+  const steady = (es, mem) => {   // holds its lane at 85 km/h or behind the car in front, steering more for less grip: the traffic is what is looked at
+    const me = es.me, C = es.world.course, v = Math.max(me.v, 5), top = Math.max(0.02, yawRateFor(1, v)), h0 = poseOnGraph(C, me.k, me.route, me.s).rot ?? 0, h1 = poseOnGraph(C, me.k, me.route, me.s + 15).rot ?? h0, bend = ((((h1 - h0 + 180) % 360) + 360) % 360 - 180) * Math.PI / 180 / 15;
+    mem.e = Math.max(-2, Math.min(2, (mem.e ?? 0) + me.off * DT));
+    return { steer: Math.max(-1, Math.min(1, ((bend * v) / top - (me.off * 0.49 + mem.e * 0.1) / (top * v) - ((me.psi ?? 0) * 1.26) / top) / (es.wx?.grip ?? 1) ** 1.6)), slider: speedSlider(me, es.world, 0.85, 85 / 3.6, CARS[DEFAULT_CAR]), signal: null };
+  };
+  for (const [seed, i, told] of [[18, 4, true], [3, 2, true], [9, 2, true], [3, 2, false]]) {
+    let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const f = forkOf(es.world.course, `lanes-10${i}-0`), roads = es.world.bare, mem = {}, last = new Map(), seen = new Set();
+    if (!told) es = { ...es, world: { ...es.world, bare: undefined } };
+    es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: Math.max(20, f.p.stopAt - 300), off: 0, v: 25, psi: 0 } };
+    let on = false, past = 0;
+    for (let t = 0; t < 110 && !es.end && past < 12; t += DT) {
+      es = enTick(es, steady(es, mem)); ticks++;
+      if (isSideRoad(roadUnder(es.world, es.world.actors.find((a) => a.player)))) on = true; else if (on) past += DT;
+      if (told) for (const c of es.world.crashes ?? []) { const id = `${c.a}|${c.b}`; if (!seen.has(id) && !/player/.test(id)) near.push(`seed ${seed} ${t.toFixed(0)} s ${id}`); seen.add(id); }
+      const w = { ...es.world, bare: roads }, xs = w.actors.filter((a) => !a.player && !a.crash && !a.lc).map((a) => ({ a, at: placeOn(w, a) })).filter((e) => e.at);
+      for (const { a, at } of xs) {
+        const p = poseOf(es.world, a), h = p.rot * Math.PI / 180, q = last.get(a.id);
+        if (told && q && q.t > t - 1.5 * DT) most = Math.max(most, Math.abs(-(p.x - q.x) * Math.sin(h) + (p.y - q.y) * Math.cos(h)));
+        last.set(a.id, { x: p.x, y: p.y, t });
+        if (Math.round(t * 20) % 10 || at.u < 130 || at.end - at.u < 130) continue;
+        const off = Math.abs((a.bare?.y ?? 0) + strayOf(es.world, a)), kind = a.ratings.observation > 0.8 && a.ratings.steering > 0.8 ? "sound" : a.ratings.observation < 0.35 ? "poor" : null;
+        if (!told) { lane.push(off); continue; }
+        if (kind) { by[kind].push(off); if (off > LANE / 2 - 0.9) astride[kind]++; }
+        for (const o of xs) if (o.a.id > a.id && Math.abs(o.at.u - at.u) < 4) { const apart = Math.abs((o.at.pos - at.pos) * LANE + (o.a.bare?.y ?? 0) - (a.bare?.y ?? 0)); if (apart < 3) pairs++; if (o.at.pos === at.pos && at.end - at.u < 60) tail++; }
+      }
+    }
+  }
+  const mean = (v) => v.reduce((a, b) => a + b, 0) / (v.length || 1);
+  console.log(`     case arose: ${by.sound.length} looks at sound drivers and ${by.poor.length} at poor ones, over ${ticks} ticks; the same road with its lanes in sight, ${lane.length}`);
+  check(lane.length > 100 && Math.max(...lane) <= 0.46, `with the lanes in sight nobody is more than ${Math.max(...lane).toFixed(2)} m off their lane's line`);
+  check(by.sound.length > 100 && by.poor.length > 200 && mean(by.poor) > 3 * mean(by.sound) && astride.poor / by.poor.length > 0.1 && astride.sound / by.sound.length < 0.06, `under snow a poor driver is ${mean(by.poor).toFixed(2)} m off it and astride two lanes ${(100 * astride.poor / by.poor.length).toFixed(0)}% of the time, a sound one ${mean(by.sound).toFixed(2)} m and ${(100 * astride.sound / by.sound.length).toFixed(0)}%, going past somebody`);
+  check(pairs > 5, `and cars go side by side closer than two lanes would put them (${pairs} times)`);
+  check(near.length === 0 && tail === 0, `no traffic car crashes, there or past the join, and none ends the road beside another in one lane${near.length ? `: ${near.slice(0, 3).join("; ")}` : ""}`);
+  check(most <= 0.16, `nobody jumps sideways (${(100 * most).toFixed(0)} cm in a tick at most)`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

@@ -37,7 +37,7 @@ export const DRIVERS = Object.freeze({
 /* THE EXTRAS (Jay, 23 December, having driven the first build: "We should have a lot more exits, combining more variables to let players take control of their run ... Maybe a chance for rivals/street racers for example, or
    bad weather"): some side roads have one more thing, for more pay. `snow`: it snows there, whatever the weather on the highway (endless.js roadSky). `racers`: a street racer comes for you there (race.js raceSoon). */
 export const EXTRAS = Object.freeze({
-  snow: Object.freeze({ id: "snow", say: "snow", pay: 0.5 }),
+  snow: Object.freeze({ id: "snow", say: "lanes under snow", pay: 0.5 }),
   racers: Object.freeze({ id: "racers", say: "street racer", pay: 0.5, not: Object.freeze(["ridge"]) }),
 });
 export const EXTRA_CHANCE = 0.6;   // of a side road having one
@@ -283,4 +283,19 @@ export function bigSigns(lay, at, lanesAt) {
     }
   });
   return out;
+}
+/* THE LINES UNDER THE SNOW (sim/bare.js; Jay, 23 December: "a snow covered road they couldn't see the lanes clearly on"): the scene's road ribbons with the lane lines of the snow roads gone, but for the last BURIED m at
+   each end, where the lanes come back into sight as the drivers find them again. The sim's own lanes are untouched. */
+export const BURIED = 70;   // m [invented: inside the stretch where the drivers' own lines fade out, BARE.FULL]
+export function buryLines(rows, lay) {
+  const roads = new Set((lay?.sides ?? []).flatMap((s, i) => (s.extra === "snow" ? [`lanes-${SIDE_BASE + i}-0`] : [])));
+  if (!roads.size) return rows;
+  return rows.map((row) => {
+    const road = row.road ?? row;
+    if (!roads.has(String(road.id)) || !road.laneLines) return row;
+    let d = 0;
+    const at = road.pts.map((p, i) => (d += i ? Math.hypot(p.x - road.pts[i - 1].x, p.y - road.pts[i - 1].y) : 0));
+    const out = { ...road, laneLines: road.laneLines.map((line) => line.map((q, i) => (at[i] > BURIED && d - at[i] > BURIED ? null : q))) };
+    return row.road ? { ...row, road: out } : out;
+  });
 }

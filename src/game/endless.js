@@ -39,7 +39,7 @@ import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
 import { raceTick, newRaceState, raceOff, raceSoon, RACE } from "./race.js";
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC, LAP, uOf } from "./sections.js";
-import { KINDS, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
+import { KINDS, SIDE_BASE, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -246,7 +246,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, se
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
   const L = levelOf(wave, sections ? lanesOfSection(START_SECTION, lay) : BASE_LANES);
   const W = cond ? weatherOf(cond.weather) : null, wx = W && (W.pace !== 1 || W.gap !== 1) ? { pace: W.pace, gap: W.gap } : null;
-  let world = { ...r.world, ...(lay.sides ? { beside: true } : {}), hornYield: true, aroundWrecks: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT, ...(wx ? { weather: wx } : {}) };
+  let world = { ...r.world, ...(lay.sides ? { beside: true, ...bareOf(lay) } : {}), hornYield: true, aroundWrecks: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT, ...(wx ? { weather: wx } : {}) };
   let me = { ...(lay.sides ? stayLane(r.me, world.course, lay) : r.me), v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
@@ -312,6 +312,9 @@ export function skyTick(es) {
   if (es.lowSight && es.car) { const sight = Math.max(lowSightFor(es.car, k.from, es.spec), lowSightFor(es.car, k.to, es.spec)); world.shapeSight = sight; world.shapeBehind = behindFor(sight); }
   return { ...es, world, wx: W, cond: k.now === es.cond?.weather ? es.cond : { ...es.cond, weather: k.now } };
 }
+
+/* THE ROADS WITH NO LANES TO SEE (sim/bare.js): the side roads it snows on. */
+export const bareOf = (lay) => { const roads = (lay.sides ?? []).flatMap((x, i) => (x.extra === "snow" ? [`lanes-${SIDE_BASE + i}-0`] : [])); return roads.length ? { bare: roads } : {}; };
 
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {

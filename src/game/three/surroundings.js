@@ -13,7 +13,7 @@
 
    3. A ROAD WITH A LOOK OF ITS OWN (`sc.roadLooks`, by the section in the road's id; Endless's side roads, game/sideroads.js; Jay, 23 December 2026: "The graphics need work"): the ridge has a pine forest,
       rock cuts and a guardrail, the truck route depots with their trailers and containers, the express road concrete barriers and open land, each in place of the shops; and on a snow road the land is
-      under snow, with a plowed bank along each edge and tracks worn in each lane. The rule above holds for every one of them.
+      under snow, with a plowed bank along each edge and tracks wandering across it where no lane can be seen. The rule above holds for every one of them.
 
    Everything is seeded by the map and merged into a few meshes (a wall mesh, which carries the windows, and a plain one, per 80 m cell), so a lot costs triangles and
    not draw calls. Walls and roofs are built in code; no model, no image.
@@ -335,8 +335,16 @@ export function buildSurroundings(sc, ctx, opts = {}) {
         const A = row(p), B = row(q);
         for (let i = 0; i + 1 < OFF.length; i++) if (A[i].ok && A[i + 1].ok && B[i].ok && B[i + 1].ok && (!i || [[A[i], A[i + 1]], [B[i], B[i + 1]], [A[i], B[i + 1]], [A[i + 1], B[i]], [A[i + 1], B[i + 1]]].every(([u, v]) => [0.25, 0.5, 0.75].every((f) => nearDist(u.x + (v.x - u.x) * f, u.y + (v.y - u.y) * f) > 0.3)))) { sgn > 0 ? quad(A[i], A[i + 1], B[i + 1], B[i], i < 3 ? 0xdfe6ee : SNOW) : quad(A[i], B[i], B[i + 1], A[i + 1], i < 3 ? 0xdfe6ee : SNOW); stats.snow++; }
       }
-      const on = (w, off) => ({ x: w.x - w.uy * off, y: w.y + w.ux * off, h: w.z + 0.018 }), W0 = (2 * p.hw) / lanes, W1 = (2 * q.hw) / lanes;
-      for (let i = 0; i < lanes; i++) { const c0 = -p.hw + W0 * (i + 0.5), c1 = -q.hw + W1 * (i + 0.5); quad(on(p, c0 - 0.38), on(p, c0 + 0.38), on(q, c1 + 0.38), on(q, c1 - 0.38), 0x9aa2ab); }   // between the wheels
+      const on = (w, off, up = 0.018) => ({ x: w.x - w.uy * off, y: w.y + w.ux * off, h: w.z + up }), into = (x) => { const c = Math.max(0, Math.min(1, (Math.min(x, total - x) - 30) / 60)); return c * c * (3 - 2 * c); };
+      /* NO LANES TO SEE (sideroads.js buryLines, sim/bare.js): packed snow from edge to edge, and through it the tracks of whoever went before, each pair of wheels wandering across the road as its driver did, over the lines that are not
+         there. At the ends the snow thins, with the slush between the wheels of each lane, and the lines show. */
+      if (into(d) > 0.5 && into(e) > 0.5) quad(on(p, -p.hw + 0.7, 0.034), on(p, p.hw - 0.7, 0.034), on(q, q.hw - 0.7, 0.034), on(q, -q.hw + 0.7, 0.034), 0xbcc5cf);   // over the painted edges too (world.js Y_PAINT): the banks show where the road ends
+      const track = (w, x, i) => Math.max(-w.hw + 1.3, Math.min(w.hw - 1.3, ((2 * w.hw) / lanes) * (i + 0.5) - w.hw + into(x) * (1.5 * Math.sin(x / 41 + i * 2.3) + 0.9 * Math.sin(x / 23 + i * 4.1))));
+      for (let i = 0; i < lanes; i++) {
+        const c0 = track(p, d, i), c1 = track(q, e, i);
+        if (into(d) > 0.5) for (const k of [-0.78, 0.78]) quad(on(p, c0 + k - 0.17, 0.04 + 0.003 * (i % 3)), on(p, c0 + k + 0.17, 0.04 + 0.003 * (i % 3)), on(q, c1 + k + 0.17, 0.04 + 0.003 * (i % 3)), on(q, c1 + k - 0.17, 0.04 + 0.003 * (i % 3)), 0x7d868f);
+        else quad(on(p, c0 - 0.38), on(p, c0 + 0.38), on(q, c1 + 0.38), on(q, c1 - 0.38), 0x9aa2ab);   // between the wheels
+      }
       for (const side of [1, -1]) quad(...(side > 0 ? [on(p, p.hw - 0.75), on(p, p.hw), on(q, q.hw), on(q, q.hw - 0.75)] : [on(p, -p.hw), on(p, -p.hw + 0.75), on(q, -q.hw + 0.75), on(q, -q.hw)]), 0xc9d1da);
     }
   }

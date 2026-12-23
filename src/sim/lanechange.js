@@ -44,6 +44,7 @@
    stays in the old one too, for following, until the blend is over
    (crossing.js `whatStops`).
    ===================================================================== */
+import { placeOn, besideOnBare } from "./bare.js";
 import { deficitOf, knows, soundnessOf, COMPETENT_AT, anticipates } from "../core/driver.js";
 import { rng } from "../core/rng.js";
 import { REACTION_FLOOR, REGISTER_SPAN } from "../core/perception.js";
@@ -298,10 +299,25 @@ export const LC_SPEED = 3;   // m/s: nobody begins a change slower than this (la
    later. The farthest any car can demand room is the lead need against one
    standing still (the slower, the more), so that and a car's length is how
    far each search collects. */
+/* On a road with no lanes to see (bare.js), who is in the lane asked about is a matter of bodies. Null anywhere else. */
+function bareNeighbours(world, me, legId, reach) {
+  const at = world.bare ? placeOn(world, me) : null, leg = at && world.course.at[me.k ?? 0].layout.legs[legId];
+  if (!leg || leg.road !== at.road) return null;
+  let ahead = null, behind = null, da = Infinity, db = Infinity;
+  const aheads = [];
+  for (const { car, d } of besideOnBare(world, me, at, leg.pos ?? leg.lane ?? 0, (a) => lateralOf(a.lc, world.t))) {
+    if (d >= 0 && d < da) { da = d; ahead = car; }
+    if (d >= 0 && d <= reach) aheads.push({ car, d });
+    if (d < 0 && -d < db) { db = -d; behind = car; }
+  }
+  return { ahead, behind, da, db, aheads };
+}
 const reachAhead = (me) => leadNeed(me, { v: 0 }, kappaOf(me)) + 10;
 function neighbours(world, me, legId, s, route = null) {
   let ahead = null, behind = null, da = Infinity, db = Infinity;
   const reach = reachAhead(me), aheads = [];
+  const bare = bareNeighbours(world, me, legId, reach);
+  if (bare) return bare;
   const layout = world.course.at[me.k ?? 0].layout;
   for (const a of atNode(world, world.actors, me.k ?? 0)) {
     if (a.id === me.id || a.offLane || (a.k ?? 0) !== (me.k ?? 0)) continue;   // on no lane: seen by its stand-ins (DECISIONS 10.68)
@@ -681,6 +697,8 @@ const BESIDE_SEP = 0.6;    // m off a lane's width across: in its own lane, not 
 function exitNeighbours(world, me, layout, toLeg, rem, route = null, sRoute = null) {
   let ahead = null, behind = null, da = Infinity, db = Infinity;
   const reach = reachAhead(me), aheads = [];
+  const bare = bareNeighbours(world, me, toLeg, reach);
+  if (bare) return bare;
   /* Past the box, places are compared along the road's centreline
      (graph.js exitAlong), which agrees across lanes; distance remaining
      only where a car is not yet on this road. */
