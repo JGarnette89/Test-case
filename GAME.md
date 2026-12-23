@@ -120,15 +120,24 @@ The decision point is the end of an acceleration lane, or the point where a merg
 
 Jay: "This will allow the driver to choose their path and take a more difficult stretch of road for greater rewards. Almost like making it to a room choice in a roguelike/lite"; and of the drivers' skill, that it can be "one factor that adds or takes away from accumulation of points".
 
-Each Endless lap has two side roads, one on each straight, a different kind each (`src/game/sideroads.js`). About 1.5 km into a run the first one's exit lane opens on the right, with a green sign before it: be in that lane where the road forks and you are on the side road; stay out of it and nothing changes. About 3.2 km later its lanes come alongside the highway and carry on as new lanes of it: nobody merges, so nothing backs up, and moving over early is fine (Jay, 23 December, of the first build, which narrowed to one lane: he was stopped for moving over too soon, and stuck in a jam the game marked down as too slow).
+Jay, having driven it: "We should have a lot more exits, combining more variables to let players take control of their run. Maybe even multiple exits at a single point, pushing the user to specialize even? ... Maybe a chance for rivals/street racers for example, or bad weather (deep snow with plows)."
 
-- **Ridge Road**: 2 lanes, four bends, steep climbs. Points ×2.
-- **Truck Route**: 3 lanes, gentle hills, about half of it trucks. Points ×1.5.
-- **Who drives there**, drawn for each road: bad drivers add 0.5 to that, good ones take 0.25 away.
+Each Endless lap has three or four side roads (`src/game/sideroads.js`). About 1.3 km into a run TWO exit lanes open on the right, each under its own green sign: the right lane goes to one road, the lane beside it to another. The other straight has a second pair, or one exit. Be in the lane where the road forks and you are on the side road; stay out of both and nothing changes. Two to three kilometres later its lanes come alongside the highway and carry on as new lanes of it: nobody merges, so nothing backs up, and moving over early is fine (Jay, 23 December, of the first build, which narrowed to one lane: he was stopped for moving over too soon, and stuck in a jam the game marked down as too slow).
 
-It is one run: the wave goes up by one on to the road and by one off it, and the score, the chain and the distance carry on. A rival race is called off, neither won nor lost. The heights are the highway's own climbs (`sections.js` `climbZ`), steeper on the ridge and easier on the truck route.
+A road is a kind, who drives there, and sometimes an extra:
 
-[invented, for Jay]: the two roads and their names, every number above, taking a road by its lane and not by a button, that both roads always come back, and that the highway narrows beside them and is wide again after they join. The old exits, which end the run, are not on a lap with side roads. A road code draws a different road than it did before side roads. Checked by `tools/verify-sideroads.mjs`.
+- **Ridge Road**: 2 lanes, four bends, steep climbs, through pine forest and rock. Points ×2.
+- **Truck Route**: 3 lanes, gentle hills, many trucks, between depots. Points ×1.5.
+- **Express Road**: 2 lanes, few bends, 120 km/h, between concrete barriers. Points ×1.5.
+- **Who drives there**: bad drivers add 0.5 to that, good ones take 0.25 away.
+- **Snow** adds 0.5: it snows on that road only, the grip falls to 0.6 as you drive on, and the land lies deep in it with plowed banks. **A street racer** adds 0.5: one comes for you at once, whatever the wave (never on the ridge).
+- **The same kind again** in one run pays 0.25 more each time, to 1 more at most. A pair never offers the same kind twice, so it is always a choice between keeping to your kind and the better pay.
+
+It is one run: the wave goes up by one on to the road and by one off it, and the score, the chain and the distance carry on. A rival race is called off, neither won nor lost. The heights are the highway's own climbs (`sections.js` `climbZ`), steeper on the ridge and easier on the truck route; a side road keeps the highway's height until it is clear of it.
+
+How they look is `three/surroundings.js` section 3, by `roadLooks` ({ kind, snow } for a section of road): any lane section can be given a look, not only a side road.
+
+[invented, for Jay]: the three roads and their names, every number above, taking a road by its lane and not by a button, that every road comes back, and that the highway narrows beside them and is wide again after they join. NOT BUILT: plows on the snow roads. The old exits, which end the run, are not on a lap with side roads. A road code draws a different road than it did before side roads. Checked by `tools/verify-sideroads.mjs`.
 
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
