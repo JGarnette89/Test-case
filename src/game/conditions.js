@@ -21,12 +21,13 @@ export const WEATHERS = ["clear", "rain", "snow", "fog"];
 /* WHAT EACH WEATHER DOES [invented, for Jay: the plan's numbers, 17 December].
      grip, brake: the player's car's cornering grip and braking, as shares of its own (cars.js carIn);
      haze: the low camera's haze length, as a share of lowcam.js HAZE_LEN (the haze still starts where the car, braking as the weather lets it, can stop: lowcam.js hazeFor);
-     pace: the traffic's wanted speed, as a share of its own; gap: the time gap the traffic keeps, as a multiple of its own (sim/traffic.js inWeather). */
+     pace: the traffic's wanted speed, as a share of its own; gap: the time gap the traffic keeps, as a multiple of its own (sim/traffic.js inWeather);
+     summer, winter: what those tires (tires.js) make of the car's grip and braking there, as a multiple of the all-season tires' [invented, for Jay]. */
 export const WEATHER = Object.freeze({
-  clear: Object.freeze({ grip: 1, brake: 1, haze: 1, pace: 1, gap: 1 }),
-  rain: Object.freeze({ grip: 0.85, brake: 0.8, haze: 0.8, pace: 0.85, gap: 1.3 }),
-  snow: Object.freeze({ grip: 0.6, brake: 0.6, haze: 0.6, pace: 0.85, gap: 1.5 }),
-  fog: Object.freeze({ grip: 1, brake: 1, haze: 0.33, pace: 1, gap: 1 }),
+  clear: Object.freeze({ grip: 1, brake: 1, haze: 1, pace: 1, gap: 1, summer: 1.15, winter: 0.88 }),
+  rain: Object.freeze({ grip: 0.85, brake: 0.8, haze: 0.8, pace: 0.85, gap: 1.3, summer: 1.1, winter: 0.94 }),
+  snow: Object.freeze({ grip: 0.6, brake: 0.6, haze: 0.6, pace: 0.85, gap: 1.5, summer: 0.85, winter: 1.45 }),
+  fog: Object.freeze({ grip: 1, brake: 1, haze: 0.33, pace: 1, gap: 1, summer: 1.15, winter: 0.88 }),
 });
 /* A weather's name gives its row; a row itself (mixWeather, below: a change of weather part way through) is given back as it is. */
 export const weatherOf = (w) => (w && typeof w === "object" ? w : WEATHER[w] ?? WEATHER.clear);

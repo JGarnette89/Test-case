@@ -44,7 +44,7 @@ if (mode === "racers") {
   /* the drivers who weave, on the side roads with snow (or every other one), from the fork on */
   let n = 0, onT = 0, near = 0, across = 0, none = 0, ends = 0;
   for (let seed = 1; seed <= Number(nSeeds); seed++) for (const [i, s] of layoutOf(seed, { sides: true }).sides.entries()) {
-    if ((s.extra === "snow") !== (mode === "snow") || s.extra === "racers") continue;
+    if ((/^(snow|deep)$/.test(s.extra)) !== (mode === "snow") || s.extra === "racers") continue;
     let es = atFork(seed, i), t1 = 0, len = 0; const pol = bot(), was = new Map();
     for (let t = 0; t < 120 && !es.end; t += DT) {
       es = enTick(es, pol(es));

@@ -328,6 +328,31 @@ def section(c, x, drop):
             d = depth * ((x - sx0) / (sx1 - sx0)) ** 0.8               # the side is pressed in, deepest at the scoop's sharp front edge
     xr0_, xr1_, xf1_, xf0_ = c["glass"]
     zt_mid = zt - c.get("bubble", 0.0) * max(0.0, min(1.0, (x - xr1_) / 12.0, (xf1_ - x) / 12.0))   # the double bubble is the roof's alone: a hollow down the screen would mirror the hood
+    S = c.get("side")
+    if S:
+        # THE CAR'S OWN SIDE (Jay, 23 December: "Build their own sides"): the section from the rocker to the belt drawn from the car's own profile, each point a share of the
+        # half width and a height between the sill's foot and the belt, so where its creases stand, how far each stands out, the tumble under the sill and the shoulder's ledge
+        # are its reference's; `rise` lifts the character line and the shoulder along the length (a hip line kicking up over the rear wheel)
+        pr = S["pts"]
+        dz = curve(S["rise"], x) if S.get("rise") else 0.0
+        def pz(i, f):
+            return zsb + min(0.995, max(0.0, f + (dz if i in (3, 4) else 0.0))) * h
+        fx = (fl, fl, fl, fl, 0.25 * fb + fr)
+        side_pts = [(pr[i][0] * w + fx[i] - (0.3 * d if i else 0.0), pz(i, pr[i][1])) for i in range(5)]
+        side_pts[0] = (side_pts[0][0], zsb + 1.2)
+        y7 = S.get("belt_y", 0.955) * w + 0.4 * fr
+        return [
+            (0.0, zb),
+            (tuck * w, zb if zsb == zb else zsb),
+            *side_pts,
+            (y7, zbelt),
+            (y7 - 0.015 * w + 0.3 * fr * 0 , zbelt + 0.5),
+            (gy6, gz6),
+            (gy7, gz7 - 0.6 * v),
+            (min(22.0, 0.5 * gy7), zt - 0.03 * c["crown"] - v),
+            (min(6.0, 0.2 * gy7), zt - v),
+            (0.0, zt_mid - v),
+        ], g
     sl = c.get("sill", 0.16)
     return [
         (0.0, zb),
@@ -464,7 +489,7 @@ def body(c, drop, bay=None, split=False):
             elif band == 11 and c.get("stripes"):
                 mi = stripe
             f.material_index = mi
-        for k in (3, 5, 7):
+        for k in (c.get("side") or {}).get("hard", (3, 5, 7)):
             for kk in (k, n - k):
                 e = M.bm.edges.get([a[kk], b[kk]])
                 if e:
@@ -727,16 +752,20 @@ def fascia(M, c, drop):
         mats = mats or {}
         rows = []
         zs = [(z0, bev), (z0 + bev, 0.0), (z1 - bev, 0.0), (z1, bev)] if bev else [(z0, 0.0), (z1, 0.0)]
+        wrap = min(wrap, L - (c["wheels"][1] + arch_ext(c) + 9))     # the wrap stops short of the wheel arch and its lip: run into it, it broke through the arch's lip
         for z, inset in zs:
             zz = z - drop
             xf = L + out - inset - lean * (z1 - z) / max(1.0, z1 - z0)          # the foot set back: the face looks down and holds a shadow
             xb = L - wrap
             hb, hf = body_hw(c, xb, zz, drop) + 0.35, body_hw(c, L - 1.5, zz, drop) + 0.35 - inset * 0.6
+            # the side follows the body's own width between the wrap's end and the corner, so the fender never pokes through it (a straight side let it, in jagged patches)
+            xc_ = min(xf - cx, L - 1.5)
+            mids = [(xb + (xc_ - xb) * t_, body_hw(c, xb + (xc_ - xb) * t_, zz, drop) + 0.35) for t_ in (0.35, 0.7)] if xc_ - xb > 6 else []
             if y_in is None:
-                pts = [(xb, -hb), (xf - cx, -hf), (xf, -(hf - cy)), (xf, hf - cy), (xf - cx, hf), (xb, hb)]
+                pts = [(xb, -hb)] + [(x_, -h_) for x_, h_ in mids] + [(xf - cx, -hf), (xf, -(hf - cy)), (xf, hf - cy), (xf - cx, hf)] + [(x_, h_) for x_, h_ in reversed(mids)] + [(xb, hb)]
             else:
                 yi = y_in * hf
-                pts = [(xb, yi), (xf, yi), (xf, hf - cy), (xf - cx, hf), (xb, hb)]
+                pts = [(xb, yi), (xf, yi), (xf, hf - cy), (xf - cx, hf)] + [(x_, h_) for x_, h_ in reversed(mids)] + [(xb, hb)]
             rows.append((zz, pts))
         return rows
     b = F.get("bumper")

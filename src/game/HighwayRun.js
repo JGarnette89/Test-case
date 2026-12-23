@@ -32,7 +32,7 @@ import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRe
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, trackUnder, sideCard, kmOf, endlessZoom, viewPast, HORN_MAX } from "./endless.js";
-import { CHAIN, pointsText, multText, quietLeft, isHotWord } from "./chain.js";
+import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
 import { RIVALS } from "../sim/rivals.js";
@@ -344,7 +344,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const roadPay = endless && payOf(hs.sec, hs.lay) !== 1 ? payText(payOf(hs.sec, hs.lay, hs.taken)) : null;   // on a side road, what it pays, beside the km
     if (endless && nrOn) {
       const ch = hs.chain ?? { links: 0, mult: 1 };
-      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, popS: CHAIN.POP_S });
+      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, popS: CHAIN.POP_S, ...heldNow(hs, world.t) });
       ctx.textAlign = "center"; ctx.textBaseline = "top";
     } else if (endless) {
       const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km${roadPay ? ` · ROAD ${roadPay}` : ""}`, ch = hs.chain ?? { links: 0, mult: 1 }, T = hudRows(size).top;   // T: the score's top (layout.js; 74 upright, so 78 is T + 4 as it always was)
@@ -359,12 +359,13 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (pw) { ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = hs.paceNow.flat ? AMBER : "#ff6b5e"; if (side) { ctx.textAlign = "right"; ctx.fillText(pw, side.right, hudRows(size).pace); } else ctx.fillText(pw, size.w / 2, hudRows(size).pace); }   // layout.js hudRows: upright 164, below the last link's word (118) and the test drive's line (140 to 155)
       if (ch.links > 0) {
         const xr = side ? left + bw + 10 + 56 : left - 10, q = quietLeft(ch, world.t);   // the multiplier's right edge: left of the pill, or at the sides to its right
-        ctx.font = `700 19px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(multText(ch.mult), xr, T + 18);
+        ctx.font = `700 19px ${FONT}`; ctx.textAlign = "right"; const hold = heldNow(hs, world.t); if (!hold.pays) { ctx.strokeStyle = "#14161a"; ctx.lineWidth = 3; ctx.strokeText(multText(ch.mult), xr, T + 18); } ctx.fillStyle = hold.pays ? AMBER : KEPT; ctx.fillText(multText(ch.mult), xr, T + 18);   // ice blue: kept by a close follow (chain.js followStep)
+        if (hold.held) { ctx.fillStyle = KEPT; ctx.fillRect(xr - 58, T + 27, 60, 7); ctx.fillStyle = "#14161a"; ctx.fillRect(xr - 57, T + 28, 58, 5); }
         ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(xr - 56, T + 29, 56, 3);
-        ctx.fillStyle = AMBER; ctx.fillRect(xr - 56 * q, T + 29, 56 * q, 3);
+        ctx.fillStyle = hold.held ? KEPT : AMBER; ctx.fillRect(xr - 56 * q, T + 29, 56 * q, 3);
         const age = hs.pop ? world.t - hs.pop.t : Infinity;
         if (age >= 0 && age < CHAIN.POP_S) {
-          ctx.globalAlpha = Math.min(1, (CHAIN.POP_S - age) / 0.3); ctx.font = `700 13px ${FONT}`; ctx.fillStyle = isHotWord(hs.pop.word) ? "#ff9a8f" : "#8fd694"; ctx.fillText(hs.pop.word, xr, hudRows(size).pop); ctx.globalAlpha = 1;
+          ctx.globalAlpha = Math.min(1, (CHAIN.POP_S - age) / 0.3); ctx.font = `700 13px ${FONT}`; ctx.fillStyle = isHotWord(hs.pop.word) ? "#ff9a8f" : hs.pop.word === POP_WORDS.held ? KEPT : "#8fd694"; if (hs.pop.word === POP_WORDS.held) { ctx.strokeStyle = "#14161a"; ctx.lineWidth = 3; ctx.strokeText(hs.pop.word, xr, hudRows(size).pop); } ctx.fillText(hs.pop.word, xr, hudRows(size).pop); ctx.globalAlpha = 1;
         }
       }
       ctx.textAlign = "center"; ctx.textBaseline = "top";

@@ -18,6 +18,7 @@
    Every number [invented, for Jay] unless marked.
    ===================================================================== */
 import { road, LANE } from "../map/format.js";
+import { fitOf } from "./tires.js";
 
 export const KINDS = Object.freeze({
   /* two lanes, one bend after another, over hills: nowhere to hide from a slow car */
@@ -35,12 +36,16 @@ export const DRIVERS = Object.freeze({
   bad: Object.freeze({ id: "bad", say: "bad drivers", skill: -0.8, pay: 0.5 }),
 });
 /* THE EXTRAS (Jay, 23 December, having driven the first build: "We should have a lot more exits, combining more variables to let players take control of their run ... Maybe a chance for rivals/street racers for example, or
-   bad weather"): some side roads have one more thing, for more pay. `snow`: it snows there, whatever the weather on the highway (endless.js roadSky). `racers`: that many street racers wait for you there (race.js raceWait; up to three,
-   raced together). */
+   bad weather"): some side roads have one more thing, for more pay. `snow`: it snows there, whatever the weather on the highway (endless.js roadSky). `racers`: that many street racers wait for you
+   there (race.js raceWait; up to three, raced together).
+   `deep`: deep snow (sim/tracks.js DEEP; Jay, the same day, having driven the snow: "I think an extra deep snow road type is needed"), which pays more than snow and has words of its own in the names, so it is known before the exit. */
 export const EXTRAS = Object.freeze({
   snow: Object.freeze({ id: "snow", say: "lanes under snow", pay: 0.5 }),
   racers: Object.freeze({ id: "racers", say: "street racer", racers: 1, pay: 0.5, not: Object.freeze(["ridge"]) }),
+  deep: Object.freeze({ id: "deep", say: "deep snow", pay: 1 }),
 });
+/* Under snow, deep or not. */
+export const isSnowy = (s) => s?.extra === "snow" || s?.extra === "deep";
 export const EXTRA_CHANCE = 0.6;   // of a side road having one
 /* TAKING THE SAME KIND AGAIN (Jay, the same message: "pushing the user to specialize even?"): each time in a run you take a kind of road you have taken before, it pays AGAIN more than the last time, up to AGAIN_MOST more. */
 export const AGAIN = 0.25, AGAIN_MOST = 1;
@@ -63,7 +68,7 @@ export const payOf = (sec, lay, taken = null) => { const s = sideOf(sec, lay); r
    Short enough to read at speed: NAME_MOST letters. [invented, for Jay: the words] */
 export const NAME_MOST = 21, STEEP = 0.075, ROLLING = 0.055;
 export const WORDS = Object.freeze({
-  snow: ["Blizzard", "Whiteout", "Frozen", "Snowbound"], racers: ["Racer", "Rival", "Outlaw", "Showdown"],
+  snow: ["Blizzard", "Whiteout", "Frozen", "Icy"], deep: ["Deep Snow", "Snowdrift", "Buried", "Snowed In"], racers: ["Racer", "Rival", "Outlaw", "Showdown"],
   steep: ["Steep", "Sheer", "Towering"], winding: ["Winding", "Twisty", "Crooked"], rolling: ["Rolling", "Hilly"], heavy: ["Heavy", "Loaded", "Big Rig"], fast: ["Fast", "Open", "Full Speed"],
   ridge: ["Ridge", "Summit", "Peak"], trucks: ["Truck", "Freight", "Cargo"], express: ["Express", "Freeway"],
   bad: ["Chaos", "Gamble", "Mayhem", "Scramble"], good: ["Drive", "Cruise", "Stroll"],
@@ -89,7 +94,7 @@ export function exitsAhead(lay, u, lap) {
   const S = lay?.sides ?? [], one = (s, side) => ({ name: nameOf(s), say: saysOf(s), pay: sidePay(s), side });
   return S.flatMap((s, i) => (s.exits ? [{ d: (((s.fork - u) % lap) + lap) % lap, roads: s.exits === 2 ? [one(S[i + 1], "left"), one(s, "right")] : [one(s, null)] }] : [])).sort((a, b) => a.d - b.d);
 }
-export const saysOf = (s) => `${KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${EXTRAS[s.extra].say}` : ""}`;
+export const saysOf = (s, tires = null) => `${tires && fitOf(tires, false) ? KINDS[s.kind].say.replace(/^\d lanes, /, "") : KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${EXTRAS[s.extra].say}` : ""}`;
 
 export const SIGNS = Object.freeze([1000, 450]);   // m before the fork the big signs stand; a third is at the fork
 /* How far before side road `i`'s fork it may be told of: SIGNS[0] m, or from the last join before it, for the right lanes are not the exit's until the road before has given them back. For the inner of a pair, from the outer's fork. */
@@ -244,8 +249,11 @@ export function buildSide(m, i, side, ends, zAt) {
    (againOf), `since`: s since the player drove on to a side road or off one, or null.
    { head, lit, rows: [{ name, say, pay, lit }] } (rows: one or two), or null. */
 export const CARD_S = 3.5, JOIN_CARD = 350;
+/* HOW YOUR TIRES SUIT IT (tires.js fitOf; Jay, 23 December: "tire options that would let a player specialize towards a certain road type"), said first on the card, in place of how many lanes there are; nothing on all-seasons, which are in between
+   everywhere. `wx`: it is snowing on the highway, and so on every road off it. */
+const suits = (s, tires, wx) => { const f = fitOf(tires, wx || isSnowy(s)); return f > 0 ? "Right tires: " : f < 0 ? "Wrong tires: " : ""; };
 const nth = (n) => (n === 1 ? "2nd" : n === 2 ? "3rd" : `${n + 1}th`);
-export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = null }) {
+export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = null, tires = null, wx = false }) {
   if (!lay?.sides) return null;
   const on = sideOf(sec, lay);
   if (on) {
@@ -257,7 +265,7 @@ export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = nu
   const to = (s) => (((s.fork - u) % lap) + lap) % lap, i = lay.sides.findIndex((s, k) => s.exits && to(s) <= toldFrom(lay, k, lap)), last = lay.sides.findIndex((s) => !s.exits && to(s) <= TWIN);   // past the outer one of a pair, the inner one is still to come
   if (i < 0 && last < 0) return null;
   const at = i < 0 ? last : i, two = i >= 0 && lay.sides[i].exits === 2, d = Math.max(0, Math.round(to(lay.sides[at]) / 50) * 50), n = (k) => KINDS[lay.sides[k].kind].lanes;
-  const row = (k, side) => { const s = lay.sides[k]; return { name: (side ? `${side}: ` : "") + nameOf(s), say: saysOf(s), pay: sidePay(s, taken), lit: lane === k }; };
+  const row = (k, side) => { const s = lay.sides[k]; return { name: (side ? `${side}: ` : "") + nameOf(s), say: suits(s, tires, wx) + saysOf(s, tires), pay: sidePay(s, taken), lit: lane === k }; };
   return { head: `RIGHT ${n(at) + (two ? n(at + 1) : 0)} LANES EXIT ${d < 50 ? "HERE" : `IN ${d} m`}`, lit: lane != null, rows: two ? [row(at + 1, "L"), row(at, "R")] : [row(at)] };
 }
 /* The side road whose exit lanes hold a car `back` lanes in from the highway's right edge at `u`, or null: from SIGNS[0] m before the next fork on (toldFrom), the right lanes are the outer road's (or a single one's), the next ones in the inner's. */
@@ -267,7 +275,7 @@ export function exitOf(lay, u, lap, back) {
   return back < n(i) ? i : S[i].exits === 2 && back < n(i) + n(i + 1) ? i + 1 : null;
 }
 /* HOW EACH ROAD LOOKS (three/surroundings.js `roadLooks`), by its section. */
-export const roadLooks = (lay) => (lay?.sides ? Object.fromEntries(lay.sides.map((s, i) => [SIDE_BASE + i, { kind: s.kind, snow: s.extra === "snow" }])) : null);
+export const roadLooks = (lay) => (lay?.sides ? Object.fromEntries(lay.sides.map((s, i) => [SIDE_BASE + i, { kind: s.kind, snow: isSnowy(s), deep: s.extra === "deep" }])) : null);
 export const payText = (pay) => `×${pay}`;
 /* WHERE THE CARD STANDS: held upright, under the score, the pace word and the rival's line (layout.js hudRows), in the middle of what the throttle's track leaves; held sideways, at the left under the score's block (layout.js hudSides), over
    the thumb that steers, which needs no button there: the middle is the road's (Jay, 23 December, of the first sideways mirror: "Road totally blocked in landscape") and the right is the pace word's, the ghost's and the rival's, with the
@@ -299,7 +307,7 @@ export function bigSigns(lay, at, lanesAt, lap) {
    each end, where the lanes come back into sight as the drivers find them again. The sim's own lanes are untouched. */
 export const BURIED = 70;   // m [invented: inside the stretch where the drivers' own lines fade out, BARE.FULL]
 export function buryLines(rows, lay) {
-  const roads = new Set((lay?.sides ?? []).flatMap((s, i) => (s.extra === "snow" ? [`lanes-${SIDE_BASE + i}-0`] : [])));
+  const roads = new Set((lay?.sides ?? []).flatMap((s, i) => (isSnowy(s) ? [`lanes-${SIDE_BASE + i}-0`] : [])));
   if (!roads.size) return rows;
   return rows.map((row) => {
     const road = row.road ?? row;

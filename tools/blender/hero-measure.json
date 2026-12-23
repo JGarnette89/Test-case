@@ -1,6 +1,6 @@
 {
  "albula-race": {
-  "tris": 8444,
+  "tris": 8508,
   "tire_d": 64,
   "shoulder": 91.4,
   "roof": 139.5,
@@ -16,7 +16,7 @@
   "dash_share": 0.288
  },
  "albula-stock": {
-  "tris": 7824,
+  "tris": 7888,
   "tire_d": 64,
   "shoulder": 92.9,
   "roof": 141.0,
@@ -32,7 +32,7 @@
   "dash_share": 0.288
  },
  "barbary-race": {
-  "tris": 8696,
+  "tris": 8732,
   "tire_d": 66,
   "shoulder": 82.2,
   "roof": 126.3,
@@ -48,7 +48,7 @@
   "dash_share": 0.291
  },
  "barbary-stock": {
-  "tris": 7962,
+  "tris": 7998,
   "tire_d": 66,
   "shoulder": 83.7,
   "roof": 127.8,
@@ -64,7 +64,7 @@
   "dash_share": 0.291
  },
  "bernina-race": {
-  "tris": 8016,
+  "tris": 8020,
   "tire_d": 66,
   "shoulder": 77.9,
   "roof": 113.1,
@@ -80,7 +80,7 @@
   "dash_share": 0.168
  },
  "bernina-stock": {
-  "tris": 7490,
+  "tris": 7494,
   "tire_d": 66,
   "shoulder": 79.4,
   "roof": 114.6,
@@ -160,7 +160,7 @@
   "dash_share": 0.273
  },
  "furka-race": {
-  "tris": 8256,
+  "tris": 8288,
   "tire_d": 64,
   "shoulder": 83.4,
   "roof": 126.9,
@@ -176,7 +176,7 @@
   "dash_share": 0.261
  },
  "furka-stock": {
-  "tris": 7688,
+  "tris": 7720,
   "tire_d": 64,
   "shoulder": 84.9,
   "roof": 128.4,
@@ -192,7 +192,7 @@
   "dash_share": 0.261
  },
  "gale-race": {
-  "tris": 8484,
+  "tris": 8548,
   "tire_d": 64,
   "shoulder": 87.0,
   "roof": 129.5,
@@ -208,7 +208,7 @@
   "dash_share": 0.255
  },
  "gale-stock": {
-  "tris": 7896,
+  "tris": 7960,
   "tire_d": 64,
   "shoulder": 88.5,
   "roof": 131.0,
@@ -224,7 +224,7 @@
   "dash_share": 0.255
  },
  "gavia-race": {
-  "tris": 7836,
+  "tris": 7868,
   "tire_d": 64,
   "shoulder": 75.3,
   "roof": 108.0,
@@ -240,7 +240,7 @@
   "dash_share": 0.162
  },
  "gavia-stock": {
-  "tris": 7604,
+  "tris": 7636,
   "tire_d": 64,
   "shoulder": 76.8,
   "roof": 109.5,
@@ -256,12 +256,12 @@
   "dash_share": 0.162
  },
  "grimsel-race": {
-  "tris": 8312,
-  "tire_d": 66,
+  "tris": 8480,
+  "tire_d": 65.0,
   "shoulder": 93.0,
   "roof": 143.3,
   "ride": 14.1,
-  "wheel_to_shoulder": 0.71,
+  "wheel_to_shoulder": 0.699,
   "greenhouse": 0.389,
   "arch_gap": 2.0,
   "tire_inset": 1.8,
@@ -272,12 +272,12 @@
   "dash_share": 0.148
  },
  "grimsel-stock": {
-  "tris": 7542,
-  "tire_d": 66,
+  "tris": 7710,
+  "tire_d": 65.0,
   "shoulder": 94.5,
   "roof": 144.8,
   "ride": 15.6,
-  "wheel_to_shoulder": 0.699,
+  "wheel_to_shoulder": 0.688,
   "greenhouse": 0.389,
   "arch_gap": 3.5,
   "tire_inset": 1.8,
@@ -288,7 +288,7 @@
   "dash_share": 0.148
  },
  "gust-race": {
-  "tris": 8160,
+  "tris": 8208,
   "tire_d": 62,
   "shoulder": 89.6,
   "roof": 131.3,
@@ -304,7 +304,7 @@
   "dash_share": 0.232
  },
  "gust-stock": {
-  "tris": 7560,
+  "tris": 7608,
   "tire_d": 62,
   "shoulder": 91.1,
   "roof": 132.8,
@@ -320,7 +320,7 @@
   "dash_share": 0.232
  },
  "gyrfalcon-race": {
-  "tris": 8304,
+  "tris": 8308,
   "tire_d": 64,
   "shoulder": 80.1,
   "roof": 115.8,
@@ -336,7 +336,7 @@
   "dash_share": 0.166
  },
  "gyrfalcon-stock": {
-  "tris": 7892,
+  "tris": 7896,
   "tire_d": 64,
   "shoulder": 81.6,
   "roof": 117.3,
@@ -352,7 +352,7 @@
   "dash_share": 0.166
  },
  "hailstone-race": {
-  "tris": 8876,
+  "tris": 8940,
   "tire_d": 70,
   "shoulder": 98.2,
   "roof": 142.6,
@@ -368,7 +368,7 @@
   "dash_share": 0.236
  },
  "hailstone-stock": {
-  "tris": 8288,
+  "tris": 8352,
   "tire_d": 70,
   "shoulder": 99.7,
   "roof": 144.1,
@@ -384,7 +384,7 @@
   "dash_share": 0.236
  },
  "hobby-race": {
-  "tris": 8252,
+  "tris": 8256,
   "tire_d": 58,
   "shoulder": 78.5,
   "roof": 112.9,
@@ -400,7 +400,7 @@
   "dash_share": 0.367
  },
  "hobby-stock": {
-  "tris": 7466,
+  "tris": 7470,
   "tire_d": 58,
   "shoulder": 80.0,
   "roof": 114.4,
@@ -416,7 +416,7 @@
   "dash_share": 0.367
  },
  "iseran-race": {
-  "tris": 8424,
+  "tris": 8456,
   "tire_d": 66,
   "shoulder": 77.9,
   "roof": 112.6,
@@ -432,7 +432,7 @@
   "dash_share": 0.174
  },
  "iseran-stock": {
-  "tris": 8090,
+  "tris": 8122,
   "tire_d": 66,
   "shoulder": 79.4,
   "roof": 114.1,
@@ -448,7 +448,7 @@
   "dash_share": 0.174
  },
  "julier-race": {
-  "tris": 8768,
+  "tris": 8816,
   "tire_d": 64,
   "shoulder": 87.6,
   "roof": 134.6,
@@ -464,7 +464,7 @@
   "dash_share": 0.263
  },
  "julier-stock": {
-  "tris": 8112,
+  "tris": 8160,
   "tire_d": 64,
   "shoulder": 89.1,
   "roof": 136.1,
@@ -480,7 +480,7 @@
   "dash_share": 0.263
  },
  "kestrel-race": {
-  "tris": 8256,
+  "tris": 8288,
   "tire_d": 60,
   "shoulder": 84.6,
   "roof": 132.5,
@@ -496,7 +496,7 @@
   "dash_share": 0.233
  },
  "kestrel-stock": {
-  "tris": 7486,
+  "tris": 7518,
   "tire_d": 60,
   "shoulder": 86.1,
   "roof": 134.0,
@@ -512,7 +512,7 @@
   "dash_share": 0.233
  },
  "laggar-race": {
-  "tris": 8736,
+  "tris": 8784,
   "tire_d": 64,
   "shoulder": 78.4,
   "roof": 123.9,
@@ -528,7 +528,7 @@
   "dash_share": 0.305
  },
  "laggar-stock": {
-  "tris": 8080,
+  "tris": 8128,
   "tire_d": 64,
   "shoulder": 79.9,
   "roof": 125.4,
@@ -544,7 +544,7 @@
   "dash_share": 0.305
  },
  "lanner-race": {
-  "tris": 8428,
+  "tris": 8492,
   "tire_d": 66,
   "shoulder": 88.6,
   "roof": 135.5,
@@ -560,7 +560,7 @@
   "dash_share": 0.233
  },
  "lanner-stock": {
-  "tris": 7746,
+  "tris": 7810,
   "tire_d": 66,
   "shoulder": 90.1,
   "roof": 137.0,
@@ -576,13 +576,13 @@
   "dash_share": 0.233
  },
  "merlin-race": {
-  "tris": 8820,
+  "tris": 8988,
   "tire_d": 66,
   "shoulder": 92.4,
-  "roof": 143.9,
+  "roof": 144.0,
   "ride": 13.0,
   "wheel_to_shoulder": 0.714,
-  "greenhouse": 0.393,
+  "greenhouse": 0.394,
   "arch_gap": 2.0,
   "tire_inset": 0.3,
   "kind": "rally_sedan",
@@ -592,13 +592,13 @@
   "dash_share": 0.234
  },
  "merlin-stock": {
-  "tris": 8230,
+  "tris": 8398,
   "tire_d": 66,
   "shoulder": 93.9,
-  "roof": 145.4,
+  "roof": 145.5,
   "ride": 14.5,
   "wheel_to_shoulder": 0.703,
-  "greenhouse": 0.393,
+  "greenhouse": 0.394,
   "arch_gap": 3.5,
   "tire_inset": 0.3,
   "kind": "rally_sedan",
@@ -608,7 +608,7 @@
   "dash_share": 0.234
  },
  "peregrine-race": {
-  "tris": 8792,
+  "tris": 8824,
   "tire_d": 66,
   "shoulder": 87.5,
   "roof": 136.5,
@@ -624,7 +624,7 @@
   "dash_share": 0.287
  },
  "peregrine-stock": {
-  "tris": 8094,
+  "tris": 8126,
   "tire_d": 66,
   "shoulder": 89.0,
   "roof": 138.0,
@@ -640,7 +640,7 @@
   "dash_share": 0.287
  },
  "spluga-race": {
-  "tris": 8476,
+  "tris": 8524,
   "tire_d": 64,
   "shoulder": 90.8,
   "roof": 135.1,
@@ -656,7 +656,7 @@
   "dash_share": 0.233
  },
  "spluga-stock": {
-  "tris": 7706,
+  "tris": 7754,
   "tire_d": 64,
   "shoulder": 92.3,
   "roof": 136.6,
@@ -672,7 +672,7 @@
   "dash_share": 0.233
  },
  "squall-race": {
-  "tris": 8800,
+  "tris": 8848,
   "tire_d": 66,
   "shoulder": 92.2,
   "roof": 135.9,
@@ -688,7 +688,7 @@
   "dash_share": 0.222
  },
  "squall-stock": {
-  "tris": 8120,
+  "tris": 8168,
   "tire_d": 66,
   "shoulder": 93.7,
   "roof": 137.4,
@@ -704,7 +704,7 @@
   "dash_share": 0.222
  },
  "supercell-race": {
-  "tris": 8908,
+  "tris": 8940,
   "tire_d": 66,
   "shoulder": 81.4,
   "roof": 110.5,
@@ -720,7 +720,7 @@
   "dash_share": 0.157
  },
  "supercell-stock": {
-  "tris": 8528,
+  "tris": 8560,
   "tire_d": 66,
   "shoulder": 82.9,
   "roof": 112.0,
@@ -736,7 +736,7 @@
   "dash_share": 0.157
  },
  "thunderhead-race": {
-  "tris": 7932,
+  "tris": 7964,
   "tire_d": 66,
   "shoulder": 83.8,
   "roof": 120.9,
@@ -752,7 +752,7 @@
   "dash_share": 0.224
  },
  "thunderhead-stock": {
-  "tris": 7436,
+  "tris": 7468,
   "tire_d": 66,
   "shoulder": 85.3,
   "roof": 122.4,

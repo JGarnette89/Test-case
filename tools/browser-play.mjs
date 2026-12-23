@@ -55,8 +55,12 @@ const DRIVES = [
   /* AN EXIT TAKEN (game/sideroads.js), so a side road is seen too, here one with its lanes under snow: `press`, the keys as frame, arrow (U, L, R) and frames held, from driving the same seed in Node with a hand that keeps the lane (a key turns the wheel, both arrows together let it come back); and
      `see`, the pictures' frames. Where the road the seed draws or the traffic on it changes, the car may end up elsewhere: it is still a drive, and the pictures say so. */
   { name: "side-road-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 22, time: "day", season: "summer", weather: "clear" },
-    press: keysOf("15U12 60R4 63L1 72R1 72L1 84R1 84L1 96R1 96L1 102R1 102L1 114R2 114L2 120R1 120L1 126R2 126L2 132R6 132L6 150L4 151R3 216R1 216L1 252R2 252L2 282R4 285L1 294R1 294L1 306R1 306L1 318R1 318L1 324R1 324L1 330R1 330L1 336R1 336L1 342R2 342L2 348R5 348L5 360L6 361R5 378L4 379R3 426R1 426L1 462R1 462L1 480R1 480L1 510R2 510L2 540R4 540L4 816R3 817L2 822R4 823L3 828R3 829L2 834R3 835L2 840R1 846R2 847L1 852R1 864R1 1044L1 1056L1 1062R1 1062L1 1068R1 1068L1 1080R2 1080L2 1086R1 1086L1 1092R2 1092L2 1098R6 1098L6 1110L5 1111R4 1122L4 1123R3 1134L4 1135R3 1152L4 1153R3 1194R1 1194L1 1206R1 1206L1 1218L4 1219R3 1224L3 1225R2 1230L2 1231R1 1236L1 1242L2 1243R1 1248L4 1250R2 1254L1 1260L3 1262R1 1266L3 1268R1"),
-    see: [[15, "1-start", "the start"], [95, "2-tunnel", "a tunnel's way in"], [600, "3-before", "before the exits"], [762, "4-exit", "where the roads part"], [880, "5-on", "on the side road"], [1080, "6-along", "farther along it"], [1280, "7-far", "farther still"]] },
+    press: keysOf("15U7 60R4 63L1 72R1 72L1 84R1 84L1 96R1 96L1 108R1 108L1 114R1 114L1 120R2 120L2 126R2 126L2 132R6 132L6 150L5 151R4 174L4 175R3 216R1 216L1 240R4 243L1 246R1 246L1 258R1 258L1 270R1 270L1 282R2 282L2 288R1 288L1 294R2 294L2 300R3 300L3 306R6 306L6 312L6 313R5 330L5 331R4 348L4 349R3 390R1 390L1 420R1 420L1 444R1 444L1 468R1 468L1 492R2 492L2 522R6 522L6 936R5 937L4 948R4 949L3 966R3 967L2 972R3 973L2 978R3 979L2 984R2 985L1 996R2 997L1 1002R2 1003L1 1014R2 1015L1 1020R2 1021L1 1026R2 1027L1 1032R2 1033L1 1038R2 1039L1 1044R2 1045L1 1050R4 1052L2 1056R3 1058L1 1074L3 1076R1 1080R2 1081L1 1098R2 1099L1 1128R2 1129L1 1140R2 1141L1 1170R3 1171L2 1194R3 1195L2 1212R1 1212L1 1236R1 1236L1 1248R1 1248L1 1254R1 1254L1 1260R2 1260L2 1266R5 1266L5 1278L5 1279R4"),
+    see: [[15, "1-start", "the start"], [95, "2-tunnel", "a tunnel's way in"], [680, "3-before", "before the exits"], [864, "4-exit", "where the roads part"], [980, "5-on", "on the side road"], [1130, "6-along", "farther along it"], [1285, "7-far", "farther still"]] },
+  /* DEEP SNOW (sim/tracks.js DEEP), taken gently: the left one of this road's first two exits */
+  { name: "deep-snow-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 50, time: "day", season: "winter", weather: "clear" },
+    press: keysOf("15U5 66R2 84L1 102L1 144R1 156L1 198R1 210L1 240R1 246L1 258R2 264L1 288L1 324L1 330R1 336L1 342R1 348L1 354R1 366L1 372R1 378L1 384R1 402L1 408R1 834R2 852L1 870L1 876L2 894R1 930R1 1164R1 1224L1 1236R1 1266R1 1314L1 1320R1 1326L1 1368R1 1380L1 1392R1 1404L1 1428L1 1440R1 1470R1 1482L1 1494R1 1500L1 1512L1 1560R1 1572L1"),
+    see: [[15, "1-start", "the start"], [400, "2-card", "the two exits told of"], [1130, "3-exit", "where the roads part"], [1290, "4-on", "on the deep snow"], [1500, "5-along", "farther along it"], [1700, "6-far", "farther still"]] },
   /* A TUNNEL (game/places.js), by night, a few seconds into this seed's run */
   { name: "tunnel-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
     press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way in"], [250, "3-inside", "inside"], [370, "4-out", "the way out"], [560, "5-after", "after it"]] },
@@ -158,6 +162,10 @@ async function visit(name, size, run) {
 const button = (page, name) => page.getByRole("button", { name });
 const cards = (page) => page.locator("button:not([disabled])").filter({ hasText: /km\/h/ });
 
+/* The cars also pictured from the front, by region (the garage's own pictures are from behind). */
+const FRONTS = { europe: ["Albula"], asia: ["Merlin", "Peregrine"] };
+const turned = async (page) => { await page.waitForFunction((n) => window.__play.frames > n, await page.evaluate(() => window.__play.frames + 20), { polling: 100 }); };   // the turntable, twenty frames round
+
 /* Let the page draw n frames, then hold it. A page that stops asking for frames never gets there, and says so within a few seconds. */
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const frames = async (page, n) => {
@@ -187,14 +195,19 @@ async function drive(d, { page, bad, res, shoot }) {
   };
   if (d.menus) {
     if (regions.length) for (const [i, r] of regions.entries()) {
-      await page.locator(`[data-region="${r}"]`).click(); await pictures(`menu-${2 + i}-garage-${r}`, `the garage, ${r}`); await button(page, /Regions/).click();
+      await page.locator(`[data-region="${r}"]`).click(); await pictures(`menu-${2 + i}-garage-${r}`, `the garage, ${r}`);
+      for (const name of FRONTS[r] ?? []) {   // and a few from the front, on the turntable
+        const card = cards(page).filter({ hasText: name }); if (!(await card.count())) continue;
+        await card.first().click(); await turned(page); await shoot(`menu-${2 + i}-${name.toLowerCase()}`, name, true); await button(page, /Cars$/).click();
+      }
+      await button(page, /Regions/).click();
     } else await pictures("menu-2-garage", "the garage");
   }
   if (regions.length) await page.locator("[data-region]").first().click();
   await cards(page).first().click();
   const go = page.getByRole("button", { name: "Drive", exact: true });
   await go.waitFor();
-  if (d.menus) { await page.waitForFunction((n) => window.__play.frames > n, await page.evaluate(() => window.__play.frames + 20), { polling: 100 }); await shoot("menu-9-car", "the chosen car", true); }
+  if (d.menus) { await turned(page); await shoot("menu-9-car", "the chosen car", true); }
 
   /* The drive: up to speed, along with the traffic, then flat out until it crashes. */
   await page.evaluate(() => { window.__play.arm = true; });
