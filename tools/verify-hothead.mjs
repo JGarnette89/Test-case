@@ -74,7 +74,7 @@ function run(seed, wave, reckless) {
     let live = 0;
     r.last = w.t - es0.t0;
     for (const a of w.actors) {
-      if (!a.hot) continue;
+      if (!a.hot || a.swim) continue;   // those who swim (swim.js) are verify-swim.mjs's
       if (!a.crash) live++;
       if (!r.hot.has(a.id)) { r.hot.add(a.id); if (es.wave < HOT.FROM_WAVE) r.early++; if (!(a.hot.v >= (limitAt(w.course, a) ?? 27.8) * HIGHWAY_TOP + HOT.OVER - 1e-9)) r.slow++; }
       if (a.colour !== HOT_PAINT) r.badPaint++;
@@ -113,7 +113,7 @@ console.log("1. NONE UNASKED");
   check(hotMax(1) === 0 && w1 === 0, `reckless on, from wave 1, seeds 1-2: hotMax(1) ${hotMax(1)}, ${w1} made at wave 1 (${later} later, once the run reached wave ${HOT.FROM_WAVE})`);
   const es = newEndless(3, { wave: 6, sections: true, reckless: true });
   let world = es.world, hotAt = 0, hotN = 0, made = 0;
-  for (let i = 0; i < 400; i++) { ({ world, hotAt, hotN } = hotTick({ ...es, hotAt, hotN }, { ...world, t: world.t + i * 0.1 }, 6, true)); made += world.actors.filter((a) => a.hot).length; }
+  for (let i = 0; i < 400; i++) { ({ world, hotAt, hotN } = hotTick({ ...es, hotAt, hotN }, { ...world, t: world.t + i * 0.1 }, 6, true)); made += world.actors.filter((a) => a.hot && !a.swim).length; }
   check(made === 0, `hotTick told the section is narrow makes none (${made} over 40 s of asking)`);
 }
 
@@ -174,7 +174,7 @@ const FAST = 0.95;   // of the car's top: a player near flat out, as Jay drives 
     runEndless(es0, swimmer({ car: CARS[es0.car], aimOfTop: FAST }), { maxS: 90, hook: (es) => {
       const w = es.world, pl = w.actors.find((a) => a.player);
       for (const a of w.actors) {
-        if (!a.hot || a.crash) continue;
+        if (!a.hot || a.crash || a.swim) continue;
         const along = relOf(w, pl, a).along;
         if (along < 0) { behindN++; if (a.hot.v < pl.v + HOT.CHASE - 1e-9) behindBad++; }
         else { aheadN++; if (a.hot.v !== a.hot.base) aheadBad++; }
@@ -245,7 +245,7 @@ console.log("8. WIDE MOVES, PLAIN CARS NEVER");
   for (const seed of SEEDS) {
     runEndless(newEndless(seed, { wave: 3, sections: true, reckless: true }), swimmer({}), { maxS: 90, hook: (es) => {
       for (const a of es.world.actors) {
-        if (!a.lc || a.player) continue;
+        if (!a.lc || a.player || a.swim) continue;
         const k = `${seed}|${a.id}|${a.lc.t0}`; if (seen.has(k)) continue; seen.add(k);
         const wide = Math.abs(a.lc.L0 ?? 0) > 1.5 * LANE;
         if (a.hot) { hotLc++; if (wide) hotWide++; } else if (wide) plainWide++;

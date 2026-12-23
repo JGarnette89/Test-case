@@ -18,7 +18,7 @@ import { GRIP, yawRateFor } from "../sim/player.js";
 import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact, worldFor, pacerStep, ROLL } from "../sim/scene.js";
-import { limitAt } from "../sim/graph.js";
+import { limitAt, exitAlong, approachAlong } from "../sim/graph.js";
 import { paceOf } from "./pace.js";
 import { placePlayer, roadEdges, shoulderOn } from "../sim/drive.js";
 import { placeOf, laneIndexOf } from "../sim/placement.js";
@@ -42,9 +42,10 @@ import { newChainState, chainObserve, chainStep } from "./chain.js";
 import { lowSightFor, hazeAt } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
-import { raceTick, newRaceState, raceOff, raceSoon, RACE } from "./race.js";
+import { swimTick } from "./swim.js";
+import { raceTick, newRaceState, raceOff, raceWait, raceArrive, RACE } from "./race.js";
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC, LAP, uOf } from "./sections.js";
-import { KINDS, SIDE_BASE, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
+import { KINDS, EXTRAS, SIDE_BASE, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -421,11 +422,14 @@ export function enTick(es, inp) {
   let hotAt = es.hotAt, hotN = es.hotN;
   const narrow = !!es.sections && (lanesOfSection(sec, es.lay ?? CLASSIC) ?? Infinity) <= HOT.NARROW;
   if (es.reckless && !c.fresh?.length) ({ world, hotAt, hotN } = hotTick(es, world, wave, narrow));
+  /* THOSE WHO SWIM AS THE PLAYER DOES (swim.js), narrow roads and all. */
+  let swim = es.swim ?? null;
+  if (es.reckless && !c.fresh?.length) ({ world, st: swim } = swimTick(swim, world, { wave, narrow, sec, car: es.car, t0: es.t0, turned, own: EXTRAS[sideOf(sec, es.lay)?.extra]?.swimmers ?? 0 }));
   /* THE RIVAL RACE (race.js): after the reckless drivers, so a challenger is never taken for one; read against the metres driven to the end of this tick. */
   let race = es.race, raceEnd = null;
   const side = turned ? sideOf(sec, es.lay) : null;
   if (turned && race && isSide(sec)) ({ rs: race, world } = raceOff(race, world, wave));
-  if (side?.extra === "racers") race = raceSoon(race);
+  if (race && es.lay?.sides) ({ race, world } = racersAhead(es, world, race, me, sec));
   if (race && !c.fresh?.length) ({ world, rs: race, result: raceEnd } = raceTick(race, world, { wave, vMe: me.v ?? 0, meDist: dist, car: es.car, narrow: narrow && sideOf(sec, es.lay)?.extra !== "racers", test: es.limit != null }));
   /* WHAT KINDS HAVE BEEN TAKEN (sideroads.js AGAIN): `taken` counts the side roads left behind, so on one it is how often its kind was taken before this time; a road left for a moment and driven back on to is the same time. */
   const taken = turned && isSide(es.sec) && !over ? { ...(es.taken ?? {}), [sideOf(es.sec, es.lay).kind]: (es.taken?.[sideOf(es.sec, es.lay).kind] ?? 0) + 1 } : es.taken ?? null, here = taken;
@@ -456,18 +460,37 @@ export function enTick(es, inp) {
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
   me = asWreck(afterContact(me, c, world).me, world);
   world = trackStep(es.world, withDriver(world, me), placeOn, trackMiddle);   // the tracks everybody has left this tick, on a road under snow
-  return { ...es, me, world, ...(held || es.hold != null ? { hold: held?.hold ?? null, slip: snow?.slip ?? 0, tug: snow ? hands.pull ?? 0 : 0 } : {}), horn: ht.h, strafe, ...(hd ? { hand: hd.h } : {}), dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
+  return { ...es, me, world, ...(held || es.hold != null ? { hold: held?.hold ?? null, slip: snow?.slip ?? 0, tug: snow ? hands.pull ?? 0 : 0 } : {}), horn: ht.h, strafe, ...(hd ? { hand: hd.h } : {}), dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN, swim } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
 }
+
+/* WHERE THE CAR IS AMONG THE SIDE ROADS: `u` m round the loop, and `lane`, the side road whose exit lanes it is in (the highway's right lanes, the next fork's outermost: sideroads.js exitOf), or null. */
+function amongSides(world, me, lay, sec) {
+  const L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
+  if (!p) return null;
+  const at = driverPose(me, world.course), leg = L.legs[me.s > p.clearAt ? p.to : p.from], u = uOf(at.x, at.y);
+  return { u, lane: isSide(sec) || leg?.lane == null ? null : exitOf(lay, u, LAP, leg.lanes - 1 - leg.lane) };
+}
+/* THE STREET RACERS OF THE ROAD AHEAD (race.js raceWait): put on it once the car is in its exit lane and near its fork, or, for a car that got into the lane late, once it is on it; always out of sight. */
+function racersAhead(es, world, race, me, sec) {
+  const { lay } = es, on = isSide(sec) ? sec - SIDE_BASE : null, at = race.met != null || on != null || lay.sides.some((s) => s.extra === "racers") ? amongSides(world, me, lay, sec) : null;
+  if (!at) return { race, world };
+  const to = (i) => (((lay.sides[i].fork - at.u) % LAP) + LAP) % LAP, i = on ?? at.lane, extra = i == null ? null : EXTRAS[lay.sides[i].extra];
+  const past = race.met == null ? 0 : LAP - to(race.met);   // m the fork of the one they wait on is behind the player
+  race = raceArrive(race, world, on, past > PAST_FORK && past < LAP / 2);
+  if (!extra?.racers) return { race, world };
+  const along = on == null ? -to(i) : (me.s > world.course.at[me.k].layout.paths[me.route].clearAt ? exitAlong : approachAlong)(world.course, me.k, me.route, me.s);
+  if (along == null || along < -RACE.WAIT_AT) return { race, world };
+  const r = raceWait(race, world, { side: i, road: `lanes-${SIDE_BASE + i}-0`, past: Math.max(RACE.WAIT_PAST, along + sightOfRun(world)), pack: extra.racers, car: es.car, vMe: me.v ?? 0 });
+  return { race: r.rs, world: r.world };
+}
+const PAST_FORK = 250;   // m past a fork on the highway from which its side road is another one's [invented]
+const sightOfRun = (world) => (world.shapeSight ?? SIGHT_TODAY) + 5;
 
 /* WHAT THE PLAYER IS TOLD ABOUT THE SIDE ROADS NOW (sideroads.js cardOf), read off the run: where round the loop the car is, whether it is in an exit lane, and how long since it changed road. */
 export function sideCard(es) {
   if (!es.lay?.sides || es.end) return null;
-  const { world, me } = es, L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
-  if (!p) return null;
-  const at = driverPose(me, world.course), leg = L.legs[me.s > p.clearAt ? p.to : p.from], u = uOf(at.x, at.y);
-  /* the side road whose exit lanes the car is in: the highway's right lanes, the next fork's outermost (sideroads.js exitOf) */
-  const lane = isSide(es.sec) || leg?.lane == null ? null : exitOf(es.lay, u, LAP, leg.lanes - 1 - leg.lane);
-  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, lane, taken: es.taken, since: es.turnedAt != null ? world.t - es.turnedAt : null });
+  const at = amongSides(es.world, es.me, es.lay, es.sec);
+  return at && cardOf({ lay: es.lay, sec: es.sec, u: at.u, lap: LAP, lane: at.lane, taken: es.taken, since: es.turnedAt != null ? es.world.t - es.turnedAt : null });
 }
 
 /* The score: km to one decimal. */

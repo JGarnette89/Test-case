@@ -119,7 +119,7 @@ export function hotTick(es, world, wave, narrow, cfg = HOT) {
   let hotAt = es.hotAt ?? es.t0 + cfg.FIRST, hotN = es.hotN ?? 0, changed = false;
   /* The ones on the road: misjudging inside the fair zone, judging truly everywhere else. A wrecked one is a wreck like any other. */
   let actors = world.actors.map((a) => {
-    if (!a.hot || a.crash || a.race) return a;   // a challenger (race.js) is steered by the race, not here
+    if (!a.hot || a.crash || a.race || a.swim) return a;   // a challenger (race.js) and one who swims (swim.js) are steered there, not here
     const r = relOf(world, pl, a), want = r.along > zoneNear || r.along < -cfg.BEHIND ? reads : 1;
     /* The lunge: the clock runs in the lunge zone; once it passes the wait the next change is a lunge; one begun starts the clock again with a new wait. */
     const inLunge = !narrow && r.along > zoneNear && r.along < zoneNear + cfg.LUNGE_SPAN;
@@ -135,7 +135,7 @@ export function hotTick(es, world, wave, narrow, cfg = HOT) {
     return { ...a, v0: v, hot };
   });
   /* A new one, if the wave allows another and it is time. */
-  const live = actors.filter((a) => a.hot && !a.crash && !a.race).length;
+  const live = actors.filter((a) => a.hot && !a.crash && !a.race && !a.swim).length;
   if (!narrow && live < hotMax(wave, cfg) && world.t >= hotAt) {
     const [lo, hi] = hotN % 2 === 0 ? [-cfg.BAND_FAR, -cfg.BAND_NEAR] : [cfg.AHEAD_NEAR, cfg.AHEAD_FAR];
     const pick = actors.map((a) => (usable(a) ? { a, r: relOf(world, pl, a) } : null)).filter((c) => c && c.r.turn < 60 && c.r.along >= lo && c.r.along <= hi);
@@ -157,7 +157,7 @@ export function hotBehind(world, prev = null, cfg = HOT) {
   let best = null;
   for (const a of world.actors) {
     const closing = (a.v ?? 0) - (pl.v ?? 0);
-    if (!a.hot || a.crash || closing <= 0) continue;
+    if (!a.hot || a.crash || closing <= 0 || (a.swim && a.swim.phase !== "come")) continue;   // one who swims with the player (swim.js) trades places all the time
     const r = relOf(world, pl, a);
     if (r.along < 0 && -r.along <= cfg.WARN && -r.along <= closing * cfg.WARN_S && r.turn < 60 && (!best || -r.along < best.d)) best = { id: a.id, d: -r.along, across: r.across, at: world.t };
   }

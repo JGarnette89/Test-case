@@ -15,13 +15,21 @@
         not come past within COME_S s is let go, likewise.
      5. ON SCREEN: HighwayRun draws the race (raceView) and the banner, and names a challenger in the warning; Game.jsx asks for the race in
         Endless and not in the test drive.
+     6. WAITING ON A SIDE ROAD (Jay, 23 December: "There's a street racer modifier but I'm not sure what it does, I never see anyone"): on roads that say "street racer", driven from half a kilometre before the fork,
+        a racer is put on that road and out of sight, the race is on within 20 s of the fork, and it keeps the player company (at least a third of the time there within 80 m ahead and 40 behind); once a road, never
+        twice; and driving past the fork lets it go. A PACK of three: raced together, the one farthest ahead the one to beat; one that crashes leaves the race to the others; with nobody left the player has won.
+   Sabotaged once each (23 December): raceWait putting nobody failed 6 (0 of 4 roads); raceTick never looking at `wait` failed 6 (put there, the race never on); the pack's lead never changing failed 6's last.
    Sabotaged once each (18 December): raceTick making a challenger in a narrow section failed 1; raceSpeed without HOLD failed 3 (500 m ahead);
    the bonus paid flat, not at the multiplier, failed 4; asChallenger without `plan: []` failed 2 (499 ticks on a way to an exit). raceTick
    picking cars already on their way to an exit failed nothing on these seeds: `plan: []` turns them back at the next junction all the same;
    kept, as the plan's first line of defence.
    Usage: node tools/verify-race.mjs
    ===================================================================== */
-import { RACE, raceSpeed, raceTick, newRaceState, rivalCarOf, asChallenger } from "../src/game/race.js";
+import { atFork } from "./lib/side-start.mjs";
+import { DT } from "../src/sim/crossing.js";
+import { layoutOf } from "../src/game/sections.js";
+import { DEFAULT_CAR, BODY_IDS } from "../src/game/cars.js";
+import { RACE, raceSpeed, raceTick, newRaceState, rivalCarOf, asChallenger, raceWait, raceArrive } from "../src/game/race.js";
 import { newEndless, enTick } from "../src/game/endless.js";
 import { chainStep } from "../src/game/chain.js";
 import { relOf, usable } from "../src/game/hothead.js";
@@ -136,6 +144,46 @@ console.log("5. ON SCREEN");
   const calls = [...gj.matchAll(/newEndless\(endSeed, \{([^}]*)\}\)/g)].map((m) => m[1]);
   check(calls.length >= 2 && calls.filter((c) => /limit: TEST_S/.test(c)).every((c) => !/race: true/.test(c)) && calls.filter((c) => !/limit: TEST_S/.test(c)).every((c) => /race: true/.test(c)), `Game.jsx: the race asked for in Endless, not in the test drive (${calls.length} calls)`);
   check(RACE.WHO.every((n) => RIVALS.some((r) => r.name === n)) && usable && asChallenger, "every challenger is one of the rivals");
+}
+
+console.log("6. WAITING ON A SIDE ROAD");
+{
+  const roads = SEEDS.flatMap((seed) => layoutOf(seed, { sides: true }).sides.flatMap((s, i) => (s.extra === "racers" ? [[seed, i]] : []))), got = [];
+  let start = null;
+  for (const [seed, i] of roads) {
+    if (got.length === 4) break;
+    let es = atFork(seed, i, { car: DEFAULT_CAR, race: true, reckless: true }), r = { seed, i, put: 0, seen: 0, on: null, len: 0, near: 0, was: new Set() };
+    const pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: 130 / 3.6 }, aimOfTop: 1 });
+    for (let t = 0; t < 110 && !es.end; t += DT) {
+      const before = es;
+      es = enTick(es, pol(es));
+      const w = es.world, pl = w.actors.find((a) => a.player), ids = es.race.wait?.ids ?? [];
+      for (const id of ids) if (!r.was.has(id)) { r.was.add(id); r.put++; const a = w.actors.find((x) => x.id === id); if (Math.abs(relOf(w, pl, a).along) < before.world.shapeSight - 5) r.seen++; if (!BODY_IDS.includes(a.drives)) r.seen++; }
+      if (es.sec !== 100 + i) { if (r.len) break; continue; }
+      r.len += DT;
+      if (es.race.now?.phase === "on") { r.on ??= r.len; if (!start && r.on) start = es; }
+      const a = w.actors.find((x) => r.was.has(x.id) && !x.crash);
+      if (a) { const q = relOf(w, pl, a); if (q.along < 80 && q.along > -40) r.near += DT; }
+    }
+    if (r.len < 25) continue;   // the bot left the lane, or crashed on the way in: no reading
+    got.push(r);
+  }
+  for (const r of got) console.log(`    seed ${r.seed}, road ${r.i}: ${r.put} put, the race on ${r.on == null ? "never" : `${r.on.toFixed(0)} s in`}, near ${r.near.toFixed(0)} of ${r.len.toFixed(0)} s`);
+  check(got.length === 4 && got.every((r) => r.put === 1 && r.seen === 0), "on every racer road one racer is put, once, out of sight, in a sports car");
+  check(got.every((r) => r.on != null && r.on < 20), "and the race is on within 20 s of driving on to it");
+  check(got.every((r) => r.near > r.len / 3), "and the racer is near the player for a third of the road at least");
+  /* past the fork, let go; and only once a road */
+  const rs = { ...newRaceState(), met: 3, wait: { side: 3, at: 0, ids: ["x"] } };
+  check(raceArrive(rs, { t: 5 }, null, false) === rs && raceArrive(rs, { t: 5 }, 3, false).wait.on === 5 && !raceArrive(rs, { t: 5 }, null, true).wait && !!start && raceWait({ ...newRaceState(), met: 3 }, start.world, { side: 3, road: "lanes-103-0", past: 300, car: "hatch", vMe: 30 }).world === start.world, "waiting until the player is on the road, let go once the fork is behind them, and never put there twice");
+  /* a pack */
+  const pl = start.world.actors.find((a) => a.player), three = start.world.actors.filter((a) => usable(a)).slice(0, 3).map((a, n) => ({ ...asChallenger(start.world, a, RIVALS.find((x) => x.name === RACE.WHO[n]), "hatch", 30), k: pl.k, route: pl.route, s: pl.s + 20 + 10 * n, v: 30, lc: null }));
+  const w3 = { ...start.world, actors: [pl, ...three] }, o = { wave: 3, vMe: 30, meDist: 1000, car: DEFAULT_CAR }, q0 = { ...newRaceState(), met: 3, wait: { side: 3, at: w3.t, on: w3.t, ids: three.map((a) => a.id) } };
+  const q1 = raceTick(q0, w3, o), lead = q1.rs.now;
+  check(three.length === 3 && lead?.id === three[2].id && lead.more?.length === 2 && q1.rs.show.names?.length === 3, `a pack of three: one race, ${lead?.name} farthest ahead and the one to beat`);
+  const swap = raceTick({ ...q1.rs, now: { ...lead, more: lead.more.map((m, i) => (i ? m : { ...m, them: lead.them + 50 })) } }, q1.world, o).rs.now;
+  const oneOut = raceTick(q1.rs, { ...q1.world, actors: q1.world.actors.map((a) => (a.id === lead.id ? { ...a, crash: { t: w3.t } } : a)) }, o);
+  const allOut = raceTick(q1.rs, { ...q1.world, actors: q1.world.actors.map((a) => (a.race ? { ...a, crash: { t: w3.t } } : a)) }, o);
+  check(swap.id === lead.more[0].id && !oneOut.result && oneOut.rs.now.id !== lead.id && allOut.result?.won, "the lead passes to whoever is farthest; one crashed is out of it, all crashed is a win");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall held");

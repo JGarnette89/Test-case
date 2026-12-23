@@ -108,10 +108,11 @@ export const CAR_MODEL_IDS = [...BODY_IDS, "pickup", "van", "crossover"];   // t
 let CAR_MODELS = null, CAR_MODELS_ON = true;
 export function setCarModels(m) { CAR_MODELS = m ?? null; }
 export function setCarModelsOn(on) { CAR_MODELS_ON = !!on; }
+/* A street racer or a driver who swims (game/race.js, game/swim.js) is in a sports car, the body it says it drives (`a.drives`, one of BODY_IDS): drawn from the traffic's nine, Victor could come past in a van. */
 /* THE GARAGE'S CARS (Jay, 22 December: "Test build first"): a player's car that has its own model built to CAR-DESIGN.md (tools/blender/export_heroes.py -> models/heroes.glb,
    named hero_<car id>) is drawn with it once it has loaded; any other car, and every car before then, with its body as before. */
 const playerModelId = (a) => { const id = CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR; return CAR_MODELS && CAR_MODELS[`hero_${id}`] ? `hero_${id}` : CARS[id].body; };
-export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player || a.runGhost ? playerModelId(a) : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
+export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player || a.runGhost ? playerModelId(a) : a.drives ? a.drives : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
 export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return null; const id = carModelIdOf(a); return id ? CAR_MODELS[id] ?? null : null; };
 /* THE PARTS THAT COME OFF (Jay, 16 December: "some body damage/lost parts on impact"; he picked the parts built in Blender, a test on the Economy hatch first). A damage car's
    model (tools/blender/build_cars.py DAMAGE) comes with its core and its parts (bumpers, hood, boot, roof, doors, mirrors, wing, wheels) as well as the whole car, handed in by carmodels.js. A car is drawn

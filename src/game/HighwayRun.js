@@ -568,8 +568,8 @@ function drawRace(ctx, size, rs, view, t) {
   if (!show) { ctx.textBaseline = "top"; return; }
   const age = t - show.t, hold = show.kind === "appear" ? RACE.APPEAR_S : RACE.END_S;
   const a = Math.max(0, Math.min(1, age / 0.25, (hold - age) / 0.5));   // in quickly, out over the last half second
-  const top = show.kind === "appear" ? "A CHALLENGER APPEARS" : show.kind === "won" ? `YOU BEAT ${show.name.toUpperCase()}` : `${show.name.toUpperCase()} WINS`;
-  const sub = show.kind === "appear" ? `${show.name.toUpperCase()} · RACE ${(RACE.RACE_M / 1000).toFixed(0)} km` : show.kind === "won" ? (show.bonus ? `+${pointsText(show.bonus)}` : "") : "No points lost";
+  const top = show.kind === "appear" ? (show.names ? `${show.names.length} CHALLENGERS` : "A CHALLENGER APPEARS") : show.kind === "won" ? `YOU BEAT ${show.name.toUpperCase()}` : `${show.name.toUpperCase()} WINS`;
+  const sub = show.kind === "appear" ? `${(show.names ?? [show.name]).join(", ").toUpperCase()} · RACE ${(RACE.RACE_M / 1000).toFixed(0)} km` : show.kind === "won" ? (show.bonus ? `+${pointsText(show.bonus)}` : "") : "No points lost";
   const cy = Math.round(size.h * 0.3), scale = show.kind === "appear" ? 1 + 0.25 * Math.max(0, 1 - age / 0.3) : 1;
   ctx.globalAlpha = a;
   ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(size.w / 2 - Math.min(size.w - 24, 340) / 2, cy - 38, Math.min(size.w - 24, 340), 76, 14); ctx.fill();

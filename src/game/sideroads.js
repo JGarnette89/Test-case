@@ -35,10 +35,11 @@ export const DRIVERS = Object.freeze({
   bad: Object.freeze({ id: "bad", say: "bad drivers", skill: -0.8, pay: 0.5 }),
 });
 /* THE EXTRAS (Jay, 23 December, having driven the first build: "We should have a lot more exits, combining more variables to let players take control of their run ... Maybe a chance for rivals/street racers for example, or
-   bad weather"): some side roads have one more thing, for more pay. `snow`: it snows there, whatever the weather on the highway (endless.js roadSky). `racers`: a street racer comes for you there (race.js raceSoon). */
+   bad weather"): some side roads have one more thing, for more pay. `snow`: it snows there, whatever the weather on the highway (endless.js roadSky). `racers`: that many street racers wait for you there (race.js raceWait; up to three,
+   raced together). */
 export const EXTRAS = Object.freeze({
   snow: Object.freeze({ id: "snow", say: "lanes under snow", pay: 0.5 }),
-  racers: Object.freeze({ id: "racers", say: "street racer", pay: 0.5, not: Object.freeze(["ridge"]) }),
+  racers: Object.freeze({ id: "racers", say: "street racer", racers: 1, pay: 0.5, not: Object.freeze(["ridge"]) }),
 });
 export const EXTRA_CHANCE = 0.6;   // of a side road having one
 /* TAKING THE SAME KIND AGAIN (Jay, the same message: "pushing the user to specialize even?"): each time in a run you take a kind of road you have taken before, it pays AGAIN more than the last time, up to AGAIN_MOST more. */
