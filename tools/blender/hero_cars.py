@@ -39,7 +39,7 @@ def lin(hexstr):
 MATS = {}
 
 
-def mat(name, hexstr, metal=0.0, rough=0.5, coat=0.0, coat_rough=0.08, emit=None, strength=0.0):
+def mat(name, hexstr, metal=0.0, rough=0.5, coat=0.0, coat_rough=0.08, emit=None, strength=0.0, clear=0.0):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     p = m.node_tree.nodes.get("Principled BSDF")
@@ -49,6 +49,9 @@ def mat(name, hexstr, metal=0.0, rough=0.5, coat=0.0, coat_rough=0.08, emit=None
     if coat:
         p.inputs["Coat Weight"].default_value = coat
         p.inputs["Coat Roughness"].default_value = coat_rough
+    if clear:
+        p.inputs["Transmission Weight"].default_value = clear          # a lens you see through to the reflector behind it
+        p.inputs["IOR"].default_value = 1.49
     if emit:
         p.inputs["Emission Color"].default_value = lin(emit)
         p.inputs["Emission Strength"].default_value = strength
@@ -73,8 +76,9 @@ def setup_mats(c):
     mat("Caliper", c.get("caliper", "#3a3c40"), 0.0, 0.45)
     mat("CaliperRace", "#c8241f", 0.0, 0.4)
     mat("Reflector", "#c9ccd1", 1.0, 0.18)
-    mat("Lens", "#e8eef4", 0.0, 0.02)
-    mat("Smoked", "#1a1f25", 0.0, 0.05)
+    mat("Lens", "#f4f6f8", 0.0, 0.02, clear=1.0)
+    mat("Smoked", "#4a525c", 0.0, 0.04, clear=0.85)
+    mat("Reservoir", "#e6e1d2", 0.0, 0.35, clear=0.5)
     mat("Head", "#f6f2e6", 0.0, 0.2, emit="#fff1d6", strength=1.2)
     mat("Tail", "#5a0707", 0.0, 0.25, emit="#ff2416", strength=0.5)
     mat("Amber", "#c77a12", 0.0, 0.3, emit="#ff9a1a", strength=0.3)
@@ -280,6 +284,8 @@ def body(c, drop, bay=None):
             band = k if k < 13 else n - 1 - k
             if bay and band >= 8 and bay[0] < xm < bay[1]:
                 continue
+            if bay and band == 0 and bay[0] < xm < bay[1] and a[1].co.z > (curve(c["bottom"], xm) - drop) * CM + 0.02:
+                continue                                         # over a wheel, the shell's underside would hump up through the bay's floor; the inner fenders stand in for it
             k1 = (k + 1) % n
             f = M.bm.faces.new([a[k], b[k], b[k1], a[k1]])
             mi = paint
@@ -483,6 +489,7 @@ def details(c, drop):
     if c.get("bumper") == "chrome":
         box(M, "Chrome", L - 3, L + 1.6, -0.94 * nw, 0.94 * nw, zbf + 9, zbf + 14)
         both(M, "Chrome", L - 14, L - 2, 0.86 * nw, 0.95 * nw, zbf + 9, zbf + 14)
+        box(M, "Gap", L - 1.0, L + 0.3, -0.55 * nw, 0.55 * nw, zbf + 3, zbf + 7)             # the valance's air slot
         box(M, "Chrome", -1.6, 3, -0.94 * tw, 0.94 * tw, zbr + 12, zbr + 17)
         both(M, "Chrome", 2, 14, 0.86 * tw, 0.95 * tw, zbr + 12, zbr + 17)
     else:
@@ -560,7 +567,11 @@ def parts(c, ups, drop, open_bay=False):
     elif blown and c["layout"] == "front":
         # the blower's scoop comes through the hood: a trim ring where it passes
         zh = surf_z(c, c["engine_x"], 0, drop)
-        ab(M, "Satin", c["engine_x"], 0, zh + 0.2, 14, 11, 0.6)
+        xb = c["engine_x"]
+        ab(M, "Satin", xb, 0, zh + 0.2, 14, 11, 0.6)
+        ab(M, "Alu", xb, 0, zh + 2.5, 11, 9, 2.0)                          # the blower's case top, through the hood
+        prism_y(M, "Chrome", [(xb - 12, zh + 4.5), (xb + 12, zh + 4.5), (xb + 12, zh + 12), (xb - 9, zh + 13.5)], -8.5, 8.5)     # its scoop
+        ab(M, "Gap", xb + 12.2, 0, zh + 8.6, 0.3, 7, 3.2)
     elif stock_top == "cowl" or (e >= 1 and c["layout"] == "front"):
         x0, x1, hh = c.get("cowl", (xe - 40, xe + 30, 4))
         z = surf_z(c, (x0 + x1) / 2, 0, drop) - 0.5
@@ -590,13 +601,24 @@ def parts(c, ups, drop, open_bay=False):
             z1 += 4
         xm_ = (x0 + x1) / 2
         ys = section(c, xm_, drop)[0][5][0] - 0.4
-        mouth = [(x0, z0 - drop + 6), (x1, z0 - drop), (x1, z1 - drop), (x0, z1 - drop - 4)]
+        mouth = [(x0, z0 - drop + 6), (x1, z0 - drop), (x1, z1 - drop), (x0, z1 - drop - 4)]      # bottom-rear, bottom-front, top-front, top-rear
+
+        def at(xx, lo_edge):
+            (xa, za), (xb, zb) = (mouth[0], mouth[1]) if lo_edge else (mouth[3], mouth[2])
+            return za + (zb - za) * (xx - xa) / (xb - xa)
         for s in (1, -1):
-            lo, hi = (ys - 10, ys + 0.2) if s > 0 else (-ys - 0.2, -ys + 10)
-            prism_y(M, "Gap", mouth, lo, hi)
-            for k in range(3):
-                zz = z0 - drop + 4 + (z1 - z0 - 6) * (k + 0.5) / 3
-                prism_y(M, "Satin", [(x0 + 1, zz - 0.5), (x1 - 0.5, zz - 0.5), (x1 - 0.5, zz + 0.5), (x0 + 1, zz + 0.5)], *((ys - 5, ys + 0.4) if s > 0 else (-ys - 0.4, -ys + 5)))
+            rng = lambda a, b: (min(s * a, s * b), max(s * a, s * b))
+            prism_y(M, "Gap", mouth, *rng(ys - 12, ys + 0.2))
+            for k in range(4):                                                   # the frame round the mouth, standing a little proud
+                (ax, az), (bx, bz) = mouth[k], mouth[(k + 1) % 4]
+                dx, dz = bx - ax, bz - az
+                ln = math.hypot(dx, dz)
+                nx, nz = dz / ln * 1.3, -dx / ln * 1.3
+                prism_y(M, "Satin", [(ax, az), (bx, bz), (bx + nx, bz + nz), (ax + nx, az + nz)], *rng(ys - 0.6, ys + 0.9))
+            for t in (0.36, 0.68):                                               # vanes inside it, from its floor to its roof
+                xv = x0 + (x1 - x0) * t
+                zl, zh = at(xv, True), at(xv, False)
+                prism_y(M, "Satin", [(xv - 0.5, zl), (xv + 0.5, zl), (xv + 0.5, zh), (xv - 0.5, zh)], *rng(ys - 7, ys - 0.2))
     if c.get("louvres") and not open_bay:
         x0, x1 = c["louvres"]
         for k in range(int((x1 - x0) // 9)):
@@ -673,17 +695,34 @@ def bay(c, ups, drop):
     for s in (1, -1):
         ab(M, "Under", xm, s * 0.84 * w, (zf + zt) / 2, (x1 - x0) / 2, 0.8, (zt - zf) / 2)
         xs = c["wheels"][1] if front else c["wheels"][0]
-        tube(M, "Block", (xs, s * 0.7 * w, zt - 30), (xs, s * 0.7 * w, zt - 1), 7.5, seg=14)
-        tube(M, "Alu", (xs, s * 0.7 * w, zt - 1), (xs, s * 0.7 * w, zt + 0.2), 4, seg=10)
+        tube(M, "Block", (xs, s * 0.72 * w, zt - 26), (xs, s * 0.72 * w, zt - 1), 5.5, seg=14)
+        tube(M, "Alu", (xs, s * 0.72 * w, zt - 1), (xs, s * 0.72 * w, zt + 0.2), 2.6, seg=10)
+        for k in range(3):
+            a = 2 * math.pi * k / 3
+            tube(M, "Alu", (xs + 3.8 * math.cos(a), s * 0.72 * w + 3.8 * math.sin(a), zt - 1), (xs + 3.8 * math.cos(a), s * 0.72 * w + 3.8 * math.sin(a), zt + 0.6), 0.5, seg=6)
+    R = c["wheel_r"] + c["arch_gap"] + 1.0
+    for xw in c["wheels"]:
+        if x0 < xw < x1:
+            for s in (1, -1):                                      # the wheel tubs: the inner fenders round each wheel
+                tube(M, "Under", (xw, s * 0.56 * w, c["wheel_r"] - drop), (xw, s * 0.85 * w, c["wheel_r"] - drop), R, seg=18)
     wall = x0 if front else x1
     ab(M, "Under", wall, 0, (zf + zt + 6) / 2, 0.8, 0.86 * w, (zt + 6 - zf) / 2)
     if front:
         ab(M, "Cooler", L - 15, 0, (zf + zt) / 2 + 2, 1.5, 0.58 * w, (zt - zf) / 2 - 3)
         ab(M, "Satin", L - 13, 0, zt - 1, 1.0, 0.62 * w, 1.2)
-        obox(M, "Satin", (x0 + 18, -0.6 * w, zt - 12), (8, 0, 0), (0, 6, 0), (0, 0, 9))     # the battery
-        obox(M, "Satin", (x0 + 14, 0.58 * w, zt - 8), (7, 0, 0), (0, 6, 0), (0, 0, 6))      # the fuse box
+        obox(M, "Satin", (x0 + 18, -0.6 * w, zt - 12), (8, 0, 0), (0, 6, 0), (0, 0, 9))     # the battery, its terminals
+        for dx, m in ((-4.5, "Tail"), (4.5, "Alu")):
+            tube(M, m, (x0 + 18 + dx, -0.6 * w + 3, zt - 3), (x0 + 18 + dx, -0.6 * w + 3, zt - 1.2), 1.0, seg=8)
+        obox(M, "Satin", (x0 + 14, 0.58 * w, zt - 8), (7, 0, 0), (0, 6, 0), (0, 0, 6))      # the fuse box, its lid's seam
+        ab(M, "Gap", x0 + 14, 0.58 * w, zt - 4.5, 7.05, 6.05, 0.25)
+        tube(M, "Reservoir", (L - 34, 0.62 * w, zt - 16), (L - 34, 0.62 * w, zt - 3), 4.5, seg=14)   # the coolant tank, its cap
+        tube(M, "Satin", (L - 34, 0.62 * w, zt - 3), (L - 34, 0.62 * w, zt - 1.5), 2.2, seg=10)
+        tube(M, "Alu", (x0 + 1, -0.32 * w, zt - 10), (x0 + 13, -0.32 * w, zt - 10), 2.6, seg=10)          # the brake master cylinder
+        tube(M, "Reservoir", (x0 + 6, -0.32 * w, zt - 8), (x0 + 6, -0.32 * w, zt - 3), 3.0, seg=10)
     else:
         ab(M, "Under", x0, 0, (zf + zt) / 2, 0.8, 0.86 * w, (zt - zf) / 2)
+        tube(M, "Reservoir", (x1 - 16, 0.55 * w, zt - 14), (x1 - 16, 0.55 * w, zt - 3), 4.5, seg=14)     # the coolant tank, its cap
+        tube(M, "Satin", (x1 - 16, 0.55 * w, zt - 3), (x1 - 16, 0.55 * w, zt - 1.5), 2.2, seg=10)
     engine(M, c["motor"], c["engine_x"], c["engine_z"] - drop, ind=ind, fwd=(L - 17) if front else c["engine_x"] + 10, cover=c.get("cover_mat", "Cover"), rear_turbos=not front)
     return M
 
@@ -819,7 +858,7 @@ def render(c, name):
     car = (0, 0, 0.58)
     if name.startswith("bay"):
         t = Vector(((c["engine_x"] - L / 2) * CM, 0, (c["engine_z"] + 14) * CM))
-        off = Vector((2.9, -3.0, 2.9)) if c["layout"] == "front" else Vector((-2.6, -3.0, 3.1))
+        off = Vector((2.9, -3.0, 2.9)) if c["layout"] == "front" else Vector((-3.4, -1.9, 3.7))
         shoot(cam, co, f"{OUT}/{c['id']}-{name}.png", tuple(t + off), tuple(t), 50)
         return
     shots = (("", (9.6, -8.0, 1.45), 80), ("-side", (0.0, -13.5, 0.85), 85), ("-rear", (-9.4, -7.6, 1.9), 80))

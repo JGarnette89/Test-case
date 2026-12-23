@@ -1,6 +1,6 @@
 {
  "gale-stock": {
-  "tris": 7864,
+  "tris": 7876,
   "tire_d": 64,
   "shoulder": 88.5,
   "roof": 131.0,
@@ -15,7 +15,7 @@
   "dash_share": 0.255
  },
  "gale-race": {
-  "tris": 8416,
+  "tris": 8464,
   "tire_d": 64,
   "shoulder": 87.0,
   "roof": 129.5,
@@ -30,7 +30,7 @@
   "dash_share": 0.255
  },
  "supercell-stock": {
-  "tris": 8284,
+  "tris": 8356,
   "tire_d": 66,
   "shoulder": 82.9,
   "roof": 112.0,
@@ -45,7 +45,7 @@
   "dash_share": 0.157
  },
  "supercell-race": {
-  "tris": 8664,
+  "tris": 8736,
   "tire_d": 66,
   "shoulder": 81.4,
   "roof": 110.5,
