@@ -60,7 +60,7 @@ import { shape, windowOf, admits } from "./shaping.js";
 import { townOf } from "./towns.js";
 import { sharesLane, inLaneOf } from "./occupancy.js";
 import { applySkill } from "./skill.js";
-import { placeOn, aheadOn, bareStep, barePace, gapRead, weaveShare } from "./bare.js";
+import { placeOn, aheadOn, bareStep, barePace, bareGap, bareBrake, gapRead, weaveShare } from "./bare.js";
 import { knownControl, theirControl } from "./reading.js";
 import { reads, anticipates } from "../core/driver.js";
 import { BAY } from "../map/format.js";
@@ -1960,7 +1960,7 @@ export function step(world) {
          `underLoad`). Decided from, never written back -- the actor keeps
          its unloaded self, and the load is re-read every tick. */
       let me = inWeather(underLoad(raw, world.road), world.weather);
-      if (raw.bare) me = { ...me, v0: me.v0 * barePace(raw) };   // unsure where the lane is (bare.js)
+      if (raw.bare) me = inWeather(me, { pace: barePace(raw), gap: bareGap(raw) });   // unsure where the lane is, and on what the snow under them holds (bare.js)
         // the run's weather (traffic.js inWeather): absent, the driver as they are
       let view = whatStops(me, world);
       /* GOING ROUND A BUS standing at its stop, where the road allows it
@@ -1999,7 +1999,8 @@ export function step(world) {
          model. The real `view` still decides right of way below. */
       /* MEETING A GAP (lanechange.js gapTarget): a joiner holding the speed that brings it level with the gap it picked -- through the same following model, its wanted speed set to that one. Only on its acceleration lane. */
       const meeting = raw.mergeV != null && layoutOf(world, raw).legs[pathOf(world, raw).to]?.accel ? decide({ ...me, v0: Math.max(0.1, raw.mergeV) }, view) : Infinity;
-      const a = Math.min(told, meeting, world.course.graph && world.corners !== false ? cornerAccel(me, pathOf(world, me), world) : Infinity, raw.dual ? -raw.dual : Infinity, yieldAccel(me, world), offer && !offer.done ? courtesyAccel(world, me, mineAsk.ask, mineAsk.who) : Infinity);
+      const asked = Math.min(told, meeting, world.course.graph && world.corners !== false ? cornerAccel(me, pathOf(world, me), world) : Infinity, yieldAccel(me, world), offer && !offer.done ? courtesyAccel(world, me, mineAsk.ask, mineAsk.who) : Infinity);
+      const got = raw.bare ? bareBrake(raw, asked) : asked, a = raw.dual ? Math.min(got, -raw.dual) : got;   // no more braking than the snow under them holds, and begun the sooner for it (bare.js)
       const v = Math.max(0, me.v + a * DT);
       const s = me.s + v * DT;
       const mine = pathOf(world, me);

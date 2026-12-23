@@ -13,6 +13,7 @@ import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.j
 import { buildWorld, setLights } from "./world.js";
 import { newActors, updateActors, useFleet } from "./actors.js";
 import { buildLamps } from "./lamps.js";
+import { newSnowTracks } from "./snowtracks.js";
 import { newBeams, updateBeams, packBeams, DRAW_M } from "./beams.js";
 import { newScenery } from "./scenery.js";
 import { newRaster } from "../nightraster/post.js";
@@ -91,6 +92,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
   let dash = null, cockpit = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
+  let snowTracks = null;   // THE TRACKS IN THE SNOW (snowtracks.js): made with a scene that has a road under snow
   const sunAt = L0.at.clone();
   const size = { w: 0, h: 0 };
   const api = {
@@ -98,6 +100,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
     get world() { return world; },
     get actors() { return actors; },
     get beams() { return beams; },
+    get snowTracks() { return snowTracks; },
     get time() { return time; },
     get key() { return key; },
     /* THE TIME OF DAY, once a round: the sky and fog, the two lights, the exposure, the facades' lit windows and the lamps (built the first time it is night). */
@@ -137,6 +140,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       actors = newActors(scene); actors.time = time;
       if (lean) useFleet(actors);
       beams = newBeams(scene);
+      snowTracks?.dispose(); snowTracks = Object.values(sc.roadLooks ?? {}).some((l) => l.snow) ? newSnowTracks(scene) : null;
     },
     /* WEATHER THAT CHANGES DURING A RUN (game/conditions.js skyAt; Jay, 20 December): part way through a change, `k` = { from, to, f }, the sky's grey, the sun's dimming and the wet road are mixed f of the way
        from the one weather to the other; between changes they are the weather's own, as setTime left them. Cheap: colours and two numbers, no walk of the world. setTime still sets the look's key (the
@@ -185,6 +189,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);
+      snowTracks?.update(p.tracks?.poses ?? [], p.t, p.tracks?.under ?? null);   // `p.tracks` = { poses (every vehicle, drawn or not), under }: the marks their wheels leave in snow
       if (lean) packBeams(beams);
       if (lean) points ??= pointsIn(scene);
       setLights(world, p.t, p.lights);
@@ -192,7 +197,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
     },
-    dispose() { actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { snowTracks?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }

@@ -33,6 +33,9 @@ import { groundAt, CENTRE_Y } from "../iso/freecam.js";
 import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf, isRig, carIn } from "./cars.js";
 import { weatherOf, skyAt, mixWeather, roadSky, backSky } from "./conditions.js";
 import { withRig } from "../sim/rig.js";
+import { placeOn, middleOf, shareAt } from "../sim/bare.js";
+import { lateralOf } from "../sim/lanechange.js";
+import { TRACKS, trackStep, packedUnder, holdOf, easeHold, gaugeOf, marked } from "../sim/tracks.js";
 import { newChainState, chainObserve, chainStep } from "./chain.js";
 import { lowSightFor, hazeAt } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
@@ -316,10 +319,30 @@ export function skyTick(es) {
 /* THE ROADS WITH NO LANES TO SEE (sim/bare.js): the side roads it snows on. */
 export const bareOf = (lay) => { const roads = (lay.sides ?? []).flatMap((x, i) => (x.extra === "snow" ? [`lanes-${SIDE_BASE + i}-0`] : [])); return roads.length ? { bare: roads } : {}; };
 
+/* WHAT THE SNOW UNDER THE PLAYER'S CAR HOLDS (sim/tracks.js; Jay, 23 December: "better grip in the tracks"): the share of a dry road's grip and braking, eased; null off such a road. */
+const trackMiddle = (world, a, at) => middleOf(a, at, a.player ? 0 : lateralOf(a.lc, world.t));
+export function snowHold(es) {
+  const w = es.world, a = w.bare ? w.actors.find((q) => q.player) : null, at = a && placeOn(w, a);
+  if (!at) return null;
+  const was = es.hold ?? weatherOf("snow").grip, to = holdOf(packedUnder(w, a, at, at.u + TRACKS.ROW, trackMiddle(w, a, at)));   // the snow it is coming on to, not what it has just packed itself
+  return { hold: easeHold(was, to, DT), share: shareAt(at.u, at.end) };
+}
+/* ...and under any vehicle, for the marks it leaves (three/snowtracks.js): half its gauge, m, and how packed the snow is; null off the packed snow. */
+export function trackUnder(world, a) {
+  const at = a && placeOn(world, a);
+  return at && marked(at.u, at.end) ? { g: gaugeOf(a), p: packedUnder(world, a, at, at.u, trackMiddle(world, a, at)) } : null;
+}
+/* ...put in the weather's place: its grip and braking, scaled by how the snow there compares with the weather's own; never over what the weather mixing in leaves, or a packed track's. */
+export function onTracks(W, h) {
+  const snow = weatherOf("snow"), as = (x, own) => { const y = x * (1 + (h.hold / own - 1) * h.share); return Math.min(y, Math.max(x, h.hold)); };
+  return { ...W, grip: as(W.grip, snow.grip), brake: as(W.brake, snow.brake) };
+}
+
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
   es = skyTick(es);
-  const myCar = es.car ? carIn(es.spec ?? CARS[es.car], es.wx ?? es.cond?.weather ?? null) : null;   // the car as upgraded (es.spec) and as the run's weather lets it grip and brake (cars.js carIn): clear and stock, the car itself
+  const held = es.car ? snowHold(es) : null, wx = es.wx ?? es.cond?.weather ?? null;
+  const myCar = es.car ? carIn(es.spec ?? CARS[es.car], held ? onTracks(weatherOf(wx), held) : wx) : null;   // the car as upgraded (es.spec) and as the run's weather lets it grip and brake (cars.js carIn): clear and stock, the car itself
   /* THE TOP-DOWN CAMERA PAST THE TOP: it opens wider on a descent (viewPast), so new traffic is placed beyond that, and at the car's own sight again once it is back under its top. The low camera's sight already covers it (hazeAt). */
   if (es.car && !es.lowSight && ((es.me.v ?? 0) > myCar.top) !== !!es.past) {
     const past = !es.past, sight = (past ? sightPast : sightFor)(es.car, es.spec ?? CARS[es.car]);
@@ -387,7 +410,8 @@ export function enTick(es, inp) {
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
   me = asWreck(afterContact(me, c, world).me, world);
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
+  world = trackStep(es.world, withDriver(world, me), placeOn, trackMiddle);   // the tracks everybody has left this tick, on a road under snow
+  return { ...es, me, world, ...(held || es.hold != null ? { hold: held?.hold ?? null } : {}), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
 }
 
 /* WHAT THE PLAYER IS TOLD ABOUT THE SIDE ROADS NOW (sideroads.js cardOf), read off the run: where round the loop the car is, whether it is in an exit lane, and how long since it changed road. */
