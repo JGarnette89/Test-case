@@ -218,8 +218,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const p = driverPose(carriedPlayer(me, owed), world.course);
     /* THE GHOST (runghost.js): where the best run was at this moment of its own run, as a see-through copy of the car, fading as it overlaps the player's own; gone once the run has ended. Never in the world. */
     const gAt0 = best && ghostShown && !hs.end ? ghostAt(best, t - hs.t0) : null, mineA = gAt0 ? all.find((a) => a.player) : null;
-    /* A GHOST FROM ANOTHER ROAD (sections.js layoutOf: a different road every run): its path is where it drove, set on this road's own height there, so it neither floats nor sinks where this road's hills differ */
-    const gAt = gAt0 && hs.sections && (best.road ?? null) !== (hs.lay?.seed ?? null) ? { ...gAt0, z: heightAt(uOf(gAt0.x, gAt0.y), hs.lay ?? CLASSIC) } : gAt0;
+    /* THE GHOST IS SET ON THIS ROAD'S OWN HEIGHT where it is: its path is where it drove, but a ghost from another road (sections.js layoutOf: a different road every run), or from this one before its
+       hills changed (the climbs, 23 December), would float or sink where the height differs */
+    const gAt = gAt0 && hs.sections ? { ...gAt0, z: heightAt(uOf(gAt0.x, gAt0.y), hs.lay ?? CLASSIC) } : gAt0;
     const ghostA = gAt ? { id: "best-ghost", kind: "car", x: gAt.x, y: gAt.y, z: gAt.z, heading: gAt.heading, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(mineA?.length ? { length: mineA.length, width: mineA.width } : {}), runGhost: { alpha: ghostAlpha(Math.hypot(gAt.x - p.x, gAt.y - p.y)) } } : null;
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const vs = viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });

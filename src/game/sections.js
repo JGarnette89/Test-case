@@ -147,6 +147,7 @@ const rampMemo = new WeakMap();
 const rampsOf = (lay) => { let r = rampMemo.get(lay); if (!r) { r = hillsOf(lay); rampMemo.set(lay, r); } return r; };
 /* The hills' height at u: the level the road is at, or part way up or down. */
 export function hillZ(u, lay = CLASSIC) {
+  if (lay.climbs) return climbZ(u, lay.climbs);
   const RAMPS = rampsOf(lay);
   if (!RAMPS.length) return 0;
   u = wrap(u);
@@ -159,7 +160,61 @@ export function hillZ(u, lay = CLASSIC) {
   return z;
 }
 /* The road's height at u: the bends rising 10 m as testLoop's, and the hills on the straights. */
-export const heightAt = (u, lay = CLASSIC) => { const p = lineAt(u); return 10 * Math.sin(Math.PI * p.bend) ** 2 + hillZ(u, lay); };
+export const heightAt = (u, lay = CLASSIC) => (lay.climbs ? climbZ(u, lay.climbs) : 10 * Math.sin(Math.PI * lineAt(u).bend) ** 2 + hillZ(u, lay));
+
+/* CLIMBS AND DESCENTS (Jay, 23 December 2026: "I'd like to see the highway generate much more elevation changes. I was actually driving last weekend and I noticed the road is almost constantly changing in
+   elevation to some degree. I'd like to see it exaggerated in the game somewhat with longer up and downhill sections"). A drawn lap's height is no longer hills between level plateaus: it is one unbroken line of
+   grades round the whole lap, bends and junctions included, as a road is laid out by its engineers: `climbs` = [{ at, g }], from `at` u the road runs at grade g (rise over run) until the next one's `at`,
+   and where two grades meet a vertical curve rounds the change, a crest of CREST_R m or a hollow of SAG_R m, centred on the meeting point. So nothing is level but the moment at the top of a brow or the foot
+   of a hollow. The classic lap keeps its hills (above).
+   THE RULES (climbsWrong): the lap closes (it ends at the height it began); no two curves overlap; and a hollow keeps clear of the junctions, whose
+   surface is drawn as one flat piece that would cover the road's paint across a tight curve (over a crest it lies under the road instead). A crest hides no more than the hills' did: the same circle (NEVER A BLIND CREST,
+   above), only more of it. */
+export const JOIN_BOX = 40, RAMP_BOX = 110;   // m either side of a join, and of an exit or entrance [D: an add's box ends 14 to 25 m past the join, tools/verify-sections.mjs section 8; beside a ramp the box is up to 102 m long (M, 6 laps)], with room
+const boxOf = (j) => (j.kind === "exit" || j.kind === "entrance" ? RAMP_BOX : JOIN_BOX);
+const climbMemo = new WeakMap();
+/* The curves of a line of grades: for each meeting point { at, z (the height where the two grades' lines meet), g0, g1, R, T (the curve reaches T m either side), sag }. */
+export function curvesOf(climbs) {
+  let c = climbMemo.get(climbs);
+  if (c) return c;
+  let z = 0;
+  c = climbs.map((k, i) => {
+    const g0 = climbs[(i + climbs.length - 1) % climbs.length].g, sag = k.g > g0, R = sag ? SAG_R : CREST_R;
+    if (i) z += climbs[i - 1].g * (k.at - climbs[i - 1].at);
+    return { at: k.at, z, g0, g1: k.g, R, T: (Math.abs(k.g - g0) * R) / 2, sag };
+  });
+  const base = lineZ(c, 1500);   // the start road's middle is at 0 m
+  for (const k of c) k.z -= base;
+  climbMemo.set(climbs, c);
+  return c;
+}
+function lineZ(c, u) {
+  u = wrap(u);
+  let i = -1;   // the last meeting point at or before u; before the first, the lap's last grade
+  for (let lo = 0, hi = c.length - 1; lo <= hi;) { const m = (lo + hi) >> 1; if (c[m].at <= u) { i = m; lo = m + 1; } else hi = m - 1; }
+  const from = i < 0 ? c[c.length - 1] : c[i], d = i < 0 ? u + LAP - from.at : u - from.at;
+  /* on the curve about the point behind, or the one ahead, or on the steady grade between them */
+  const bend = (k, x) => { const y = x + k.T; return k.z + k.g0 * x + ((k.sag ? 1 : -1) * y * y) / (2 * k.R); };
+  if (d < from.T) return bend(from, d);
+  const next = c[(i + 1) % c.length], ahead = wrap(next.at - u);
+  if (ahead < next.T) return bend(next, -ahead);
+  return from.z + from.g1 * d;
+}
+export const climbZ = (u, climbs) => lineZ(curvesOf(climbs), u);
+/* The road's grade at u (rise over run), of any layout. */
+export const gradeAtU = (u, lay = CLASSIC) => (heightAt(u + 2, lay) - heightAt(u - 2, lay)) / 4;
+/* What is wrong with a line of grades on a lap with these junctions, or null. */
+export function climbsWrong(climbs, J) {
+  const c = curvesOf(climbs), n = c.length;
+  const net = climbs.reduce((a, k, i) => a + k.g * ((i + 1 < n ? climbs[i + 1].at : climbs[0].at + LAP) - k.at), 0);
+  if (Math.abs(net) > 0.01) return `the lap ends ${net.toFixed(2)} m from the height it began at`;
+  for (let i = 0; i < n; i++) {
+    const a = c[i], b = c[(i + 1) % n], gap = i + 1 < n ? b.at - a.at : b.at + LAP - a.at;
+    if (gap < a.T + b.T) return `the curves at u ${a.at.toFixed(0)} and ${b.at.toFixed(0)} overlap`;
+    if (a.sag) for (const j of J) { const d = Math.abs(wrap(j.u - a.at + LAP / 2) - LAP / 2); if (d < a.T + boxOf(j)) return `the hollow at u ${a.at.toFixed(0)} is on the ${j.kind} at u ${wrap(j.u).toFixed(0)}`; }
+  }
+  return null;
+}
 
 /* A road of `lanes` lanes: its centreline (lanes - 3) / 2 lanes to the right of the loop's line (y is down: the right of heading h is h + 90 degrees), at heightAt. */
 const centre = (u, lanes, lay = CLASSIC) => {
@@ -216,19 +271,23 @@ export function sectionsLoop(lay = CLASSIC) {
   const L = STRAIGHT, R = BEND_R;
   m.bounds = { x: -L / 2 - R - 700, y: -R - 700, w: L + 2 * R + 1400, h: 2 * R + 1400 };
   m.traffic = { trucks: 0.12, shape: true };
+  if (lay.climbs) m.climbs = true;
   const J = junctions(lay), ids = [];
   /* the roads in a work zone: from its closing to the next junction that adds lanes */
   const zoned = []; { let on = false; for (let n = 0; n < 2 * J.length; n++) { const j = J[n % J.length]; if (j.kind === "close") on = true; else if (j.kind === "add") on = false; if (n >= J.length) zoned[n - J.length] = on; } }
-  for (const h of hillsOf(lay)) {
+  if (lay.climbs) { const wrong = climbsWrong(lay.climbs, J); if (wrong) throw new Error(`sections: ${wrong}`); }
+  for (const h of lay.climbs ? [] : hillsOf(lay)) {
     if (!(h.length > 0)) throw new Error(`sections: the hill at u ${h.at} has no length`);
     if (!Number.isFinite(gradeOf(h))) throw new Error(`sections: the hill at u ${h.at} cannot rise ${h.rise} m in ${h.length} m with its curves`);
     for (const u of [h.at - LEVEL, h.at + h.length + LEVEL]) if (!lineAt(u).straight || !lineAt(h.at).straight) throw new Error(`sections: the hill at u ${h.at} is within ${LEVEL} m of a bend`);
     for (const j of J) { const d = wrap(j.u - h.at); if (d < h.length + LEVEL || d > LAP - LEVEL) throw new Error(`sections: the hill at u ${h.at} is within ${LEVEL} m of the ${j.kind} at u ${wrap(j.u)}`); }
   }
-  for (const j of J) if ((j.kind === "exit" || j.kind === "entrance") && Math.abs(hillZ(j.u, lay)) > 1e-9) throw new Error(`sections: the ${j.kind} at u ${wrap(j.u)} is not at 0 m (its ramp is level at 0)`);
-  /* the near bend, where the lap starts, is at 0 m; the far bend at the level the road is at there (FAR_BEND_LEVEL), the same at both its ends: no hill is on a bend */
-  for (const u of [0, 2 * STRAIGHT + Math.PI * BEND_R]) if (Math.abs(hillZ(u - 1, lay)) > 1e-9 || Math.abs(hillZ(u + 1, lay)) > 1e-9) throw new Error(`sections: the road is not at 0 m where the near bend meets a straight (u ${u.toFixed(0)})`);
-  if (Math.abs(hillZ(STRAIGHT + 1, lay) - hillZ(STRAIGHT + Math.PI * BEND_R - 1, lay)) > 1e-9 || (!FAR_BEND_LEVEL && Math.abs(hillZ(STRAIGHT + 1, lay)) > 1e-9)) throw new Error("sections: the far bend is not level from end to end, or not at 0 m");
+  if (!lay.climbs) {   // the classic hills' levels
+    for (const j of J) if ((j.kind === "exit" || j.kind === "entrance") && Math.abs(hillZ(j.u, lay)) > 1e-9) throw new Error(`sections: the ${j.kind} at u ${wrap(j.u)} is not at 0 m (its ramp is level at 0)`);
+    /* the near bend, where the lap starts, is at 0 m; the far bend at the level the road is at there (FAR_BEND_LEVEL), the same at both its ends: no hill is on a bend */
+    for (const u of [0, 2 * STRAIGHT + Math.PI * BEND_R]) if (Math.abs(hillZ(u - 1, lay)) > 1e-9 || Math.abs(hillZ(u + 1, lay)) > 1e-9) throw new Error(`sections: the road is not at 0 m where the near bend meets a straight (u ${u.toFixed(0)})`);
+    if (Math.abs(hillZ(STRAIGHT + 1, lay) - hillZ(STRAIGHT + Math.PI * BEND_R - 1, lay)) > 1e-9 || (!FAR_BEND_LEVEL && Math.abs(hillZ(STRAIGHT + 1, lay)) > 1e-9)) throw new Error("sections: the far bend is not level from end to end, or not at 0 m");
+  }
   J.forEach((j, i) => {
     const a = j.u, b = i + 1 < J.length ? J[i + 1].u : J[0].u + LAP;
     if (!lineAt(a).straight) throw new Error(`sections: a ${j.kind} at u ${a} is on a bend; every junction is on a straight`);
@@ -253,15 +312,18 @@ export function sectionsLoop(lay = CLASSIC) {
       m.nodes.push({ id: `join-${i}`, at: { x: r2((pa.x + pb.x) / 2), y: r2((pa.y + pb.y) / 2), z: r2((pa.z + pb.z) / 2) }, legs: [{ road: A.id, end: "end" }, { road: B.id, end: "start" }] });
     }
   });
-  /* The ramps, 35 degrees off the loop to the right of travel, 400 m long (testLoop's). */
+  /* The ramps, 35 degrees off the loop to the right of travel, 400 m long (testLoop's). Level on the classic lap, where the road is; on the climbs each leaves or meets the road on the road's own grade and eases to the
+     height of the road half way between the two, where the exit's far end and the entrance's are 45 m apart, so the pair of them and the roads they go on as lie on one piece of land. */
   const RAMP = 400, ANG = (35 * Math.PI) / 180;
   const ray = (h, d) => ({ x: Math.cos(h) * d, y: Math.sin(h) * d });
-  const line = (a, b, n = 40) => Array.from({ length: n + 1 }, (_, i) => ({ x: r2(a.x + ((b.x - a.x) * i) / n), y: r2(a.y + ((b.y - a.y) * i) / n), z: 0 }));
+  const line = (a, b, zOf, n = 40) => Array.from({ length: n + 1 }, (_, i) => ({ x: r2(a.x + ((b.x - a.x) * i) / n), y: r2(a.y + ((b.y - a.y) * i) / n), z: r2(zOf(i / n)) }));
   for (const j of J) {
     if (j.kind !== "exit" && j.kind !== "entrance") continue;
-    const p = centre(j.u, j.lanes, lay);
-    if (j.kind === "exit") { const d = ray(p.h + ANG, RAMP); m.roads.push(road({ id: j.ramp, kind: "arterial", lanes: 1, oneWay: true, speed: 60, points: line(p, { x: p.x + d.x, y: p.y + d.y }) })); }
-    else { const d = ray(p.h - ANG, RAMP); m.roads.push(road({ id: j.ramp, kind: "arterial", lanes: 1, oneWay: true, speed: 80, points: line({ x: p.x - d.x, y: p.y - d.y }, p) })); }
+    const p = centre(j.u, j.lanes, lay), exit = j.kind === "exit", far = lay.climbs ? heightAt(j.u + (exit ? 1 : -1) * (EXIT_TO_ENTRANCE / 2), lay) : 0;
+    /* the height f of the way from the road (0) to the far end (1), leaving the road at its grade and arriving level */
+    const rise = (exit ? 1 : -1) * (lay.climbs ? gradeAtU(j.u, lay) : 0) * RAMP * Math.cos(ANG), zOf = (f) => (lay.climbs ? p.z + rise * f * (1 - f) ** 2 + (far - p.z) * f * f * (3 - 2 * f) : 0);
+    if (exit) { const d = ray(p.h + ANG, RAMP); m.roads.push(road({ id: j.ramp, kind: "arterial", lanes: 1, oneWay: true, speed: 60, points: line(p, { x: p.x + d.x, y: p.y + d.y }, zOf) })); }
+    else { const d = ray(p.h - ANG, RAMP); m.roads.push(road({ id: j.ramp, kind: "arterial", lanes: 1, oneWay: true, speed: 80, points: line({ x: p.x - d.x, y: p.y - d.y }, p, (f) => zOf(1 - f)) })); }
   }
   return m;
 }
@@ -451,6 +513,78 @@ function levelsFor(rand, run) {
   return out;
 }
 
+/* THE CLIMBS OF A LAP (Jay, 23 December; the header at climbZ). The lap is a chain of long climbs and long descents by turns, each `long` m, and between some of them a run of short rollers. No grade is held for
+   long: a climb is made of pieces, steep and easier by turns, so the road keeps changing under the car even half way up. Every run opens on a climb, FIRST m into the lap, a few seconds past where the car is
+   put, because a climb shows at once what a car has (Jay, of the drivetrain test build: it "immediately put the player uphill, which lets you see the difference in the vehicles very clearly").
+   THE STEEP PIECES ARE SHORT AND THE LONG PULL IS EASIER: at full throttle the slowest cars (140 km/h on the level) hold 103 km/h on 6% and 92 on 8% [M, 23 December], and points need the limit's 100 (pace.js),
+   so a whole climb averages about 5 to 6% and only a piece of it goes to 8.
+   Every number [invented, for Jay]. */
+export const CLIMB = Object.freeze({
+  first: [1800, 1880],       // u of the first climb's foot (the car starts at about u 1710)
+  long: [800, 1900],         // m a climb or a descent, its last brow or hollow besides
+  open: [700, 1200],         // m the opening climb: shorter, so the first descent comes within a minute or so
+  steep: [0.062, 0.08],      // the grade of a steep piece
+  ease: [0.028, 0.045],      // and of an easier one
+  piece: [240, 460],         // m a piece, the curves at its ends besides
+  rollers: 0.45,             // the chance of a run of rollers after a descent
+  roll: [0.022, 0.045],      // a roller's grade, up and down by turns
+  rollPiece: [60, 180],      // m of steady grade on a roller, its curves besides
+  rollCount: [2, 4],         // rises and dips in a run of them, each
+  most: 0.085,               // the steepest grade anywhere, as the classic lap's (tools/verify-hills.mjs)
+  range: 230,                // m between the lap's lowest and highest places, at most
+  even: [0.85, 1.18],        // how far the climbs' grades may be scaled against the descents' to close the lap
+  tries: 400,
+});
+/* `how`: the numbers a road is drawn by, CLIMB's unless it is given its own, so roads can differ in character ({ ...CLIMB, steep: [0.03, 0.04] } is a gentler one). Null where no line fits in `tries`. */
+export function climbsFor(rand, J, how = CLIMB) {
+  for (let t = 0; t < how.tries; t++) {
+    /* the grades in order, up first; each { g, w: m of its own, between its curves } */
+    const legs = [], start = Math.round(between(rand, ...how.first));
+    let sum = 0, up = true;
+    const push = (g, w) => { legs.push({ g, w }); };
+    const size = () => { let a = 0; for (let i = 0; i < legs.length; i++) a += legs[i].w + reach(legs, i); return a; };
+    while ((sum = size()) < LAP - 900) {
+      const dir = up ? 1 : -1, want = between(rand, ...(legs.length ? how.long : how.open));
+      let steep = rand() < (legs.length ? 0.5 : 0.8), had = 0;   // the opening climb usually starts on its steep piece
+      while (had < want) { const w = between(rand, ...how.piece); push(dir * between(rand, ...(steep ? how.steep : how.ease)), w); had += w + 120; steep = !steep; }
+      if (!up && rand() < how.rollers) {
+        const n = 2 * Math.floor(between(rand, how.rollCount[0], how.rollCount[1] + 1));
+        for (let k = 0; k < n; k++) push((k % 2 ? -1 : 1) * between(rand, ...how.roll), between(rand, ...how.rollPiece));
+      }
+      up = !up;
+    }
+    /* it must come round to the first climb from a descent, and the lap must be filled: the pieces stretch or shrink together */
+    if (!up || sum > LAP + 900) continue;
+    const curves = legs.reduce((a, _, i) => a + reach(legs, i), 0), k = (LAP - curves) / (sum - curves);
+    let at = start;
+    const line = legs.map((l, i) => { const o = { at, g: l.g }; at += l.w * k + reach(legs, i); return o; });
+    /* a hollow on a junction moves along to clear road */
+    for (let i = 1; i < line.length; i++) { if (line[i].g <= line[i - 1].g) continue; const T = ((line[i].g - line[i - 1].g) * SAG_R) / 2 + 15; for (const j of J) { const d = wrap(line[i].at - j.u + LAP / 2) - LAP / 2; if (Math.abs(d) < T + boxOf(j)) line[i].at += (d < 0 ? -1 : 1) * (T + boxOf(j)) - d; } }
+    /* the lap closes: the climbs steeper and the descents easier, or the other way, by the same share */
+    const len = (i) => (i + 1 < line.length ? line[i + 1].at : line[0].at + LAP) - line[i].at;
+    let U = 0, D = 0;
+    line.forEach((l, i) => { if (l.g > 0) U += l.g * len(i); else D -= l.g * len(i); });
+    const f = Math.sqrt(D / U);
+    if (f < how.even[0] || f > how.even[1]) continue;
+    const out = line.map((l) => ({ at: Math.round(l.at), g: l.g > 0 ? l.g * f : l.g / f }));
+    if (out.some((l) => Math.abs(l.g) > how.most)) continue;
+    /* past the lap's end the line goes on from u 0; whole metres moved the sum a little, which the last grade takes up */
+    const order = out.map((l) => ({ at: wrap(l.at), g: l.g })).sort((a, b) => a.at - b.at);
+    const last = order.length - 1, gap = (i) => (i < last ? order[i + 1].at : order[0].at + LAP) - order[i].at;
+    order[last].g -= order.reduce((a, l, i) => a + l.g * gap(i), 0) / gap(last);
+    if (climbsWrong(order, J)) continue;
+    const zs = curvesOf(order).map((c) => c.z);
+    if (Math.max(...zs) - Math.min(...zs) > how.range) continue;
+    return Object.freeze(order.map(Object.freeze));
+  }
+  return null;
+}
+/* The road the curves at the two ends of the i-th grade take up of it (half of each). */
+function reach(legs, i) {
+  const T = (a, b) => (Math.abs(b - a) * (b > a ? SAG_R : CREST_R)) / 2, n = legs.length, g = legs[i].g;
+  return T(legs[(i + n - 1) % n].g, g) + T(g, legs[(i + 1) % n].g);
+}
+
 /* The shoulder patches of a draft: on the straights, between their junctions, none on the start road or in the work zone; sides drawn, keeping the right clear where RIGHT_AFTER and RIGHT_BEFORE say. */
 function shouldersFor(rand, J, zones) {
   const out = [], inZone = (u) => zones.some((z) => u > z.at - VARY.clear && u < z.to + OPEN_RUN + VARY.clear);
@@ -488,7 +622,12 @@ export function layoutOf(seed) {
   for (let t = 0; t < VARY.tries; t++) {
     const d = draft(rng((roadSeedOf(key) + t * 0x9e3779b9) >>> 0), key);
     if (!d) continue;
-    try { sectionsLoop(d); sectionShoulders(d); lay = Object.freeze(d); break; } catch { /* a draft that breaks a rule is drawn again */ }
+    /* THE ROAD CODES KEEP THEIR ROADS (seedrace.js): the draft's own hills are still drawn and checked, though the climbs replace them, because every draw after them and which draft passes depend on it. So a code from before
+       23 December gives the same sections, exits, work zone and shoulders as it did, and an old ghost still drives on its road; only the height is new. */
+    try { sectionsLoop(d); sectionShoulders(d); } catch { continue; }   // a draft that breaks a rule is drawn again
+    const climbs = climbsFor(rng((roadSeedOf(key) ^ 0x51ed270b) >>> 0), junctions(d));
+    if (climbs) { const c = { ...d, hills: [], climbs }; sectionsLoop(c); lay = Object.freeze(c); } else lay = Object.freeze(d);
+    break;
   }
   if (layouts.size > 32) layouts.delete(layouts.keys().next().value);
   layouts.set(key, lay);
