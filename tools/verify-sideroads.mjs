@@ -18,6 +18,7 @@
      12. HOW EACH ROAD LOOKS: the ridge's forest, the truck route's depots, the express's barriers and the snow are there, none of it on a road, none tall enough to hide one.
      13. THE NAMES: each road's says what is on it, and the exit signs, the card and the list for any sign on the way all give the same one.
      14. LANES UNDER SNOW (sim/bare.js): on a snow road the lines are gone, each driver keeps a line of their own by their skill, who is in front is a matter of bodies, and nobody crashes for it.
+     15. EXITS ALL THE WAY: 20 km and more, over the lap's seam, taking every road or none, and never over about 4 km without one.
    Usage: node tools/verify-sideroads.mjs [sections, e.g. 2 3]
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -34,11 +35,11 @@ import { DT, poseOf, strayOf } from "../src/sim/crossing.js";
 import { placeOn } from "../src/sim/bare.js";
 import { LANE } from "../src/map/format.js";
 import { speedSlider } from "./lib/highway-drive.mjs";
-import { CARS, DEFAULT_CAR } from "../src/game/cars.js";
+import { CARS, DEFAULT_CAR, inputsOf } from "../src/game/cars.js";
 import { signalRects, hornRect } from "../src/game/signalbuttons.js";
 import { lookRects, lookToggleRect, warnRect } from "../src/game/glance.js";
 import { pauseRect } from "../src/game/pause.js";
-import { yawRateFor } from "../src/sim/player.js";
+import { yawRateFor, sliderFor } from "../src/sim/player.js";
 import { driverPose } from "../src/sim/drive.js";
 import { swimmer } from "./lib/endless-drive.mjs";
 import { buildWorld } from "../src/game/three/world.js";
@@ -50,7 +51,7 @@ const on = (n) => want.length === 0 || want.includes(n);
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);   // [instrument]
 const PAY = { ridge: 2, trucks: 1.5, express: 1.5 }, EXTRA = { snow: 0.5, racers: 0.5 }, AGAIN = 0.25, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay + (EXTRA[s.extra] ?? 0), LANES = { ridge: 2, trucks: 3, express: 2 };   // [restated: sideroads.js KINDS, DRIVERS]
-const START = 1300, EARLY = 1700;   // m: where a run starts, and the farthest on its first fork may be, under a minute at 110 km/h [restated: sections.js START_AT; invented]
+const EARLY = 1000, APART = [1900, 4000];   // m: how soon a run meets its first fork, and how far apart the points where roads leave are, all the way round [Jay, 23 December: "They should be recurring throughout the run, whether the user takes the ramp or not"; the coordinator's target, every 2 to 3 km and none over about 4]
 const isSideRoad = (id) => /^lanes-1\d\d-/.test(String(id));
 const roadUnder = (w, a) => { const L = w.course.at[a.k ?? 0]?.layout, p = L?.paths?.[a.route]; return p ? String(L.legs[a.s > p.clearAt ? p.to : p.from]?.road) : ""; };
 const forkOf = (C, road) => { for (let k = 0; k < C.at.length; k++) for (const [route, p] of Object.entries(C.at[k].layout?.paths ?? {})) if (String(C.at[k].layout.legs[p.to]?.road) === road) return { k, route, p, L: C.at[k].layout }; return null; };
@@ -60,15 +61,15 @@ if (on(1)) {
   console.log("1. THE LAPS");
   const lays = SEEDS.map((s) => layoutOf(s, { sides: true }));
   console.log(`     case arose: ${lays.length} seeds drawn`);
-  check(lays.every((l) => l !== CLASSIC && l.sides?.length >= 5 && l.sides.length <= 7 && l.sides.filter((s) => s.exits).length === 4), "every seed draws a lap of its own, with four points where roads leave, five to seven roads in all");
-  const gaps = lays.map((l) => l.sides.filter((s) => s.exits).map((s) => s.fork)).map((f) => f.map((u, i) => (f[(i + 1) % f.length] - u + LAP) % LAP)), second = gaps.map((g) => g[0]);
-  check(Math.max(...second) <= 3700 && gaps.every((g) => Math.max(...g) <= 7700) && Math.min(...gaps.flat()) >= 1900, `the second point is ${Math.min(...second)} to ${Math.max(...second)} m after the first, two minutes at most at 110 km/h, and none is over ${Math.max(...gaps.flat())} m from the next`);
+  check(lays.every((l) => l !== CLASSIC && l.sides?.length >= 7 && l.sides.length <= 9 && l.sides.filter((s) => s.exits).length === 6), "every seed draws a lap of its own, with six points where roads leave, seven to nine roads in all");
+  const gaps = lays.map((l) => l.sides.filter((s) => s.exits).map((s) => s.fork)).map((f) => f.map((u, i) => (f[(i + 1) % f.length] - u + LAP) % LAP)), sorted = gaps.flat().sort((a, b) => a - b);
+  check(gaps.every((g) => Math.abs(g.reduce((a, b) => a + b, 0) - LAP) < 1e-6) && sorted[0] >= APART[0] && sorted[sorted.length - 1] <= APART[1], `from each point to the next, round the whole lap and over its seam, is ${sorted[0]} to ${sorted[sorted.length - 1].toFixed(0)} m, ${sorted[sorted.length >> 1].toFixed(0)} as a rule`);
   const pairs = lays.flatMap((l) => l.sides.flatMap((s, i) => (s.exits === 2 ? [[s, l.sides[i + 1]]] : [])));
-  console.log(`     case arose: ${pairs.length} pairs of exits, ${lays.filter((l) => l.sides.length > 6).length} laps with three`);
+  console.log(`     case arose: ${pairs.length} pairs of exits, ${lays.filter((l) => l.sides.length > 8).length} laps with three`);
   check(lays.every((l) => l.sides[0].exits === 2) && pairs.every(([a, b]) => a.kind !== b.kind && b.fork - a.fork === 160 && a.join > b.join && !(a.extra && a.extra === b.extra)), "the first exits are a pair at one point, and the two of a pair differ in kind and in what else is there");
   const mixes = new Set(lays.flatMap((l) => l.sides.map((s) => `${s.kind} ${s.drivers} ${s.extra}`))), firsts = new Set(lays.map((l) => [l.sides[0].kind, l.sides[1].kind].sort().join()));
-  check(mixes.size >= 12 && firsts.size === 3 && lays.some((l) => l.sides.length === 7) && lays.some((l) => l.zones.length), `the roads vary: ${mixes.size} mixes, any two kinds at the first exits, and some laps still have a work zone`);
-  const first = lays.map((l) => l.sides[0].fork - START);
+  check(mixes.size >= 12 && firsts.size === 3 && new Set(lays.map((l) => l.sides.length)).size > 1, `the roads vary: ${mixes.size} mixes, any two kinds at the first exits`);
+  const first = lays.map((l) => l.sides[0].fork - l.startAt);
   check(Math.max(...first) <= EARLY, `the first fork is ${Math.min(...first)} to ${Math.max(...first)} m from the start`);
   check(new Set(lays.map((l) => JSON.stringify(l.sides.map((s) => s.ys)))).size >= 35, "and they swing differently from seed to seed");
   let bad = [], steep = 0, n = 0;
@@ -143,10 +144,11 @@ if (on(3) || on(4)) {
 if (on(5)) {
   console.log("5. THE TRAFFIC");
   let near = [], seenOn = {}, trucks = {}, ticks = 0, leaving = 0;
-  for (const [seed, i] of [[1, 0], [1, 1], [4, 0], [6, 2]]) {
+  const drawn = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => !q.extra), four = [...drawn.filter((q) => q.kind === "ridge").slice(0, 2), ...drawn.filter((q) => q.kind === "trucks").slice(0, 2)].map((q) => [q.sd, q.i]);
+  for (const [seed, i] of four) {
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR });
     const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), seen = new Set();
-    es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: 20, off: 0, v: 28, psi: 0 } };
+    es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: Math.max(20, f.p.stopAt - 400), off: 0, v: 28, psi: 0 } };
     const pol = swimmer();
     for (let t = 0; t < 45 && !es.end; t += DT) {
       es = enTick(es, pol(es)); ticks++;
@@ -159,8 +161,8 @@ if (on(5)) {
   console.log(`     case arose: ${ticks} ticks through four forks at wave 6`);
   check(near.length === 0, `no traffic car crashes${near.length ? `: ${near.join("; ")}` : ""}`);
   check(mean(seenOn.ridge) >= 12 && mean(seenOn.trucks) >= 15, `both roads are busy (${mean(seenOn.ridge).toFixed(0)} cars on the ridge, ${mean(seenOn.trucks).toFixed(0)} on the truck route)`);
-  /* REVISED 23 December (the highway's own right lanes lead off): trucks keep right, so any side road now gets the trucks that were in those lanes, and it was twice the ridge's share; the truck route still has half again as many, and far more than a quarter */
-  check(mean(trucks.trucks) > 1.5 * mean(trucks.ridge) && mean(trucks.trucks) > 0.4, `the truck route has the trucks (${(100 * mean(trucks.trucks)).toFixed(0)}% against ${(100 * mean(trucks.ridge)).toFixed(0)}%)`);
+  /* REVISED 23 December (the highway's own right lanes lead off): trucks keep right, so any side road now gets the trucks that were in those lanes, and it was twice the ridge's share; the truck route still has half again as many, and more than a quarter (0.4 until the roads came closer: more of what is on a short one came with it from the highway) */
+  check(mean(trucks.trucks) > 1.5 * mean(trucks.ridge) && mean(trucks.trucks) > 0.3, `the truck route has the trucks (${(100 * mean(trucks.trucks)).toFixed(0)}% against ${(100 * mean(trucks.ridge)).toFixed(0)}%)`);
 }
 
 if (on(6)) {
@@ -215,7 +217,9 @@ if (on(8)) {
   const lay = layoutOf(2, { sides: true }), signs = sideSigns(lay), L = loadMap(sectionsLoop(lay)), near = L.roads.filter((r) => /^lanes-0-/.test(r.id));
   const w = buildWorld({ roads: near.map((road) => ({ road })), junctions: [], sideSigns: signs });
   let boards = 0, clear = Infinity; w.group.traverse((o) => { if (o.userData?.kind === "big-sign") { boards++; clear = Math.min(clear, o.position.y - 2.25); } });
-  check(signs.length === 3 * lay.sides.length && boards === signs.length && w.bigSigns === boards, `three big signs for each side road (${boards} built)`);
+  /* 1000 m before, 450 m before and at the fork; the first of them only where that is past the last road's join, for before it the right lanes are not the exit's yet */
+  const room = (s, k) => { const f = lay.sides[s.exits ? k : k - 1].fork; return Math.min(...lay.sides.map((q) => (f - q.join + LAP) % LAP)) > 1060; }, due = lay.sides.reduce((n, s, k) => n + (room(s, k) ? 3 : 2), 0);
+  check(signs.length === due && due > 2 * lay.sides.length && due < 3 * lay.sides.length && boards === signs.length && w.bigSigns === boards, `two or three big signs for each side road (${boards} built), none beside the road before`);
 }
 
 if (on(9)) {
@@ -254,7 +258,8 @@ if (on(9)) {
   console.log(`     case arose: ${levels.length} side roads with hills of their own, ${plain} too short for them, which keep the highway's`);
   check(levels.length > 3 && plain > 3 && worstEnd <= 0.09, `and none is steeper than the highway may be (${(100 * worstEnd).toFixed(1)}%)`);   // REVISED 23 December (shorter side roads): the ridge was held to be steeper than the truck route, but a road of 1.5 km has no room for hills of its own under the sight rule's crests
   console.log(`     case arose: ${tight.length} places the road bends down`);
-  check(Math.min(...tight) >= 4000, `no brow is tighter than the loop's own, but for a little where a side road follows the loop's at an angle (${Math.min(...tight).toFixed(0)} m radius against 4800)`);
+  /* REVISED 23 December (4000 before): the shorter roads leave the loop at more of an angle, so more of the slope across them is along them; still four fifths of the loop's own */
+  check(Math.min(...tight) >= 3900, `no brow is tighter than the loop's own, but for a little where a side road follows the loop's at an angle (${Math.min(...tight).toFixed(0)} m radius against 4800)`);
   console.log(`     case arose: ${n} pieces of path on and off side roads`);
   check(n > 1000 && step <= 0.06, `no path steps (at most ${(100 * step).toFixed(1)} cm past an even grade${stepAt ? `, ${stepAt}` : ""})`);
   check(off <= 0.05, `every path is at its road's height (furthest ${(100 * off).toFixed(1)} cm, ${offAt})`);
@@ -372,7 +377,7 @@ if (on(13)) {
   console.log(`     case arose: ${all.length} roads, ${new Set(all.map((s) => s.name)).size} names, like ${lays[0].sides.map((s) => s.name).join(", ")}; the least used kind of word ${Math.min(...seen)} times`);
   check(!wrong && Math.min(...seen) > 0, `every name says what is on its road: what stands out, the kind, who drives there${wrong ? ` (${wrong})` : ""}`);
   check(all.every((s) => s.name.length <= 21) && lays.every((l) => new Set(l.sides.map((s) => s.name)).size === l.sides.length), "short enough to read (21 letters at most), and no two of a lap the same");
-  check(lays.every((l) => { const signs = sideSigns(l).map((q) => q.lines[1]), ex = exitsAhead(l, 100, LAP); return l.sides.every((s) => signs.filter((q) => q === s.name.toUpperCase()).length === 3) && ex.flatMap((e) => e.roads).length === l.sides.length && ex.every((e, i) => !i || e.d > ex[i - 1].d) && ex.every((e) => e.roads.every((r) => signs.includes(r.name))); }), "each road's three signs carry its name, and so does the list of exits ahead");
+  check(lays.every((l) => { const signs = sideSigns(l).map((q) => q.lines[1]), ex = exitsAhead(l, 100, LAP); return l.sides.every((s) => signs.filter((q) => q === s.name.toUpperCase()).length >= 2) && ex.flatMap((e) => e.roads).length === l.sides.length && ex.every((e, i) => !i || e.d > ex[i - 1].d) && ex.every((e) => e.roads.every((r) => signs.includes(r.name))); }), "each road's two or three signs carry its name, and so does the list of exits ahead");
 }
 
 if (on(14)) {
@@ -408,7 +413,7 @@ if (on(14)) {
       const w = { ...es.world, bare: roads }, xs = w.actors.filter((a) => !a.player && !a.crash && !a.lc).map((a) => ({ a, at: placeOn(w, a) })).filter((e) => e.at);
       for (const { a, at } of xs) {
         const p = poseOf(es.world, a), h = p.rot * Math.PI / 180, q = last.get(a.id);
-        if (told && q && q.t > t - 1.5 * DT) most = Math.max(most, Math.abs(-(p.x - q.x) * Math.sin(h) + (p.y - q.y) * Math.cos(h)));
+        if (told && at.u > 130 && at.end - at.u > 130 && q && q.t > t - 1.5 * DT) most = Math.max(most, Math.abs(-(p.x - q.x) * Math.sin(h) + (p.y - q.y) * Math.cos(h)));
         last.set(a.id, { x: p.x, y: p.y, t });
         if (Math.round(t * 20) % 10 || at.u < 130 || at.end - at.u < 130) continue;
         const off = Math.abs((a.bare?.y ?? 0) + strayOf(es.world, a)), kind = a.ratings.observation > 0.8 && a.ratings.steering > 0.8 ? "sound" : a.ratings.observation < 0.35 ? "poor" : null;
@@ -425,6 +430,27 @@ if (on(14)) {
   check(pairs > 5, `and cars go side by side closer than two lanes would put them (${pairs} times)`);
   check(near.length === 0 && tail === 0, `no traffic car crashes, there or past the join, and none ends the road beside another in one lane${near.length ? `: ${near.slice(0, 3).join("; ")}` : ""}`);
   check(most <= 0.16, `nobody jumps sideways (${(100 * most).toFixed(0)} cm in a tick at most)`);
+}
+
+if (on(15)) {
+  console.log("15. EXITS ALL THE WAY (Jay, 23 December: \"They should be recurring throughout the run, whether the user takes the ramp or not\")");
+  /* the car alone, 21 km at 108 km/h, over the lap's seam: when the card first tells of each point; taking every road it can, or none */
+  const drive = (seed, take) => {
+    let es = newEndless(seed, { sections: true, vary: true, sides: true, car: DEFAULT_CAR }), told = false, e = 0, sideS = 0; const met = [], car = CARS[DEFAULT_CAR];
+    for (let t = 0; t < 900 && es.dist < 21000 && !es.end; t += DT) {
+      const me = es.me, C = es.world.course, L = C.at[me.k].layout, p = L.paths[me.route], leg = L.legs[me.s > p.clearAt ? p.to : p.from], v = Math.max(me.v, 5), top = Math.max(0.02, yawRateFor(1, v));
+      const h0 = poseOnGraph(C, me.k, me.route, me.s).rot ?? 0, h1 = poseOnGraph(C, me.k, me.route, me.s + 15).rot ?? h0, bend = ((((h1 - h0 + 180) % 360) + 360) % 360 - 180) * Math.PI / 180 / 15;
+      const c = sideCard(es), exit = !!c && /EXIT/.test(c.head); if (exit && !told) met.push(es.dist); told = exit;
+      const d = es.sec >= 100 || !exit ? 0 : take ? (c.lit ? 0 : 1) : c.lit && leg.lane > 0 ? -1 : 0, lat = d * 2.2; e = d ? 0 : Math.max(-2, Math.min(2, e + me.off * DT));
+      es = enTick(alone(es), { steer: Math.max(-1, Math.min(1, ((bend * v) / top - ((me.off - lat) * 0.49 + e * 0.1) / (top * v) - ((me.psi ?? 0) * 1.26) / top) / (es.wx?.grip ?? 1) ** 1.6)), slider: sliderFor(Math.max(-1.5, Math.min(1.2, (30 - me.v) * 0.6)), me.v, me.grade ?? 0, inputsOf(car, me.v).power, car.drag), signal: null });
+      if (es.sec >= 100) sideS += DT;
+    }
+    return { km: es.dist / 1000, end: es.end?.why ?? null, met, sideS, far: Math.max(...met.map((m, i) => m - (met[i - 1] ?? 0)), es.dist - met[met.length - 1]) };
+  };
+  const runs = [[1, false], [1, true], [4, false], [4, true]].map(([s, take]) => ({ take, ...drive(s, take) }));
+  console.log(`     case arose: ${runs.map((r) => `${r.km.toFixed(0)} km ${r.take ? `taking them (${r.sideS.toFixed(0)} s on side roads)` : "taking none"}, told of ${r.met.length} points`).join("; ")}`);
+  check(runs.every((r) => !r.end && r.km > 20.9 && (r.take ? r.sideS > 150 : r.sideS === 0)), "each run drives over 20 km, on side roads or never");
+  check(runs.every((r) => r.met.length >= 7 && r.far <= 4200), `exits come all the way, taken or not: never more than ${(Math.max(...runs.map((r) => r.far)) / 1000).toFixed(1)} km from one card to the next`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

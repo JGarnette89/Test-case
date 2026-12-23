@@ -2,7 +2,7 @@
    SIDE ROADS: CHOOSE YOUR ROAD (Jay, 9 December 2026: "We could make the endless highway include some interchanges as well, and perhaps make the connecting highways different difficulty levels. This will allow the
    driver to choose their path and take a more difficult stretch of road for greater rewards. Almost like making it to a room choice in a roguelike/lite"; 23 December, from a list of ideas: "Choose your road").
 
-   A SIDE ROAD leaves the lane sections' loop (sections.js), runs 1.3 to 3 km through the land inside it, and comes back on to the loop farther round the same straight. Each lap has four points where roads leave, two at
+   A SIDE ROAD leaves the lane sections' loop (sections.js), runs 1.3 to 2 km through the land inside it, and comes back on to the loop farther round the same straight. Each lap has six points where roads leave, two at
    once at most of them (sections.js SIDES; Jay, 23 December: "Bring them closer"). It is one map and one run: the wave, the score, the chain, the clock and the ghost all carry on.
 
    HOW IT IS TAKEN: BY LANE, NOT BY A BUTTON [invented, for Jay]. The highway's right lanes, as many as the side road has, ARE its lanes: be in one where the road forks and you are on the side road; be left of them and
@@ -73,11 +73,11 @@ export function nameSides(sides, rand) {
   return sides.map((s) => {
     let best = null;
     for (let t = 0; t < 60; t++) {
-      const w = [standsOut(s), s.kind, s.drivers].map((k) => WORDS[k][Math.floor(rand() * WORDS[k].length)]), name = w.join(" "), again = w.filter((q) => used.has(q)).length + (name.length > NAME_MOST ? 10 : 0);
+      const w = [standsOut(s), s.kind, s.drivers].map((k) => WORDS[k][Math.floor(rand() * WORDS[k].length)]), name = w.join(" "), again = w.filter((q) => used.has(q)).length + (name.length > NAME_MOST ? 10 : 0) + (used.has(name) ? 5 : 0);
       if (!best || again < best.again) best = { w, name, again };
       if (!again) break;
     }
-    for (const q of best.w) used.add(q);
+    for (const q of [...best.w, best.name]) used.add(q);
     return { ...s, name: best.name };
   });
 }
@@ -91,6 +91,13 @@ export function exitsAhead(lay, u, lap) {
 export const saysOf = (s) => `${KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${EXTRAS[s.extra].say}` : ""}`;
 
 export const SIGNS = Object.freeze([1000, 450]);   // m before the fork the big signs stand; a third is at the fork
+/* How far before side road `i`'s fork it may be told of: SIGNS[0] m, or from the last join before it, for the right lanes are not the exit's until the road before has given them back. For the inner of a pair, from the outer's fork. */
+export const CLEAR_OF_JOIN = 60;    // m past that join [invented]
+export function toldFrom(lay, i, lap) {
+  const s = lay.sides[i];
+  if (!s.exits) return TWIN;
+  return Math.min(SIGNS[0], ...lay.sides.map((q) => ((((s.fork - q.join) % lap) + lap) % lap) - CLEAR_OF_JOIN));
+}
 const STEP = 4;                     // m between the road's points, as the loop's
 const EASE = 60;                    // m a bend takes to come on and go off, so it is steered into and not met all at once
 export const MARGIN = 1.2;         // m of paved edge beside the lanes, both sides, all the way: too narrow to drive in (a car is 1.8 m wide), wide enough that a wheel over the line in a bend is not the end of a run
@@ -231,7 +238,7 @@ export function buildSide(m, i, side, ends, zAt) {
 
 /* ------------------------------------------------------------------ what the player is told */
 
-/* THE CARD: from SIGNS[0] m before an exit, or a pair of them, what each road is, what it pays and which lane is its; then, for CARD_S s, that you are on it or back on the highway; and from JOIN_CARD m before it joins again, that
+/* THE CARD: from SIGNS[0] m before an exit (toldFrom), or a pair of them, what each road is, what it pays and which lane is its; then, for CARD_S s, that you are on it or back on the highway; and from JOIN_CARD m before it joins again, that
    there is nothing to do. Read from the run, never written to it. `u`: m round the loop (sections.js uOf), `lap` the loop's length, `lane`: the side road whose exit lane the car is in, or null, `taken`: the kinds taken before
    (againOf), `since`: s since the player drove on to a side road or off one, or null.
    { head, lit, rows: [{ name, say, pay, lit }] } (rows: one or two), or null. */
@@ -246,15 +253,15 @@ export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = nu
     return since != null && since < CARD_S ? { head: "YOU ARE ON", lit: true, rows: [{ name: nameOf(on), say: n ? `Your ${nth(n)} ${KINDS[on.kind].name.toLowerCase()}: +${againOf(on.kind, taken)}` : "Every point is multiplied", pay: sidePay(on, taken) }] } : null;
   }
   if (since != null && since < CARD_S) return { head: "BACK ON", lit: false, rows: [{ name: "THE HIGHWAY", say: "Normal points", pay: null }] };
-  const to = (s) => (((s.fork - u) % lap) + lap) % lap, i = lay.sides.findIndex((s) => s.exits && to(s) <= SIGNS[0]), last = lay.sides.findIndex((s) => !s.exits && to(s) <= TWIN);   // past the outer one of a pair, the inner one is still to come
+  const to = (s) => (((s.fork - u) % lap) + lap) % lap, i = lay.sides.findIndex((s, k) => s.exits && to(s) <= toldFrom(lay, k, lap)), last = lay.sides.findIndex((s) => !s.exits && to(s) <= TWIN);   // past the outer one of a pair, the inner one is still to come
   if (i < 0 && last < 0) return null;
   const at = i < 0 ? last : i, two = i >= 0 && lay.sides[i].exits === 2, d = Math.max(0, Math.round(to(lay.sides[at]) / 50) * 50), n = (k) => KINDS[lay.sides[k].kind].lanes;
   const row = (k, side) => { const s = lay.sides[k]; return { name: (side ? `${side}: ` : "") + nameOf(s), say: saysOf(s), pay: sidePay(s, taken), lit: lane === k }; };
   return { head: `RIGHT ${n(at) + (two ? n(at + 1) : 0)} LANES EXIT ${d < 50 ? "HERE" : `IN ${d} m`}`, lit: lane != null, rows: two ? [row(at + 1, "L"), row(at, "R")] : [row(at)] };
 }
-/* The side road whose exit lanes hold a car `back` lanes in from the highway's right edge at `u`, or null: from SIGNS[0] m before the next fork on, the right lanes are the outer road's (or a single one's), the next ones in the inner's. */
+/* The side road whose exit lanes hold a car `back` lanes in from the highway's right edge at `u`, or null: from SIGNS[0] m before the next fork on (toldFrom), the right lanes are the outer road's (or a single one's), the next ones in the inner's. */
 export function exitOf(lay, u, lap, back) {
-  const S = lay?.sides ?? [], n = (k) => KINDS[S[k].kind].lanes, i = S.findIndex((s) => { const d = (((s.fork - u) % lap) + lap) % lap; return d <= (s.exits ? SIGNS[0] : TWIN); });
+  const S = lay?.sides ?? [], n = (k) => KINDS[S[k].kind].lanes, i = S.findIndex((s, k) => (((s.fork - u) % lap) + lap) % lap <= toldFrom(lay, k, lap));
   if (i < 0) return null;
   return back < n(i) ? i : S[i].exits === 2 && back < n(i) + n(i + 1) ? i + 1 : null;
 }
@@ -273,11 +280,12 @@ export const cardRect = (size, rows = 1) => {
 };
 
 /* THE BIG SIGNS OVER THE ROAD (drawn by three/world.js): where each stands and what it says. `at(u, right)`: the point of the loop's line u m round, `right` m to its right, with its heading (sections.js). */
-export function bigSigns(lay, at, lanesAt) {
+export function bigSigns(lay, at, lanesAt, lap) {
   const out = [], S = lay?.sides ?? [];
   S.forEach((s, i) => {
     const of = s.exits ? s : S[i - 1], pair = of.exits === 2, outer = !!s.exits;
     for (const d of [...SIGNS, 0]) {
+      if (d > toldFrom(lay, s.exits ? i : i - 1, lap)) continue;   // not beside the road before
       const u = d ? of.fork - d : s.fork, n = lanesAt(u - 1), edge = (n - 1.5) * LANE + LANE;   // the road's right edge, right of the loop's line (sections.js: the left edge is 1.5 lanes left of it)
       out.push({ ...at(u, edge), kind: s.kind, d, pay: sidePay(s), lines: [d ? `${pair && !outer ? "NEXT" : "RIGHT"} ${KINDS[s.kind].lanes} LANES` : "EXIT", nameOf(s), saysOf(s)], ...(pair && d && !outer ? { left: 1 } : {}) });
     }
