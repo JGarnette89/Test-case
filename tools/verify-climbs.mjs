@@ -12,10 +12,14 @@
      5. THE CARS STAY ON THE ROAD: every path, through every join and up and down every ramp, is at the road's own height, and none steps.
      6. THE LAND AND THE ROADSIDE on drawn laps: the land never shows through the road, no building is sunk in it, the yards lie on it (as verify-hills sections 5 and 8), and it costs no more triangles than before.
      7. THE CARS FEEL IT: flat out up the steepest long climb a slow car loses far more of its speed than a fast one, every car pulls harder down than up, and none is held under the pace that scores for long.
+     8. NO BUILDING STANDS ON A ROAD, in the scene the game builds: a ramp passed under a shop between the points its lot was tested at (seen drawn, 23 December, seeds 2 and 7).
    Usage: node tools/verify-climbs.mjs [sections, e.g. 1 4]
    ===================================================================== */
 import * as THREE from "three";
 import { createHash } from "node:crypto";
+import path from "node:path";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { layoutOf, climbsFor, CLIMB, heightAt, gradeAtU, uOf, LAP, junctions, sectionsLoop, CLASSIC } from "../src/game/sections.js";
 import { newEndless, endlessMap } from "../src/game/endless.js";
 import { hazeFor } from "../src/game/lowcam.js";
@@ -180,6 +184,25 @@ if (on(7)) {
   for (const s of SEEDS.slice(0, 20)) { const lay = layoutOf(s); let v = 27.8, d = 0; while (d < LAP) { v = step(slow, v, gradeAtU(START_U + d, lay)); d += v * 0.05; n++; if (v < 27.4) under++; } }
   console.log(`     case arose: the slowest car flat out round 20 laps, ${((n * 0.05) / 60).toFixed(0)} minutes of driving`);
   check(under / n < 0.05, `it is under the pace that scores in full (100 km/h) for less than 5% of it (${((100 * under) / n).toFixed(1)}%)`);
+}
+
+if (on(8)) {
+  console.log("8. NO BUILDING STANDS ON A ROAD");
+  const { build } = await import("vite");
+  const dir = path.resolve("node_modules/.cache"); mkdirSync(dir, { recursive: true });
+  const tmp = mkdtempSync(path.join(dir, "climbs-")), at = (f) => JSON.stringify(path.resolve(f));
+  writeFileSync(path.join(tmp, "entry.js"), `export { sceneFor } from ${at("src/apps/MapRoad.jsx")}; export { sceneArgs } from ${at("src/game/round.js")}; export { buildWorld } from ${at("src/game/three/world.js")}; export { newEndless } from ${at("src/game/endless.js")};`);
+  await build({ logLevel: "silent", configFile: false, build: { ssr: true, outDir: path.join(tmp, "out"), emptyOutDir: true, minify: false, rollupOptions: { input: path.join(tmp, "entry.js"), output: { format: "es", entryFileNames: "scene.mjs" } } }, esbuild: { jsx: "automatic" } });
+  const G = await import(pathToFileURL(path.join(tmp, "out", "scene.mjs")).href);
+  const inside = (f, x, y) => { const q = [f[0], f[1], f[3], f[2]]; let c = false; for (let i = 0, j = 3; i < 4; j = i++) if ((q[i].y > y) !== (q[j].y > y) && x < ((q[j].x - q[i].x) * (y - q[i].y)) / (q[j].y - q[i].y) + q[i].x) c = !c; return c; };
+  let built = 0, bad = "", self = 0;
+  for (const s of [2, 7, 11]) {
+    const sc = G.sceneFor(...G.sceneArgs(G.newEndless(s, { car: "hatch", sections: true, vary: true }).def)), lots = G.buildWorld(sc).surroundings.lots.filter((l) => l.foot), pts = sc.roads.flatMap((r) => (r.road ?? r).pts.slice(1).flatMap((b, i) => { const a = (r.road ?? r).pts[i]; return [0, 0.25, 0.5, 0.75].map((f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, id: (r.road ?? r).id })); }));
+    built += lots.length;
+    for (const l of lots) { if (inside(l.foot, l.F.x, l.F.y)) self++; const p = pts.find((q) => inside(l.foot, q.x, q.y)); if (p) bad += ` seed ${s} on ${p.id}`; }
+  }
+  console.log(`     case arose: ${built} buildings on 3 laps, ${self} of whose footprints hold their own middle`);
+  check(self === built && built > 900 && !bad, `no building stands on a road or a ramp${bad}`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nALL PASSED");
