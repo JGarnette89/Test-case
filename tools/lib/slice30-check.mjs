@@ -216,7 +216,8 @@ export async function lowCamChecks(check, { quick = false } = {}) {
   /* REVISED 17 December 2026 (the showcase, verify-upgrades): and is handed the car as upgraded (spec); and (18 December, verify-race) for the rival race; the low camera's condition is unchanged. */
   /* REVISED 20 December 2026 (verify-vary): and for its own lap (vary) and the weather's spells (sky); the low camera's condition is unchanged. */
   /* REVISED 23 December 2026 (choose your road, verify-sideroads): the run also asks for side roads (sides). */
-  check(/useLow = endless && lowCam && glOk === true/.test(rnd) && /\(useLow \? withLowCam\(newEndless\(endSeed, \{ car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, spec, pace: true \}\)\) : newEndless\(endSeed, \{ car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, spec, pace: true \}\)\)/.test(rnd), "in Game.jsx the low camera is Endless only and 3D only: `useLow = endless && lowCam && glOk`  [source text]");
+  /* REVISED 23 December 2026 (a close follow keeps the chain, verify-follow): and for the hold (keep). */
+  check(/useLow = endless && lowCam && glOk === true/.test(rnd) && /\(useLow \? withLowCam\(newEndless\(endSeed, \{ car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, spec, keep: true, pace: true \}\)\) : newEndless\(endSeed, \{ car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, spec, keep: true, pace: true \}\)\)/.test(rnd), "in Game.jsx the low camera is Endless only and 3D only: `useLow = endless && lowCam && glOk`  [source text]");
 
   /* ---- 18.5 placement beyond the haze ---- */
   console.log("  18.5 PLACEMENT: with the low camera on, no car is placed nearer than the haze's end, at 90% of the top, 120 s, the Fastback and the Longtail");
