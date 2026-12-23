@@ -119,6 +119,9 @@ jobs:
           if [ -z "$list" ]; then echo "Nothing a quick check can see."; exit 0; fi
           node tools/check.mjs $list --jobs 3 --timeout 1200
       - if: failure()
+        name: What failed
+        run: bash tools/failed-logs.sh
+      - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: quick-check-logs
