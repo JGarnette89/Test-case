@@ -325,7 +325,8 @@ def section(c, x, drop):
         sx0, sx1, depth = c["scoop"]
         if sx0 < x < sx1:
             d = depth * ((x - sx0) / (sx1 - sx0)) ** 0.8               # the side is pressed in, deepest at the scoop's sharp front edge
-    zt_mid = zt - c.get("bubble", 0.0)
+    xr0_, xr1_, xf1_, xf0_ = c["glass"]
+    zt_mid = zt - c.get("bubble", 0.0) * max(0.0, min(1.0, (x - xr1_) / 12.0, (xf1_ - x) / 12.0))   # the double bubble is the roof's alone: a hollow down the screen would mirror the hood
     sl = c.get("sill", 0.16)
     return [
         (0.0, zb),
@@ -451,12 +452,14 @@ def body(c, drop, bay=None, split=False):
             elif band == 7:
                 mi = satin if side else gap if lid else paint
             elif band == 8 and side:
-                sail = gm < 0.62 and xm > (xr1 + xf1) / 2                 # the mirror's sail: a shallow pane here would lie nearly flat and catch the sky as a white sliver
+                sail = gm < 0.75 and xm > (xr1 + xf1) / 2                 # the mirror's sail: a shallow pane here would lie nearly flat and catch the sky as a white sliver
                 mi = satin if (sail or (c.get("b_pillar") and abs(xm - c["b_pillar"]) < 4)) else glass
-            elif band >= 10 and gm > 0.4 and (xf1 < xm < xf0 or xr0 < xm < xr1):
-                mi = paint if (c.get("split") and band == 12 and xr0 < xm < xr1) else glass
+            elif band >= 9 and gm > 0.04 and (xf1 < xm < xf0 or xr0 < xm < xr1) and not (band == 9 and gm > 0.8):
+                mi = paint if (c.get("split") and band == 12 and xr0 < xm < xr1) else glass   # the screen runs down to the hood's edge: no painted bar across the driver's view
             elif at_gap and not door_gap and band >= 7 and gm < 0.4:
                 mi = gap
+            elif c.get("roof_mat") and band >= 9 and gm > 0.55 and xr1 - 4 < xm < xf1 + 4:
+                mi = M.mi(c["roof_mat"])                              # a roof in black, so the cab reads as a glass canopy
             elif band == 11 and c.get("stripes"):
                 mi = stripe
             f.material_index = mi
@@ -592,10 +595,12 @@ def nose_w(c, x=None):
 def lamps(M, c, drop):
     f, t = c["face"], c["tail"]
     nw, tw = nose_w(c), HWC * curve(c["width"], 1)
-    if f.get("panel"):
+    if f.get("panel") and not (c.get("fascia") and not c["fascia"].get("heads")):
         z0p, z1p, yp = f["panel"]                                  # a dark band across the nose that the lamps and the grille sit in
         box(M, "Satin", L - 0.6, L + 0.4, -yp * nw, yp * nw, z0p - drop, z1p - drop)
     for s in (1, -1):
+        if c.get("fascia") and f["head"] != "popup" and not c["fascia"].get("heads"):
+            continue                                                # the lamps are in the fascia's corner units
         if f["head"] == "round":
             xl = f.get("head_xp", L)                                    # the lamps' faces: at the nose, or set back on the fender tops
             sg = f.get("lamp_seg", 16)
@@ -651,7 +656,7 @@ def lamps(M, c, drop):
                         y_a, y_b = ya + (yb - ya) * k / 2, ya + (yb - ya) * (k + 1) / 2
                         za_, zb_ = surf_z(c, xx, y_a, drop), surf_z(c, xx, y_b, drop)
                         prism_x(M, "Gap", [(y_a, za_ - 0.4), (y_b, zb_ - 0.4), (y_b, zb_ + 0.12), (y_a, za_ + 0.12)], xx - 0.2, xx + 0.2)
-        if f.get("park"):
+        if f.get("park") and not (c.get("fascia") and not c["fascia"].get("heads")):
             # slim parking and turn lamps in the nose, below the main lamps: amber outboard, clear inboard
             zp, y0, y1 = f["park"]
             ya, yb = sorted((s * y0 * nw, s * y1 * nw))
@@ -692,6 +697,106 @@ def lamps(M, c, drop):
                 tube_x(M, "Lens", -1.4, -1.0, y, z, r * 0.4, seg=10, cap0=True, cap1=False)
 
 
+def zloft(M, rows, mat_of):
+    """A solid lofted up through z: rows of (z, [(x, y), ...]), each a closed outline seen from above with the same number of points. mat_of(edge, row) names the
+    material of the side face along that edge between that row and the next; the bottom and top caps take mat_of(None, 0) and mat_of(None, -1)."""
+    vs = [[M.v(x, y, z) for x, y in pts] for z, pts in rows]
+    n = len(vs[0])
+    for j in range(len(vs) - 1):
+        for i in range(n):
+            M.bm.faces.new([vs[j][i], vs[j][(i + 1) % n], vs[j + 1][(i + 1) % n], vs[j + 1][i]]).material_index = M.mi(mat_of(i, j))
+    M.bm.faces.new(list(reversed(vs[0]))).material_index = M.mi(mat_of(None, 0))
+    M.bm.faces.new(vs[-1]).material_index = M.mi(mat_of(None, -1))
+
+
+def body_hw(c, x, z, drop):
+    """The body's half width at length x and height z (cm), clamped to the side between the rocker and the belt."""
+    p, _ = section(c, x, drop)
+    zs = [q[1] for q in p[2:8]]
+    z = max(min(zs), min(max(zs), z))
+    return side_y(c, x, z, drop)
+
+
+def fascia(M, c, drop):
+    """THE FRONT WITH DEPTH (Jay, 23 December: no more flat noses with lamps stuck on). The body's nose is the back wall; in front of it stand a bumper of its own,
+    proud of the nose and wrapping round the corners, lamp units set into the corners that turn round onto the fenders, and between them the grille and the lower
+    intake, which so read as openings set back behind the pieces round them. Every piece is lofted from outlines that follow the body's own width at each height."""
+    F = c["fascia"]
+    def piece(z0, z1, out, wrap, cx, cy, bev, y_in=None, mats=None, lean=0.0):
+        mats = mats or {}
+        rows = []
+        zs = [(z0, bev), (z0 + bev, 0.0), (z1 - bev, 0.0), (z1, bev)] if bev else [(z0, 0.0), (z1, 0.0)]
+        for z, inset in zs:
+            zz = z - drop
+            xf = L + out - inset - lean * (z - z0) / max(1.0, z1 - z0)
+            xb = L - wrap
+            hb, hf = body_hw(c, xb, zz, drop) + 0.35, body_hw(c, L - 1.5, zz, drop) + 0.35 - inset * 0.6
+            if y_in is None:
+                pts = [(xb, -hb), (xf - cx, -hf), (xf, -(hf - cy)), (xf, hf - cy), (xf - cx, hf), (xb, hb)]
+            else:
+                yi = y_in * hf
+                pts = [(xb, yi), (xf, yi), (xf, hf - cy), (xf - cx, hf), (xb, hb)]
+            rows.append((zz, pts))
+        return rows
+    b = F.get("bumper")
+    if b:
+        zl = piece(b["z"][0], b["z"][1], b.get("out", 4), b.get("wrap", 22), b.get("cx", 6), b.get("cy", 4), b.get("bevel", 1.5), lean=b.get("lean", 0))
+        m = b.get("mat", "Paint")
+        zloft(M, zl, lambda e, j: m)
+        if b.get("lip"):
+            zlip = piece(b["z"][0] - 2.5, b["z"][0], b.get("out", 4) + 1.5, 10, 8, 6, 0.0)
+            zloft(M, zlip, lambda e, j: b["lip"])
+        for it in ([b["intake"]] if b.get("intake") else []) + list(b.get("slots", ())):
+            # the lower intake: a dark opening across the bumper's face, with a lip round it standing a little proud
+            # an opening in the bumper's face (y0 0: one across the middle; else a pair, one each side), a lip round it standing a little proud, bars across it
+            y0, y1, z0, z1 = it[:4]
+            nb_ = it[4] if len(it) > 4 else 0
+            xf = L + b.get("out", 4) - b.get("lean", 0) * ((z0 + z1) / 2 - b["z"][0]) / max(1.0, b["z"][1] - b["z"][0])
+            for ya_, yb_ in ([(-y1, y1)] if y0 == 0 else [(y0, y1), (-y1, -y0)]):
+                box(M, "Gap", xf - 0.4, xf + 0.15, ya_, yb_, z0 - drop, z1 - drop)
+                fm_ = b.get("intake_frame", "Satin")
+                box(M, fm_, xf - 0.3, xf + 0.9, ya_ - 1.0, yb_ + 1.0, z1 - drop, z1 - drop + 1.0)
+                box(M, fm_, xf - 0.3, xf + 0.9, ya_ - 1.0, yb_ + 1.0, z0 - drop - 1.0, z0 - drop)
+                box(M, fm_, xf - 0.3, xf + 0.9, ya_ - 1.0, ya_, z0 - drop, z1 - drop)
+                box(M, fm_, xf - 0.3, xf + 0.9, yb_, yb_ + 1.0, z0 - drop, z1 - drop)
+                for k in range(nb_):
+                    zz = z0 + (z1 - z0) * (k + 1) / (nb_ + 1) - drop
+                    box(M, "Satin", xf - 0.3, xf + 0.4, ya_, yb_, zz - 0.4, zz + 0.4)
+        for fy, fz, fr in b.get("fogs", ()):
+            xf = L + b.get("out", 4) - b.get("lean", 0) * (fz - b["z"][0]) / max(1.0, b["z"][1] - b["z"][0])
+            for s_ in (1, -1):
+                tube_x(M, "Satin", xf - 0.5, xf + 0.6, s_ * fy, fz - drop, fr + 1.0, seg=12, cap0=False, cap1=False)
+                tube_x(M, "Lens", xf - 0.3, xf + 0.4, s_ * fy, fz - drop, fr, seg=12, cap0=False, cap1=True)
+        for ty, tz, th, tw_ in b.get("turns", ()):
+            xf = L + b.get("out", 4) - b.get("lean", 0) * (tz - b["z"][0]) / max(1.0, b["z"][1] - b["z"][0])
+            for s_ in (1, -1):
+                box(M, "Amber", xf - 0.4, xf + 0.5, *sorted((s_ * ty, s_ * (ty + tw_))), tz - drop - th / 2, tz - drop + th / 2)
+    for pc in F.get("pieces", ()):
+        # any other panel of the face standing proud: the hood's leading edge over the grille, a valance, a splitter
+        zl = piece(pc["z"][0], pc["z"][1], pc.get("out", 1.5), pc.get("wrap", 8), pc.get("cx", 3), pc.get("cy", 2), pc.get("bevel", 0.6), lean=pc.get("lean", 0))
+        zloft(M, zl, lambda e, j, m=pc.get("mat", "Paint"): m)
+    lp = F.get("lamps")
+    if lp:
+        # a lamp unit in each corner: a clear lens over the front and round the corner onto the fender, a dark housing behind it, the lamp's reflectors inside
+        for s_ in (1, -1):
+            rows = piece(lp["z"][0], lp["z"][1], lp.get("out", 1.5), lp.get("wrap", 12), lp.get("cx", 6), lp.get("cy", 3), lp.get("bevel", 0.8), y_in=lp["y_in"])
+            rows = [(z, [(x, s_ * y) for x, y in pts]) for z, pts in rows]
+            zloft(M, rows, lambda e, j: lp.get("lens", "LampGlass") if e in (1, 2, 3) else lp.get("housing", "Satin"))
+            zc = (lp["z"][0] + lp["z"][1]) / 2 - drop
+            hf = body_hw(c, L - 1.5, zc, drop)
+            for k, (fy, fr) in enumerate(lp.get("pods", ())):
+                tube_x(M, "Reflector", L + lp.get("out", 1.5) - 3.2, L + lp.get("out", 1.5) - 0.7, s_ * fy * hf, zc, fr, seg=12, cap0=False, cap1=True)
+                tube_x(M, "Head", L + lp.get("out", 1.5) - 0.9, L + lp.get("out", 1.5) - 0.5, s_ * fy * hf, zc, fr * 0.45, seg=10)
+            if lp.get("amber"):
+                ya = lp["amber"]
+                box(M, "Amber", L + lp.get("out", 1.5) - lp.get("cx", 6) - 1.0, L + lp.get("out", 1.5) - 0.8, *sorted((s_ * (hf - lp.get("cy", 3) - 0.3), s_ * (hf - lp.get("cy", 3) - ya))), lp["z"][0] - drop + 1.0, lp["z"][1] - drop - 1.0)
+    nz = F.get("nose_line")
+    if nz:
+        # the hood's shut line across the nose, and the edge of the panel under it standing a little proud
+        for z_ in (nz,):
+            box(M, "Gap", L - 0.3, L + 0.35, -body_hw(c, L - 1.5, z_ - drop, drop) * 0.97, body_hw(c, L - 1.5, z_ - drop, drop) * 0.97, z_ - drop - 0.25, z_ - drop + 0.25)
+
+
 def grille(M, c, drop, cooler):
     """The grille: a frame, set back, with bars; through it, a turbo's intercooler (mount intake_front)."""
     f = c["face"]
@@ -722,28 +827,44 @@ def details(c, drop):
     zbf, zbr = curve(c["bottom"], L - 1) - drop, curve(c["bottom"], 1) - drop
     nw, tw = nose_w(c), HWC * curve(c["width"], 1)
     xr0, xr1, xf1, xf0 = c["glass"]
+    if c.get("fascia"):
+        fascia(M, c, drop)
+        fb = c["fascia"].get("bumper")
+        if fb and fb.get("plate", True):
+            pzf = fb.get("plate_z", (fb["z"][0] + fb["z"][1]) / 2)
+            xfp = L + fb.get("out", 4) - fb.get("lean", 0) * (pzf - fb["z"][0]) / max(1.0, fb["z"][1] - fb["z"][0])
+            box(M, "Satin", xfp - 0.3, xfp + 0.5, -15, 15, pzf - drop - 6, pzf - drop + 6)
     if c.get("bumper") == "chrome":
-        box(M, "Chrome", L - 3, L + 1.6, -0.94 * nw, 0.94 * nw, zbf + 9, zbf + 14)
-        both(M, "Chrome", L - 14, L - 2, 0.86 * nw, 0.95 * nw, zbf + 9, zbf + 14)
-        box(M, "Gap", L - 1.0, L + 0.3, -0.55 * nw, 0.55 * nw, zbf + 3, zbf + 7)             # the valance's air slot
+        if not c.get("fascia"):
+            box(M, "Chrome", L - 3, L + 1.6, -0.94 * nw, 0.94 * nw, zbf + 9, zbf + 14)
+        if not c.get("fascia"):
+            both(M, "Chrome", L - 14, L - 2, 0.86 * nw, 0.95 * nw, zbf + 9, zbf + 14)
+        if not c.get("fascia"):
+            box(M, "Gap", L - 1.0, L + 0.3, -0.55 * nw, 0.55 * nw, zbf + 3, zbf + 7)             # the valance's air slot
         box(M, "Chrome", -1.6, 3, -0.94 * tw, 0.94 * tw, zbr + 12, zbr + 17)
         both(M, "Chrome", 2, 14, 0.86 * tw, 0.95 * tw, zbr + 12, zbr + 17)
     elif c.get("bumper") == "black":
         # eighties bumpers: a black bar across each end that wraps round the corners, a split line where it meets the body
         zb0, zb1 = c.get("bumper_z", (16, 27))
-        box(M, "Satin", L - 3, L + 2.4, -0.96 * nw, 0.96 * nw, zbf + zb0, zbf + zb1)
-        both(M, "Satin", L - 20, L - 2, 0.93 * nw, 0.995 * nw, zbf + zb0, zbf + zb1)
+        if not c.get("fascia"):
+            box(M, "Satin", L - 3, L + 2.4, -0.96 * nw, 0.96 * nw, zbf + zb0, zbf + zb1)
+        if not c.get("fascia"):
+            both(M, "Satin", L - 20, L - 2, 0.93 * nw, 0.995 * nw, zbf + zb0, zbf + zb1)
         box(M, "Satin", -2.4, 3, -0.96 * tw, 0.96 * tw, zbr + zb0 + 4, zbr + zb1 + 4)
         both(M, "Satin", 2, 20, 0.93 * tw, 0.995 * tw, zbr + zb0 + 4, zbr + zb1 + 4)
-        box(M, "Gap", L - 1.0, L + 0.3, -0.6 * nw, 0.6 * nw, zbf + 4, zbf + 9)               # the air dam's slot
+        if not c.get("fascia"):
+            box(M, "Gap", L - 1.0, L + 0.3, -0.6 * nw, 0.6 * nw, zbf + 4, zbf + 9)               # the air dam's slot
     elif c.get("bumper") == "corners":
-        both(M, "Chrome", L - 10, L + 1.2, 0.5 * nw, 0.96 * nw, zbf + 9, zbf + 12.5)
+        if not c.get("fascia"):
+            both(M, "Chrome", L - 10, L + 1.2, 0.5 * nw, 0.96 * nw, zbf + 9, zbf + 12.5)
         both(M, "Chrome", -1.2, 10, 0.5 * tw, 0.96 * tw, zbr + 10, zbr + 13.5)
     else:
-        box(M, "Gap", L - 0.5, L + 0.25, -0.9 * nw, 0.9 * nw, zbf + 16, zbf + 16.5)
+        if not c.get("fascia"):
+            box(M, "Gap", L - 0.5, L + 0.25, -0.9 * nw, 0.9 * nw, zbf + 16, zbf + 16.5)
         box(M, "Gap", -0.25, 0.5, -0.9 * tw, 0.9 * tw, zbr + 20, zbr + 20.5)
     pz = c.get("plate_z", (curve(c["bottom"], L - 1) + 20, curve(c["bottom"], 1) + 24))
-    box(M, "Satin", L - 0.4, L + 0.4, -15, 15, pz[0] - drop - 7, pz[0] - drop + 7)
+    if not c.get("fascia"):
+        box(M, "Satin", L - 0.4, L + 0.4, -15, 15, pz[0] - drop - 7, pz[0] - drop + 7)
     box(M, "Satin", -0.4, 0.4, -15, 15, pz[1] - drop - 7, pz[1] - drop + 7)
     lamps(M, c, drop)
     if c.get("side_pipes"):
@@ -832,6 +953,34 @@ def details(c, drop):
         xfu, zfu, sfu = c["fuel"]
         wf = HWC * curve(c["width"], xfu) * 0.99
         box(M, "Gap", xfu - 4, xfu + 4, min(sfu * (wf - 0.1), sfu * (wf + 0.25)), max(sfu * (wf - 0.1), sfu * (wf + 0.25)), zfu - drop - 4, zfu - drop + 4)
+    if c.get("dlo"):
+        # the side windows' own frame: a thin trim along the glass's top edge and down its ends (chrome on the old cars, black on the newer)
+        sg0, sg1 = c["side_glass"]
+        xs_ = [sg0 + (sg1 - sg0) * k / 24 for k in range(25)]
+        rows = []
+        for xx in xs_:
+            p, gg = section(c, xx, drop)
+            if gg < 0.3:
+                rows.append(None)
+                continue
+            (y8, z8), (y9, z9) = p[8], p[9]
+            t0 = 1.0 - c.get("dlo_w", 1.6) / max(1.0, math.hypot(y9 - y8, z9 - z8))
+            ya, za = y8 + (y9 - y8) * t0, z8 + (z9 - z8) * t0
+            rows.append(((ya + 0.25, za), (y9 + 0.25, z9 + 0.1)))
+        for s in (1, -1):
+            for ra, rb, xa_, xb_ in zip(rows, rows[1:], xs_, xs_[1:]):
+                if ra and rb:
+                    q = [M.v(xa_, s * ra[0][0], ra[0][1]), M.v(xb_, s * rb[0][0], rb[0][1]), M.v(xb_, s * rb[1][0], rb[1][1]), M.v(xa_, s * ra[1][0], ra[1][1])]
+                    M.bm.faces.new(q).material_index = M.mi(c["dlo"])
+            for k, xx in ((0, None), (len(rows) - 1, None)):
+                r = rows[k]
+                if not r:
+                    continue
+                p, _ = section(c, xs_[k], drop)
+                (y8, z8) = p[8]
+                xe = xs_[k] + (1.4 if k == 0 else -1.4)
+                q = [M.v(xs_[k], s * (y8 + 0.25), z8), M.v(xe, s * (y8 + 0.25), z8), M.v(xe, s * (r[1][0] + 0.25), r[1][1]), M.v(xs_[k], s * (r[1][0] + 0.25), r[1][1])]
+                M.bm.faces.new(q).material_index = M.mi(c["dlo"])
     zw = curve(c["top"], xf0 - 2) - drop + 0.4
     for yy in (-12, 30):
         box(M, "Satin", xf0 - 3, xf0 - 1.5, yy - 22, yy + 22, zw, zw + 0.8)
@@ -951,7 +1100,7 @@ def parts(c, ups, drop, open_bay=False, only=None):
         prism_y(M, "Satin", [(L - 26, zf - 1.6), (L + 4, zf - 1.6), (L + 4, zf - 0.6), (L - 26, zf + 0.2)], -0.95 * nw, 0.95 * nw)
         for y in (-0.6 * nw, 0.6 * nw):
             ab(M, "Satin", L + 3, y, zf + 2, 0.4, 0.4, 3.5)
-    elif h >= 1:
+    elif h >= 1 or c.get("stock_lip"):
         prism_y(M, "Satin", [(L - 10, zf + 0.6), (L + 3, zf - 1.4), (L + 3.4, zf - 0.6), (L - 4, zf + 1.4)], -0.86 * nw, 0.86 * nw)
     # sills: side skirts (handling 2 and up), drawn as a profile with a lip that turns out at the bottom
     if h >= 2 and want("skirts"):
@@ -1221,7 +1370,9 @@ CARS = {
 
 
 from hero_europe import EUROPE
+from hero_asia import ASIA
 CARS.update(EUROPE)
+CARS.update(ASIA)
 
 
 def clear():
@@ -1321,6 +1472,20 @@ def render(c, name):
     shots = (("", (9.6, -8.0, 1.45), 80), ("-side", (0.0, -13.5, 0.85), 85), ("-rear", (-9.4, -7.6, 1.9), 80))
     if os.environ.get("SHOTS") == "quick":
         shots = (shots[0], shots[2])
+    if os.environ.get("SHOTS") == "proof":
+        xr0, xr1, xf1, xf0 = c["glass"]
+        ex = xf1 - 0.25 * (xf1 - xr1)
+        ez = curve(c["top"], ex) - 16
+        eye = ((ex - L / 2) * CM, 0.36, ez * CM)
+        ahead = (eye[0] + 6.0, 0.36, eye[2] - 0.55)
+        shots = (shots[0], shots[1])
+        for suffix, at, lens in shots:
+            shoot(cam, co, f"{OUT}/{c['id']}-{name}{suffix}.png", at, car, lens)
+        g_ = MATS.get("Glass") or bpy.data.materials.get("Glass")
+        if g_:
+            g_.node_tree.nodes.get("Principled BSDF").inputs["Alpha"].default_value = 0.08   # see out through the glass, as the driver does
+        shoot(cam, co, f"{OUT}/{c['id']}-{name}-eye.png", eye, ahead, 18)
+        return
     if name == "race":
         shots = (("", (9.6, -8.0, 1.45), 80), ("-rear", (-9.4, -7.6, 1.9), 80))
         if os.environ.get("SHOTS") == "light":
@@ -1366,7 +1531,7 @@ def main():
                 m = measure(c, objs, drop)
                 out[f"{cid}-{name}"] = m
                 print(cid, name, json.dumps(m))
-            if os.environ.get("SHOTS") == "none" or (os.environ.get("SHOTS") in ("quick", "stock") and name != "stock"):
+            if os.environ.get("SHOTS") == "none" or (os.environ.get("SHOTS") in ("quick", "stock", "proof") and name != "stock"):
                 continue                                    # measure only, no renders (quick: the stock car alone)
             if not (os.environ.get("SHOTS") == "light" and name == "bay-race"):
                 render(c, name)

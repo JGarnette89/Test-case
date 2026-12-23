@@ -192,8 +192,8 @@ const HERO_B64 = (await import("../src/game/three/models/heroes.glb.js")).defaul
 check(Buffer.from(HERO_B64, "base64").equals(hbuf), `heroes.glb.js holds the same ${hbuf.length} bytes as heroes.glb`);
 const hab = hbuf.buffer.slice(hbuf.byteOffset, hbuf.byteOffset + hbuf.byteLength);
 const hg = await new Promise((res, rej) => new GLTFLoader().parse(hab, "", res, rej));
-const BUILT = CAR_IDS.filter((id) => ["america", "europe"].includes(CARS[id].region));
-check(BUILT.length === 16 && BUILT.every((id) => !!loaded[`hero_${id}`]), `the game's loader adds a garage model for each of the ${BUILT.length} American and European cars`);
+const BUILT = CAR_IDS.filter((id) => ["america", "europe", "asia"].includes(CARS[id].region));
+check(BUILT.length === 24 && BUILT.every((id) => !!loaded[`hero_${id}`]), `the game's loader adds a garage model for each of the ${BUILT.length} cars, America, Europe and Asia`);
 for (const id of BUILT) {
   const n = hg.scene.getObjectByName(`hero_${id}`);
   if (!n) { check(false, `hero_${id} is in heroes.glb`); continue; }
@@ -201,7 +201,7 @@ for (const id of BUILT) {
   const pieces = (ud.parts ?? []).filter((p) => hg.scene.getObjectByName(`hero_${id}~${p}`)), ups = (ud.ups ?? []).filter((u) => hg.scene.getObjectByName(`hero_${id}+${u}`));
   check(t <= HERO_BUDGET && ud.region === CARS[id].regionName, `${CARS[id].name}: ${t} triangles (budget ${HERO_BUDGET}), region ${ud.region}`);
   check(near(b.min.y, 0, 0.02) && near((b.min.x + b.max.x) / 2, 0, 0.03) && near((b.min.z + b.max.z) / 2, 0, 0.02) && near(s.x, ud.length ?? 4.5, 0.06) && s.x <= 4.56, `${CARS[id].name}: on the road at its centre, ${s.x.toFixed(2)} m long (drawn ${ud.length ?? 4.5} m, inside the sim's 4.5 m)`);
-  const popups = ["stingray", "countach"].includes(id);   // Downburst's and Gavia's lamps are under closed pop-up doors: no Head showing
+  const popups = ["stingray", "countach", "citycar", "miata", "rx7", "aero"].includes(id);   // pop-up lamps (Downburst, Gavia, Kestrel, Hobby, Laggar, Gyrfalcon) are closed: no Head showing
   check(["Paint", "Glass", "Tire", "Tail"].every((k) => m.has(k)) && (popups || m.has("Head")), `${CARS[id].name}: Paint, Glass, Tire${popups ? "" : ", Head"} and Tail named, so the game's paint and lamps take`);
   check(!!hg.scene.getObjectByName(`hero_${id}~core`) && ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr", "hood", "bumper_f", "bumper_r"].every((p) => pieces.includes(p)), `${CARS[id].name}: crash pieces ${pieces.join(", ")}`);
   check(["brakes1", "brakes2", "engine2", "engine3", "handling2", "handling3"].every((u) => ups.includes(u)), `${CARS[id].name}: upgrade parts ${ups.join(", ")}`);

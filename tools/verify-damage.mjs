@@ -50,7 +50,7 @@ for (const [cid, m] of Object.entries(loaded)) {
   const t = c && objs.every(Boolean) ? tris(c) + objs.reduce((a, o) => a + tris(o), 0) : -1;
   if (!MUST.every((p) => ps.includes(p) || (hero && p.startsWith("mirror_"))) || t !== tris(m)) bad.push(`${cid} (${ps.length} parts, ${t} of ${tris(m)} triangles)`);
 }
-check(Object.keys(loaded).filter((k) => !k.startsWith("hero_")).length === 18 && Object.keys(loaded).length === 34 && bad.length === 0, `the eighteen cars and the garage's sixteen carry their core and parts, adding up to the whole${bad.length ? `: not ${bad.join(", ")}` : ""}`);
+check(Object.keys(loaded).filter((k) => !k.startsWith("hero_")).length === 18 && Object.keys(loaded).length === 42 && bad.length === 0, `the eighteen cars and the garage's twenty-four carry their core and parts, adding up to the whole${bad.length ? `: not ${bad.join(", ")}` : ""}`);
 
 /* a traffic car whose body is the hatch */
 let n = 0; while (carModelIdOf({ id: `t${n}`, kind: "car" }) !== "hatch") n++;
