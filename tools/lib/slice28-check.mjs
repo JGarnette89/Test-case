@@ -111,7 +111,7 @@ export function untouched(check) {
   check(files.every((f) => readFileSync(new URL(f, dir), "utf8").length > 500), `the case arose: ${files.length} files were read, each over 500 characters`);
   check(hits.length === 0, `LINE 5: none of ${files.join(", ")} mentions strafe (found in: ${hits.join(", ") || "none"})`);
   const ends = readFileSync(new URL("endless.js", dir), "utf8");
-  check(/\.\.\.\(es\.car \? \{ strafe \} : \{\}\)/.test(ends), "Endless sends a side-step only where the run has a car (es.car), in the source");
+  check(/\.\.\.\(es\.car \? \{ strafe: strafe \+ \(snow\?\.slide \?\? 0\) \} : \{\}\)/.test(ends) && !/strafe:(?! strafe \+ \(snow)/.test(ends), "Endless sends a side-step only where the run has a car (es.car), in the source (REVISED 23 December: with the snow's slide in it, endless.js snowSteer)");
   let es = { ...newEndless(1), car: null }; for (let i = 0; i < 10; i++) es = enTick(es, { steer: 1, slider: 1 });   // 0.5 s: two seconds of full steer left the road and slowed the car to 8 m/s on the first try (an instrument fault of this line, revised before any other run)
   check(es.me.v > 20 && Math.abs(es.me.steer) === 1, `the case arose: a run with no car (today's car) held full steer for 0.5 s at ${es.me.v.toFixed(1)} m/s  [M, this run]`);
   check(es.strafe === 0, "and its side-step is exactly 0 (a run)");
