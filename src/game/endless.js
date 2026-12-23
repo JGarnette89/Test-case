@@ -14,7 +14,7 @@
    ===================================================================== */
 import { testLoop } from "../map/samples.js";
 import { step, DT } from "../sim/crossing.js";
-import { GRIP } from "../sim/player.js";
+import { GRIP, yawRateFor } from "../sim/player.js";
 import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact, worldFor, pacerStep, ROLL } from "../sim/scene.js";
@@ -35,7 +35,7 @@ import { weatherOf, skyAt, mixWeather, roadSky, backSky } from "./conditions.js"
 import { withRig } from "../sim/rig.js";
 import { placeOn, middleOf, shareAt } from "../sim/bare.js";
 import { lateralOf } from "../sim/lanechange.js";
-import { TRACKS, trackStep, packedUnder, holdOf, easeHold, gaugeOf, marked } from "../sim/tracks.js";
+import { TRACKS, bestLine, trackStep, packedUnder, holdOf, easeHold, gaugeOf, marked } from "../sim/tracks.js";
 import { newChainState, chainObserve, chainStep } from "./chain.js";
 import { lowSightFor, hazeAt } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
@@ -324,8 +324,8 @@ const trackMiddle = (world, a, at) => middleOf(a, at, a.player ? 0 : lateralOf(a
 export function snowHold(es) {
   const w = es.world, a = w.bare ? w.actors.find((q) => q.player) : null, at = a && placeOn(w, a);
   if (!at) return null;
-  const was = es.hold ?? weatherOf("snow").grip, to = holdOf(packedUnder(w, a, at, at.u + TRACKS.ROW, trackMiddle(w, a, at)));   // the snow it is coming on to, not what it has just packed itself
-  return { hold: easeHold(was, to, DT), share: shareAt(at.u, at.end) };
+  const was = es.hold ?? weatherOf("snow").grip, p0 = packedUnder(w, a, at, at.u + TRACKS.ROW, trackMiddle(w, a, at)), to = holdOf(p0);   // the snow it is coming on to, not what it has just packed itself
+  return { hold: easeHold(was, to, DT), share: shareAt(at.u, at.end), a, at, p: p0 };
 }
 /* ...and under any vehicle, for the marks it leaves (three/snowtracks.js): half its gauge, m, and how packed the snow is; null off the packed snow. */
 export function trackUnder(world, a) {
@@ -336,6 +336,34 @@ export function trackUnder(world, a) {
 export function onTracks(W, h) {
   const snow = weatherOf("snow"), as = (x, own) => { const y = x * (1 + (h.hold / own - 1) * h.share); return Math.min(y, Math.max(x, h.hold)); };
   return { ...W, grip: as(W.grip, snow.grip), brake: as(W.brake, snow.brake) };
+}
+
+/* HOW THE CAR STEERS ON SNOW (Jay, 23 December, having driven the tracks: "didn't notice much difference driving on the tracks or not though. Maybe a major increase to how much snow affects your steering is needed").
+   Why it was hard to feel: less grip only made the wheel turn the car less, so a thumb went a little further and the car still went exactly where it pointed; and with the thumb off, the lane assist held the lane, on a road whose lanes nobody can see.
+     THE CAR SLIDES. Its nose turns as on a dry road, and the way it goes trails the way it points, `slip` radians, by SNOW.TRAIL s: little in a worn track, a lot in fresh snow; and the tyres can only pull it round so hard, SNOW.BITE of the grip there.
+     FRESH SNOW TUGS at the wheel, one way and the other, by up to SNOW.TUG of a full drag; a worn track doesn't.
+     THE TRACKS HOLD YOU. With the thumb off the car settles into a track near it (the lane assist's own hand, aimed at the track); in fresh snow nothing holds it.
+   Everything by how loose the snow is under the car, `looseAt`, and in and out with the road's own snow (bare.js shareAt). [invented, for Jay] */
+export const SNOW = Object.freeze({
+  WORN: Object.freeze([0.2, 0.65]),     // packed this little is loose, and this much worn (tracks.js: an old track 0.4, one pass 0.35)
+  TRAIL: Object.freeze([0.12, 0.7]),    // s, in a worn track and in loose snow
+  BITE: 0.85, MOST: 0.35,               // of the grip there; radians of slip at most
+  TUG: 0.16, WAVES: Object.freeze([61, 37]),   // of a full drag; m, the lengths of the tugs
+});
+const looseAt = (p) => { const x = Math.max(0, Math.min(1, (p - SNOW.WORN[0]) / (SNOW.WORN[1] - SNOW.WORN[0]))); return 1 - x * x * (3 - 2 * x); };
+export function snowSteer(es, car, held) {
+  const { me } = es, v = me.v ?? 0, at = held.at, x = me.off + at.pos * LANE + LANE / 2, loose = looseAt(held.p);
+  const tau = held.share * (SNOW.TRAIL[0] + (SNOW.TRAIL[1] - SNOW.TRAIL[0]) * loose), nose = car.grip + ((es.spec ?? CARS[es.car]).grip - car.grip) * held.share, turn = yawRateFor((me.steer ?? 0) + (me.assist ?? 0) + (es.tug ?? 0), v, nose), was = es.slip ?? 0;
+  let slip = 0;
+  if (tau > 1e-3 && v > 1) {
+    const most = (SNOW.BITE * car.grip) / v, eased = turn * tau + (was - turn * tau) * Math.exp(-DT / tau);
+    slip = Math.abs(was / tau) > most ? was + (turn - Math.sign(was) * most) * DT : eased;
+    slip = Math.max(-SNOW.MOST, Math.min(SNOW.MOST, slip));
+  }
+  const tug = held.share * SNOW.TUG * loose * (0.6 * Math.sin((2 * Math.PI * at.u) / SNOW.WAVES[0]) + 0.4 * Math.sin((2 * Math.PI * at.u) / SNOW.WAVES[1] + 1));
+  /* the track to settle into, and how much there is of one */
+  const line = held.share > 0.5 ? bestLine(es.world, held.a, at, at.u + 0.5 * v, x, x) : x, there = held.share > 0.5 ? 1 - looseAt(packedUnder(es.world, held.a, at, at.u + 0.5 * v, line)) : 1 - held.share;
+  return { slip, tug, nose, slide: v * (Math.sin((me.psi ?? 0) - slip) - Math.sin(me.psi ?? 0)), aim: held.share > 0.5 ? line - x + me.off : null, hand: there };
 }
 
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
@@ -349,7 +377,8 @@ export function enTick(es, inp) {
     es = { ...es, past, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) } };
   }
   const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(myCar, es.me.v ?? 0, shaped), DT) : 0;
-  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(myCar, es.me.v ?? 0) : {}), ...(es.car ? { strafe } : {}) }, es.world, DT);
+  const snow = held ? snowSteer(es, myCar, held) : null;
+  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW * (snow ? snow.hand : 1), ...(es.car ? inputsOf(myCar, es.me.v ?? 0) : {}), ...(es.car ? { strafe: strafe + (snow?.slide ?? 0) } : {}), ...(snow ? { grip: snow.nose, pull: snow.tug, ...(snow.aim != null ? { aim: snow.aim } : {}) } : {}) }, es.world, DT);
   /* THE HORN: the target is asked of the world as it stands before the tick, as the sim's own playerHonk is. */
   /* POTHOLES (potholes.js), where the run has them: a wheel that drops into one costs the car JOLT_DV before the sim steps it on, and the jolt's time is kept for the picture and the sound. */
   let holes = es.holes;
@@ -411,7 +440,7 @@ export function enTick(es, inp) {
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
   me = asWreck(afterContact(me, c, world).me, world);
   world = trackStep(es.world, withDriver(world, me), placeOn, trackMiddle);   // the tracks everybody has left this tick, on a road under snow
-  return { ...es, me, world, ...(held || es.hold != null ? { hold: held?.hold ?? null } : {}), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
+  return { ...es, me, world, ...(held || es.hold != null ? { hold: held?.hold ?? null, slip: snow?.slip ?? 0, tug: snow?.tug ?? 0 } : {}), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
 }
 
 /* WHAT THE PLAYER IS TOLD ABOUT THE SIDE ROADS NOW (sideroads.js cardOf), read off the run: where round the loop the car is, whether it is in an exit lane, and how long since it changed road. */
