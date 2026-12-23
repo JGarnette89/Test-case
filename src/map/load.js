@@ -299,7 +299,7 @@ export function loadMap(map) {
     /* A shoulder (surfaceFor above, map/shoulder.js) on a one-way road only: on a two-way road each side of the road is the right of one direction, which nothing yet asks for. */
     let shoulder = shoulderPatches(r.shoulder, (why) => warn("shoulder-bad", `road ${id}: a shoulder ${why}; dropped`));
     if (shoulder.length && !oneWay) { warn("shoulder-two-way", `road ${id}: a shoulder on a two-way road is not supported; dropped`); shoulder = []; }
-    const built = { id, kind, lanes, oneWay, width, outer, speed, ...(r.fork ? { fork: true } : {}), ...(shoulder.length ? { shoulder } : {}), parking, control, signAt, ...(turns ? { turns } : {}), ...(bays ? { bays } : {}), ...(accel ? { accel } : {}), ...(leftArrow ? { leftArrow } : {}), ...(crosswalk ? { crosswalk } : {}), ...(noLeft.start || noLeft.end ? { noLeft } : {}), ...raw };
+    const built = { id, kind, lanes, oneWay, width, outer, speed, ...(r.fork ? { fork: true } : {}), ...(r.beside ? { beside: true } : {}), ...(shoulder.length ? { shoulder } : {}), parking, control, signAt, ...(turns ? { turns } : {}), ...(bays ? { bays } : {}), ...(accel ? { accel } : {}), ...(leftArrow ? { leftArrow } : {}), ...(crosswalk ? { crosswalk } : {}), ...(noLeft.start || noLeft.end ? { noLeft } : {}), ...raw };
     { const a = accelAt(built); if (a && a.length + a.taper > raw.length / 2) warn("accel-too-long", `road ${id}: its acceleration lane needs ${(a.length + a.taper).toFixed(0)} m (length and taper) within the first half of a ${raw.length.toFixed(0)} m road, where the intersection it starts at reaches`); }
     /* A bay longer than its road cannot open: it and its taper must fit. */
     for (const end of ["start", "end"]) {

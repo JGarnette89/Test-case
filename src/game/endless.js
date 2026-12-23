@@ -199,6 +199,7 @@ export function inWorkZone(es, me) {
 }
 
 /* THE SECTION THE PLAYER IS IN (sections.js), read off the road under the car as onPaved reads it: the leg the path leaves until the box is cleared, the one it joins after. Null on a ramp or off the lane sections' loop. */
+export const OVER_S = 8;   // s after driving on to a side road, or off one, in which the next change of section is no new wave [invented]
 export function sectionNow(world, me) {
   const L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
   if (!p) return null;
@@ -223,7 +224,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, se
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
   const L = levelOf(wave, sections ? lanesOfSection(START_SECTION, lay) : BASE_LANES);
   const W = cond ? weatherOf(cond.weather) : null, wx = W && (W.pace !== 1 || W.gap !== 1) ? { pace: W.pace, gap: W.gap } : null;
-  let world = { ...r.world, hornYield: true, aroundWrecks: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT, ...(wx ? { weather: wx } : {}) };
+  let world = { ...r.world, ...(lay.sides ? { beside: true } : {}), hornYield: true, aroundWrecks: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT, ...(wx ? { weather: wx } : {}) };
   let me = { ...r.me, v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
   for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
@@ -315,7 +316,8 @@ export function enTick(es, inp) {
   let end = null, dist = es.dist + me.v * DT;
   /* THE WAVE: every WAVE_S s on the loop; on the lane sections' road, one more each time the car drives into the next section (a ramp is no section and changes nothing). */
   const secAt = es.sections ? sectionNow(world, me) : null, sec = secAt ?? es.sec, newSec = es.sections && sec !== es.sec;
-  const wave = es.fixedWave ?? (es.sections ? es.wave + (newSec ? 1 : 0) : waveAt(world.t - es.t0));
+  const over = newSec && es.turnedAt != null && world.t - es.turnedAt < OVER_S;   // back over the line between a side road and the highway beside it, or on to the highway just before the join's own section: one wave, not two
+  const wave = es.fixedWave ?? (es.sections ? es.wave + (newSec && !over ? 1 : 0) : waveAt(world.t - es.t0));
   /* THE RECKLESS DRIVERS (hothead.js): made and steered after the sim's step, before the chain reads the world, so a pass of one this tick is a pass of a hothead. None in a narrow section. */
   let hotAt = es.hotAt, hotN = es.hotN;
   const narrow = !!es.sections && (lanesOfSection(sec, es.lay ?? CLASSIC) ?? Infinity) <= HOT.NARROW;
@@ -347,14 +349,14 @@ export function enTick(es, inp) {
   return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
 }
 
-/* WHAT THE PLAYER IS TOLD ABOUT THE SIDE ROADS NOW (sideroads.js cardOf), read off the run: where round the loop the car is, whether it is in an exit lane or an acceleration lane, and how long since it changed road. */
+/* WHAT THE PLAYER IS TOLD ABOUT THE SIDE ROADS NOW (sideroads.js cardOf), read off the run: where round the loop the car is, whether it is in an exit lane, and how long since it changed road. */
 export function sideCard(es) {
   if (!es.lay?.sides || es.end) return null;
   const { world, me } = es, L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
   if (!p) return null;
   const at = driverPose(me, world.course), leg = L.legs[me.s > p.clearAt ? p.to : p.from], u = uOf(at.x, at.y);
   const onExitRoad = es.lay.sides.some((s) => u > s.fork - LANE_BEFORE && u < s.fork + 60);
-  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, inLane: onExitRoad && leg?.lane != null && leg.lane === leg.lanes - 1, merging: !!leg?.accel && !leg.accelDrop && !isSide(es.sec), since: es.turnedAt != null ? world.t - es.turnedAt : null });
+  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, inLane: onExitRoad && leg?.lane != null && leg.lane === leg.lanes - 1, since: es.turnedAt != null ? world.t - es.turnedAt : null });
 }
 
 /* The score: km to one decimal. */

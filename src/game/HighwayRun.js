@@ -6,6 +6,7 @@
    bottom left (slice 20: it had been two faint top-corner tap zones, and Jay found no way to indicate), lit and blinking while on. THE VIEW CONE IS A DRAWING (slice 21): the world is stepped whole,
    `viewStep` (highway.js) decides what is drawn, the ground outside the view polygon is fogged, and a road user that left the view stays as a fading ghost.
    ===================================================================== */
+import { pavedAt } from "../sim/surface.js";
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
 import { withGameBody } from "./look.js";
 import { sceneArgs } from "./round.js";
@@ -69,10 +70,12 @@ const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 /* THE FOLLOW MARK on the throttle (slice 21; MapRoad.jsx's own line): the sim's followTarget for the car ahead in the player's lane, none where there is a stop to make or nobody ahead. */
 export const followFor = (me, world, ahead = aheadOf(me, world.course, world)) => (ahead.stop ? null : followTarget(me, headwayOf(me, world)));
 
+export const standing = (course, signs) => signs.filter((s) => s.kind !== "do-not-enter" && pavedAt(course, s.at) !== true);
 function gameScene(def) {
   const sc = sceneFor(...sceneArgs(def));
   if (!def.map().roads.every((r) => r.oneWay)) return sc;
-  return { ...sc, junctions: sc.junctions.map((j) => (j.signs.some((s) => s.kind === "do-not-enter") ? { ...j, signs: j.signs.filter((s) => s.kind !== "do-not-enter") } : j)) };
+  /* nor a sign that would stand on the pavement of another road, as the left one of a road beside the highway does */
+  return { ...sc, junctions: sc.junctions.map((j) => ({ ...j, signs: standing(sc.world.course, j.signs) })) };
 }
 
 /* THE EXIT'S SIGNS, in the world: the board at the gore and the advance board a kilometre out, each a green board on its posts at the right of the road, drawn with the picture. */

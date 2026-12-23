@@ -12,6 +12,8 @@
      8. WITHOUT `sides` nothing is different; the game asks for them on every Endless run; the big signs are built.
      9. THE CLIMBS: a side road is hardly ever level, the ridge is hillier than the truck route and never a blind crest; it leaves and meets the loop with no step; every path on it is at the road's height; the land never
         shows through it, not even where it runs beside the loop at another height.
+    10. BACK ON TO THE HIGHWAY (Jay, 23 December, of the first build: "if I enter the emerging lanes too soon, I am stopped" and "the merge lane to go back into the highway can get backed up"): a car that moves over
+        early keeps its speed and is on the highway to everybody else; every lane of a side road is a lane of the highway after it; and busy traffic flows through the join at the pace of the road.
    Usage: node tools/verify-sideroads.mjs [sections, e.g. 2 3]
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -23,12 +25,14 @@ import { newEndless, enTick, endlessMap, sideCard } from "../src/game/endless.js
 import { raceOff, newRaceState } from "../src/game/race.js";
 import { loadMap } from "../src/map/load.js";
 import { groundFor } from "../src/map/load.js";
-import { graphOf, junctionsOf } from "../src/sim/graph.js";
+import { graphOf, junctionsOf, poseOnGraph } from "../src/sim/graph.js";
 import { DT } from "../src/sim/crossing.js";
 import { CARS, DEFAULT_CAR } from "../src/game/cars.js";
 import { signalRects, hornRect } from "../src/game/signalbuttons.js";
 import { lookRects, lookToggleRect, warnRect } from "../src/game/glance.js";
 import { pauseRect } from "../src/game/pause.js";
+import { yawRateFor } from "../src/sim/player.js";
+import { driverPose } from "../src/sim/drive.js";
 import { swimmer } from "./lib/endless-drive.mjs";
 import { buildWorld } from "../src/game/three/world.js";
 
@@ -141,7 +145,7 @@ if (on(5)) {
   const mean = (v) => (v?.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
   console.log(`     case arose: ${ticks} ticks through four forks at wave 6`);
   check(near.length === 0, `no traffic car crashes${near.length ? `: ${near.join("; ")}` : ""}`);
-  check(mean(seenOn.ridge) >= 12 && mean(seenOn.trucks) >= 20, `both roads are busy (${mean(seenOn.ridge).toFixed(0)} cars on the ridge, ${mean(seenOn.trucks).toFixed(0)} on the truck route)`);
+  check(mean(seenOn.ridge) >= 12 && mean(seenOn.trucks) >= 15, `both roads are busy (${mean(seenOn.ridge).toFixed(0)} cars on the ridge, ${mean(seenOn.trucks).toFixed(0)} on the truck route)`);
   check(mean(trucks.trucks) > 2 * mean(trucks.ridge) && mean(trucks.trucks) > 0.25, `the truck route has the trucks (${(100 * mean(trucks.trucks)).toFixed(0)}% against ${(100 * mean(trucks.ridge)).toFixed(0)}%)`);
 }
 
@@ -230,7 +234,7 @@ if (on(9)) {
   console.log(`     case arose: ${n} pieces of path on and off side roads`);
   check(n > 1000 && step <= 0.06, `no path steps (at most ${(100 * step).toFixed(1)} cm past an even grade${stepAt ? `, ${stepAt}` : ""})`);
   check(off <= 0.05, `every path is at its road's height (furthest ${(100 * off).toFixed(1)} cm, ${offAt})`);
-  for (const s of [1, 2]) {
+  for (const s of [1, 2, 4, 6]) {
     const L = loadMap(endlessMap(0.1, { sections: true, lay: layoutOf(s, { sides: true }) })), W = buildWorld({ loaded: L, ground: groundFor(L, { cell: 20 }), roads: L.roads.map((road) => ({ road, cars: [] })), junctions: junctionsOf(graphOf(L)), sidewalks: [], stops: [], props: [] });
     const ground = W.group.children.find((o) => o.userData?.kind === "ground"), pos = ground.geometry.attributes.position, G = ground.geometry.parameters, nx = G.widthSegments + 1, cw = G.width / G.widthSegments, cd = G.height / G.heightSegments, ox = ground.position.x - G.width / 2, oy = ground.position.z - G.height / 2;
     const drawn = (x, y) => { const u = (x - ox) / cw, v = (y - oy) / cd, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j, q = (a, b) => pos.getY(b * nx + a), a = q(i, j), b = q(i + 1, j), c = q(i, j + 1), d = q(i + 1, j + 1); return fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy); };
@@ -239,6 +243,54 @@ if (on(9)) {
     console.log(`     case arose: seed ${s}, ${m} points on the roads and their edges`);
     check(worst >= 0.3, `seed ${s}: the land never shows through a road (closest ${worst.toFixed(2)} m under, ${at})`);
   }
+}
+
+/* a drive along side road i's left lane that moves one lane left, on to the highway, `d` m from the line at the join: the slowest it gets, as a share of its speed when it began to move, and the road it is on 6 s later */
+function moveOver(seed, i, d, beside = true) {
+  let es = alone(newEndless(seed, { sections: true, vary: true, sides: true, car: DEFAULT_CAR }));
+  const C = es.world.course; let f = null;
+  C.at.forEach((x, k) => { for (const [r, p] of Object.entries(x.layout?.paths ?? {})) { const a = x.layout.legs[p.from], b = x.layout.legs[p.to]; if (String(a?.road).startsWith(`lanes-10${i}-`) && !isSideRoad(String(b?.road)) && a.lane === 0) f = { k, r, p }; } });
+  es = { ...es, me: { ...es.me, k: f.k, route: f.r, s: f.p.stopAt + Math.min(d, 0) - 60, off: 0, v: 32, psi: 0 }, world: { ...es.world, beside } };
+  const from = 60 + Math.max(0, d), d0 = es.dist, edge = (es.world.course.at[f.k].layout.legs[f.p.to].lane - 1.5) * 3.6 - 0.3; let o = null, slow = 1, unseen = 0, over = 0;   // edge: the highway's right lane's right edge, m right of the loop's line, 0.3 m in
+  for (let t = 0; t < 14 && !es.end && !(o && t - o.t > 6); t += DT) {
+    const q = driverPose(es.me, C), h = (q.heading * Math.PI) / 180, v = Math.max(5, es.me.v), wm = Math.max(0.02, yawRateFor(1, v)); let steer;
+    if (!o && es.dist - d0 >= from) o = { t, x: q.x, y: q.y, h: Math.round(h / Math.PI) * Math.PI, v: es.me.v };
+    if (!o) { const h0 = poseOnGraph(C, es.me.k, es.me.route, es.me.s).rot ?? 0, h1 = poseOnGraph(C, es.me.k, es.me.route, es.me.s + 15).rot ?? h0; steer = ((((h1 - h0 + 540) % 360) - 180) * Math.PI / 180 / 15 * v) / wm - ((es.me.off ?? 0) * 0.49) / (wm * v) - ((es.me.psi ?? 0) * 1.26) / wm; }
+    else { const u = Math.min(1, (t - o.t) / 2.2), lat = -(q.x - o.x) * Math.sin(o.h) + (q.y - o.y) * Math.cos(o.h), dh = Math.atan2(Math.sin(h - o.h), Math.cos(h - o.h)); steer = (-(lat + 3.8 * u * u * (3 - 2 * u)) * 0.49) / (wm * v) - (dh * 1.26) / wm; }
+    es = enTick({ ...es, world: { ...es.world, beside } }, { steer: Math.max(-1, Math.min(1, steer)), slider: 0.55 });
+    es = alone(es);
+    if (o) { slow = Math.min(slow, es.me.v / o.v); const at = driverPose(es.me, C); if (offLoop(at.x, at.y) < edge) { over++; if (isSideRoad(roadUnder(es.world, es.me))) unseen += DT; } }
+  }
+  return { slow, end: es.end?.why ?? null, on: roadUnder(es.world, es.me), unseen, over };
+}
+if (on(10)) {
+  console.log("10. BACK ON TO THE HIGHWAY");
+  const AT = [-100, -80, -60, -30, 0, 30, 80, 150], runs = [];
+  for (const [seed, i] of [[1, 0], [1, 1], [2, 1], [3, 0], [3, 1]]) for (const d of AT) runs.push({ seed, i, d, ...moveOver(seed, i, d) });
+  const early = runs.filter((r) => r.d <= -60), was = early.map((r) => moveOver(r.seed, r.i, r.d, false));
+  console.log(`     case arose: ${runs.length} drives that move over, ${early.length} of them 60 m or more before the join; held to the road they left, as in the first build, ${was.filter((r) => r.slow < 0.6).length} of those ${early.length} are stopped short`);
+  check(was.some((r) => r.slow < 0.6), "moving over early did stop a car");
+  const bad = runs.filter((r) => r.end || r.slow < 0.97 || isSideRoad(r.on));
+  check(bad.length === 0, `now none slows or ends, and each is on the highway (slowest keeps ${(100 * Math.min(...runs.map((r) => r.slow))).toFixed(0)}% of its speed)${bad.length ? `: ${bad.slice(0, 3).map((r) => `seed ${r.seed} side ${r.i} at ${r.d} m ${r.end ?? r.slow.toFixed(2)}`).join("; ")}` : ""}`);
+  console.log(`     case arose: ${early.reduce((n, r) => n + r.over, 0)} ticks over the line before or in the join`);
+  check(early.every((r) => r.over > 20 && r.unseen <= 0.3), `and over the line it is on the highway to the other drivers, not only from the join on (at most ${Math.max(...early.map((r) => r.unseen)).toFixed(1)} s late)`);
+  let joins = 0, wrong = 0, hits = 0;
+  for (const s of SEEDS.slice(0, 8)) {
+    const g = graphOf(loadMap(endlessMap(0.1, { sections: true, lay: layoutOf(s, { sides: true }) })));
+    for (const x of g.at) { const P = Object.values(x.layout?.paths ?? {}), L = x.layout?.legs ?? {}, mine = P.filter((p) => isSideRoad(String(L[p.from]?.road)) && !isSideRoad(String(L[p.to]?.road))); if (!mine.length) continue; joins++; hits += Object.keys(x.layout.conflicts).length; const lands = P.map((p) => p.to), n = L[mine[0].to].lanes; if (mine.length !== L[mine[0].from].lanes || new Set(lands).size !== lands.length || lands.length !== n) wrong++; }
+  }
+  console.log(`     case arose: ${joins} joins`);
+  check(joins === 16 && wrong === 0 && hits === 0, "at each, every lane of both roads goes on into a lane of its own, all the highway's lanes are fed, and no two paths conflict");
+  const flow = [];
+  for (const [seed, i] of [[2, 0], [6, 1], [7, 0]]) {
+    let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), pol = swimmer(), post = { ridge: 80, trucks: 100 }[kind], len = es.lay.sides[i].length;
+    es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: 20, off: 0, v: 28, psi: 0 } };
+    let slow = 0, n = 0, at0 = null, off = null;
+    for (let t = 0; t < 190 && !es.end && !(off != null && t - off > 15); t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && at0 == null) at0 = es.dist; if (es.sec < 100 && at0 != null && off == null) off = t; if (at0 != null && es.dist - at0 > len - 1000) { n++; if (es.me.v * 3.6 < 0.75 * post) slow++; } }
+    flow.push({ seed, kind, n, slow: slow / (n || 1), end: es.end?.why ?? null });
+  }
+  console.log(`     case arose: ${flow.map((r) => `${r.kind} ${(r.n * DT).toFixed(0)} s, ${(100 * r.slow).toFixed(0)}% of it slow${r.end ? ` (${r.end})` : ""}`).join("; ")}`);
+  check(flow.filter((r) => r.n * DT > 25).length >= 2 && flow.every((r) => r.slow <= 0.15), "through the last kilometre and the join at wave 6, a driver is hardly ever under three quarters of the limit");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

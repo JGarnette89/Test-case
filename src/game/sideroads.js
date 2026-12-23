@@ -9,7 +9,8 @@
    of it and nothing changes. Signs come before the lane does (SIGNS). The fork is a gentle one, driven at full speed: the old exits are a 35 degree corner that throws a car off the road above about 90 km/h
    [M, 23 December, tools/verify-sideroads.mjs section 3 restates it].
 
-   HOW IT ENDS: the side road narrows to one lane and joins the loop by an acceleration lane, as a highway entrance does.
+   HOW IT ENDS: its lanes, all of them, come alongside the loop and carry on as new lanes of it (sections.js `join`). Nobody merges, so nothing backs up [Jay, 23 December, of the first build, where it narrowed to one lane and an
+   acceleration lane: "the merge lane to go back into the highway can get backed up and the game punishes you for going too slow, but you're stuck in a jam or single lane"].
 
    WHAT IT PAYS: every point scored on it is worth `pay` times (endless.js enTick). Driving into it is a new wave and driving out of it is another, as every new section is.
 
@@ -22,7 +23,7 @@ export const KINDS = Object.freeze({
   /* two lanes, one bend after another, over hills: nowhere to hide from a slow car */
   ridge: Object.freeze({ id: "ridge", name: "RIDGE ROAD", say: "2 lanes, bends", lanes: 2, kmh: 80, pay: 2, trucks: 0.05, busy: 1.15, bend: 385, swing: [170, 480], turns: 4, climb: { grade: [0.055, 0.08], steady: [30, 160] } }),
   /* three lanes, nearly straight, half of it trucks, and more of everything */
-  trucks: Object.freeze({ id: "trucks", name: "TRUCK ROUTE", say: "3 lanes, trucks", lanes: 3, kmh: 100, pay: 1.5, trucks: 0.5, busy: 1.3, bend: 620, swing: [230, 360], turns: 2, climb: { grade: [0.02, 0.035], steady: [150, 400] } }),
+  trucks: Object.freeze({ id: "trucks", name: "TRUCK ROUTE", say: "3 lanes, trucks", lanes: 3, kmh: 100, pay: 1.5, trucks: 0.5, busy: 1.3, bend: 620, swing: [230, 360], turns: 2, climb: { grade: [0.02, 0.035], steady: [260, 520] } }),
 });
 /* WHO DRIVES THERE (Jay, 23 December: "I'm interested to see how modifying [the drivers' skill ratings] could change the player experience dynamically ... This is in line with the player making destination choices at the
    interchanges, maybe it can be one factor that adds or takes away from accumulation of points"). Each side road also draws its drivers: `skill` is the sim's own dial (sim/skill.js, -1 to 1) while the player is on it, in
@@ -48,13 +49,14 @@ export const saysOf = (s) => `${KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}`;
 export const LANE_BEFORE = 700;    // m the exit lane is open before the fork: about 20 s at 125 km/h
 export const SIGNS = Object.freeze([1000, 450]);   // m before the fork the big signs stand; a third is at the fork
 const RAMP = 120, OPEN = 80;        // m of one-lane ramp before the side road's own lanes open, and the short road after an add (sections.js OPEN_RUN: from its middle the new lanes are lanes)
-const DROP = 1000;                  // m a road needs after a lane drop (sections.js DROP_ROAD), and the last road before the entrance
 const STEP = 4;                     // m between the road's points, as the loop's
 const EASE = 60;                    // m a bend takes to come on and go off, so it is steered into and not met all at once
 export const MARGIN = 1.2;         // m of paved edge beside the lanes, both sides, all the way: too narrow to drive in (a car is 1.8 m wide), wide enough that a wheel over the line in a bend is not the end of a run
 const GORE = 40;                    // m past the fork before the left margin begins: before that the loop's own curb lane is there, as it is again over the last GORE m
 const FORK_RUN = 180;               // m the side road runs beside the loop before it turns away, and after it comes back
+const GORE_WIDE = 4.5;               // m [invented]
 const r2 = (v) => Math.round(v * 10000) / 10000;
+const slopeAt = (plan, j) => { const a = plan[Math.max(0, j - 1)], b = plan[Math.min(plan.length - 1, j + 1)]; return (b.Y - a.Y) / (b.X - a.X || 1); };
 
 /* THE PATH IN PLAN: a line through corners, each rounded at the kind's bend radius, then eased. `D` m along the loop from the fork to the entrance, `y0` and `y1` m right of the loop's line at the two ends.
    `ys`: how far the road swings out at each of its turns. Returns points STEP m apart: { X, Y, s }. */
@@ -98,12 +100,10 @@ function every(pts, d) {
   return out;
 }
 
-/* THE PIECES of a side road `S` m long, each a road: { from, to, lanes, start: "fork" | "add" | "split" | "drop" }. One lane off the fork, its own lanes, then one lane fewer at a time to the one that joins the loop. */
+/* THE PIECES of a side road `S` m long, each a road: { from, to, lanes, start: "fork" | "add" | "split" }. One lane off the fork, then its own lanes, all the way to where they join the loop. */
 export function piecesOf(kind, S) {
-  const n = KINDS[kind].lanes, drops = n - 1, firstDrop = S - drops * DROP;
-  const out = [{ from: 0, to: RAMP, lanes: 1, start: "fork" }, { from: RAMP, to: RAMP + OPEN, lanes: n, start: "add" }, { from: RAMP + OPEN, to: firstDrop, lanes: n, start: "split" }];
-  for (let k = 0; k < drops; k++) out.push({ from: firstDrop + k * DROP, to: firstDrop + (k + 1) * DROP, lanes: n - 1 - k, start: "drop" });
-  return out;
+  const n = KINDS[kind].lanes;
+  return [{ from: 0, to: RAMP, lanes: 1, start: "fork" }, { from: RAMP, to: RAMP + OPEN, lanes: n, start: "add" }, { from: RAMP + OPEN, to: S, lanes: n, start: "split" }];
 }
 
 /* A DRAW OF ONE SIDE ROAD, or null where it does not fit: its kind, where on the loop it leaves (`fork`) and comes back (`join`), who drives there and how it swings. */
@@ -145,23 +145,28 @@ export function climbsAlong(rand, kind, S, ends, { SAG_R, CREST_R }) {
   }
   return null;
 }
-/* The height `s` m along side road `side`, `loop(u)` the loop's height at u. */
-export function sideZ(side, s, S, loop, climbZ) {
-  if (s <= FOLLOW || !side.climbs) return loop(side.fork + s);
-  if (s >= S - FOLLOW) return loop(side.join - (S - s));
-  return loop(side.fork + FOLLOW) + climbZ(LEAD + s, side.climbs) - climbZ(LEAD + FOLLOW, side.climbs);
+/* The height at point `p` ({ X, s }) of side road `side`'s plan, `S` m long; `loop(u)` the loop's height at u. Beside the loop it is the loop's height straight across from it, so the ground between the two is level. */
+export function sideZ(side, p, S, loop, climbZ) {
+  if (p.s <= FOLLOW || !side.climbs || p.s >= S - FOLLOW) return loop(side.fork + p.X);
+  return loop(side.fork + side.leaves) + climbZ(LEAD + p.s, side.climbs) - climbZ(LEAD + FOLLOW, side.climbs);
+}
+/* Where a plan is `s` m along: { X, slope: metres along the loop for each metre of it }. */
+export function planAt(plan, s) {
+  let i = 1; while (i < plan.length - 1 && plan[i].s < s) i++;
+  const a = plan[i - 1], b = plan[i], f = (s - a.s) / (b.s - a.s || 1);
+  return { X: a.X + (b.X - a.X) * f, slope: (b.X - a.X) / (b.s - a.s || 1) };
 }
 
 /* BUILD side road `i` of a layout onto the map `m`: its roads and its joins. `ends` = { fork: { x, y, h, y0 }, join: { y1 }, before, after, from, to } where x, y, h are the loop's line where it leaves, y0 and y1 the
-   side road's distance right of it at each end, before / after the loop roads either side of the fork, from / to those either side of the join. `zAt(s, S)`: the height s m along its S (sideZ). */
-export function buildSide(m, i, side, ends, zAt, seams) {
+   side road's distance right of it at each end, before / after the loop roads either side of the fork, from / to those either side of the join. `zAt(p, S)`: the height at point p of its plan (sideZ). */
+export function buildSide(m, i, side, ends, zAt) {
   const plan = planOf(side.kind, side.join - side.fork, ends.y0, ends.y1, side.ys);
   if (!plan) throw new Error(`side road ${i}: its bends do not fit`);
   const S = plan[plan.length - 1].s, c = Math.cos(ends.h), sn = Math.sin(ends.h);
   const at = (k, off) => {   // point k of the plan, `off` m to its right
     const p = plan[k], a = plan[Math.max(0, k - 1)], b = plan[Math.min(plan.length - 1, k + 1)], h = Math.atan2(b.Y - a.Y, b.X - a.X);
     const X = p.X - Math.sin(h) * off, Y = p.Y + Math.cos(h) * off;
-    return { x: r2(ends.x + X * c - Y * sn), y: r2(ends.y + X * sn + Y * c), z: r2(zAt(p.s, S)) };
+    return { x: r2(ends.x + X * c - Y * sn), y: r2(ends.y + X * sn + Y * c), z: r2(zAt(p, S)) };
   };
   const P = piecesOf(side.kind, S), ids = P.map((_, k) => `lanes-${SIDE_BASE + i}-${k}`), idx = (s) => Math.max(0, Math.min(plan.length - 1, Math.round(s / STEP)));
   const K = KINDS[side.kind];
@@ -169,9 +174,12 @@ export function buildSide(m, i, side, ends, zAt, seams) {
     const pts = [], off = ((p.lanes - 1) / 2) * LANE, k0 = idx(p.from), k1 = k === P.length - 1 ? plan.length - 1 : idx(p.to);
     for (let j = k0; j <= k1; j++) pts.push(at(j, off));
     m.roads.push(road({ id: ids[k], kind: "highway", lanes: p.lanes, oneWay: true, speed: K.kmh, points: pts,
-      ...(p.start === "fork" ? { fork: true } : {}), ...(p.start === "drop" ? { accel: { start: { from: ids[k - 1], length: seams.DROP_OPEN, drop: true } } } : {}) }));
+      ...(p.start === "fork" ? { fork: true } : {}), ...(k === P.length - 1 ? { beside: true } : {}) }));
     const R = m.roads[m.roads.length - 1], len = pts.slice(1).reduce((t, q, n) => t + Math.hypot(q.x - pts[n].x, q.y - pts[n].y), 0);
     R.shoulder = [{ side: "left", from: k ? -1 : GORE, to: k === P.length - 1 ? len - GORE : len + 1, width: MARGIN, taper: k && k < P.length - 1 ? 0 : 20 }, { side: "right", from: -1, to: len + 1, width: MARGIN, taper: 0 }];
+    /* THE GORE IS PAVED (as a real one is): where the side road has just left the loop, or is about to join it, the wedge between the two is road until it is GORE_WIDE m across, so a car that changes its mind there is not on grass */
+    const at0 = plan[k0].s;
+    for (let j = k0; j <= k1; j++) { const q = plan[j], near = q.s < S / 2, w = near ? q.Y - ends.y0 : q.Y - ends.y1, dir = Math.hypot(1, slopeAt(plan, j)); if (w > MARGIN * 0.8 && w * dir < GORE_WIDE) R.shoulder.push({ side: "left", from: q.s - at0 - STEP / 2 - 0.1, to: q.s - at0 + STEP / 2 + 0.1, width: r2(w * dir + 0.1), taper: 0 }); }
     if (k) { const A = m.roads[m.roads.length - 2].points, a = A[A.length - 1], b = pts[0]; m.nodes.push({ id: `side-${i}-${k}`, at: { x: r2((a.x + b.x) / 2), y: r2((a.y + b.y) / 2), z: r2((a.z + b.z) / 2) }, legs: [{ road: ids[k - 1], end: "end" }, { road: ids[k], end: "start" }] }); }
   });
   return { ids, first: ids[0], last: ids[ids.length - 1], S, plan };
@@ -179,17 +187,18 @@ export function buildSide(m, i, side, ends, zAt, seams) {
 
 /* ------------------------------------------------------------------ what the player is told */
 
-/* THE CARD: from SIGNS[0] m before a side road leaves, what it is, what it pays and how to take it, as a green highway sign; then, for CARD_S s, that you are on it or back on the highway; and on the acceleration lane, to merge.
-   Read from the run, never written to it. `u`: m round the loop (sections.js uOf), `lap` the loop's length, `inLane`: in the exit lane, `merging`: in the acceleration lane, `since`: s since the player drove on to a side road or off one, or null.
+/* THE CARD: from SIGNS[0] m before a side road leaves, what it is, what it pays and how to take it, as a green highway sign; then, for CARD_S s, that you are on it or back on the highway; and from JOIN_CARD m before it joins again, that there is nothing to do.
+   Read from the run, never written to it. `u`: m round the loop (sections.js uOf), `lap` the loop's length, `inLane`: in the exit lane, `since`: s since the player drove on to a side road or off one, or null.
    { lines: [first, name, last], pay, lit } or null. */
-export const CARD_S = 3.5;
-export function cardOf({ lay, sec, u, lap, inLane = false, merging = false, since = null }) {
+export const CARD_S = 3.5, JOIN_CARD = 350;
+export function cardOf({ lay, sec, u, lap, inLane = false, since = null }) {
   if (!lay?.sides) return null;
   if (isSide(sec)) {
     const K = kindOf(sec, lay);
+    const left = (((sideOf(sec, lay).join - u) % lap) + lap) % lap;
+    if (left < JOIN_CARD) return { lines: ["HIGHWAY AHEAD", "KEEP YOUR LANE", "Your lanes join it"], pay: null, lit: false };
     return since != null && since < CARD_S ? { lines: ["YOU ARE ON", K.name, "Every point is multiplied"], pay: payOf(sec, lay), lit: true } : null;
   }
-  if (merging) return { lines: ["LANE ENDS", "MERGE LEFT", "Back to the highway"], pay: null, lit: false };
   if (since != null && since < CARD_S) return { lines: ["BACK ON", "THE HIGHWAY", "Normal points"], pay: null, lit: false };
   for (const s of lay.sides) {
     const d = (((s.fork - u) % lap) + lap) % lap, K = KINDS[s.kind];

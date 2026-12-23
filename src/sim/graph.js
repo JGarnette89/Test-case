@@ -446,7 +446,9 @@ export function graphOf(loaded, { lane = 3.6, control = null, conflicts: withCon
       for (const [b, move] of exits) {
         const B0 = legs[first(b)];
         const r = receive(turns, move, B0.lanes);
-        recv[`${a}>${b}`] = r.map;
+        /* A ROAD THAT JOINS BESIDE ANOTHER (map/format.js road `beside`; game/sideroads.js): its lanes carry on as the last lanes of the road they join, which has room for them all, and nobody merges. */
+        const shift = move === "straight" && A0.end === "end" && roadOf[A0.road]?.beside ? Math.max(0, B0.lanes - A0.across) : 0;
+        recv[`${a}>${b}`] = shift ? Object.fromEntries(Object.entries(r.map).map(([i, l]) => [i, l + shift])) : r.map;
         for (const i of r.excess) {
           const n0 = turns.filter((t) => t.includes(move)).length;
           errors.push({
