@@ -212,7 +212,7 @@ if (on(9)) {
       }
       steepOf[side.kind].push(g.filter((q) => Math.abs(q.g) > 0.05).length / g.length); levels.push(g.filter((q) => Math.abs(q.g) < 0.005).length / g.length);
     });
-    const g = graphOf(L), near = (x, y) => { let best = Infinity, z = 0; for (const r of raw.roads) for (let k = 1; k < r.points.length; k++) { const a = r.points[k - 1], b = r.points[k]; if (Math.abs(a.x - x) > 40 || Math.abs(a.y - y) > 40) continue; const dx = b.x - a.x, dy = b.y - a.y, f = Math.max(k === 1 ? -2 : 0, Math.min(k === r.points.length - 1 ? 3 : 1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(a.x + dx * f - x, a.y + dy * f - y); if (d < best) { best = d; z = a.z + (b.z - a.z) * f; } } return z; };
+    const g = graphOf(L), near = (x, y) => { let best = Infinity, z = 0; for (const r of raw.roads) for (let k = 1; k < r.points.length; k++) { const a = r.points[k - 1], b = r.points[k]; if (Math.abs(a.x - x) > 40 || Math.abs(a.y - y) > 40) continue; const dx = b.x - a.x, dy = b.y - a.y, q = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), first = k === 1, last = k === r.points.length - 1; if ((first && q < -2) || (last && q > 3)) continue; const f = Math.max(first ? -2 : 0, Math.min(last ? 3 : 1, q)), d = Math.hypot(a.x + dx * f - x, a.y + dy * f - y); if (d < best) { best = d; z = a.z + (b.z - a.z) * f; } } return z; };
     if (s <= 4) for (const spot of g.at) for (const [id, p] of Object.entries(spot.layout?.paths ?? {})) {
       if (!isSideRoad(String(spot.layout.legs[p.to].road)) && !isSideRoad(String(spot.layout.legs[p.from].road))) continue;
       for (let k = 1; k < p.pts.length; k++) {

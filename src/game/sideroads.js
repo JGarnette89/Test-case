@@ -20,7 +20,7 @@ import { road, LANE } from "../map/format.js";
 
 export const KINDS = Object.freeze({
   /* two lanes, one bend after another, over hills: nowhere to hide from a slow car */
-  ridge: Object.freeze({ id: "ridge", name: "RIDGE ROAD", say: "2 lanes, hills", lanes: 2, kmh: 80, pay: 2, trucks: 0.05, busy: 1.15, bend: 385, swing: [170, 480], turns: 4, climb: { grade: [0.055, 0.08], steady: [30, 160] } }),
+  ridge: Object.freeze({ id: "ridge", name: "RIDGE ROAD", say: "2 lanes, bends", lanes: 2, kmh: 80, pay: 2, trucks: 0.05, busy: 1.15, bend: 385, swing: [170, 480], turns: 4, climb: { grade: [0.055, 0.08], steady: [30, 160] } }),
   /* three lanes, nearly straight, half of it trucks, and more of everything */
   trucks: Object.freeze({ id: "trucks", name: "TRUCK ROUTE", say: "3 lanes, trucks", lanes: 3, kmh: 100, pay: 1.5, trucks: 0.5, busy: 1.3, bend: 620, swing: [230, 360], turns: 2, climb: { grade: [0.02, 0.035], steady: [150, 400] } }),
 });
@@ -42,7 +42,7 @@ export const kindOf = (sec, lay) => { const s = sideOf(sec, lay); return s ? KIN
 /* What a metre is worth on a side road, its own pay and its drivers', and in section `sec`: that, or 1. */
 export const sidePay = (s) => KINDS[s.kind].pay + (DRIVERS[s.drivers]?.pay ?? 0);
 export const payOf = (sec, lay) => { const s = sideOf(sec, lay); return s ? sidePay(s) : 1; };
-/* What the signs say of it: "2 lanes, hills, bad drivers". */
+/* What the signs say of it: "2 lanes, bends, bad drivers". */
 export const saysOf = (s) => `${KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}`;
 
 export const LANE_BEFORE = 700;    // m the exit lane is open before the fork: about 20 s at 125 km/h
