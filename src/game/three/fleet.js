@@ -112,11 +112,11 @@ export function newFleet(parent, use) {
   let nextId = 1;
   const idOf = (o) => { if (!o) return 0; if (!ids.has(o)) ids.set(o, nextId++); return ids.get(o); };
   const PV = new THREE.Matrix4(), at = new THREE.Vector3();
-  let frusta = [], everywhere = true, reach = Infinity;
+  let frusta = [], everywhere = true, reach = Infinity, glassAt = -1;
 
   /* ---- a mesh of instances that grows ---- */
   const swarm = (geo, mat, { cast = false, own = true } = {}) => {
-    const s = { geo, n: 0, cap: 0, mesh: null, paint: null, lamp: null };
+    const s = { geo, n: 0, g: 0, cap: 0, mesh: null, paint: null, lamp: null };   // `g`: how many of the `n` the mirror sees, which stand first
     s.grow = () => {
       const cap = Math.max(1, s.cap * 2), old = s.mesh, mesh = new THREE.InstancedMesh(geo, mat, cap);
       mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = own; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -124,10 +124,15 @@ export function newFleet(parent, use) {
       if (own) for (const [k, name, w] of [["paint", "iPaint", 3], ["lamp", "iLamp", 2]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * w), w).setUsage(THREE.DynamicDrawUsage); if (s[k]) a.array.set(s[k].array); s[k] = a; geo.setAttribute(name, a); }
       s.mesh = mesh; s.cap = cap; group.add(mesh);
     };
-    s.add = (m, colour, tail, blink) => {
+    s.add = (m, colour, tail, blink, glass = false) => {
       if (s.n >= s.cap) s.grow();
-      m.toArray(s.mesh.instanceMatrix.array, s.n * 16);
-      if (own) { const p = s.paint.array, l = s.lamp.array, i = s.n * 3; p[i] = colour.r; p[i + 1] = colour.g; p[i + 2] = colour.b; l[s.n * 2] = tail; l[s.n * 2 + 1] = blink; }
+      let k = s.n;
+      if (glass) {   // what the mirror sees stands first, so its picture draws the first `g` alone: the one that stood there moves to the end
+        if (s.g < s.n) { const M4 = s.mesh.instanceMatrix.array; M4.copyWithin(s.n * 16, s.g * 16, s.g * 16 + 16); if (own) { s.paint.array.copyWithin(s.n * 3, s.g * 3, s.g * 3 + 3); s.lamp.array.copyWithin(s.n * 2, s.g * 2, s.g * 2 + 2); } }
+        k = s.g++;
+      }
+      m.toArray(s.mesh.instanceMatrix.array, k * 16);
+      if (own) { const p = s.paint.array, l = s.lamp.array, i = k * 3; p[i] = colour.r; p[i + 1] = colour.g; p[i + 2] = colour.b; l[k * 2] = tail; l[k * 2 + 1] = blink; }
       s.n++;
     };
     s.done = () => {
@@ -245,21 +250,27 @@ export function newFleet(parent, use) {
     },
     drop(e) { if (e?.own && e.fleet) { forget(e.fleet); e.fleet = null; } },
     /* One frame: the `cameras` it is drawn through (a mirror's as well as the driver's; none, everything is drawn) and the point the shadows are round. */
-    begin(cameras, x = 0, y = 0, z = 0, shadowReach = Infinity) {
-      for (const s of live) s.n = 0;
-      shadows.n = pools.n = nGlow = 0;
+    begin(cameras, x = 0, y = 0, z = 0, shadowReach = Infinity, glass = null) {   // `glass`: the one of `cameras` that is the rear-view mirror's
+      for (const s of live) s.n = s.g = 0;
+      shadows.n = pools.n = nGlow = 0; glassAt = glass ? cameras.indexOf(glass) : -1;
       everywhere = !cameras?.length; reach = shadowReach; api.at = [x, y, z];
       frusta = (cameras ?? []).map((c, i) => (frusta[i] ?? new THREE.Frustum()).setFromProjectionMatrix(PV.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
     },
+    /* THE MIRROR'S PICTURE draws only what is behind the car: `on` before it, off after (three/stage.js). */
+    glass(on) {
+      for (const s of live) if (s.mesh && s.n) { const n = !on ? s.n : s.mesh.castShadow && !s.paint ? 0 : s.g; s.mesh.count = n; s.mesh.visible = n > 0; }
+      if (shadows.mesh) shadows.mesh.visible = !on && shadows.n > 0;   // boxes that only cast a shadow, and the shadows are the main picture's
+    },
+    mirrored(s, m) { return glassAt >= 0 && frusta[glassAt].intersectsSphere(S.copy(s.geo.boundingSphere).applyMatrix4(m)); },
     sees(s, m) { if (everywhere) return true; S.copy(s.geo.boundingSphere).applyMatrix4(m); return frusta.some((f) => f.intersectsSphere(S)); },
     /* A posed vehicle: `tail` 0 off, 1 running, 2 braking; `blink` -1 left, 0 none, 1 right; `sizes` its glows' (m); `lit` night or dusk. */
     add(e, { colour, tail, blink, lit: dark, tailSize, headSize, pulse, braking }) {
       const f = e.fleet;
       e.root.updateMatrixWorld(true);
       const B = e.body.matrixWorld, R = e.root.matrixWorld, r = R.elements;
-      if (api.sees(f.body, B)) f.body.add(B, colour, tail, blink);
+      if (api.sees(f.body, B)) f.body.add(B, colour, tail, blink, api.mirrored(f.body, B));
       const near = Math.abs(r[12] - api.at[0]) <= reach && Math.abs(r[14] - api.at[2]) <= reach;
-      if (f.base && (near || api.sees(f.base, R))) f.base.add(R, colour, tail, blink);
+      if (f.base && (near || api.sees(f.base, R))) f.base.add(R, colour, tail, blink, api.mirrored(f.base, R));
       if (near && f.shade) f.shade.add(R);
       if (near) for (const b of f.boxes) shadows.add(M.multiplyMatrices(R, b));
       if (dark) {
@@ -270,7 +281,7 @@ export function newFleet(parent, use) {
       if (blink) for (const q of f.blink) if (q[3] === blink) glow(B, q, "blink", pulse);
     },
     /* A thrown piece where it lies. */
-    addPiece(o) { const u = o.userData; if (!u.fleet) return; o.updateMatrixWorld(); if (api.sees(u.fleet.body, o.matrixWorld)) u.fleet.body.add(o.matrixWorld, u.paint, u.tail, 0); },
+    addPiece(o) { const u = o.userData; if (!u.fleet) return; o.updateMatrixWorld(); if (api.sees(u.fleet.body, o.matrixWorld)) u.fleet.body.add(o.matrixWorld, u.paint, u.tail, 0, api.mirrored(u.fleet.body, o.matrixWorld)); },
     end() {
       for (const s of live) s.done();
       shadows.done(); pools.done();

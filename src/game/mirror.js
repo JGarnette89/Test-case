@@ -4,8 +4,8 @@
 
    With the low camera, before a crash, a strip at the top centre of the screen shows the road behind, all the time, as a car's mirror does: a camera MIRROR.back m behind the car's middle and MIRROR.up m above the
    road, looking back along the car's own heading at a point MIRROR.look m further back and MIRROR.aim m up, with a narrow lens. The picture is flipped left for right, as a mirror's is, so a car coming up in the
-   lane to your left shows on the left of the glass (three/mirror.js draws it). The mirror is drawn after the main picture, into its own small rectangle; it costs one more drawing of the scene each frame, at the
-   strip's size, the shadows reused.
+   lane to your left shows on the left of the glass (three/mirror.js draws it). The mirror is drawn after the main picture, into its own small rectangle; it costs one more drawing of the scene every
+   other frame, at the strip's size and only as far as a car can be made out in it, the shadows reused.
 
    Upright it stands in the top row between the LOOK toggle and PAUSE. Sideways that row held the score (layout.js hudRows), so with the mirror on the score's lines move down one row under it (`size.mirror`).
    In the watch after a crash it is not drawn: the camera turns freely there (freelook.js). BACK stays, for a longer look.
@@ -24,7 +24,8 @@ export const MIRROR = Object.freeze({
   up: 1.5,            // m over the road
   look: 40, aim: 1,   // m further back, and m up, the point it looks at
   fov: 16,            // degrees, the lens's height
-  far: 300,           // m: as far as it draws
+  far: 180,           // m: as far as it draws: a car past it is under two pixels high in the glass [D]
+  every: 2,           // frames: its picture is drawn again every other one, and laid on the screen every one
 });
 /* THE TRUCK (sim/rig.js): its trailer's tail is 16.95 m behind the tractor's middle [D: hitch 1.75 m behind it, kingpin 1.0 m into a 16.2 m trailer], so its mirror stands just past that, higher, as a camera on the
    trailer's tail would; a real tractor's centre mirror sees only the trailer's front. */

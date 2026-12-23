@@ -4,6 +4,7 @@
    back after. Made the first time a frame asks for it (three/stage.js).
    ===================================================================== */
 import * as THREE from "three";
+import { MIRROR } from "../mirror.js";
 
 /* A renderer that can draw the mirror: a real one; a check's stand-in for the GPU (verify-pause, verify-freelook) has none of these, and the mirror is left out there. */
 export const canMirror = (r) => ["getPixelRatio", "getRenderTarget", "setRenderTarget", "setScissor", "setScissorTest", "setViewport"].every((k) => typeof r?.[k] === "function");
@@ -24,25 +25,34 @@ export function newMirror(renderer) {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: tex, depthTest: false, depthWrite: false }));
   const flat = new THREE.Scene(), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   flat.add(quad);
+  let left = 0, last = "";   // frames until its picture is drawn again; the strip it was drawn for
   return {
+    /* Whether this frame draws its picture again: every MIRROR.every-th, and at once where the strip has changed or the mirror was away. */
+    due(m) { const k = `${m.rect.w},${m.rect.h}`; if (left > 0 && k === last) { left--; return false; } left = MIRROR.every - 1; last = k; return true; },
+    stale() { left = 0; },
     /* `m` = { rect: { x, y, w, h } in CSS px from the top left, from, to (the sim's frame), fov, far, fog: { near, far } }; `size` the canvas in CSS px. */
-    render(scene, m, size) {
+    render(scene, m, size, redraw = true) {   // `redraw`: due's answer
       const { rect } = m;
       if (rect.w < 1 || rect.h < 1) return;
-      const pr = renderer.getPixelRatio(), tw = Math.max(1, Math.round(rect.w * pr)), th = Math.max(1, Math.round(rect.h * pr));
+      if (redraw) this.draw(scene, m);
+      const clear = renderer.autoClear, y = size.h - rect.y - rect.h;   // three's viewport counts from the bottom
+      renderer.autoClear = false; renderer.setScissorTest(true); renderer.setScissor(rect.x, y, rect.w, rect.h); renderer.setViewport(rect.x, y, rect.w, rect.h);
+      renderer.render(flat, ortho);
+      renderer.setScissorTest(false); renderer.setViewport(0, 0, size.w, size.h); renderer.autoClear = clear;
+    },
+    /* The scene into the target. Its haze closes in a little before the mirror's own far plane, or a tower would be cut off there. */
+    draw(scene, m) {
+      const { rect } = m, pr = renderer.getPixelRatio(), tw = Math.max(1, Math.round(rect.w * pr)), th = Math.max(1, Math.round(rect.h * pr));
       if (target.width !== tw || target.height !== th) target.setSize(tw, th);
       aimMirror(cam, m, rect);
       const fog = scene.fog, fogNear = fog?.near, fogFar = fog?.far, shadows = renderer.shadowMap.autoUpdate, clear = renderer.autoClear, was = renderer.getRenderTarget();
-      if (fog && m.fog) { fog.near = m.fog.near; fog.far = m.fog.far; }
+      if (fog) { const f = m.fog ?? fog; fog.far = Math.min(f.far, m.far * 0.96); fog.near = Math.min(f.near, m.far * 0.5); }
       renderer.shadowMap.autoUpdate = false;
       renderer.setRenderTarget(target); renderer.autoClear = true; renderer.render(scene, cam);
       renderer.setRenderTarget(was);
       renderer.shadowMap.autoUpdate = shadows;
-      if (fog && m.fog) { fog.near = fogNear; fog.far = fogFar; }
-      const y = size.h - rect.y - rect.h;   // three's viewport counts from the bottom
-      renderer.autoClear = false; renderer.setScissorTest(true); renderer.setScissor(rect.x, y, rect.w, rect.h); renderer.setViewport(rect.x, y, rect.w, rect.h);
-      renderer.render(flat, ortho);
-      renderer.setScissorTest(false); renderer.setViewport(0, 0, size.w, size.h); renderer.autoClear = clear;
+      if (fog) { fog.near = fogNear; fog.far = fogFar; }
+      renderer.autoClear = clear;
     },
     camera: cam,
     /* Aim the camera for this frame's view (three/stage.js does it before the fleet and the scenery pick what is drawn, so the mirror's camera is among their eyes). */

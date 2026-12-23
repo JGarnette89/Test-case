@@ -142,6 +142,15 @@ console.log("1. the fleet draws what the cars were");
   check(bad.length === 0, `every one of the ${CAR_IDS.length} cars, stock, part and fully upgraded, whole and wrecked, is drawn as its own meshes were (${own / 3} with their own garage model; the most detailed scene ${most} triangles)${bad.length ? `: ${bad.join("; ")}` : ""}`);
 }
 
+{   /* THE MIRROR'S PICTURE (three/mirror.js): from the same frame's instances, only what is behind; the driver's own picture has them all, before and after */
+  const cam = (z) => { const c = new THREE.PerspectiveCamera(40, 1.5, 0.5, 300); c.position.set(150, 6, 0); c.lookAt(150 + z, 0, 4); c.updateMatrixWorld(true); return c; }, ahead = cam(40), behind = cam(-40), P = pair(); P.fl.fleetU = LAMPS;
+  const row = (cams, glass) => { P.fl.fleet.begin(cams, 0, 0, 0, Infinity, glass); updateActors(P.fl, traffic, 1); P.fl.fleet.end(); };
+  row([behind]); const back = fleetOf(P.fl);
+  row([ahead, behind], behind); const all = fleetOf(P.fl), F = P.fl.fleet; F.glass(true); const glass = fleetOf(P.fl), boxes = F.group.children.filter((o) => o.visible && o.castShadow && !o.geometry.attributes.fCol).length; F.glass(false); const again = fleetOf(P.fl);
+  const bodies = (l) => l.length; check(back.length > 1000 && missing(glass, all) === 0 && glass.length < 0.8 * all.length && missing(again, all) === 0 && missing(all, again) === 0 && boxes === 0, `the mirror's picture draws ${bodies(glass)} of the ${bodies(all)} triangles, none but the cars it can see, and the driver's own keeps every one`);
+  const seen = (l) => l.filter((q) => { V.set(q[0], q[1], q[2]).project(behind); return Math.abs(V.x) < 1 && Math.abs(V.y) < 1 && Math.abs(V.z) < 1; }); check(seen(back).length > 1000 && missing(seen(back), glass) === 0, `and every triangle of a car in its view (${seen(back).length})`);
+}
+
 console.log("2. a crash is the same crash");
 {
   const P = pair(); P.fl.fleetU = LAMPS;
