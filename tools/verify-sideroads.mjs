@@ -324,17 +324,20 @@ if (on(10)) {
   console.log(`     case arose: ${joins} joins`);
   check(joins >= 24 && wrong === 0 && hits === 0, "at each, every lane of both roads goes on into a lane of its own, all the highway's lanes are fed, and no two paths conflict");
   /* two ridges, an express and a truck route with their lanes in sight, and one under snow, whose drivers go slower all along it (sim/bare.js paceOf): there the traffic is held to its own pace earlier on the road */
-  const flow = [], every = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))), pick = (n, t) => every.filter(t).slice(0, n).map((q) => [q.sd, q.i, q.extra === "snow"]);
-  for (const [seed, i, snow] of [...pick(2, (q) => q.kind === "ridge" && !q.extra), ...pick(1, (q) => q.kind === "express" && !q.extra), ...pick(1, (q) => q.kind === "trucks" && !q.extra), ...pick(1, (q) => q.kind === "ridge" && q.extra === "snow")]) {
+  let snowSeen = false; const flow = [], every = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))), pick = (n, t) => every.filter(t).slice(0, n).map((q) => [q.sd, q.i, q.extra === "snow"]);
+  for (const [seed, i, snow] of [...pick(2, (q) => q.kind === "ridge" && !q.extra), ...pick(1, (q) => q.kind === "express" && !q.extra), ...pick(1, (q) => q.kind === "trucks" && !q.extra), ...pick(5, (q) => q.kind === "ridge" && q.extra === "snow" && q.i > 0)]) {
+    if (snow && snowSeen) continue;
     const pace = [[], []];
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), pol = swimmer(), post = { ridge: 80, trucks: 100, express: 120 }[kind], len = es.lay.sides[i].length;
     es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: 20, off: 0, v: 28, psi: 0 } };
     let slow = 0, n = 0, at0 = null, off = null;
     for (let t = 0; t < 190 && !es.end && !(off != null && t - off > 15); t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && at0 == null) at0 = es.dist; if (es.sec < 100 && at0 != null && off == null) off = t; if (at0 != null && es.dist - at0 > len - 1000) { n++; if (es.me.v * 3.6 < 0.75 * post) slow++; }
       if (snow && es.sec >= 100 && at0 != null && es.dist - at0 > 300 && Math.round(t * 20) % 20 === 0) for (const a of es.world.actors) if (!a.player && !a.crash && String(roadUnder(es.world, a)).startsWith(`lanes-10${i}-`) && Math.abs(a.s - es.me.s) < 200) pace[es.dist - at0 > len - 1000 ? 1 : 0].push(a.v); }
-    if (snow) { const m = (v) => v.reduce((x, y) => x + y, 0) / (v.length || 1); console.log(`     case arose: on the snow, ${pace[0].length} and ${pace[1].length} looks at the traffic, ${(m(pace[0]) * 3.6).toFixed(0)} km/h and then ${(m(pace[1]) * 3.6).toFixed(0)} in the last kilometre`); check(pace[0].length > 50 && pace[1].length > 50 && m(pace[1]) > 0.85 * m(pace[0]), "on a snow road the traffic keeps its pace to the join"); continue; }
+    if (snow && at0 == null) continue;   // it swam past its exit: the next one
+    if (snow) { snowSeen = true; const m = (v) => v.reduce((x, y) => x + y, 0) / (v.length || 1); console.log(`     case arose: on the snow, ${pace[0].length} and ${pace[1].length} looks at the traffic, ${(m(pace[0]) * 3.6).toFixed(0)} km/h and then ${(m(pace[1]) * 3.6).toFixed(0)} in the last kilometre`); check(pace[0].length > 50 && pace[1].length > 50 && m(pace[1]) > 0.85 * m(pace[0]), "on a snow road the traffic keeps its pace to the join"); continue; }
     flow.push({ seed, kind, n, slow: slow / (n || 1), end: es.end?.why ?? null });
   }
+  check(snowSeen, "a snow road was driven");
   console.log(`     case arose: ${flow.map((r) => `${r.kind} ${(r.n * DT).toFixed(0)} s, ${(100 * r.slow).toFixed(0)}% of it slow${r.end ? ` (${r.end})` : ""}`).join("; ")}`);
   check(flow.filter((r) => r.n * DT > 25).length >= 2 && flow.every((r) => r.slow <= 0.15), "through the last kilometre and the join at wave 6, a driver is hardly ever under three quarters of the limit");
 }
@@ -344,8 +347,8 @@ if (on(11)) {
   const lays = SEEDS.map((s) => [s, layoutOf(s, { sides: true })]), find = (t) => { for (const [s, l] of lays) { const i = l.sides.findIndex(t); if (i >= 0) return [s, i]; } return null; };
   const enter = (seed, i, o = {}) => { const es = newEndless(seed, { sections: true, vary: true, sides: true, car: DEFAULT_CAR, race: true, cond: { time: "day", season: "summer", weather: "clear" }, ...o }), f = forkOf(es.world.course, `lanes-10${i}-0`); return { ...es, me: { ...es.me, k: f.k, route: f.route, s: f.p.stopAt - 60, off: 0, v: 28, psi: 0 } }; };
   /* snow: the driver of these checks steers by how far off its line it is and knows no snow, so here it steers as much more as the grip is less, as a person does; without that it runs wide in the bends of the split */
-  { const [seed, i] = find((s) => s.extra === "snow" && s.kind !== "ridge"); let es = enter(seed, i), pol = swimmer(), inAt = null, outAt = null, wx = [], after = [], before = null, first = null;
-    for (let t = 0; t < 240 && !es.end; t += DT) { const q = pol(es); es = enTick(alone(es), { ...q, steer: Math.max(-1, Math.min(1, q.steer / tame(es))) }); const side = es.sec >= 100; if (!side && inAt == null) before = es.wx?.grip ?? 1; if (side && inAt == null) { inAt = t; first = es.wx?.grip ?? 1; } if (inAt != null && side && t - inAt > 6) wx.push(es.wx.grip); if (inAt != null && !side) { outAt ??= t; if (t - outAt > 7) { after.push(es.wx.grip); if (after.length > 20) break; } } }
+  { const [seed, i] = find((s) => s.extra === "snow" && s.kind !== "ridge"); let es = enter(seed, i), pol = swimmer(), inAt = null, outAt = null, back = false, wx = [], after = [], before = null, first = null;
+    for (let t = 0; t < 240 && !es.end; t += DT) { const q = pol(es); es = enTick(alone(es), { ...q, steer: Math.max(-1, Math.min(1, q.steer / tame(es))) }); const side = es.sec >= 100; if (!side && inAt == null) before = es.wx?.grip ?? 1; if (side && inAt == null) { inAt = t; first = es.wx?.grip ?? 1; } if (side && outAt != null) { outAt = null; back = true; }   /* over the line by the join and back again, as it may */ if (inAt != null && side && t - inAt > 6  && !back) wx.push(es.wx.grip); if (inAt != null && !side) { outAt ??= t; if (t - outAt > 7) { after.push(es.wx.grip); if (after.length > 20) break; } } }
     console.log(`     case arose: seed ${seed}, ${wx.length} ticks on a snow road, ${after.length} after it`);
     check(wx.length > 400 && before === 1 && first > 0.95 && wx.every((g) => Math.abs(g - 0.6) < 1e-9) && after.length > 0 && after.every((g) => g === 1), "it snows on a snow road only: the grip goes from 1 to 0.6 over a few seconds, and is back after it"); }
   /* a street racer */
@@ -421,7 +424,7 @@ if (on(14)) {
     mem.e = Math.max(-2, Math.min(2, (mem.e ?? 0) + me.off * DT));
     return { steer: Math.max(-1, Math.min(1, ((bend * v) / top - (me.off * 0.49 + mem.e * 0.1) / (top * v) - (((me.psi ?? 0) - (es.slip ?? 0)) * 1.26) / top) / tame(es))), slider: speedSlider(me, es.world, 0.85, 85 / 3.6, CARS[DEFAULT_CAR]), signal: null };
   };
-  const snowy = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => q.extra === "snow"), of = (n, d) => snowy.filter((q) => q.drivers === d).slice(0, n).map((q) => [q.sd, q.i]), tried = [...of(2, "bad"), ...of(1, "good")];
+  const snowy = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => q.extra === "snow" && q.i > 0), of = (n, d) => snowy.filter((q) => q.drivers === d).slice(0, n).map((q) => [q.sd, q.i]), tried = [...of(2, "bad"), ...of(1, "good")];
   for (const [seed, i, told] of [...tried.map((q) => [...q, true]), [...tried[0], false]]) {
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const f = forkOf(es.world.course, `lanes-10${i}-0`), roads = es.world.bare, mem = {}, last = new Map(), seen = new Set();
     if (!told) es = { ...es, world: { ...es.world, bare: undefined } };

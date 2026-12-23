@@ -34,7 +34,7 @@ export const WEATHER = Object.freeze({
   rain: Object.freeze({ grip: 0.85, brake: 0.8, haze: 0.8, pace: 0.85, gap: 1.3, trail: 0.15, water: 0, summer: 1.12, winter: 0.92 }),
   snow: Object.freeze({ grip: 0.6, brake: 0.6, haze: 0.6, pace: 0.85, gap: 1.5, trail: 0.2, water: 0, summer: 0.85, winter: 1.45 }),
   fog: Object.freeze({ grip: 1, brake: 1, haze: 0.33, pace: 1, gap: 1, trail: 0, water: 0, summer: 1.15, winter: 0.88 }),
-  heavy: Object.freeze({ grip: 0.72, brake: 0.66, haze: 0.45, pace: 0.8, gap: 1.5, trail: 0.3, water: 1, summer: 1.12, winter: 0.92 }),
+  heavy: Object.freeze({ grip: 0.72, brake: 0.66, haze: 0.55, pace: 0.8, gap: 1.5, trail: 0.3, water: 1, summer: 1.12, winter: 0.92 }),
 });
 /* A weather's name gives its row; a row itself (mixWeather, below: a change of weather part way through) is given back as it is. */
 export const weatherOf = (w) => (w && typeof w === "object" ? w : WEATHER[w] ?? WEATHER.clear);
