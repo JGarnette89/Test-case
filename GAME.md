@@ -116,6 +116,20 @@ The decision point is the end of an acceleration lane, or the point where a merg
 - **Every 30 s is a wave `[invented]`:** the shaped count (`world.target`) 30 to a cap of 60 in steps of 3 (reached at wave 11; 160, then 70, could not be held in a 700 m window `[M]`), the shaping window ahead (`world.shapeAhead`) 1500 m to 700 m, the skill dial (`world.skill`) 0 to -0.5 in steps of 0.05 (slice 19's Hard at wave 10), the trucks share (`world.trucks`) 0.1 to 0.3. All three are the world's own live fields.
 - **Findings `[M, verify-endless at cap 60, 3 December]`:** a sound gap there for a neighbouring lane 100% of seconds in wave 1, 77.6% in wave 6, 33.6% at the cap; cars within 300 m of the player 4.8, 15.2, 24.8. A sound swimmer (tools/lib/endless-drive.mjs) ended in contact on 4 of 10 seeds within ten minutes (two at wave 14, 406 and 418 s). The close-call line was retired by the planner's ruling (3 December; `[M, instrument does not measure the named quantity]`: a swimmer that takes only sound gaps cannot have more close calls), and "harder to swim through" is asserted as that gap share falling from wave 1 to wave 6 to the cap. Whether it ends a human is for Jay's playtest.
 
+## Side roads: choose your road (Jay, 9 and 23 December; a TEST BUILD, not on main)
+
+Jay: "This will allow the driver to choose their path and take a more difficult stretch of road for greater rewards. Almost like making it to a room choice in a roguelike/lite"; and of the drivers' skill, that it can be "one factor that adds or takes away from accumulation of points".
+
+Each Endless lap has two side roads, one on each straight, a different kind each (`src/game/sideroads.js`). About 1.5 km into a run the first one's exit lane opens on the right, with a green sign before it: be in that lane where the road forks and you are on the side road; stay out of it and nothing changes. About 3.2 km later it narrows to one lane and joins the highway again.
+
+- **Ridge Road**: 2 lanes, four bends, steep climbs. Points ×2.
+- **Truck Route**: 3 lanes, gentle hills, about half of it trucks. Points ×1.5.
+- **Who drives there**, drawn for each road: bad drivers add 0.5 to that, good ones take 0.25 away.
+
+It is one run: the wave goes up by one on to the road and by one off it, and the score, the chain and the distance carry on. A rival race is called off, neither won nor lost. The heights are the highway's own climbs (`sections.js` `climbZ`), steeper on the ridge and easier on the truck route.
+
+[invented, for Jay]: the two roads and their names, every number above, taking a road by its lane and not by a button, and that both roads always come back. The old exits, which end the run, are not on a lap with side roads. A road code draws a different road than it did before side roads. Checked by `tools/verify-sideroads.mjs`.
+
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
 - **Jay: "Noted that cars dont ever swerve... Look into adding this at an opportune time, would add some good visual flare and maybe even cause some pileups from a poor merge."**
