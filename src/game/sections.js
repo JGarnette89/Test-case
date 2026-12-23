@@ -40,6 +40,8 @@ export const START_SECTION = 0;
 /* WHERE THE RUN STARTS: the player is put half way along the road they start on (sim/drive.js playerOn) and rolled START_PREROLL s (endless.js), so the start road is a short one, cut by
    two plain joins that change nothing (SPLITS), from START_AT: about 1 km of the 3-lane section before the first new one [invented]. */
 export const SPLITS = [1300, 1700], START_AT = 1300;
+const START_ROAD = 240;   // m, the road a run starts on, on a lap with side roads [invented]
+export const FIRST_FRAME = START_ROAD / 2 + 210;   // m past `startAt`, where its first frame is, near enough
 /* WORK ZONES (Jay, 18 December: "some road hazards like potholes and construction zones would add some flavor to the driving experience"; 20 December: "Build construction zones"). A zone closes
    the right lane at `at` u: the lane stays open ZONE_OPEN m and tapers away as a lane drop's does (the traffic merges out of it as at a drop), and opens again at `to`, a join that adds it back
    (with OPEN_RUN m of road before the next plain join, as every add has). Through the zone the limit is ZONE_KMH, the closed lane is coned off with barrels along the open road's edge (three/world.js),
@@ -728,7 +730,8 @@ function draftSides(rand, seed, want) {   // `want`: what the seed asks for whil
   sections.unshift(sections.pop());   // the lap's first section is the one a run starts in: past the last point's join
   for (const q of [...sections, ...sides]) for (const e of ["at", "fork", "join"]) if (e === "at" ? q.at != null : q.kind && q[e] != null) q[e] = Math.round(wrap(q[e]));   // a lap on is the same place, in whole metres
   const zones = [];   // no stretch between the exits is long enough to close a lane on
-  const base = { seed, sections, interchanges: [], splits: [], startAt, hills: [], shoulders: [], zones, sides };
+  /* a run is set down halfway along the road that begins at `startAt` and rolls START_PREROLL s before its first frame (endless.js), about 210 m, so that road is cut short here: the first frame is some 330 m past `startAt`, not 660, and the first exits half a kilometre on */
+  const base = { seed, sections, interchanges: [], splits: [Math.round(startAt + START_ROAD)], startAt, hills: [], shoulders: [], zones, sides };
   const J = junctions(base).map((j) => ({ ...j, u: wrap(j.u) })).sort((a, b) => a.u - b.u);
   const LN = (u) => J.reduce((best, j) => (j.u <= u + 1e-6 && (!best || j.u >= best.u) ? j : best), null).lanes;
   /* THEIR BENDS, before the climbs, which take the longest to draw: a road whose swings do not fit its length, or its twin's, swings another way */
@@ -826,7 +829,7 @@ export function layoutOf(seed, { sides = false } = {}) {
     /* and shorter tunnels between, so one is never far off (places.js FILL): the places are drawn to allow them, and each brings its own woods */
     const spots = sides ? fillSpots(JJ, boxOf, LAP, shut, wrap(lay.sections[0].at)) : null;
     let places = placesFor(pr, lay, LAP, (q) => wind([{ ...q, kind: "forest" }]).reduce((a, w) => a + w.length, 0) / q.length, bores, spots), winds = wind(places), tunnels = tunnelsFor(pr, places, winds, JJ, boxOf, LAP, shut);
-    if (sides) { tunnels = fillTunnels(tunnels, spots, places, LAP, lay.startAt); places = woodsIn(places, tunnels, LAP); winds = wind(places); }
+    if (sides) { tunnels = fillTunnels(tunnels, spots, places, LAP, lay.startAt + FIRST_FRAME); places = woodsIn(places, tunnels, LAP); winds = wind(places); }
     lay = Object.freeze({ ...lay, places, winds, tunnels });
     sectionsLoop(lay);
     break;

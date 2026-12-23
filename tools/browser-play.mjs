@@ -45,17 +45,21 @@ const UPRIGHT = { width: 412, height: 915 }, SIDEWAYS = { width: 915, height: 41
 
 /* THE DRIVES. Each look has its own shaders and its own light, so each is driven; `keys` are the player's stored choices (Game.jsx's storage keys). */
 const NIGHT = { "yourturn.raster": true, "yourturn.dashcam": false }, SMOOTH = { "yourturn.raster": false, "yourturn.dashcam": false }, DASH = { "yourturn.raster": false, "yourturn.dashcam": true };
+const keysOf = (t) => t.split(" ").map((w) => { const [, at, k, n] = /^(\d+)([ULR])(\d+)$/.exec(w); return [+at, { U: "ArrowUp", L: "ArrowLeft", R: "ArrowRight" }[k], +n]; });
 const DRIVES = [
   { name: "night-raster-upright", size: UPRIGHT, keys: NIGHT, road: { seed: 7, time: "night", season: "summer", weather: "clear" }, menus: true },
   { name: "night-raster-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 21, time: "dusk", season: "fall", weather: "rain" } },
   { name: "smooth-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
   { name: "smooth-sideways", size: SIDEWAYS, keys: SMOOTH, road: { seed: 33, time: "day", season: "winter", weather: "snow" } },
   { name: "dashcam-sideways", size: SIDEWAYS, keys: DASH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
-  /* AN EXIT TAKEN (game/sideroads.js), so a side road is seen too: `press`, the keys as [frame, key, frames held], found by driving the same seed in Node (steering right a lane at a time, both arrows together to let the wheel come back),
-     and `see`, the pictures' frames. Where the road the seed draws or the traffic on it changes, the car may stay on the highway: it is still a drive, and the pictures say so. */
-  { name: "side-road-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 6, time: "day", season: "summer", weather: "clear" },
-    press: [[15, "ArrowUp", 12], [68, "ArrowRight", 24], [78, "ArrowLeft", 14], [230, "ArrowRight", 27], [243, "ArrowLeft", 14], [369, "ArrowRight", 23], [378, "ArrowLeft", 14]],
-    see: [[15, "1-start", "the start"], [600, "2-before", "before the exits"], [850, "3-exit", "where the roads part"], [1000, "4-on", "on the side road"], [1250, "5-along", "farther along it"], [1480, "6-far", "farther still"]] },
+  /* AN EXIT TAKEN (game/sideroads.js), so a side road is seen too, here one with its lanes under snow: `press`, the keys as frame, arrow (U, L, R) and frames held, from driving the same seed in Node with a hand that keeps the lane; and
+     `see`, the pictures' frames. Where the road the seed draws or the traffic on it changes, the car may end up elsewhere: it is still a drive, and the pictures say so. */
+  { name: "side-road-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 17, time: "day", season: "summer", weather: "clear" },
+    press: keysOf("15U12 60R4 66R1 72R2 78R2 84R1 90R2 96R1 102R1 108R1 150L1 162L1 168L1 174L1 180L1 186L1 192L1 198L1 204L1 210L1 216L1 228L1 234L1 246L1 252L1 264L1 276L1 282R3 288R2 294R2 300R1 306R2 312R1 318R1 324R1 366L1 372L1 378L1 384L1 390L1 396L1 402L1 408L1 414L1 420L1 426L1 438L1 444L1 456L1 462L1 474L1 486L1 498L1 510L1 630R1 654R1 678R1 708R1 876R1 882R1 888R2 894R2 900R3 906R3 912R3 918R4 924R3 930R4 936R3 942R4 948R3 954R4 960R3 966R4 972R3 978R4 984R3 990R4 996R3 1002R3 1008R2 1014R3 1020R1 1026R2 1032R1 1038R1 1044R1 1050R1 1056R1 1062R1 1266R1"),
+    see: [[15, "1-start", "the start"], [500, "2-before", "before the exits"], [790, "3-exit", "where the roads part"], [900, "4-on", "on the side road"], [1080, "5-along", "farther along it"], [1280, "6-far", "farther still"]] },
+  /* A TUNNEL (game/places.js), by night, a few seconds into this seed's run */
+  { name: "tunnel-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 74, time: "night", season: "summer", weather: "clear" },
+    press: keysOf("15U12"), see: [[15, "1-start", "the start"], [140, "2-mouth", "the way in"], [330, "3-inside", "inside"], [450, "4-out", "the way out"], [640, "5-after", "after it"]] },
 ];
 
 /* Put in the page before its own code: the clock, the frames, and what is drawn in each. */
@@ -215,7 +219,8 @@ async function drive(d, { page, bad, res, shoot }) {
   await page.keyboard.down("ArrowUp"); await frames(page, S(14)); await page.keyboard.up("ArrowUp"); await see("5-later", "flat out for 14 seconds");
   }
   const [from, drawn] = await page.evaluate(() => [window.__play.start, window.__play.drawn]), run = drawn.filter(([f]) => f > from + 5);
-  res.draws = median(run.map((x) => x[1])); res.tris = median(run.map((x) => x[2])); res.frames = run.length;
+  const pairs2 = run.map((x, i) => (i ? [(x[1] + run[i - 1][1]) / 2, (x[2] + run[i - 1][2]) / 2] : x.slice(1)));   // two frames together: the mirror is drawn every other one
+  res.draws = Math.round(median(pairs2.map((x) => x[0]))); res.tris = Math.round(median(pairs2.map((x) => x[1]))); res.frames = run.length;
   if (apart(pics[0].grey, pics[1].grey) < MIN_APART && apart(pics[1].grey, pics[2].grey) < MIN_APART) bad.push("the picture does not change as the car drives");
   res.pictures = pics.map((p) => ({ shades: p.shades, spread: p.spread })); res.moved = pics.slice(1).map((p, i) => +apart(p.grey, pics[i].grey).toFixed(1));
 

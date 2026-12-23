@@ -24,7 +24,7 @@
 // check-input: ../src/game/HighwayRun.js
 // check-input: ../src/game/Game.jsx
 import { readFileSync } from "node:fs";
-import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, LAP } from "../src/game/sections.js";
+import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, uOf, LAP } from "../src/game/sections.js";
 import { cardOf, cardRect, payOf, roadLooks, exitsAhead, buryLines } from "../src/game/sideroads.js";
 import { newEndless, enTick, endlessMap, sideCard, bareOf } from "../src/game/endless.js";
 import { raceOff, newRaceState } from "../src/game/race.js";
@@ -144,7 +144,7 @@ if (on(3) || on(4)) {
 if (on(5)) {
   console.log("5. THE TRAFFIC");
   let near = [], seenOn = {}, trucks = {}, ticks = 0, leaving = 0;
-  const drawn = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => !q.extra), four = [...drawn.filter((q) => q.kind === "ridge").slice(0, 2), ...drawn.filter((q) => q.kind === "trucks").slice(0, 2)].map((q) => [q.sd, q.i]);
+  const drawn = SEEDS.flatMap((sd) => layoutOf(sd, { sides: true }).sides.map((q, i) => ({ sd, i, ...q }))).filter((q) => !q.extra), four = [...drawn.filter((q) => q.kind === "ridge").slice(0, 4), ...drawn.filter((q) => q.kind === "trucks").slice(0, 4)].map((q) => [q.sd, q.i]);
   for (const [seed, i] of four) {
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR });
     const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), seen = new Set();
@@ -158,10 +158,10 @@ if (on(5)) {
     }
   }
   const mean = (v) => (v?.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
-  console.log(`     case arose: ${ticks} ticks through four forks at wave 6`);
+  console.log(`     case arose: ${ticks} ticks through ${four.length} forks at wave 6`);
   check(near.length === 0, `no traffic car crashes${near.length ? `: ${near.join("; ")}` : ""}`);
   check(mean(seenOn.ridge) >= 12 && mean(seenOn.trucks) >= 15, `both roads are busy (${mean(seenOn.ridge).toFixed(0)} cars on the ridge, ${mean(seenOn.trucks).toFixed(0)} on the truck route)`);
-  /* REVISED 23 December (the highway's own right lanes lead off): trucks keep right, so any side road now gets the trucks that were in those lanes, and it was twice the ridge's share; the truck route still has half again as many, and more than a quarter (0.4 until the roads came closer: more of what is on a short one came with it from the highway) */
+  /* REVISED 23 December (the highway's own right lanes lead off): trucks keep right, so any side road now gets the trucks that were in those lanes, and it was twice the ridge's share; the truck route still has half again as many, and more than a quarter (four forks of each since, for with two the share swung from 25% to 46% [M]; 0.4 until the roads came closer: more of what is on a short one came with it from the highway) */
   check(mean(trucks.trucks) > 1.5 * mean(trucks.ridge) && mean(trucks.trucks) > 0.3, `the truck route has the trucks (${(100 * mean(trucks.trucks)).toFixed(0)}% against ${(100 * mean(trucks.ridge)).toFixed(0)}%)`);
 }
 
@@ -343,6 +343,9 @@ if (on(11)) {
   { const ends = SEEDS.slice(0, 6).map((sd) => { let es = newEndless(sd, { sections: true, vary: true, sides: true, car: DEFAULT_CAR }), pol = swimmer({ follow: false }), side = false, past = false; for (let t = 0; t < 90 && !es.end && !past; t += DT) { es = enTick(alone(es), pol(es)); side ||= es.sec >= 100; past = es.sec === es.lay.sections.findIndex((q) => q.fork === 1); } return { side, past }; });
     console.log(`     case arose: ${ends.filter((e) => e.past).length} of ${ends.length} drives got past the first exits`);
     check(ends.every((e) => e.past && !e.side), "a run starts in a lane that stays on the highway, so whoever changes nothing is still on it past the first exits"); }
+  /* how far on the first exits are from where the run's first frame stands, not from the road it is set down on: that road was 890 m long once, and the first exits came 230 m into a run (23 December) */
+  { const far = SEEDS.map((sd) => { const es = newEndless(sd, { sections: true, vary: true, sides: true, pace: true, car: DEFAULT_CAR }), p = driverPose(es.me, es.world.course), u = uOf(p.x, p.y); return Math.min(...es.lay.sides.map((s) => s.fork - u).filter((d) => d > 0)); });
+    check(Math.min(...far) > 450 && Math.max(...far) < 1000, `the first exits come ${Math.min(...far).toFixed(0)} to ${Math.max(...far).toFixed(0)} m into a run`); }
   /* again */
   { const [sd, si] = find((s, i) => i === 1 && s.kind === "express"); let es = { ...alone(enter(sd, 1)), taken: null }; const l = es.lay, kind = l.sides[1].kind, seen = [];
     const pol = swimmer({ follow: false }); let on1 = false;
