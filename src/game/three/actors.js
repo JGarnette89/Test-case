@@ -286,11 +286,12 @@ function stepDebris(A, t) {
     if (wl > 1e-3) { QQ.setFromAxisAngle(AX.copy(p.w).divideScalar(wl), wl * dt); o.quaternion.premultiply(QQ); }
     o.updateMatrixWorld(true);
     boundsOf(o, BOX);
-    const low = BOX.min.y - A.group.matrixWorld.elements[13] - p.floor;
+    const G = A.groundAt, floor = G ? G(o.position.x, o.position.z, false) : p.floor, low = BOX.min.y - A.group.matrixWorld.elements[13] - floor;   // on a hill the road under it is not where it was thrown from
     if (low < 0) {
       o.position.y -= low;
-      if (p.v.y < -1.5) { p.v.y = -p.v.y * DAMAGE.bounce; p.w.multiplyScalar(0.6); }
-      else p.v.y = Math.max(0, p.v.y);
+      const fall = G ? Math.min(0, (G(o.position.x + p.v.x * dt, o.position.z + p.v.z * dt, false) - floor) / dt) : 0;   // how fast the road falls away ahead of it: it bounces off the road and slides down it, not off a level floor (which had it skip down a hill)
+      if (p.v.y - fall < -1.5) { p.v.y = fall - (p.v.y - fall) * DAMAGE.bounce; p.w.multiplyScalar(0.6); }
+      else p.v.y = Math.max(fall, p.v.y);
       const sp = Math.hypot(p.v.x, p.v.z), slow = Math.max(0, sp - DAMAGE.scrub * dt);
       if (sp > 0) { p.v.x *= slow / sp; p.v.z *= slow / sp; }
       p.w.multiplyScalar(Math.exp(-4 * dt));
@@ -481,8 +482,8 @@ export function updateActors(A, actors, t, limit = actors.length) {
     e.unseen = 0;
     const r = e.root;
     r.visible = true;
-    /* ON THE HILLS (Jay, 18 December; A.groundAt is three/world.js world.groundAt where the land is not flat): a car pitches with the road under it, nose to tail, and a wreck sliding
-       off its lane rides the land (sim/wreck.js keeps the height it crashed at). Where the land is flat, exactly as before. */
+    /* ON THE HILLS (Jay, 18 December; A.groundAt is three/world.js world.standAt where the land is not flat): a car pitches with the road under it, nose to tail, and a wreck sliding
+       off its lane rides the road, and past its edge the land (sim/wreck.js keeps the height it crashed at). Where the land is flat, exactly as before. */
     const G = A.groundAt, hd = (a.heading * Math.PI) / 180;
     const at = wrecked && A.held ? A.held(a.x, a.y, hd, a.length ?? CAR.length, a.width ?? CAR.width) ?? a : a;   // a wreck sliding off stops at the wall along the road, where there is one (three/site.js held)
     r.position.set(at.x, G && wrecked ? G(at.x, at.y) : (a.z ?? 0), at.y);

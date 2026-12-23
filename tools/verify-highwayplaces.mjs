@@ -174,7 +174,7 @@ if (on(8)) {
       const p = lapAt(u, lay), R = S.edge(u); if (shareOf(placeAt(lay.places, u, LAP), "city") > 0.9) city++;
       for (let o = -5.4 - 3; o <= R + 3; o += 0.8) {
         const x = p.x - Math.sin(p.h) * o, y = p.y + Math.cos(p.h) * o; if (S.ramp(x, y) < 3) continue;
-        const q = W.held(x, y, p.h + 1.2, 4.5, 1.9), at = q ?? { x, y }, g = W.groundAt(at.x, at.y) - heightAt(uOf(at.x, at.y, lay), lay); n++;
+        const q = W.held(x, y, p.h + 1.2, 4.5, 1.9), at = q ?? { x, y }, g = W.standAt(at.x, at.y, true) - heightAt(uOf(at.x, at.y, lay), lay); n++;
         if (o > -5.4 && o < R) { low = Math.min(low, g); high = Math.max(high, g); } else over = Math.min(over, g);
         if (q) { held++; const d = Math.sin(1.2) * 2.25 + Math.cos(1.2) * 0.95, k = -(q.x - p.x) * Math.sin(p.h) + (q.y - p.y) * Math.cos(p.h); if (k > 0) through = Math.max(through, k + d - S.solid(u)); }
       }
