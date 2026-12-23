@@ -120,7 +120,7 @@ The decision point is the end of an acceleration lane, or the point where a merg
 
 Jay: "This will allow the driver to choose their path and take a more difficult stretch of road for greater rewards. Almost like making it to a room choice in a roguelike/lite"; and of the drivers' skill, that it can be "one factor that adds or takes away from accumulation of points".
 
-Each Endless lap has two side roads, one on each straight, a different kind each (`src/game/sideroads.js`). About 1.5 km into a run the first one's exit lane opens on the right, with a green sign before it: be in that lane where the road forks and you are on the side road; stay out of it and nothing changes. About 3.2 km later it narrows to one lane and joins the highway again.
+Each Endless lap has two side roads, one on each straight, a different kind each (`src/game/sideroads.js`). About 1.5 km into a run the first one's exit lane opens on the right, with a green sign before it: be in that lane where the road forks and you are on the side road; stay out of it and nothing changes. About 3.2 km later its lanes come alongside the highway and carry on as new lanes of it: nobody merges, so nothing backs up, and moving over early is fine (Jay, 23 December, of the first build, which narrowed to one lane: he was stopped for moving over too soon, and stuck in a jam the game marked down as too slow).
 
 - **Ridge Road**: 2 lanes, four bends, steep climbs. Points ×2.
 - **Truck Route**: 3 lanes, gentle hills, about half of it trucks. Points ×1.5.
@@ -128,7 +128,7 @@ Each Endless lap has two side roads, one on each straight, a different kind each
 
 It is one run: the wave goes up by one on to the road and by one off it, and the score, the chain and the distance carry on. A rival race is called off, neither won nor lost. The heights are the highway's own climbs (`sections.js` `climbZ`), steeper on the ridge and easier on the truck route.
 
-[invented, for Jay]: the two roads and their names, every number above, taking a road by its lane and not by a button, and that both roads always come back. The old exits, which end the run, are not on a lap with side roads. A road code draws a different road than it did before side roads. Checked by `tools/verify-sideroads.mjs`.
+[invented, for Jay]: the two roads and their names, every number above, taking a road by its lane and not by a button, that both roads always come back, and that the highway narrows beside them and is wide again after they join. The old exits, which end the run, are not on a lap with side roads. A road code draws a different road than it did before side roads. Checked by `tools/verify-sideroads.mjs`.
 
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 

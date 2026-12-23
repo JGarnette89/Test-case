@@ -273,7 +273,7 @@ if (on(10)) {
   const bad = runs.filter((r) => r.end || r.slow < 0.97 || isSideRoad(r.on));
   check(bad.length === 0, `now none slows or ends, and each is on the highway (slowest keeps ${(100 * Math.min(...runs.map((r) => r.slow))).toFixed(0)}% of its speed)${bad.length ? `: ${bad.slice(0, 3).map((r) => `seed ${r.seed} side ${r.i} at ${r.d} m ${r.end ?? r.slow.toFixed(2)}`).join("; ")}` : ""}`);
   console.log(`     case arose: ${early.reduce((n, r) => n + r.over, 0)} ticks over the line before or in the join`);
-  check(early.every((r) => r.over > 20 && r.unseen <= 0.3), `and over the line it is on the highway to the other drivers, not only from the join on (at most ${Math.max(...early.map((r) => r.unseen)).toFixed(1)} s late)`);
+  check(early.reduce((n, r) => n + r.over, 0) > 500 && early.every((r) => r.unseen <= 0.3), `and over the line it is on the highway to the other drivers, not only from the join on (at most ${Math.max(...early.map((r) => r.unseen)).toFixed(1)} s late)`);
   let joins = 0, wrong = 0, hits = 0;
   for (const s of SEEDS.slice(0, 8)) {
     const g = graphOf(loadMap(endlessMap(0.1, { sections: true, lay: layoutOf(s, { sides: true }) })));
