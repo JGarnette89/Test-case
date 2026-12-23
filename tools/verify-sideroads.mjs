@@ -59,7 +59,7 @@ const want = process.argv.slice(2).filter((a) => /^\d+$/.test(a)).map(Number);
 const on = (n) => want.length === 0 || want.includes(n);
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);   // [instrument]
-const PAY = { ridge: 2, trucks: 1.5, express: 1.5 }, EXTRA = { snow: 0.5, racers: 0.5, deep: 1, rain: 0.25, heavy: 0.5 }, AGAIN = 0.25, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay + (EXTRA[s.extra] ?? 0), LANES = { ridge: 2, trucks: 3, express: 2 };   // [restated: sideroads.js KINDS, DRIVERS]
+const PAY = { ridge: 2, trucks: 1.5, express: 1.5, wide: 1.5 }, EXTRA = { snow: 0.5, racers: 0.5, deep: 1, rain: 0.25, heavy: 0.5, fast: 0.5 }, AGAIN = 0.25, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay + (EXTRA[s.extra] ?? 0), LANES = { ridge: 2, trucks: 3, express: 2, wide: 4 };   // [restated: sideroads.js KINDS, DRIVERS]
 const EARLY = 1000, APART = [1900, 4000];   // m: how soon a run meets its first fork, and how far apart the points where roads leave are, all the way round [Jay, 23 December: "They should be recurring throughout the run, whether the user takes the ramp or not"; the coordinator's target, every 2 to 3 km and none over about 4]
 const isSideRoad = (id) => /^lanes-1\d\d-/.test(String(id));
 const roadUnder = (w, a) => { const L = w.course.at[a.k ?? 0]?.layout, p = L?.paths?.[a.route]; return p ? String(L.legs[a.s > p.clearAt ? p.to : p.from]?.road) : ""; };
@@ -389,11 +389,11 @@ if (on(12)) {
 if (on(13)) {
   console.log("13. THE NAMES");
   /* what each word promises [restated: sideroads.js WORDS], held against the road as drawn */
-  const steepest = (s) => s.up, HAS = [[/^(Blizzard|Whiteout|Frozen|Icy) /, (s) => s.extra === "snow"], [/^(Racer|Rival|Outlaw|Showdown) /, (s) => s.extra === "racers"], [/^(Deep Snow|Snowdrift|Buried|Snowed In) /, (s) => s.extra === "deep"], [/^(Rainy|Wet|Drizzle) /, (s) => s.extra === "rain"], [/^(Downpour|Stormy|Flooded) /, (s) => s.extra === "heavy"], [/^(Steep|Sheer|Towering) /, (s) => s.kind === "ridge" && steepest(s) >= 0.073], [/^(Winding|Twisty|Crooked) /, (s) => s.kind === "ridge" && steepest(s) < 0.077], [/^(Rolling|Hilly) /, (s) => s.kind !== "ridge" && steepest(s) >= 0.053], [/^(Heavy|Loaded|Big Rig) /, (s) => s.kind === "trucks"], [/^(Fast|Open|Full Speed) /, (s) => s.kind === "express"],
-    [/ (Ridge|Summit|Peak) /, (s) => s.kind === "ridge"], [/ (Truck|Freight|Cargo) /, (s) => s.kind === "trucks"], [/ (Express|Freeway) /, (s) => s.kind === "express"], [/ (Chaos|Gamble|Mayhem|Scramble)$/, (s) => s.drivers === "bad"], [/ (Drive|Cruise|Stroll)$/, (s) => s.drivers === "good"]];
+  const steepest = (s) => s.up, HAS = [[/^(Blizzard|Whiteout|Frozen|Icy) /, (s) => s.extra === "snow"], [/^(Racer|Rival|Outlaw|Showdown) /, (s) => s.extra === "racers"], [/^(Deep Snow|Snowdrift|Buried|Snowed In) /, (s) => s.extra === "deep"], [/^(Rainy|Wet|Drizzle) /, (s) => s.extra === "rain"], [/^(Downpour|Stormy|Flooded) /, (s) => s.extra === "heavy"], [/^(Rushing|Flying|Hurried) /, (s) => s.extra === "fast"], [/^(Steep|Sheer|Towering) /, (s) => s.kind === "ridge" && steepest(s) >= 0.073], [/^(Winding|Twisty|Crooked) /, (s) => s.kind === "ridge" && steepest(s) < 0.077], [/^(Rolling|Hilly) /, (s) => s.kind !== "ridge" && steepest(s) >= 0.053], [/^(Heavy|Loaded|Big Rig) /, (s) => s.kind === "trucks"], [/^(Fast|Open|Full Speed) /, (s) => s.kind === "express" || s.kind === "wide"],
+    [/ (Ridge|Summit|Peak) /, (s) => s.kind === "ridge"], [/ (Truck|Freight|Cargo) /, (s) => s.kind === "trucks"], [/ (Express|Freeway) /, (s) => s.kind === "express"], [/ (Speedway|Strip) /, (s) => s.kind === "wide"], [/ (Chaos|Gamble|Mayhem|Scramble)$/, (s) => s.drivers === "bad"], [/ (Drive|Cruise|Stroll)$/, (s) => s.drivers === "good"]];
   const lays = SEEDS.map((s) => layoutOf(s, { sides: true })), all = lays.flatMap((l) => { const m = sectionsLoop(l); return l.sides.map((s, i) => { const P = m.roads.find((r) => r.id === `lanes-10${i}-0`).points, at = [0]; for (let k = 1; k < P.length; k++) at.push(at[k - 1] + Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y)); return { ...s, up: Math.max(...P.slice(6).map((p, k) => Math.abs(p.z - P[k].z) / (at[k + 6] - at[k]))) }; }); }), seen = HAS.map(() => 0);
   let wrong = "";
-  for (const s of all) { let n = 0; HAS.forEach(([re, is], i) => { if (re.test(s.name)) { n++; seen[i]++; if (!is(s)) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; } }); if (n !== 3 || (s.extra === "snow") !== HAS[0][0].test(s.name) || (s.extra === "racers") !== HAS[1][0].test(s.name) || ["snow", "racers", "deep", "rain", "heavy"].some((x, i) => i > 1 && (s.extra === x) !== HAS[i][0].test(s.name))) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; }
+  for (const s of all) { let n = 0; HAS.forEach(([re, is], i) => { if (re.test(s.name)) { n++; seen[i]++; if (!is(s)) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; } }); if (n !== 3 || (s.extra === "snow") !== HAS[0][0].test(s.name) || (s.extra === "racers") !== HAS[1][0].test(s.name) || ["snow", "racers", "deep", "rain", "heavy", "fast"].some((x, i) => i > 1 && (s.extra === x) !== HAS[i][0].test(s.name))) wrong = `${s.name}: ${s.kind}, ${s.drivers}, ${s.extra}`; }
   console.log(`     case arose: ${all.length} roads, ${new Set(all.map((s) => s.name)).size} names, like ${lays[0].sides.map((s) => s.name).join(", ")}; the least used kind of word ${Math.min(...seen)} times`);
   check(!wrong && Math.min(...seen) > 0, `every name says what is on its road: what stands out, the kind, who drives there${wrong ? ` (${wrong})` : ""}`);
   check(all.every((s) => s.name.length <= 21) && lays.every((l) => new Set(l.sides.map((s) => s.name)).size === l.sides.length), "short enough to read (21 letters at most), and no two of a lap the same");
@@ -602,6 +602,31 @@ if (on(18)) {
   const mean = v.reduce((a, b) => a + b, 0) / (v.length || 1);
   console.log(`     case arose: ${v.length} looks at the traffic on three deep snow roads, ${out} cars seen to leave one`);
   check(v.length > 200 && mean > 38 && still < 0.03 * v.length && crash.length === 0, `the traffic gets through at ${mean.toFixed(0)} km/h on average, standing still ${(100 * still / (v.length || 1)).toFixed(1)}% of the time, and nobody crashes${crash.length ? `: ${crash.slice(0, 3).join("; ")}` : ""}`);
+}
+
+if (on(19)) {
+  console.log("19. THE WIDE ROAD (Jay, 23 December: \"Can the off ramp ever lead to a 4+ lane option? We could have a high speed drivers modifier added here\")");
+  const lays = SEEDS.map((sd) => layoutOf(sd, { sides: true })), all = lays.flatMap((l, n) => l.sides.map((q, i) => ({ sd: SEEDS[n], i, ...q }))), wide = all.filter((q) => q.kind === "wide");
+  console.log(`     case arose: ${wide.length} wide roads on ${lays.length} laps, ${["fast", "racers", "snow", "deep", "rain", "heavy"].map((x) => `${wide.filter((q) => q.extra === x).length} ${x}`).join(", ")}`);
+  check(lays.every((l) => l.sides.some((q) => q.kind === "wide")) && wide.every((q) => q.exits === 1) && all.every((q) => q.extra !== "fast" || q.kind === "wide") && wide.some((q) => q.extra === "fast") && wide.some((q) => q.extra === "racers"), "every lap has one, always an exit of its own, and fast drivers are only there");
+  const m = sectionsLoop(lays[0]), k = lays[0].sides.findIndex((q) => q.kind === "wide"), R = m.roads.find((r) => r.id === `lanes-10${k}-0`);
+  check(R.lanes === 4 && R.speed === 130, "it has four lanes and a limit of 130 km/h");
+  const drive = ({ sd, i }) => {
+    let es = newEndless(sd, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR, cond: { time: "day", season: "summer", weather: "clear" } }); const f = forkOf(es.world.course, `lanes-10${i}-0`), pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: 125 / 3.6 }, aimOfTop: 1 }), seen = new Set(), v = [], lanes = new Set(), crash = []; let back = null, off = 0;
+    es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: Math.max(20, f.p.stopAt - 150), off: 0, v: 30, psi: 0 } };
+    for (let t = 0; t < 90 && !es.end && back == null; t += DT) {
+      es = enTick(es, pol(es)); const w = es.world; if (es.sec >= 100) off = t; if (es.sec < 100 && v.length > 50 && t - off > 1) back = es.world.weather?.pace ?? 1;
+      for (const c of w.crashes ?? []) { const id = `${c.a}|${c.b}`; if (!seen.has(id) && !/player/.test(id)) crash.push(`seed ${sd} ${t.toFixed(0)} s ${id}`); seen.add(id); }
+      if (Math.round(t * 20) % 20 || es.sec < 100 || t < 12) continue;
+      for (const a of w.actors) if (!a.player && !a.crash && roadUnder(w, a) === `lanes-10${i}-0`) { v.push(a.v * 3.6); const L = w.course.at[a.k].layout, p = L.paths[a.route]; lanes.add(L.legs[a.s > p.clearAt ? p.to : p.from].lane); }
+    }
+    return { v: v.reduce((a, b) => a + b, 0) / (v.length || 1), n: v.length, lanes: lanes.size, crash, end: es.end?.why ?? null, back };
+  };
+  const calm = wide.filter((q) => !q.extra).slice(0, 2).map(drive), fast = wide.filter((q) => q.extra === "fast").slice(0, 2).map(drive), mean = (xs) => xs.reduce((a, r) => a + r.v * r.n, 0) / xs.reduce((a, r) => a + r.n, 0);
+  console.log(`     case arose: ${[...calm, ...fast].reduce((a, r) => a + r.n, 0)} looks at the traffic on four of them: ${mean(calm).toFixed(0)} km/h, and ${mean(fast).toFixed(0)} with fast drivers`);
+  check([...calm, ...fast].every((r) => r.n > 60 && r.lanes === 4 && !r.crash.length), `traffic drives in all four lanes and nobody crashes${[...calm, ...fast].flatMap((r) => r.crash).slice(0, 2).join("; ")}`);
+  check(mean(calm) > 85 && mean(fast) > mean(calm) + 10, "it is a fast road, and faster still with fast drivers");
+  check(fast.some((r) => r.back != null) && [...calm, ...fast].every((r) => r.back == null || r.back === 1), "and the highway's traffic is its own again after it");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

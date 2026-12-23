@@ -45,7 +45,7 @@ import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
 import { raceTick, newRaceState, raceOff, raceSoon, RACE } from "./race.js";
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC, LAP, uOf } from "./sections.js";
-import { KINDS, SIDE_BASE, isSnowy, weatherOn, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
+import { KINDS, TEMPO, SIDE_BASE, isSnowy, weatherOn, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -311,10 +311,13 @@ const asWreck = (me, world) => {
 /* THE WEATHER THIS TICK, where the run's weather changes (newEndless `sky`, conditions.js skyPlan): the mix of the two through a change (conditions.js mixWeather), kept on the run as `wx` for the car's grip
    and braking (carIn); the traffic's speed and gaps (world.weather, as newEndless sets it); with the low camera, new traffic placed beyond the farther of the two weathers' haze (lowcam.js lowSightFor), so
    no car appears where either haze is thin; and `cond.weather` the one of the two that is the more (skyAt `now`), for whatever reads one weather. Without `sky`, the run as it was. */
+/* AND FAST DRIVERS (sideroads.js TEMPO), on the wide road that has them: `tempo`, on top of whatever the weather makes of the traffic's speed and gaps. */
+const paced = (world, W, fast) => { const { weather: _, ...rest } = world, pace = W.pace * (fast ? TEMPO.pace : 1), gap = W.gap * (fast ? TEMPO.gap : 1); return pace !== 1 || gap !== 1 ? { ...rest, weather: { pace, gap } } : rest; };
 export function skyTick(es) {
-  if (!es.sky) return es;
+  const fast = !!es.lay?.sides && sideOf(es.sec, es.lay)?.extra === "fast";
+  if (!es.sky) return fast || es.tempo ? { ...es, tempo: fast, world: paced(es.world, weatherOf(es.cond?.weather), fast) } : es;
   const k = skyAt(es.sky, es.world.t - es.t0), W = k.f >= 1 ? weatherOf(k.to) : mixWeather(k.from, k.to, k.f);
-  const { weather: _, ...rest } = es.world, world = W.pace !== 1 || W.gap !== 1 ? { ...rest, weather: { pace: W.pace, gap: W.gap } } : rest;
+  const world = paced(es.world, W, fast);
   if (es.lowSight && es.car) { const sight = Math.max(lowSightFor(es.car, k.from, es.spec), lowSightFor(es.car, k.to, es.spec)); world.shapeSight = sight; world.shapeBehind = behindFor(sight); }
   return { ...es, world, wx: W, cond: k.now === es.cond?.weather ? es.cond : { ...es.cond, weather: k.now } };
 }

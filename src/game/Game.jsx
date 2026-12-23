@@ -37,7 +37,6 @@ import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, REGIONS, REGION, BODY_IDS, DE
 import { OWNED_KEY, FREE_IDS, carsOf, cleanOwned, ownedFromOld, owns, buyCar } from "./garage.js";
 import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
 import { PARTS_KEY, PARTS, PART, GRADE_NAMES, FAMILY_WORDS, emptyParts, cleanParts, upgradesOf, migrate, partsFor, ownedOf, whereIs, fittedIn, fit, takeOff, buyPart, PART_SLOTS, TIRE_SLOT } from "./parts.js";
-import { layoutOf } from "./sections.js";
 import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires, onTires, comparingTires } from "./tires.js";
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
@@ -882,17 +881,18 @@ export function DriveCompare({ onDrive }) {
   );
 }
 
-/* THE COMPARISON OF THE TIRES (tires.js, ?compare=tires): the same car and road on each set. The road is dry, its first exits a snow road and a deep snow one. For testing only. */
-let tireRoad = null;
-export function tireRoadOf() {
-  for (let seed = 1; !tireRoad && seed < 500; seed++) { const [a, b] = layoutOf(seed, { sides: true }).sides; if (a.exits === 2 && [a.extra, b.extra].sort().join() === "deep,snow" && a.kind !== "ridge" && b.kind !== "ridge") tireRoad = roadOf({ seed, time: "day", season: "winter", weather: "clear" }); }
-  return tireRoad;
-}
+/* THE COMPARISON OF THE TIRES (tires.js, ?compare=tires): the same car and roads on each set, dry to begin with, their first exits the two snows or the two rains. For testing only. */
+export const TIRE_ROADS = [["Snow", roadOf({ seed: 107, time: "day", season: "winter", weather: "clear" })], ["Rain", roadOf({ seed: 89, time: "day", season: "summer", weather: "clear" })]];   // tools/verify-tires.mjs holds them to it
 export function TireCompare({ car, onDrive }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={S.sub}>Compare the tires on your {CARS[car].name}. Same road every time: dry, and then the first exits are a snow road and a deep snow one.</div>
-      {TIRE_IDS.map((t) => <button key={t} data-compare={t} style={{ ...S.btn, minHeight: 48, fontSize: 15 }} onClick={() => onDrive(t, tireRoadOf())}>{TIRES[t].name}</button>)}
+      <div style={S.sub}>Compare the tires on your {CARS[car].name}. Both roads start dry. The first exits are snow and deep snow on one, rain and heavy rain on the other.</div>
+      {TIRE_IDS.map((t) => (
+        <div key={t} data-compare={t} style={{ display: "flex", alignItems: "center", gap: 6, textAlign: "left" }}>
+          <span style={{ flex: 1, fontSize: 15, fontWeight: 700, color: TEXT }}>{TIRES[t].name}</span>
+          {TIRE_ROADS.map(([name, r]) => <button key={name} style={{ ...S.btn, minHeight: 44, padding: "0 12px", fontSize: 14 }} onClick={() => onDrive(t, r)}>{name}</button>)}
+        </div>
+      ))}
     </div>
   );
 }

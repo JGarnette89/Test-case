@@ -76,6 +76,8 @@ if (on(4)) {
   const kept = P.cleanParts(JSON.parse(JSON.stringify(moved))), bad = P.cleanParts({ owned: [{ uid: 1, part: "turbo" }], fitted: { wagon: { tires: 1 } }, next: 2 });
   check(JSON.stringify(kept) === JSON.stringify(moved) && !bad.fitted.wagon, "a saved set is read back as it was, and nothing else can sit where the tires go");
   const src = readFileSync("src/game/Game.jsx", "utf8");
+  const roads = [...src.matchAll(/\["(Snow|Rain)", roadOf\(\{ seed: (\d+)/g)].filter((m) => src.lastIndexOf("TIRE_ROADS", m.index) > src.lastIndexOf("COMPARE_ROADS", m.index)).map((m) => [m[1], layoutOf(+m[2], { sides: true }).sides.slice(0, 2).map((q) => q.extra).sort().join()]);
+  check(roads.length === 2 && roads[0][1] === "deep,snow" && roads[1][1] === "heavy,rain", `the comparison's roads have the exits it says (${roads.map((r) => r.join(": ")).join("; ")})`);
   check(/<TireRack id=\{id\}/.test(src) && /PART_SLOTS\.map\(\(slot\)/.test(src), "the garage shows the three sets, and the shop sells the two");
 }
 if (on(5)) {

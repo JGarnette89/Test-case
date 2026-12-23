@@ -27,7 +27,11 @@ export const KINDS = Object.freeze({
   /* two lanes, wide bends, and the fastest limit in the game: points need the pace of it (pace.js) */
   express: Object.freeze({ id: "express", name: "EXPRESS ROAD", say: "2 lanes, fast", lanes: 2, kmh: 120, pay: 1.5, trucks: 0.05, busy: 1, bend: 860, swing: [230, 360], turns: 2, climb: { grade: [0.025, 0.045], steady: [200, 420] } }),
   trucks: Object.freeze({ id: "trucks", name: "TRUCK ROUTE", say: "3 lanes, trucks", lanes: 3, kmh: 100, pay: 1.5, trucks: 0.5, busy: 1.3, bend: 620, swing: [230, 360], turns: 2, climb: { grade: [0.02, 0.035], steady: [260, 520] } }),
+  /* WIDE: four lanes and the fastest limit there is (Jay, 23 December: "Can the off ramp ever lead to a 4+ lane option? We could have a high speed drivers modifier added here, among others that make sense in a wider highway"). It takes four of the
+     highway's lanes, so it is always an exit of its own, never one of a pair, and at least one a lap (sections.js draftSides) */
+  wide: Object.freeze({ id: "wide", name: "SPEEDWAY", say: "4 lanes, very fast", lanes: 4, kmh: 130, pay: 1.5, trucks: 0.08, busy: 1.1, bend: 1020, swing: [230, 360], turns: 2, climb: { grade: [0.025, 0.045], steady: [200, 420] } }),
 });
+export const PAIR_KINDS = Object.freeze(["ridge", "express", "trucks"]);   // the kinds an exit of a pair can be
 /* WHO DRIVES THERE (Jay, 23 December: "I'm interested to see how modifying [the drivers' skill ratings] could change the player experience dynamically ... This is in line with the player making destination choices at the
    interchanges, maybe it can be one factor that adds or takes away from accumulation of points"). Each side road also draws its drivers: `skill` is the sim's own dial (sim/skill.js, -1 to 1) while the player is on it, in
    place of the wave's, and `pay` is added to what the road pays. */
@@ -42,12 +46,15 @@ export const EXTRAS = Object.freeze({
   snow: Object.freeze({ id: "snow", say: "lanes under snow", pay: 0.5 }),
   racers: Object.freeze({ id: "racers", say: "street racer", pay: 0.5, not: Object.freeze(["ridge"]) }),
   deep: Object.freeze({ id: "deep", say: "deep snow", pay: 1 }),
+  /* `fast`: on the wide road, drivers in a hurry (Jay: "a high speed drivers modifier"): the traffic there wants TEMPO.pace times its speed and keeps TEMPO.gap of its room */
+  fast: Object.freeze({ id: "fast", say: "fast drivers", pay: 0.5, only: Object.freeze(["wide"]) }),
   rain: Object.freeze({ id: "rain", say: "rain", pay: 0.25 }),
   heavy: Object.freeze({ id: "heavy", say: "heavy rain", pay: 0.5 }),
 });
 /* The weather a side road has of its own (conditions.js), whatever the highway's: the two snows, or the two rains (Jay, 23 December: "Same idea, we should have rain and heavy rain"); null where it has the highway's. */
 export const weatherOn = (s) => (isSnowy(s) ? "snow" : s?.extra === "rain" || s?.extra === "heavy" ? s.extra : null);
 /* Under snow, deep or not. */
+export const TEMPO = Object.freeze({ pace: 1.2, gap: 0.8 });   // [invented, for Jay]
 export const isSnowy = (s) => s?.extra === "snow" || s?.extra === "deep";
 export const EXTRA_CHANCE = 0.7;   // of a side road having one
 /* TAKING THE SAME KIND AGAIN (Jay, the same message: "pushing the user to specialize even?"): each time in a run you take a kind of road you have taken before, it pays AGAIN more than the last time, up to AGAIN_MOST more. */
@@ -73,10 +80,10 @@ export const NAME_MOST = 21, STEEP = 0.075, ROLLING = 0.055;
 export const WORDS = Object.freeze({
   snow: ["Blizzard", "Whiteout", "Frozen", "Icy"], deep: ["Deep Snow", "Snowdrift", "Buried", "Snowed In"], rain: ["Rainy", "Wet", "Drizzle"], heavy: ["Downpour", "Stormy", "Flooded"], racers: ["Racer", "Rival", "Outlaw", "Showdown"],
   steep: ["Steep", "Sheer", "Towering"], winding: ["Winding", "Twisty", "Crooked"], rolling: ["Rolling", "Hilly"], laden: ["Heavy", "Loaded", "Big Rig"], fast: ["Fast", "Open", "Full Speed"],
-  ridge: ["Ridge", "Summit", "Peak"], trucks: ["Truck", "Freight", "Cargo"], express: ["Express", "Freeway"],
+  ridge: ["Ridge", "Summit", "Peak"], trucks: ["Truck", "Freight", "Cargo"], express: ["Express", "Freeway"], wide: ["Speedway", "Strip"], hurried: ["Rushing", "Flying", "Hurried"],
   bad: ["Chaos", "Gamble", "Mayhem", "Scramble"], good: ["Drive", "Cruise", "Stroll"],
 });
-export const standsOut = (s) => { const g = s.steep ?? 0; return s.extra ?? (s.kind === "ridge" ? (g >= STEEP ? "steep" : "winding") : g >= ROLLING ? "rolling" : s.kind === "trucks" ? "laden" : "fast"); };
+export const standsOut = (s) => { const g = s.steep ?? 0; return s.extra === "fast" ? "hurried" : s.extra ?? (s.kind === "ridge" ? (g >= STEEP ? "steep" : "winding") : g >= ROLLING ? "rolling" : s.kind === "trucks" ? "laden" : "fast"); };
 export function nameSides(sides, rand) {
   const used = new Set();
   return sides.map((s) => {
@@ -167,7 +174,7 @@ const TURN = 620;   // m along the highway for each turn of a side road, about: 
 export function drawSide(rand, kind, fork, join, place = "single") {
   const K = KINDS[kind], [lo, hi] = PLACE[place].swing, turns = Math.max(1, Math.min(K.turns, Math.round((join - fork) / TURN) - 1));
   const out = rand() < 0.5, ys = Array.from({ length: turns }, (_, i) => { const far = (i % 2 === 0) === out, mid = (lo + hi) / 2; return Math.round(far ? mid + (0.55 + 0.45 * rand()) * (hi - mid) : lo + 0.45 * rand() * (mid - lo)); });
-  const drivers = DRIVER_IDS[Math.floor(rand() * DRIVER_IDS.length)], can = Object.values(EXTRAS).filter((e) => !e.not?.includes(kind)), x = rand(), y = rand();
+  const drivers = DRIVER_IDS[Math.floor(rand() * DRIVER_IDS.length)], can = Object.values(EXTRAS).filter((e) => !e.not?.includes(kind) && (!e.only || e.only.includes(kind))), x = rand(), y = rand();
   return { kind, drivers, ...(x < EXTRA_CHANCE ? { extra: can[Math.floor(y * can.length)].id } : {}), fork, join, ys };
 }
 /* Whether the outer road, plan `b` from `fb` m along the loop, keeps clear of the inner one, plan `a` from `fa`: APART m between their left edges and more than the inner one's width, wherever both have left the loop. */
