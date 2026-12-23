@@ -41,7 +41,8 @@ import { stopDistance, T_REACT } from "./lowcam.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
 import { pointsText, multText } from "./chain.js";
 import { ghostKeyOf, GHOST_ON_KEY, unpackGhost } from "./runghost.js";
-import { roadFromCode, roadFromSearch, roadOfRun, condOfRoad, dailyRoad, isDaily, keepRoadGhost, roadGhostKeyOf, roadWords, ROAD_GHOSTS_KEY } from "./seedrace.js";
+import { driveLabel, driveFeel, COMPARE, comparing } from "./drivetrain.js";
+import { roadOf, roadFromCode, roadFromSearch, roadOfRun, condOfRoad, dailyRoad, isDaily, keepRoadGhost, roadGhostKeyOf, roadWords, ROAD_GHOSTS_KEY } from "./seedrace.js";
 import { copyText } from "../copy.js";
 import { UNLOCKS_KEY, cleanUnlocks, emptyUnlocks, isOpen, openTierOf, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, MARKS, TEST_S, TEST_MULT, TRUCK_STARS, testWaveOf } from "./unlocks.js";
 import { LIMIT, sceneArgs, toDecision, press, setTarget, stopNow, roundTick, verdictOf, clearOfBox, release, signalTap, TIME_CAP } from "./round.js";
@@ -759,6 +760,12 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, onFit, onTakeO
           </div>
         ))}
       </div>
+      {driveLabel(base) && (
+        <div data-drive={base.drive} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "8px 10px", borderRadius: 8, background: "rgba(255,255,255,0.06)", textAlign: "left" }}>
+          <span style={{ fontSize: 15, fontWeight: 700, color: TEXT }}>{driveLabel(base)}</span>
+          <span style={{ fontSize: 12, color: DIM }}>{driveFeel(base)}</span>
+        </div>
+      )}
       {upgradable(id) && SLOTS.map((slot) => {
         const n = u[slot], g = gainOf(id, slot), now = fittedIn(parts, id, slot), mine = partsFor(id, slot).filter((p) => ownedOf(parts, p.id).length > 0), fitting = partsFor(id, slot).length;
         return (
@@ -827,7 +834,24 @@ export function PartsShop({ parts = emptyParts(), credits = 0, owned = null, all
   );
 }
 
+/* THE COMPARISON OF THE DRIVETRAINS (drivetrain.js COMPARE, ?compare=drives): one car of each kind on one road, stock, so the only thing that changes between two runs is the car. For testing only. */
+const COMPARE_ROADS = [["Dry", roadOf({ seed: 20261222, time: "day", season: "summer", weather: "clear" })], ["Snow", roadOf({ seed: 20261222, time: "day", season: "winter", weather: "snow" })]];
+export function DriveCompare({ onDrive }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={S.sub}>Compare the drivetrains. Same road every time.</div>
+      {COMPARE.map(({ id, words }) => (
+        <div key={id} data-compare={id} style={{ display: "flex", alignItems: "center", gap: 6, textAlign: "left" }}>
+          <span style={{ flex: 1, display: "flex", flexDirection: "column", lineHeight: 1.25 }}><span style={{ fontSize: 15, fontWeight: 700, color: TEXT }}>{CARS[id].name}</span><span style={{ fontSize: 11, color: DIM }}>{words}</span></span>
+          {COMPARE_ROADS.map(([name, r]) => <button key={name} style={{ ...S.btn, minHeight: 44, padding: "0 12px", fontSize: 14 }} onClick={() => onDrive(id, r)}>{name}</button>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Game() {
+  const compare = typeof location !== "undefined" && comparing(location.search);
   const canvasRef = useRef(null);
   const frozen = useRef(null);                      // the frozen round the loop starts from
   const [phase, setPhase] = useState("title");      // title | learnmenu | carchoice | showcase | shop | building | round | result | replay | summary | endresult
@@ -1129,6 +1153,7 @@ export default function Game() {
         <div style={S.card}>
           <div style={S.big}>{GAME_NAME}</div>
           {road && <div style={S.hint}>Road {road.code} is ready to race{isDaily(road) ? " (today's daily road)" : ""}. Pick a car in Endless.</div>}
+          {compare && <DriveCompare onDrive={(id, r) => playEndless(id, r)} />}
           <button style={S.btn} onClick={() => { setRegion(null); setPhase("carchoice"); }}><InfinityIcon size={18} /> Endless</button>
           <div style={S.dim}>Swim through the traffic until you crash. Endless is not graded as driving.</div>
           <div style={S.row} role="group" aria-label="Look">
@@ -1191,6 +1216,7 @@ export default function Game() {
             {upgradable(car) && hasCar(car) && <button style={S.btnGhost} onClick={() => showcase(car)}><Wrench size={18} /> Garage</button>}
             <button style={S.btn} onClick={() => playEndless(car)}><RotateCcw size={18} /> {endRes.test && !endRes.test.passed ? `Drive the ${CARS[car].name}` : road ? "Same road" : "Again"}</button>
           </div>
+          {compare && <DriveCompare onDrive={(id, r) => playEndless(id, r)} />}
           {/* SEED RACES (seedrace.js): race this road again with its ghost, send it to a friend, or go back to a new road every run. */}
           {!endRes.test && endRes.road && (<>
             <div style={S.dim}>Road {endRes.road.code}{isDaily(endRes.road) ? " (today's daily road)" : ""} · {roadWords(endRes.road)}{endRes.roadBest != null ? ` · your best here ${pointsText(endRes.roadBest)}` : ""}</div>

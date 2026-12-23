@@ -16,6 +16,7 @@
    ===================================================================== */
 import { resistance, T_MAX } from "../sim/player.js";
 import { weatherOf } from "./conditions.js";
+import { driveOf } from "./drivetrain.js";
 
 const KMH = 3.6, V100 = 100 / KMH;
 /* The tiers: the drag (slice 25's), the base braking and grip (m/s^2), and a colour family of three shades (speed, braking, handling) [invented, for Jay].
@@ -76,7 +77,7 @@ export const REGION = Object.freeze(Object.fromEntries(REGIONS.map((r) => [r.id,
 export const BODY_IDS = Object.freeze(["hatch", "fastback", "wingedhatch", "gt", "longtail", "wagon", "estate", "bigbrake", "midengine", "airbrake", "citycar", "sportsedan", "widebody", "roadster", "aero"]);
 /* Each car's own paint [invented, for Jay]: the class's shades where they were, a colour of its own for the nine new cars, so no two cars on one body share a look. */
 const PAINT = { stingray: "#c9302c", cobra: "#2f5fb3", hellcat: "#3a3d42", quattro: "#d8d2c4", countach: "#e8c21a", mclarenf1: "#ff7a1a", miata: "#cf2b2b", rx7: "#e9e9e6", supra: "#f08a24" };
-const SPEC = ROWS.map(([id, region, lead, name, kind, tier, stated, topKmh, brake, grip, layout, engine, body, price]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, region, regionName: REGION[region].name, voice: REGION[region].voice, name, kind, layout, engine, body, price, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: PAINT[id] ?? TIERS[tier].paint[LEADS.indexOf(lead)] }));
+const SPEC = ROWS.map(([id, region, lead, name, kind, tier, stated, topKmh, brake, grip, layout, engine, body, price]) => ({ id, tier, tierId: TIERS[tier].id, tierName: TIERS[tier].name, lead, region, regionName: REGION[region].name, voice: REGION[region].voice, name, kind, layout, drive: driveOf(id), engine, body, price, stated, topKmh, drag: TIERS[tier].drag, brake, grip, colour: PAINT[id] ?? TIERS[tier].paint[LEADS.indexOf(lead)] }));
 
 /* The drive per unit mass at speed v, m/s^2. */
 export const driveAt = (A0, P, v) => Math.min(A0, P / Math.max(v, 1e-6));
