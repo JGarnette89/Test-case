@@ -332,9 +332,9 @@ export function stepPlayerOn(me, input, geom, dt) {
   const handsOff = Math.abs(input.steer) > ASSIST_DEAD || moving ? 0 : (me.handsOff ?? Infinity) + dt;
   /* ON A SHOULDER (drive.js roadEdges: paved road past where the lanes end, either side), with the car's centre past the lanes' edge, the assist holds the shoulder's middle, not the lane's: a hand
      off the wheel there does not walk the car back into the traffic it is passing. Where the shoulder narrows the middle comes in with it, and where it ends it is the lane's edge. With no shoulder
-     `aim` is 0 and the assist is as it was. */
+     `aim` is 0 and the assist is as it was. OPT-IN `input.aim`, m: what it holds instead (a track in the snow, endless.js snowSteer). */
   const e = geom.edges;
-  const aim = e?.laneRight != null && e.right > e.laneRight && me.off > e.laneRight ? (e.laneRight + e.right) / 2
+  const aim = input.aim != null ? input.aim : e?.laneRight != null && e.right > e.laneRight && me.off > e.laneRight ? (e.laneRight + e.right) / 2
     : e?.laneLeft != null && e.left < e.laneLeft && me.off < e.laneLeft ? (e.laneLeft + e.left) / 2 : 0;
   const assist = inBox || lost ? 0 : assistSteer(me, input, kappa, input.assist ?? 0, handsOff, aim);
   const wheel = input.steer + assist + (input.pull ?? 0);   // a damaged car pulls to one side (DAMAGE)
