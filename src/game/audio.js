@@ -65,11 +65,23 @@ export function playHorn(c, dest, horn, at = c.currentTime) {
   setTimeout(() => { try { out.disconnect(); } catch { /* gone already */ } }, (end - c.currentTime + 0.3) * 1000);
 }
 
-/* A run's sound for `car` (cars.js). `frame(state)` once a drawn frame: { v (m/s), throttle (0 to 1), honkAt (the player's last honk, sim time, or null), paused, ended, dt (s, the frame's) }. */
+/* A run's sound for `car` (cars.js). `frame(state)` once a drawn frame: { v (m/s), throttle (0 to 1), honkAt (the player's last honk, sim time, or null), paused, ended, dt (s, the frame's), inside (0 to 1, a tunnel) }. */
 export function carSound(car) {
   const voice = voiceOf(car);
   const speeds = voice ? gearSpeeds(voice, car.top) : null;
   let eng = newEngine(), g = null, lastHonk, lastBump, dead = false, gone = false, pausedNow = false;
+  /* INSIDE A TUNNEL (game/places.js tunnelsFor; `inside` 0 to 1 in frame's state): the car's sound comes back off the walls, by two short echoes fed round and dulled, and a low boom under it [invented, for Jay]. Built the first time
+     one is met. */
+  const tunnel = (c, k) => {
+    if (!g.wet) {
+      if (!(k > 0)) return;
+      const wet = c.createGain(), low = c.createBiquadFilter(), boom = c.createGain(); wet.gain.value = 0; wet.connect(c.destination);
+      for (const [s, fb, hz] of [[0.043, 0.5, 2600], [0.071, 0.56, 1700]]) { const d = c.createDelay(0.2), lp = c.createBiquadFilter(), f = c.createGain(); d.delayTime.value = s; lp.type = "lowpass"; lp.frequency.value = hz; f.gain.value = fb; g.master.connect(d); d.connect(lp); lp.connect(f); f.connect(d); lp.connect(wet); }
+      low.type = "lowpass"; low.frequency.value = 170; low.Q.value = 2.2; boom.gain.value = 0.7; g.master.connect(low); low.connect(boom); boom.connect(wet);
+      g.wet = wet;
+    }
+    g.wet.gain.setTargetAtTime(0.55 * k, c.currentTime, 0.06);
+  };
   const r = {
     level() { if (g) g.master.gain.setTargetAtTime(muted || pausedNow ? 0 : 1, g.c.currentTime, 0.04); },
     toggleMute() { return setMuted(!muted); },
@@ -83,6 +95,7 @@ export function carSound(car) {
       const c = audioContext(false);
       if (!c || c.state !== "running") return;
       if (!g) build(c);
+      tunnel(c, clamp(s.inside ?? 0));
       const now = c.currentTime, dt = clamp(s.dt ?? 0, 0, 0.1);
       if (!!s.paused !== pausedNow) { pausedNow = !!s.paused; r.level(); }
       if (honked && !s.paused && !s.ended && voice) playHorn(c, g.master, voice.horn);
@@ -128,7 +141,7 @@ export function carSound(car) {
       if (!g) return;
       const { c, master } = g;
       master.gain.setTargetAtTime(0, c.currentTime, 0.05);
-      setTimeout(() => { for (const n of g.loops) { try { n.stop(); } catch { /* gone already */ } } try { master.disconnect(); } catch { /* gone already */ } }, 400);
+      setTimeout(() => { for (const n of g.loops) { try { n.stop(); } catch { /* gone already */ } } for (const n of [master, g.wet]) { try { n?.disconnect(); } catch { /* gone already */ } } }, 400);
     },
   };
   /* A POTHOLE'S THUMP (potholes.js): a short low knock, a burst of noise through a low pass with a falling tone under it [invented, for Jay]. */

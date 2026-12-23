@@ -97,7 +97,7 @@ if (on(2)) {
   console.log("2. A RUN OPENS ON A CLIMB");
   const es = newEndless(3, { car: "hatch", sections: true, vary: true }), p = es.world.course.at[es.me.k].layout.paths[es.me.route];
   let i = 1; while (i < p.at.length - 1 && p.at[i] < es.me.s) i++;
-  const u0 = uOf(p.pts[i].x, p.pts[i].y);
+  const u0 = uOf(p.pts[i].x, p.pts[i].y, es.lay);
   check(Math.abs(u0 - START_U) < 60, `a run's car is put at about u ${START_U} (${u0.toFixed(0)})`);
   const far = SEEDS.map((s) => { const lay = layoutOf(s); for (let d = 0; d < 6000; d += 10) if (gradeAtU(u0 + d, lay) >= STEEP) return d; return Infinity; });
   const firstUp = SEEDS.map((s) => { const lay = layoutOf(s); for (let d = 100; d < 400; d += 10) if (gradeAtU(u0 + d, lay) < 0 && d > 250) return false; return true; }).filter(Boolean).length;
@@ -140,7 +140,7 @@ if (on(5)) {
         const a = p.pts[i - 1], b = p.pts[i], d = p.at[i] - p.at[i - 1];
         n++;
         const g = Math.abs((b.z ?? 0) - (a.z ?? 0)) - 0.09 * d; if (g > steep) { steep = g; steepAt = `seed ${s}, ${id}`; }
-        if (!ramp) { const e = Math.abs(((a.z ?? 0) + (b.z ?? 0)) / 2 - heightAt(uOf((a.x + b.x) / 2, (a.y + b.y) / 2), lay)); if (e > off) { off = e; offAt = `seed ${s}, ${id} at ${p.at[i].toFixed(0)} m`; } }
+        if (!ramp) { const e = Math.abs(((a.z ?? 0) + (b.z ?? 0)) / 2 - heightAt(uOf((a.x + b.x) / 2, (a.y + b.y) / 2, lay), lay)); if (e > off) { off = e; offAt = `seed ${s}, ${id} at ${p.at[i].toFixed(0)} m`; } }
       }
     }
   }
@@ -189,7 +189,7 @@ if (on(6)) {
   let under = 0, over = 0, n = 0, slopes = 0;
   sites.forEach((q, i) => {
     G.getMatrixAt(i, m); const g = Math.hypot(q.gx, q.gy); if (g > 0.03) slopes++; if (g < 1e-6) return;
-    for (const d of [-7, 7]) { v.set((q.gx / g) * d, 0, (q.gy / g) * d).applyMatrix4(m); const gap = v.y - heightAt(uOf(v.x, v.z), layoutOf(2)); under = Math.min(under, gap); over = Math.max(over, gap); n++; }
+    for (const d of [-7, 7]) { v.set((q.gx / g) * d, 0, (q.gy / g) * d).applyMatrix4(m); const gap = v.y - heightAt(uOf(v.x, v.z, layoutOf(2)), layoutOf(2)); under = Math.min(under, gap); over = Math.max(over, gap); n++; }
   });
   console.log(`     case arose: ${sites.length} street lamps, ${slopes} on a grade of 3% or more; ${n} points of their pools`);
   check(slopes > 100 && under >= -0.001 && over < 0.4, `a lamp's pool of light lies on the road up and down a hill (${under.toFixed(2)} to ${over.toFixed(2)} m over it)`);
@@ -282,7 +282,7 @@ if (on(10)) {
   const { readFileSync } = await import("node:fs"), RAD = Math.PI / 180, DT = 0.05, SIT = 0.05;   // m a wreck or a part may be off the road's height [instrument: the road is drawn straight between points up to 10 m apart]
   let pts = 0, worstLand = 0, worst = 0, over = 0, at = "", slides = 0, moved = 0, rose = 0, off = 0, parts = 0, partOff = 0, partFar = 0, partAt = "", offAt = "";
   for (const seed of [2, 5]) {
-    const lay = layoutOf(seed), ld = loadMap(endlessMap(0.12, { sections: true, lay })), W = buildWorld({ roads: ld.roads.map((road) => ({ road })), ground: groundFor(ld), junctions: [] }), z = (x, y) => heightAt(uOf(x, y), lay);
+    const lay = layoutOf(seed), ld = loadMap(endlessMap(0.12, { sections: true, lay })), W = buildWorld({ roads: ld.roads.map((road) => ({ road })), ground: groundFor(ld), junctions: [] }), z = (x, y) => heightAt(uOf(x, y, lay), lay);
     for (const r of ld.roads) if (/^lanes-/.test(r.id)) for (let i = 0; i + 1 < r.pts.length; i++) for (const f of [0.02, 0.5, 0.98]) for (const m of [0, 0.5]) {
       const P = (k) => ({ x: r.left[k].x + (r.right[k].x - r.left[k].x) * f, y: r.left[k].y + (r.right[k].y - r.left[k].y) * f }), a = P(i), b = P(i + 1), x = a.x + (b.x - a.x) * m, y = a.y + (b.y - a.y) * m, d = z(x, y) - W.standAt(x, y);
       pts++; over = Math.max(over, -d); if (d > worst) { worst = d; at = `seed ${seed} ${r.id} ${r.at[i].toFixed(0)} m`; } worstLand = Math.max(worstLand, z(x, y) - W.groundAt(x, y));
@@ -290,7 +290,7 @@ if (on(10)) {
     /* real slides (sim/wreck.js) from the steepest climbs and descents and the brows, at the fastest the game's cars go, with a part thrown up off each */
     const where = [...Array(Math.floor(LAP / 50)).keys()].map((i) => i * 50).map((u) => ({ u, g: gradeAtU(u, lay), bend: Math.abs(gradeAtU(u + 40, lay) - gradeAtU(u - 40, lay)) })), pick = [...[...where].sort((a, b) => b.g - a.g).slice(0, 12), ...[...where].sort((a, b) => a.g - b.g).slice(0, 12), ...[...where].sort((a, b) => b.bend - a.bend).slice(0, 12)];
     for (const { u } of pick) {
-      let best = null; for (const r of ld.roads) if (/^lanes-/.test(r.id)) r.pts.forEach((q, i) => { const d = Math.abs(uOf(q.x, q.y) - u); if (i + 1 < r.pts.length && (!best || d < best.d)) best = { d, q, n: r.pts[i + 1] }; });
+      let best = null; for (const r of ld.roads) if (/^lanes-/.test(r.id)) r.pts.forEach((q, i) => { const d = Math.abs(uOf(q.x, q.y, lay) - u); if (i + 1 < r.pts.length && (!best || d < best.d)) best = { d, q, n: r.pts[i + 1] }; });
       const h = Math.atan2(best.n.y - best.q.y, best.n.x - best.q.x), v = 105, vx = v * Math.cos(h), vy = v * Math.sin(h);
       let sl = startSlide({ x: best.q.x, y: best.q.y, z: best.q.z, rot: h / RAD, length: 4.5, width: 1.8 }, { x: best.q.x, y: best.q.y, vx, vy }, { x: best.q.x + 4 * Math.cos(h), y: best.q.y + 4 * Math.sin(h), vx: vx * 0.3, vy: vy * 0.3 });
       const A = newActors(new THREE.Group()), box = new THREE.Mesh(new THREE.BoxGeometry(1, 0.2, 0.5)); A.groundAt = W.standAt; A.debrisT = 0; box.position.set(sl.x, sl.z + 1, sl.y); A.group.add(box);

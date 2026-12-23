@@ -10,6 +10,7 @@ export const LAMP_EVERY = 45;   // m between lamps along a road [invented]
 export const LAMP_H = 6.2;      // m, the head's height [invented]
 const LAMP_OUT = 1.8;           // m beyond the road's edge the pole stands [invented]
 const POOL_LIFT = 0.09;         // m over the road: clear of a hollow's curve across the pool, 0.04 m [D: POOL_R squared over twice sections.js SAG_R]
+const MAST_POOL = 0.26, DIM = new THREE.Color();   // a high mast's pool, as a share of a street lamp's brightness [invented]
 const POOL_R = 8;               // m, the pool of light's radius on the road [invented]
 
 /* Where the lamps stand: along each ribbon's edge, alternating sides, the pole a little outside the edge. */
@@ -35,8 +36,9 @@ export function lampSites(roads) {
   return out;
 }
 
-export function buildLamps(sc) {
-  const sites = lampSites(sc.roads ?? []), group = new THREE.Group();
+/* `given`: the lamps of a lap with places (three/places.js `lamps`), which stand on poles of their own already: each { x, y, z (the road's height), h (the head's over it), r (its pool's radius), px (where the pool lies), mast }. */
+export function buildLamps(sc, given = null) {
+  const sites = given ? given.map((s) => ({ ...s, own: true })) : lampSites(sc.roads ?? []), group = new THREE.Group();
   group.userData.kind = "lamps";
   const pole = new THREE.CylinderGeometry(0.08, 0.12, LAMP_H, 8); pole.translate(0, LAMP_H / 2, 0);
   const head = new THREE.BoxGeometry(0.9, 0.14, 0.34), pool = new THREE.PlaneGeometry(POOL_R * 2, POOL_R * 2); pool.rotateX(-Math.PI / 2);
@@ -47,22 +49,31 @@ export function buildLamps(sc) {
   const P = new THREE.InstancedMesh(pole, poleM, sites.length), H = new THREE.InstancedMesh(head, headM, sites.length), G = new THREE.InstancedMesh(pool, poolM, sites.length);
   const m = new THREE.Matrix4();
   sites.forEach((s, i) => {
+    if (s.own) {
+      const k = s.r / POOL_R, w = s.mast ? 3.2 : 1.1;
+      m.makeScale(0, 0, 0); P.setMatrixAt(i, m);
+      m.makeScale(w, s.mast ? 2.4 : 1, w * (s.mast ? 2.6 : 1)).setPosition(s.x, s.z + s.h, s.y); H.setMatrixAt(i, m);
+      m.set(k, 0, 0, s.px.x, s.gx * k, 1, s.gy * k, s.pz + POOL_LIFT, 0, 0, k, s.px.y, 0, 0, 0, 1); G.setMatrixAt(i, m);
+      return;
+    }
     m.makeTranslation(s.x, s.z, s.y); P.setMatrixAt(i, m);
     m.makeTranslation(s.x, s.z + LAMP_H, s.y); H.setMatrixAt(i, m);
     /* the pool lies on the road's own slope (seen drawn, 23 December): laid level, half of it was under the road on a climb and it ended in a straight edge across the lanes */
     m.set(1, 0, 0, s.x, s.gx, 1, s.gy, s.z + POOL_LIFT, 0, 0, 1, s.y, 0, 0, 0, 1); G.setMatrixAt(i, m);
   });
+  if (given) sites.forEach((s, i) => G.setColorAt(i, DIM.setScalar(s.mast ? MAST_POOL : 1)));   // a high mast's light falls from three times as high, wide and thin
   for (const o of [P, H, G]) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; group.add(o); }
   group.userData.count = sites.length;
   /* Only the lamps within `r` m of (x, y), for a camera that sees no farther (scenery.js); null, all of them. A highway's lap has hundreds, and each was drawn every frame. */
-  const all = [P, H, G].map((o) => o.instanceMatrix.array.slice());
+  const all = [P, H, G].map((o) => o.instanceMatrix.array.slice()), dims = G.instanceColor?.array.slice();
   group.userData.near = (x, y, r) => {
     let n = 0;
     sites.forEach((s, i) => {
       if (x != null && Math.hypot(s.x - x, s.y - y) > r) return;
-      [P, H, G].forEach((o, k) => o.instanceMatrix.array.set(all[k].subarray(i * 16, i * 16 + 16), n * 16)); n++;
+      [P, H, G].forEach((o, k) => o.instanceMatrix.array.set(all[k].subarray(i * 16, i * 16 + 16), n * 16)); if (dims) G.instanceColor.array.set(dims.subarray(i * 3, i * 3 + 3), n * 3); n++;
     });
     for (const o of [P, H, G]) { o.count = n; o.visible = n > 0; o.instanceMatrix.needsUpdate = true; }
+    if (dims) G.instanceColor.needsUpdate = true;
     return n;
   };
   return group;

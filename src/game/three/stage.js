@@ -21,7 +21,8 @@ import { newCockpit } from "./cockpit.js";
 import { newTrails } from "../nightraster/trails.js";
 import { dressWorld, undress } from "../nightraster/dress.js";
 import { newFarCars } from "../nightraster/far.js";
-import { OVERCAST } from "../nightraster/palette.js";
+import { OVERCAST, timeLook } from "../nightraster/palette.js";
+import { newPlaceLife } from "./placelife.js";
 import { lookKey } from "../conditions.js";
 
 export function hasWebGL() {
@@ -47,6 +48,10 @@ export const GROUND_TINT = { spring: 0xe6ffd6, summer: 0xffffff, fall: 0xe0a060,
 export const SNOW_GROUND = 0xe6ecf3;
 export const GREY_SKY = { day: 0x9aa3ae, dusk: 0x55485e, night: 0x0d1018 };
 export const DIM_SUN = 0.6, WET_ROAD = { color: 0x8a8d95, roughness: 0.35 };
+/* THE FAR HORIZON'S COLOURS in the smooth look (horizon.js) at each time, and in winter, and how much of it rain, snow and fog hide [invented]. */
+const FAR_COLOURS = { day: { far: "#8fafcf", near: "#6d8aa9", window: null, red: null }, dusk: { far: "#735a7c", near: "#4d3f60", window: "#ffcf7a", red: "#ff3b30" }, night: { far: "#111a30", near: "#0b1020", window: "#e9b45c", red: "#ff3b30" } };
+const farColours = (time, season) => (season === "winter" && time === "day" ? { ...FAR_COLOURS.day, far: "#b4c8dc", near: "#93a9bf" } : FAR_COLOURS[time]);
+const veilOf = (o) => Math.min(1, o * 1.25);
 const SHADOW_REACH = 70;   // m about the point the camera looks at [instrument: the frame is a few tens of metres across at the game's zoom]
 
 /* The road wet `wet` of the way (0 dry, as built; 1 WET_ROAD), its own colour and roughness kept the first time. */
@@ -90,8 +95,11 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   scene.add(sun, sun.target);
   let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
+  let life = null;   // what moves in the places (placelife.js), where the lap has them
   let dash = null, cockpit = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
-  const sunAt = L0.at.clone();
+  let veil = 0;   // how much of the far horizon the weather hides
+  const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
+  let sunI = L0.sunI;
   const size = { w: 0, h: 0 };
   const api = {
     renderer, scene, camera,
@@ -109,9 +117,9 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       key = cond ? lookKey({ ...cond, time }) : time;
       if (actors) actors.time = time;
       const L = LOOKS[time], o = cond ? OVERCAST[cond.weather] ?? 0 : 0;
-      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background);
+      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o);
       hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGround); hemi.intensity = L.hemi;
-      sun.color.set(L.sun); sun.intensity = L.sunI * (1 - DIM_SUN * o); sunAt.copy(L.at);
+      sun.color.set(L.sun); sunI = sun.intensity = L.sunI * (1 - DIM_SUN * o); sunAt.copy(L.at);
       renderer.toneMappingExposure = L.exposure;
       if (world && cond) {
         const M = world.materials ?? {};
@@ -120,7 +128,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       }
       if (world) {
         world.group.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.emissiveMap) { m.userData.emi0 ??= m.emissiveIntensity; m.emissiveIntensity = L.windows ? m.userData.emi0 : 0; } });
-        if (time !== "day" && !lamps && scn) { lamps = buildLamps(scn); world.group.add(lamps); }
+        world.places && life?.setLook({ time, season: cond?.season ?? "summer", windows: L.windows, key, horizon: farColours(time, cond?.season) });
+        if (time !== "day" && !lamps && scn) { lamps = buildLamps(scn, world.places?.lamps); world.group.add(lamps); }
         if (lamps) lamps.visible = time !== "day";
         scenery?.settle(lamps);
       }
@@ -134,6 +143,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       scene.add(world.group);
       actors?.fleet?.dispose(); scenery = null; points = null;
       if (lean) scenery = newScenery(world);
+      life?.dispose(); life = world.places ? newPlaceLife(scene, Object.assign(world.places, { tintLand: world.tintLand })) : null;
       actors = newActors(scene); actors.time = time;
       if (lean) useFleet(actors);
       beams = newBeams(scene);
@@ -144,8 +154,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
     setWeather(k) {
       if (!k || !cond) return;
       const L = LOOKS[time], mix = (a, b) => a + (b - a) * k.f, o = mix(OVERCAST[k.from] ?? 0, OVERCAST[k.to] ?? 0), wet = mix(k.from === "rain" ? 1 : 0, k.to === "rain" ? 1 : 0);
-      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background);
-      sun.intensity = L.sunI * (1 - DIM_SUN * o);
+      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o);
+      sunI = sun.intensity = L.sunI * (1 - DIM_SUN * o);
       const A = world?.materials?.asphalt;
       if (A) wetRoad(A, wet);
     },
@@ -180,19 +190,24 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const e = (low ? lowCamera : camera).matrixWorld.elements;
       const eyes = [low ? lowCamera : camera, ...(p.eyes ?? [])];   // `p.eyes`: any other camera this frame's scene will be drawn through (a mirror), so what only it sees is there too
       scenery?.show(low ? eyes : null, sun.target.position);
+      const place = low && life ? life.update(eyes, low.fogFar, p.t, scene.background, veil, !(nr && raster.ok)) : null;   // the woods, the other carriageway's cars, the turbines, the horizon
+      {   /* INSIDE A TUNNEL the cars are lit by its lamps, brighter under each: by day the hill's shadow has taken the sun already, and at dusk and by night, when nothing built casts one, the sun or the moon is put out */
+        const L = LOOKS[time], k = place?.lit ?? 0;
+        if (k > 0 || hemi.userData.in) { hemi.intensity = L.hemi + (0.75 + 1.1 * (place?.lamp ?? 0) - L.hemi) * k; hemi.color.set(L.hemiSky).lerp(LAMPLIGHT, k); hemi.groundColor.set(L.hemiGround).lerp(LAMPLIGHT, k * 0.5); sun.intensity = time === "day" ? sunI : sunI * (1 - k); hemi.userData.in = k > 0; }
+      }
       actors.fleet?.begin(eyes, c.x, c.z ?? 0, c.y, SHADOW_REACH / Math.max(0.2, sunAt.y) + 10);
-      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null;
+      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null;
       updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);
       if (lean) packBeams(beams);
       if (lean) points ??= pointsIn(scene);
       setLights(world, p.t, p.lights);
-      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, points, time: key }); }
+      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, points, time: key, place }); }
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
     },
-    dispose() { actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { life?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }

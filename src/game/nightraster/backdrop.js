@@ -8,7 +8,7 @@ import { timeLook, baseTime } from "./palette.js";
 /* A seeded stream, so the sky is the same on every device and every run [instrument; textures.js's own]. */
 export const stream = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
-export function paintBackdrop(g, W, H, seed = 7, time = "night") {
+export function paintBackdrop(g, W, H, seed = 7, time = "night", { town = true } = {}) {   // `town`: false where the skyline is drawn over it, place by place (three/horizon.js)
   const L = timeLook(time), base = baseTime(time), r = stream(seed), px = (x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
   /* THE BANDS: the sky's colours top to bottom, each band a whole number of rows, a checker row where two meet */
   const bands = L.sky, bh = Math.max(2, Math.floor(H / bands.length));
@@ -19,6 +19,7 @@ export function paintBackdrop(g, W, H, seed = 7, time = "night") {
     const top = base === "dusk" ? 0.3 : 0.62, nStars = Math.round((W * H * top) / 56);
     for (let i = 0; i < nStars; i++) {
       const x = Math.floor(r() * W), y = Math.floor(r() * H * top);
+      if (y < 2) { r(); continue; }   // none in the top rows, which are stretched up the rest of the picture on a way down: a star there was a line down the sky
       if (r() < 0.08) { px(x, y, L.star); px(x - 1, y, bands[2]); px(x + 1, y, bands[2]); px(x, y - 1, bands[2]); px(x, y + 1, bands[2]); }
       else px(x, y, r() < 0.5 ? L.star : bands[4]);
     }
@@ -45,8 +46,8 @@ export function paintBackdrop(g, W, H, seed = 7, time = "night") {
       x += w + (r() < 0.3 ? 1 + Math.floor(r() * 3) : 0);
     }
   };
-  skyline(L.skylineFar, H * 0.38, H * 0.12, 3, 7, false);
-  skyline(L.skyline, H * 0.24, H * 0.05, 4, 11, true);
+  if (town) { skyline(L.skylineFar, H * 0.38, H * 0.12, 3, 7, false);
+  skyline(L.skyline, H * 0.24, H * 0.05, 4, 11, true); }
   /* THE FOOT: the last row is the haze, so the backdrop meets the far road with no line */
   for (let x = 0; x < W; x++) if (x % 2 === 0) px(x, H - 2, L.haze);
   px(0, H - 1, L.haze, W, 1);

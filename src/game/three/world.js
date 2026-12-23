@@ -12,6 +12,9 @@ import { lightAt, arrowAt, movementLight } from "../../sim/signal.js";
 import { signalMast } from "./signals.js";
 import * as TX from "./textures.js";
 import { buildSurroundings, danglingEnds, CONT_LEN } from "./surroundings.js";
+import { newSite } from "./site.js";
+import { buildPlaces, tintLand } from "./places.js";
+import { shadeRoads } from "./tunnel.js";
 import { HALF_LEN as POT_LEN, HALF_WID as POT_WID } from "../potholes.js";
 
 export const CURB_H = 0.15;             // sidewalks are raised 0.15 m with a curb face [the spec's]
@@ -65,7 +68,7 @@ export const SIGNAL_LINE = { red: 0xff3b30, amber: 0xffa600, green: 0x2fd468 }; 
    dip the nodes beside the road would sit above the road's outer lanes) and a road on a crest stands on an embankment, not in the air. [invented: every number here, for the look.]
    Returns { at(x, y), x0, y0, cell, nx, ny, h } over the box `b`, the grid's corners on the scene's own 20 m grid when it has one. */
 export const LAND_CELL = 20, VERGE = 40, BED_EDGE = 8, LAND_DROP = 0.6, CONT_VERGE = 160;   // [instrument: rendering the 8% dips, 18 December] at 8 cm the grass showed through the road in a tight dip (the land's 20 m grid cut across it stood 15 cm over the outer lanes); at 60 cm it stays 37 cm under (verify-hills section 5)
-export function landOf(sc, roads, b) {
+export function landOf(sc, roads, b, shape = null) {   // `shape`: a place's own land over the beds (three/site.js)
   if (!roads.some((r) => (r.pts ?? []).some((q) => Math.abs(q.z ?? 0) > 0.05))) return null;
   const cell = LAND_CELL, base = typeof sc.ground === "function" ? sc.ground : () => 0;
   const x0 = Math.floor(b.x0 / cell) * cell, y0 = Math.floor(b.y0 / cell) * cell;
@@ -89,6 +92,7 @@ export function landOf(sc, roads, b) {
     });
   }
   for (let v = 0; v < h.length; v++) if (wt[v] > 0) h[v] += (bed[v] - h[v]) * wt[v];
+  shape?.(h, nx, ny, (i) => x0 + i * cell, (j) => y0 + j * cell);
   const node = (i, j) => h[Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
   const at = (x, y) => {
     const u = (x - x0) / cell, v = (y - y0) / cell, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j;
@@ -266,8 +270,10 @@ export function buildWorld(sc, opts = {}) {
     const on = (q) => (q ? pts.map((p) => ({ x: p.x + q.x - e.x, y: p.y + q.y - e.y })) : undefined);
     return { pts, left: on(l), right: on(r), verge: CONT_VERGE };
   }) : [];
-  const land = landOf(sc, [...roads, ...beds], { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN });
-  world.groundAt = land ? land.at : () => zLow; world.land = !!land; world.standAt = land ? standOn(roads, land.drawn) : null;
+  /* THE PLACES (game/places.js; Jay, 23 December: "fill in the surrounding area with varying environment"): only where the screen gives the lap (`sc.lay`, the low camera's) and it has them */
+  const site = sc.lay?.places?.length ? newSite(sc.tall ? { ...sc.lay, tunnels: [] } : sc.lay, roads, junctions) : null;
+  const land = landOf(sc, [...roads, ...beds], { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN }, site?.shape);
+  world.groundAt = land ? (site ? (x, y) => site.surface(x, y, land.at) : land.at) : () => zLow; world.held = site && land ? site.held : null; world.land = !!land; world.standAt = land ? standOn(roads, site ? (x, y) => site.surface(x, y, land.drawn) : land.drawn) : null;
   if (land) {
     /* THE LAND FOLLOWS THE ROAD (the hills, Jay 18 December): a ground mesh with a corner on every node of landOf's grid, LAND_DROP under its height so the road stays on top */
     const { nx, ny, cell, h } = land, W = (nx - 1) * cell, D = (ny - 1) * cell, g = new THREE.PlaneGeometry(W, D, nx - 1, ny - 1); g.rotateX(-Math.PI / 2);
@@ -276,6 +282,7 @@ export function buildWorld(sc, opts = {}) {
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = j * nx + i; pos.setY(v, h[v] - LAND_DROP); u.setXY(v, (i * cell) / 4, ((ny - 1 - j) * cell) / 4); }
     g.computeVertexNormals();
     const m = add(mesh(g, mat.ground, { kind: "ground" })); m.position.set(land.x0 + W / 2, 0, land.y0 + D / 2);
+    if (site) world.tintLand = tintLand(site, land, m);
   } else { const g = new THREE.PlaneGeometry(x1 - x0 + 2 * MARGIN, y1 - y0 + 2 * MARGIN); g.rotateX(-Math.PI / 2);
     const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * (x1 - x0 + 2 * MARGIN) / 4, u.getY(i) * (y1 - y0 + 2 * MARGIN) / 4);
     const m = add(mesh(g, mat.ground, { kind: "ground" })); m.position.set((x0 + x1) / 2, zLow - 0.05, (y0 + y1) / 2); }
@@ -451,6 +458,7 @@ export function buildWorld(sc, opts = {}) {
   world.workZones = zonesDrawn(sc.workZones ?? [], roads, mat, add, S_ASPH);
   world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
   add(world.surroundings.group);
+  if (site && land) { world.places = buildPlaces(sc, { site, Buf, mat, S_ASPH, add, ground: land.drawn, signs: group.children.filter((o) => /sign/.test(o.userData?.kind ?? "") && o.geometry?.parameters?.width) }); add(world.places.group); shadeRoads(site, group, [mat.asphalt, mat.white, mat.yellow]); }
 
   world.extent = { x0, y0, x1, y1 };
   world.stats = { roads: world.roads.length, junctions: world.junctions.length, heads: world.heads.length, props: world.props.length, trees: world.trees.length, ...world.surroundings.stats, signs: world.signs.length };

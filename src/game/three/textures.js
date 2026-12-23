@@ -97,3 +97,19 @@ export function workSign(lines) {
     lines.forEach((t, i) => g.fillText(t, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 38));
   }, { repeat: false });
 }
+
+/* A HIGHWAY'S BOARD (three/places.js): white words on Ontario's green (the express lanes' and the towns'), or its blue (the collectors'), a white line round it; `kind` "chevron" is a bend's yellow one, its arrow pointing the way the road turns. `ratio` its width over its height. */
+export function roadBoard(lines, ratio = 3, kind = "green") {
+  const H = kind === "chevron" ? 128 : 160, W = Math.round(H * ratio);
+  return make(W, H, (g, w, h) => {
+    if (kind === "chevron") {
+      const s = lines[0] === "<" ? -1 : 1, x = w / 2 + s * w * 0.3, b = w / 2 - s * w * 0.12, e = w / 2 - s * w * 0.42;
+      g.fillStyle = "#ffd200"; g.fillRect(0, 0, w, h); g.fillStyle = "#111"; g.beginPath(); g.moveTo(b, h * 0.06); g.lineTo(x, h / 2); g.lineTo(b, h * 0.94); g.lineTo(e, h * 0.94); g.lineTo(x - s * w * 0.3, h / 2); g.lineTo(e, h * 0.06); g.closePath(); g.fill();
+      return;
+    }
+    g.fillStyle = kind === "blue" ? "#1d4f91" : "#0b6b3a"; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#fff"; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = "#fff"; g.textBaseline = "middle"; g.textAlign = "center";
+    lines.forEach((t, i) => { let px = lines.length > 1 && i === 0 && /401/.test(t) ? 40 : 54; do { g.font = `bold ${px}px 'Helvetica Neue', Arial, sans-serif`; px -= 2; } while (px > 16 && (g.measureText?.(t)?.width ?? 0) > w - 48); g.fillText(t, w / 2, (h * (i + 1)) / (lines.length + 1) + (i - (lines.length - 1) / 2) * 14); });
+  }, { repeat: false });
+}

@@ -148,8 +148,8 @@ console.log("6c. the edges round cars");
   check(!edgeOf(D(100), D(100), D(100), D(100), D(110)), "the far side of a jump is not: the edge is drawn on the nearer thing");
   check(!edgeOf(1, 1, 1, 1, 1) && edgeOf(1, D(80), D(80), D(80), D(80)), "the sky never is; a car against the sky is");
   const post = src("../src/game/nightraster/post.js");
-  check(/if \(!lamp && !sprite && dn - d > edgeK \* \(1\.0 - d\)\) col = mix\(col, edgeCol, edgeMix \* \(1\.0 - edgeHaze \* f\)\);/.test(post), "the shader does the same sum, skips lamps and stand-ins, and lets the haze take at most edgeHaze of it");
-  check(/bool lamp = src\.a < lampCut;/.test(post) && /bool sprite = !lamp && src\.a < spriteCut;/.test(post) && /lampCut: \{ value: \(RASTER\.markAlpha \+ RASTER\.spriteAlpha\) \/ 2 \}/.test(post) && /spriteCut: \{ value: \(RASTER\.spriteAlpha \+ 1\) \/ 2 \}/.test(post), "a lamp and a stand-in are each known by the alpha they write, cut halfway between");
+  check(/if \(!lamp && !sprite && \(leaf \? top4 >= 0\.99999 : dn - d > edgeK \* \(1\.0 - d\)\)\) col = mix\(col, edgeCol, edgeMix \* \(1\.0 - edgeHaze \* f\)\);/.test(post), "the shader does the same sum, skips lamps and stand-ins, and lets the haze take at most edgeHaze of it");
+  check(/bool lamp = src\.a < lampCut;/.test(post) && /bool sprite = !lamp && src\.a < spriteCut;/.test(post) && /lampCut: \{ value: \(RASTER\.markAlpha \+ RASTER\.spriteAlpha\) \/ 2 \}/.test(post) && /spriteCut: \{ value: \(RASTER\.spriteAlpha \+ RASTER\.leafAlpha\) \/ 2 \}/.test(post) && /leafCut: \{ value: \(RASTER\.leafAlpha \+ RASTER\.tunnelAlpha\) \/ 2 \}/.test(post) && /tunnelCut: \{ value: \(RASTER\.tunnelAlpha \+ 1\) \/ 2 \}/.test(post) && RASTER.leafAlpha < RASTER.tunnelAlpha && RASTER.tunnelAlpha < 1 && /bool leaf = !lamp && !sprite && src\.a < leafCut;/.test(post) && RASTER.leafAlpha > RASTER.spriteAlpha + 0.1 && RASTER.leafAlpha < 0.95, "a lamp, a stand-in, a tree and a tunnel's inside are each known by the alpha they write, cut halfway between");
   const dress = src("../src/game/nightraster/dress.js"), far = src("../src/game/nightraster/far.js");
   check(/mark: \{ value: RASTER\.markAlpha \}/.test(dress) && /gl_FragColor = vec4\(vCol, mark\)/.test(dress) && /blending: THREE\.NoBlending/.test(dress), "every road and land dot writes the lamp's alpha (no blending, so it lands as written)");
   check(/gl_FragColor = vec4\(vLamp, markAlpha\)/.test(far) && /gl_FragColor = vec4\(vCol, spriteAlpha\)/.test(far) && /blending: THREE\.NoBlending/.test(far), "a stand-in's lamps write the lamp's alpha, its body the stand-in's");
@@ -199,7 +199,7 @@ console.log("9. the wiring");
   check(/const nrOn = lowOn && !!raster;/.test(run) && /const time = cond \? cond\.time : timeOf\(def\.seed\), strength/.test(run), "with the look a round is still day, dusk or night from its seed, as every screen (Jay, 14 December); Endless takes the run's conditions (Jay, 17 December)");
   check(/dressGroup\?\.userData\.time !== key/.test(stage) && /undress\(world, dressGroup\)/.test(stage), "the stage dresses the world again when the time of day, season or weather changes, taking the old dressing away");
   check(/far\.update\(p\.actors, lowCamera, key\)/.test(stage) && /far = newFarCars\(scene\)/.test(stage), "the far cars' stand-ins are drawn with the look, told the time of day, season and weather");
-  check(/trails\.update\(p\.actors, p\.t, lowCamera, key\)/.test(stage) && /raster\.render\([^)]*time: key \}\)/.test(stage), "the trails and the pass are told the time of day, season and weather");
+  check(/trails\.update\(p\.actors, p\.t, lowCamera, key\)/.test(stage) && /raster\.render\([^)]*time: key[^)]*\}\)/.test(stage), "the trails and the pass are told the time of day, season and weather");
   check(/raster: useLow && raster/.test(game), "the game asks for it only with the low camera");
 }
 
