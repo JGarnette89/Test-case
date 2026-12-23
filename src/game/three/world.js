@@ -474,7 +474,7 @@ export function buildWorld(sc, opts = {}) {
   world.potholes = potholesOf(sc.potholes ?? [], add);
   world.workZones = zonesDrawn(sc.workZones ?? [], roads, mat, add, S_ASPH);
   world.bigSigns = bigSignsDrawn(sc.sideSigns ?? [], mat, add);
-  world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
+  world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null, site }, opts);
   add(world.surroundings.group);
   if (site && land) { world.places = buildPlaces(sc, { site, Buf, mat, S_ASPH, add, ground: land.drawn, signs: group.children.filter((o) => /sign/.test(o.userData?.kind ?? "") && o.geometry?.parameters?.width) }); add(world.places.group); shadeRoads(site, group, [mat.asphalt, mat.white, mat.yellow]); }
 

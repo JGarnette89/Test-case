@@ -264,12 +264,14 @@ export const payText = (pay) => `×${pay}`;
 /* WHERE THE CARD STANDS: held upright, under the score, the pace word and the rival's line (layout.js hudRows), in the middle of what the throttle's track leaves; held sideways, at the left under the score's block (layout.js hudSides), over
    the thumb that steers, which needs no button there: the middle is the road's (Jay, 23 December, of the first sideways mirror: "Road totally blocked in landscape") and the right is the pace word's, the ghost's and the rival's, with the
    buttons under them. Never on a button. */
-export const CARD = Object.freeze({ w: 236, h: 64, h2: 92, top: 214, track: 64, left: 12, side: 162, foot: 12 });
+export const CARD = Object.freeze({ w: 236, h: 64, h2: 92, top: 214, track: 64, left: 12, side: 162, foot: 12, road: 94, small: 700, low: 140 });
 export const cardRect = (size, rows = 1) => {
   const h = rows > 1 ? CARD.h2 : CARD.h;
   if (size.w <= size.h) return { x: Math.round((size.w - CARD.track - CARD.w) / 2), y: CARD.top, w: CARD.w, h };
   /* where a phone held sideways has no room for two full rows: the same rows, set small (HighwayRun drawSideCard) */
-  return { x: CARD.left, y: CARD.side, w: CARD.w, h: CARD.side + h + CARD.foot <= size.h ? h : CARD.h };
+  const w = Math.min(CARD.w, Math.floor(size.w / 2 - CARD.road - CARD.left));   // clear of the middle on a small phone too
+  if (size.w < CARD.small) return { x: CARD.left, y: size.h - CARD.low, w, h: CARD.h };   // and under the warning a sideways look puts beside its buttons (glance.js warnRect), which reaches the card there
+  return { x: CARD.left, y: CARD.side, w, h: CARD.side + h + CARD.foot <= size.h ? h : CARD.h };
 };
 
 /* THE BIG SIGNS OVER THE ROAD (drawn by three/world.js): where each stands and what it says. `at(u, right)`: the point of the loop's line u m round, `right` m to its right, with its heading (sections.js). */

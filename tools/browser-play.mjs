@@ -51,6 +51,11 @@ const DRIVES = [
   { name: "smooth-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
   { name: "smooth-sideways", size: SIDEWAYS, keys: SMOOTH, road: { seed: 33, time: "day", season: "winter", weather: "snow" } },
   { name: "dashcam-sideways", size: SIDEWAYS, keys: DASH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
+  /* AN EXIT TAKEN (game/sideroads.js), so a side road is seen too: `press`, the keys as [frame, key, frames held], found by driving the same seed in Node (steering right a lane at a time, both arrows together to let the wheel come back),
+     and `see`, the pictures' frames. Where the road the seed draws or the traffic on it changes, the car may stay on the highway: it is still a drive, and the pictures say so. */
+  { name: "side-road-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 6, time: "day", season: "summer", weather: "clear" },
+    press: [[15, "ArrowUp", 12], [68, "ArrowRight", 24], [78, "ArrowLeft", 14], [230, "ArrowRight", 27], [243, "ArrowLeft", 14], [369, "ArrowRight", 23], [378, "ArrowLeft", 14]],
+    see: [[15, "1-start", "the start"], [600, "2-before", "before the exits"], [850, "3-exit", "where the roads part"], [1000, "4-on", "on the side road"], [1250, "5-along", "farther along it"], [1480, "6-far", "farther still"]] },
 ];
 
 /* Put in the page before its own code: the clock, the frames, and what is drawn in each. */
@@ -196,6 +201,10 @@ async function drive(d, { page, bad, res, shoot }) {
     if (p.shades < MIN_SHADES || p.spread < MIN_SPREAD) bad.push(`${label}: the road ahead is blank (${p.shades} shades, spread ${p.spread})`);
     return p;
   };
+  if (d.press) {   // a drive by a list of keys and pictures
+    const list = [...d.press.flatMap(([at, k, n]) => [[at, () => page.keyboard.down(k)], [at + n, () => page.keyboard.up(k)]]), ...d.see.map(([at, l, w]) => [at, () => see(l, w)])].sort((a, b) => a[0] - b[0]); let now = 0;
+    for (const [at, act] of list) { if (at > now) await frames(page, at - now); now = Math.max(now, at); await act(); }
+  } else {
   await frames(page, S(0.5)); await see("1-start", "the start");
   await page.keyboard.down("ArrowUp"); await frames(page, S(0.4)); await page.keyboard.up("ArrowUp");
   await frames(page, S(5)); await see("2-driving", "5 seconds in");
@@ -204,6 +213,7 @@ async function drive(d, { page, bad, res, shoot }) {
   if (lost) bad.push("the 3D picture was lost during the drive");
   if (d.menus) { await page.keyboard.press("p"); await frames(page, 3); await see("4-paused", "paused"); await page.keyboard.press("p"); }
   await page.keyboard.down("ArrowUp"); await frames(page, S(14)); await page.keyboard.up("ArrowUp"); await see("5-later", "flat out for 14 seconds");
+  }
   const [from, drawn] = await page.evaluate(() => [window.__play.start, window.__play.drawn]), run = drawn.filter(([f]) => f > from + 5);
   res.draws = median(run.map((x) => x[1])); res.tris = median(run.map((x) => x[2])); res.frames = run.length;
   if (apart(pics[0].grey, pics[1].grey) < MIN_APART && apart(pics[1].grey, pics[2].grey) < MIN_APART) bad.push("the picture does not change as the car drives");

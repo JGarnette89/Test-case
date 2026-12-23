@@ -50,7 +50,7 @@ export function placesFor(rand, lay, LAP, room = () => 0, bores = null) {   // `
     let score = 0;
     ks.forEach((k, i) => { score += (FIT[k][units[i].lanes] ?? 1) / 3 + 1.2 * nextTo(k, ks[(i + 1) % n]); if (FIT[k][units[i].lanes] === 0) score -= 6; });
     const many = KINDS.reduce((a, k) => { const c = ks.filter((q) => q === k).length; return a + Math.max(0, c - n / KINDS.length) ** 2; }, 0);   // no lap mostly city
-    score = score / n + 1.6 * new Set(ks).size + 0.5 * new Set(ks.slice(0, 3)).size - 0.3 * many + 0.8 * Math.max(0, ...ks.map((k, i) => (k === "forest" ? winding[i] : 0))) + (hill?.some((h, i) => h && ks[i] === "forest") ? 1.5 : 0) + rand() * 0.25;
+    score = score / n + 1.6 * new Set(ks).size + 0.5 * new Set(ks.slice(0, 3)).size - 0.3 * many + 0.8 * Math.max(0, ...ks.map((k, i) => (k === "forest" ? winding[i] : 0))) + (hill ? (hill.some((h, i) => h && ks[i] === "forest") ? 1.5 : 0) - 3 * ks.filter((k, i) => nextTo(k, ks[(i + 1) % n]) === 0).length : 0) + rand() * 0.25;
     if (score > top) { top = score; best = ks; }
   }
   return Object.freeze(units.map((u, i) => Object.freeze({ at: Math.round(u.at) % LAP, length: Math.round(u.length), lanes: u.lanes, kind: best[i] })));
@@ -105,7 +105,7 @@ export function windsFor(rand, places, J, straights, box, LAP, room = null) {
       if (hi - lo < WIND.least) continue;
       const cuts = J.flatMap((j) => [0, LAP].map((q) => ({ u: (((j.u % LAP) + LAP) % LAP) + q, r: Math.max(WIND.clear, box(j) + 30) }))).filter((c) => c.u + c.r > lo && c.u - c.r < hi);
       if (room) for (let u = lo; u < hi; u += 10) if (room(u) < ROOM_LEAST) cuts.push({ u, r: 10 });
-      cuts.sort((x, y) => x.u - y.u);
+      cuts.sort(room ? (x, y) => x.u - x.r - y.u + y.r : (x, y) => x.u - y.u);   // by where each begins, now that a small one can lie inside a join's
       let from = lo;
       for (const c of [...cuts, { u: hi, r: 0 }]) {
         const to = Math.min(hi, c.u - c.r), length = Math.floor(to - from);

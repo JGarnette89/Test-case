@@ -26,6 +26,7 @@ import { DEFAULT_CAR } from "../src/game/cars.js";
 import { loadMap, groundFor } from "../src/map/load.js";
 import { buildWorld as buildFrom } from "../src/game/three/world.js";
 import { roadLooks } from "../src/game/sideroads.js";
+import { graphOf, junctionsOf } from "../src/sim/graph.js";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -34,7 +35,7 @@ const check = (ok, msg) => { console.log(`${ok ? " ok " : "FAIL"} ${msg}`); if (
 const want = process.argv.slice(2).filter((a) => /^\d+$/.test(a)).map(Number);
 const on = (n) => want.length === 0 || want.includes(n);
 const SIDES = process.argv.includes("--sides"), layoutOf = (s) => layoutBy(s, { sides: SIDES });
-const buildWorld = (sc, o) => buildFrom(sc.lay?.sides ? { ...sc, sideSigns: sideSigns(sc.lay), roadLooks: roadLooks(sc.lay) } : sc, o);   // as HighwayRun.js hands the stage a lap with side roads
+const buildWorld = (sc, o) => buildFrom(sc.lay?.sides ? { ...sc, sideSigns: sideSigns(sc.lay), roadLooks: roadLooks(sc.lay), junctions: junctionsOf(graphOf(sc.loaded)) } : sc, o);   // as HighwayRun.js hands the stage a lap with side roads
 if (SIDES) console.log("\nON THE LAPS WITH SIDE ROADS");
 const mod = (x) => ((x % LAP) + LAP) % LAP;
 

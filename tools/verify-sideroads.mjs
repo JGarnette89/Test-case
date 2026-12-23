@@ -174,7 +174,7 @@ if (on(6)) {
   check(at(-60).head === `RIGHT ${LANES[lay.sides[1].kind]} LANES EXIT IN 100 m` && at(-60).rows[0].name === lay.sides[1].name.toUpperCase() && at(500, { taken: { [lay.sides[0].kind]: 2 } }).rows[1].pay === payFor(lay.sides[0]) + 2 * AGAIN, "past the first of a pair the other is still offered, and the pay counts the times its kind was taken before");
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   let over = [], n = 0;
-  for (const [a, b] of [[360, 640], [360, 780], [412, 915], [430, 932], [768, 1024], [850, 295]]) for (const size of a > b ? [{ w: a, h: b }] : [{ w: a, h: b }, { w: b, h: a }]) {
+  for (const [a, b] of [[360, 640], [360, 780], [412, 915], [430, 932], [768, 1024], [850, 295], [667, 320]]) for (const size of a > b ? [{ w: a, h: b }] : [{ w: a, h: b }, { w: b, h: a }]) {
     const r = cardRect(size, 2), mid = size.w / 2;
     const things = { signals: signalRects(size), horn: hornRect(size), looks: lookRects(size), toggle: lookToggleRect(), pause: pauseRect(size), warn: warnRect(size, 0), slider: { x: size.w - 64, y: 84, w: 64, h: size.h - 84 }, score: { x: mid - 75, y: 74, w: 150, h: 44 }, lines: { x: mid - 115, y: 118, w: 230, h: 90 } };   // the score's panel and the pace's and rival's lines under it, to 206 px
     /* REVISED 23 December 2026 (joined with the sideways layout and the mirror): sideways the score's block is at the left, 12 to 260 px across and down to 158 (its wave sign and the chain's word), the speed over it, the other lines at the
@@ -205,7 +205,7 @@ if (on(7)) {
   check(e.sec === 100 && was?.race?.now && e.race.now === null && e.race.log.length === 0 && (e.score - was.score) < 100, "in a run too: no win is paid for leaving");
   const m = sectionsLoop(layoutOf(1, { sides: true })), mid = (id) => { const p = m.roads.find((r) => r.id === id).points; return p[Math.floor(p.length / 2)]; };
   check(offLoop(mid("lanes-100-0").x, mid("lanes-100-0").y) > 100 && offLoop(mid("lanes-0-1").x, mid("lanes-0-1").y) < 10, "a place on a side road is far off the loop, a place on the loop is not");
-  check(/offLoop\(gRaw\.x, gRaw\.y\) > GHOST_OFF \? null/.test(readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8")), "and a ghost from another road is not drawn there");
+  check(/offLoop\(gRaw\.x, gRaw\.y, bestLay\) > GHOST_OFF \? null/.test(readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8")), "and a ghost from another road is not drawn there");
 }
 
 if (on(8)) {

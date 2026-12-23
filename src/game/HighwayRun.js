@@ -27,7 +27,7 @@ import { newBody } from "../iso/body.js";
 import { controls } from "../iso/controls.js";
 import { signalRects, hornRect, steerGaugeRect } from "./signalbuttons.js";
 import { throttleTrack, speedSpot, hudRows, hudSides, counterShown, wantsFullscreen } from "./layout.js";
-import { mirrorShown, mirrorRect, mirrorView } from "./mirror.js";
+import { MIRROR, mirrorShown, mirrorRect, mirrorView } from "./mirror.js";
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
@@ -326,14 +326,14 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if ((fx || sk) && band) ctx.restore();
     /* THE DASHCAM'S STAMP (dashcam.js stampLines): the device's date and time, the speed and a blinking REC, white on a dark outline at the top of the picture: between the look toggle and PAUSE, or upright inside the band's top. */
     if (dashOn) {
-      const sy = band ? band.y + 8 : 12;
-      const [l1, l2] = stampLines(new Date(), (me.v ?? 0) * 3.6), mono = "ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace";
+      const under = !band && size.mirror, sy = band ? band.y + 8 : under ? MIRROR.y + MIRROR.h + 10 : 12;   // `under`: held sideways the mirror (mirror.js) has the stamp's old place, so it stands under it, on one line to leave the road its room
+      const [l1, l2] = under ? [null, stampLines(new Date(), (me.v ?? 0) * 3.6).join("  ")] : stampLines(new Date(), (me.v ?? 0) * 3.6), y2 = under ? sy : sy + 18, mono = "ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace";
       ctx.font = `700 12px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.fillStyle = "rgba(255,255,255,0.92)";
-      ctx.strokeText(l1, size.w / 2, sy); ctx.fillText(l1, size.w / 2, sy);
-      ctx.strokeText(l2, size.w / 2 + 14, sy + 18); ctx.fillText(l2, size.w / 2 + 14, sy + 18);
+      if (l1) { ctx.strokeText(l1, size.w / 2, sy); ctx.fillText(l1, size.w / 2, sy); }
+      ctx.strokeText(l2, size.w / 2 + 14, y2); ctx.fillText(l2, size.w / 2 + 14, y2);
       const lw = ctx.measureText(l2).width;
-      ctx.textAlign = "right"; ctx.fillStyle = "#ff3b30"; ctx.strokeText("REC", size.w / 2 + 14 - lw / 2 - 8, sy + 18); ctx.fillText("REC", size.w / 2 + 14 - lw / 2 - 8, sy + 18);
-      if (recOn(now)) { ctx.beginPath(); ctx.arc(size.w / 2 + 14 - lw / 2 - 8 - ctx.measureText("REC").width - 9, sy + 24.5, 4.5, 0, Math.PI * 2); ctx.fill(); }
+      ctx.textAlign = "right"; ctx.fillStyle = "#ff3b30"; ctx.strokeText("REC", size.w / 2 + 14 - lw / 2 - 8, y2); ctx.fillText("REC", size.w / 2 + 14 - lw / 2 - 8, y2);
+      if (recOn(now)) { ctx.beginPath(); ctx.arc(size.w / 2 + 14 - lw / 2 - 8 - ctx.measureText("REC").width - 9, y2 + 6.5, 4.5, 0, Math.PI * 2); ctx.fill(); }
     }
     /* THE HUD, on the canvas. */
     if (size.mirror) { const mr = mirrorRect(size); ctx.strokeStyle = nrOn ? NR.hud.border : "rgba(20,22,26,0.9)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(mr.x - 2, mr.y - 2, mr.w + 4, mr.h + 4, 8); ctx.stroke(); ctx.fillStyle = ctx.strokeStyle; ctx.fillRect(mr.x + mr.w / 2 - 3, 0, 6, mr.y - 2); }   // the mirror's frame and its stem (mirror.js); the glass is the 3D canvas under this one

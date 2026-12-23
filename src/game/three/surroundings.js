@@ -266,6 +266,9 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   const NEAR = 60, BIN = 80, bins = new Map();
   if (sc.roadLooks) for (const g of segs) for (let i = Math.floor((Math.min(g.a.x, g.b.x) - NEAR - g.hw) / BIN); i <= Math.floor((Math.max(g.a.x, g.b.x) + NEAR + g.hw) / BIN); i++) for (let j = Math.floor((Math.min(g.a.y, g.b.y) - NEAR - g.hw) / BIN); j <= Math.floor((Math.max(g.a.y, g.b.y) + NEAR + g.hw) / BIN); j++) { const k = `${i},${j}`; let b = bins.get(k); if (!b) bins.set(k, b = []); b.push(g); }
   const nearDist = (x, y) => { let d = NEAR; for (const g of bins.get(`${Math.floor(x / BIN)},${Math.floor(y / BIN)}`) ?? []) { const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g.a.x) * dx + (y - g.a.y) * dy) / l2)), q = Math.hypot(x - g.a.x - dx * t, y - g.a.y - dy * t) - g.hw; if (q < d) d = q; } return d; };
+  /* on a lap with places (three/site.js) the other side of the highway is theirs: a side road's trees and snow, where it runs beside the highway, reached across it and stood on the other carriageway (seen drawn, 23 December: white pines
+     along the left of a summer highway) */
+  const mine = (x, y) => !ctx.site || ctx.site.unroll(x, y).off > 0;
   const PINE = [0x2f5230, 0x27482c, 0x3a5e36, 0x31563a], ROCK = [0x7d7a74, 0x8c877d, 0x6d6b68], METAL = [0xa9b2b8, 0x8fa3b0, 0xc4c0b2, 0x9aa88f, 0xb7a48f], BOXES = [0xb8452f, 0x2f5f8f, 0x3c7a4c, 0xc98a2b, 0x7d7f86], SNOW = 0xe9eef4;
   const mixHex = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), f).getHex();
   const cone1 = new THREE.ConeGeometry(1, 1, 6, 1, true), stem = new THREE.CylinderGeometry(0.2, 0.28, 1, 5, 1, true), rockG = new THREE.IcosahedronGeometry(1, 0);
@@ -274,12 +277,12 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   const put = (g, hex, x, y, z, turn, sx, sy, sz) => { const q = g.clone(); paint(q, hex); q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(sx, sy, sz))); cells.of(x, y).plain.push(ni(q)); };
   /* a pine as tall as it wishes or as its distance from the road allows; in snow its boughs are white over green */
   const pine = (x, y, z, wish, snow) => {
-    const d = nearDist(x, y) - 2, h = Math.min(wish, capFor(d)); if (d < 2.5 || h < 3 || inProp(x, y)) return;
+    const d = nearDist(x, y) - 2, h = Math.min(wish, capFor(d)); if (d < 2.5 || h < 3 || inProp(x, y) || !mine(x, y)) return;
     const g = landAt(x, y, z), r = h * range(rand, 0.17, 0.23), hex = mixHex(pick(rand, PINE), SNOW, snow ? 0.38 : 0), t = rand() * 6;
     put(stem, 0x4a382a, x, y, g + h * 0.08, t, h / 12, h * 0.2, h / 12); put(cone1, hex, x, y, g + h * 0.42, t, r, h * 0.56, r); put(cone1, snow ? mixHex(hex, SNOW, 0.4) : hex, x, y, g + h * 0.76, t, r * 0.68, h * 0.48, r * 0.68); stats.pines++;
   };
   const rock = (x, y, z, h, w, snow) => {
-    const d = nearDist(x, y) - w; if (d < 1 || inProp(x, y)) return;
+    const d = nearDist(x, y) - w; if (d < 1 || inProp(x, y) || !mine(x, y)) return;
     const top = Math.min(h, capFor(d)); if (top < 0.5) return;
     put(rockG, mixHex(pick(rand, ROCK), SNOW, snow ? 0.45 : 0), x, y, landAt(x, y, z) + top * 0.2, rand() * 6, w, top * 0.8, w * range(rand, 0.7, 1)); stats.rocks++;
   };
@@ -303,14 +306,14 @@ export function buildSurroundings(sc, ctx, opts = {}) {
         for (let d = 0; d + 60 < total;) {
           const W = range(rand, 62, 84); if (d + W > total) break;
           const p = at(d + W / 2), D = 46, off = p.hw + 5 + D / 2, F = frameOf(p.x - sgn * p.uy * off, p.y + sgn * p.ux * off, p.z, sgn * p.ux, sgn * p.uy);
-          if (rand() < 0.86) lot("depot", F, W, D, { setback: 23, bl: W - range(rand, 14, 24), bd: 18, wallWish: range(rand, 8, 13), snow: L.snow });
+          if (rand() < 0.86 && mine(F.cx, F.cy)) lot("depot", F, W, D, { setback: 23, bl: W - range(rand, 14, 24), bd: 18, wallWish: range(rand, 8, 13), snow: L.snow });
           d += W + 4;
         }
       } else {
         for (let d = 20; d < total; d += range(rand, 90, 170)) {   // a run of concrete barrier, then open land
           const run = range(rand, 180, 340);
           for (let m = 0; m < run && d + m + 6 <= total; m += 6) {
-            const a = beside(d + m, sgn, 3.6), b = beside(d + m + 6, sgn, 3.6); if (nearDist(a.x, a.y) < 3.3 || nearDist(b.x, b.y) < 3.3) continue;
+            const a = beside(d + m, sgn, 3.6), b = beside(d + m + 6, sgn, 3.6); if (nearDist(a.x, a.y) < 3.3 || nearDist(b.x, b.y) < 3.3 || !mine(a.x, a.y)) continue;
             const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, F = frameOf((a.x + b.x) / 2, (a.y + b.y) / 2, 0, (b.x - a.x) / l, (b.y - a.y) / l), h = capFor(3.3), za = landAt(a.x, a.y, a.z), zb = landAt(b.x, b.y, b.z), g = new THREE.BoxGeometry(l - 0.08, h + 0.8, 0.22);
             const lean = (q) => { const y = q.attributes.position; for (let i = 0; i < y.count; i++) y.setY(i, y.getY(i) + (y.getX(i) < 0 ? za : zb)); return q; };   // its top and foot along the land's grade
             g.translate(0, (h + 0.8) / 2 - 0.8, 0); lean(g); paint(g, Math.floor(m / 6) % 2 ? 0xbcb7ab : 0xb1aca0); g.applyMatrix4(F.M); cells.of(F.cx, F.cy).plain.push(ni(g));
@@ -330,7 +333,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
     for (let d = 0; d < total - 0.5; d += 8) {
       const e = Math.min(total, d + 8), p = at(d), q = at(e);
       for (const sgn of [1, -1]) {
-        const row = (w) => OFF.map((o, i) => { const x = w.x - sgn * w.uy * (w.hw + o), y = w.y + sgn * w.ux * (w.hw + o), land = landAt(x, y, w.z), f = Math.min(1, o / 6); return { x, y, h: Math.max(land, w.z * (1 - f) + land * f) + UP[i], ok: nearDist(x, y) > o * 0.9 - 0.05 || nearDist(x, y) > 3 }; });
+        const row = (w) => OFF.map((o, i) => { const x = w.x - sgn * w.uy * (w.hw + o), y = w.y + sgn * w.ux * (w.hw + o), land = landAt(x, y, w.z), f = Math.min(1, o / 6); return { x, y, h: Math.max(land, w.z * (1 - f) + land * f) + UP[i], ok: (nearDist(x, y) > o * 0.9 - 0.05 || nearDist(x, y) > 3) && mine(x, y) }; });
         if (gapAt(d, sgn) || gapAt(e, sgn)) continue;
         const A = row(p), B = row(q);
         for (let i = 0; i + 1 < OFF.length; i++) if (A[i].ok && A[i + 1].ok && B[i].ok && B[i + 1].ok && (!i || [[A[i], A[i + 1]], [B[i], B[i + 1]], [A[i], B[i + 1]], [A[i + 1], B[i]], [A[i + 1], B[i + 1]]].every(([u, v]) => [0.25, 0.5, 0.75].every((f) => nearDist(u.x + (v.x - u.x) * f, u.y + (v.y - u.y) * f) > 0.3)))) { sgn > 0 ? quad(A[i], A[i + 1], B[i + 1], B[i], i < 3 ? 0xdfe6ee : SNOW) : quad(A[i], B[i], B[i + 1], A[i + 1], i < 3 ? 0xdfe6ee : SNOW); stats.snow++; }
