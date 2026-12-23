@@ -7,6 +7,7 @@
    by three every frame and kept in `byId`, so memory and frame time grew through a run). The parts are shared geometries and materials, so dropping a group
    frees nothing that another car uses; a car that comes back after it was dropped is simply built again.
    ===================================================================== */
+import { newFleet } from "./fleet.js";
 import { HOT_PAINT } from "../hothead.js";
 import * as THREE from "three";
 import { VEHICLES } from "../../sim/traffic.js";
@@ -205,11 +206,12 @@ export function shedOf(fwd, side, k) {
   }
   return [...new Set(out)];
 }
-const VEL = new THREE.Vector3(), AX = new THREE.Vector3(), QQ = new THREE.Quaternion(), BOX = new THREE.Box3();
+const VEL = new THREE.Vector3(), AX = new THREE.Vector3(), QQ = new THREE.Quaternion(), BOX = new THREE.Box3(), B1 = new THREE.Box3(), M1 = new THREE.Matrix4();
 /* A crashed damage car: drawn from here on as its core and the parts it keeps; the ones on the hit side thrown. `other` is the nearest vehicle at the crash. */
 function breakCar(A, e, a, other) {
   const P = CAR_PARTS.get(e.tpl);
   e.broken = true;
+  if (P && e.fleet) unfuse(A, e, a);   // drawn by the fleet until now: built whole again, to come apart
   if (!P || !e.look) return;
   const steady = matOf(new THREE.Color(a.player ? a.colour ?? PLAYER_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]).getHex());
   const now = e.paintParts[0]?.material ?? steady;
@@ -244,10 +246,31 @@ function breakCar(A, e, a, other) {
     const dl = Math.hypot(dx_, dy_) || 1; dx_ /= dl; dy_ /= dl;
     const vx = v.x * DAMAGE.carry + (dx_ - dy_ * spread * 0.6) * DAMAGE.launch * k * f, vy = v.y * DAMAGE.carry + (dy_ + dx_ * spread * 0.6) * DAMAGE.launch * k * f;
     A.group.attach(piece);
+    const obj = A.fleet?.piece(piece, e.tpl, name, steady) ?? piece;
+    if (obj !== piece) { A.group.remove(piece); A.group.add(obj); obj.userData.from = e; }   // its lamps go on as its car's do
     const w = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(DAMAGE.spin * k * (0.4 + 0.6 * rnd()));
-    A.debris.push({ obj: piece, v: new THREE.Vector3(vx, DAMAGE.up * k * (0.4 + 0.6 * rnd()), vy), w, floor: a.z ?? 0, born: A.debrisT ?? 0, rest: false });
+    A.debris.push({ obj, v: new THREE.Vector3(vx, DAMAGE.up * k * (0.4 + 0.6 * rnd()), vy), w, floor: a.z ?? 0, born: A.debrisT ?? 0, rest: false });
   }
   while (A.debris.length > DAMAGE.max) dropPiece(A, 0);
+  A.fleet?.wreck(e);
+}
+/* A vehicle the fleet draws (fleet.js), as its own meshes again, where it stands. */
+function unfuse(A, e, a) {
+  const { vel, last, unseen, broken, colour } = e, root = e.root, whole = buildVehicle(a);
+  A.fleet.drop(e);
+  Object.assign(e, whole, { vel, last, unseen, broken, fleet: null, own: false });
+  e.colour = null;   // so the pose paints the parts as they were
+  e.root.userData = root.userData; e.root.position.copy(root.position); e.root.rotation.copy(root.rotation);
+  A.group.remove(root); A.group.add(e.root);
+  poseOfVehicle(e, a, A.debrisT ?? 0, A);
+}
+/* The box round a piece, as three's setFromObject finds it from its meshes; a fleet piece keeps its meshes' own boxes for it. */
+function boundsOf(o, box) {
+  const bs = o.userData.boxes;
+  if (!bs) return box.setFromObject(o);
+  box.makeEmpty();
+  for (const b of bs) box.union(B1.copy(b.box).applyMatrix4(M1.multiplyMatrices(o.matrixWorld, b.matrix)));
+  return box;
 }
 function dropPiece(A, i) { const p = A.debris[i]; A.group.remove(p.obj); A.debris.splice(i, 1); }
 export function clearDebris(A) { while (A.debris.length) dropPiece(A, 0); }
@@ -265,7 +288,7 @@ function stepDebris(A, t) {
     const wl = p.w.length();
     if (wl > 1e-3) { QQ.setFromAxisAngle(AX.copy(p.w).divideScalar(wl), wl * dt); o.quaternion.premultiply(QQ); }
     o.updateMatrixWorld(true);
-    BOX.setFromObject(o);
+    boundsOf(o, BOX);
     const low = BOX.min.y - A.group.matrixWorld.elements[13] - p.floor;
     if (low < 0) {
       o.position.y -= low;
@@ -430,6 +453,13 @@ export function newActors(parent) {
   return { group, byId: new Map(), shown: 0, ids: [], time: "day", right: null, debris: [], debrisT: null };   // `time` (the stage's time of day) and `right` (the camera's right, in three's frame) are set by the stage each frame
 }
 
+/* THE FLEET (fleet.js): hand it to an actors' group and its vehicles are drawn fused, kind by kind, in a few calls; without it (the checks, the showroom) each is its own meshes. */
+export function useFleet(A) {
+  A.fleet = newFleet(A.group.parent, { box: GEO.box, tail: [TAIL_OFF, TAIL_RUN, TAIL_ON], blink: [AMBER_OFF, AMBER_ON], shadowOnly: SHADOW_ONLY, pool: { geo: POOL_GEO, mat: sprites().pool }, glow: (k) => sprites()[k] });
+  return A.fleet;
+}
+const WHITE = new THREE.Color(1, 1, 1);
+
 /* Place every actor of one frame. `t` is the sim's clock carried (the stride, the indicators). Returns the number placed. `limit` is for the check's sabotage (the update skipping the last actor is a defect it must see; it is not a setting). */
 export function updateActors(A, actors, t, limit = actors.length) {
   const seen = new Set();
@@ -445,8 +475,8 @@ export function updateActors(A, actors, t, limit = actors.length) {
     /* a broken car that is whole again (a fresh run, a revive) is built again from the whole model, and the debris goes */
     if (e?.broken && !wrecked) { if (a.player) clearDebris(A); e.broken = false; e.tpl = undefined; }
     if (!e || e.kind !== kind || (kind !== "ped" && (e.shape !== (a.shape ?? null) || e.tier !== (a.tier ?? 0)) ) || (kind !== "ped" && (e.L !== (a.length ?? CAR.length) || e.W !== (a.width ?? CAR.width))) || (kind !== "ped" && e.tpl !== (modelFor(a) ?? null))) {
-      if (e) A.group.remove(e.root);
-      e = a.ped ? buildPerson(a) : buildVehicle(a);
+      if (e) { A.group.remove(e.root); A.fleet?.drop(e); }
+      e = a.ped ? buildPerson(a) : A.fleet && !a.runGhost ? A.fleet.vehicle(a, modelFor(a), buildVehicle) : A.fleet ? A.fleet.ghost(buildVehicle(a)) : buildVehicle(a);
       e.root.userData = { kind: "actor", id };
       A.group.add(e.root); A.byId.set(id, e);
     }
@@ -476,11 +506,15 @@ export function updateActors(A, actors, t, limit = actors.length) {
     for (let j = 0; j < limit; j++) { const b = actors[j]; if (b === a || b.ped) continue; const dd = (b.x - a.x) ** 2 + (b.y - a.y) ** 2; if (dd < best) { best = dd; other = b; } }
     breakCar(A, e, a, other && best < 100 ? other : null);
   }
+  if (A.fleet) {
+    for (const id of A.ids) { const e = A.byId.get(id); if (e?.fleet) A.fleet.add(e, e.show); }
+    for (const p of A.debris) if (p.obj.userData.fleet) { const u = p.obj.userData; if (u.from?.show) u.tail = u.from.show.tail; A.fleet.addPiece(p.obj); }
+  }
   for (const [id, e] of A.byId) {
     if (seen.has(id)) continue;
     e.root.visible = false;
     e.unseen = (e.unseen ?? 0) + 1;
-    if (e.unseen >= DROP_AFTER) { A.group.remove(e.root); A.byId.delete(id); }
+    if (e.unseen >= DROP_AFTER) { A.group.remove(e.root); A.fleet?.drop(e); A.byId.delete(id); }
   }
   A.shown = seen.size;
   return seen.size;
@@ -504,7 +538,7 @@ export function ghostLook(e, alpha) {
 
 function poseOfVehicle(e, a, t, A) {
   const colour = paintOf(a);
-  if (e.colour !== colour && e.kind !== "bus") { e.colour = colour; const m = matOf(new THREE.Color(colour).getHex()); for (const p of e.paintParts) p.material = m; }
+  if (e.colour !== colour && e.kind !== "bus") { e.colour = colour; const m = matOf(new THREE.Color(colour).getHex()); for (const p of e.paintParts) p.material = m; e.paint = m.color; }
   /* the body leans about its roll centre: roll (right side down positive) about the forward axis, pitch (nose up positive) about the lateral axis, and lifted so its low point rests on the road (iso/draw.js dropFor) */
   const bm = a.body;
   if (bm) {
@@ -520,11 +554,12 @@ function poseOfVehicle(e, a, t, A) {
   for (const l of L.tail) l.material = tm;
   for (const g of L.tailGlow) { g.visible = lit; g.material = tg; g.scale.set(ts, ts, 1); }
   for (const g of L.headGlow) g.visible = lit;
-  L.pool.visible = lit && braking;
+  if (L.pool) L.pool.visible = lit && braking;
   const x = (t + ((a.n ?? 0) % 7) * 0.09) * 3, on = !!a.blinker && Math.floor(x) % 2 === 0, side = a.blinker === "right" ? 1 : -1;
   for (const b of L.blink) b.material = on && b.userData.side === side ? AMBER_ON : AMBER_OFF;
   const pulse = LAMP.blink * (1 - LAMP.pulse + 2 * LAMP.pulse * Math.sin(Math.PI * (x - Math.floor(x))));
   for (const g of L.blinkGlow) { const lit1 = on && g.userData.side === side; g.visible = lit1; if (lit1) g.scale.set(pulse, pulse, 1); }
+  if (e.fleet) e.show = { colour: e.paint ?? WHITE, tail: braking ? 2 : lit ? 1 : 0, blink: on ? side : 0, lit, braking, tailSize: ts, headSize: LAMP.head, pulse };
   cueOf(e, a, A);
   e.root.userData.struck = false;
 }
