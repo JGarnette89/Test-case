@@ -4,7 +4,7 @@
    sections"; and of the drivetrain test build, that it "immediately put the player uphill, which lets you see the difference in the vehicles very clearly").
    Expectations are restated here, not read from the module's constants. Every negative assertion has its case-arose line directly above it. The classic lap's hills are tools/verify-hills.mjs's.
 
-     1. HARDLY EVER LEVEL: over many seeds the road is on a grade nearly all the way round, steep for a good part of it, with climbs and descents a kilometre long and more, and no grade past the classic lap's steepest;
+     1. SELDOM LEVEL: over many seeds the road is on a grade nearly nine tenths of the way round, steep for a good part of it, with climbs and descents a kilometre long and more, and no grade past the classic lap's steepest;
         the lap closes with no step; the same seed draws the same road; and a gentler set of numbers draws a gentler road (`how`).
      2. A RUN OPENS ON A CLIMB, seconds from where the car is put.
      3. THE ROAD CODES KEEP THEIR ROADS: the sections, exits, work zones and shoulders of 300 seeds are what they were before the climbs (hashed on main a85ab1e), so a code or a ghost from before still fits.
@@ -38,7 +38,8 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1);   // [instrument]
 const FLAT = 0.005, STEEP = 0.05;   // rise over run: under FLAT a road reads as level; STEEP a real highway's steep grade begins at about 5% [invented]
-const LEVEL_MOST = 0.08;            // of any lap level, at most [Jay: "almost constantly changing"; before, half of every lap (M, 21 seeds: 45 to 57%)]
+const LEVEL_IS = 0.12, LEVEL_OFF = 0.02;   // of a lap level, and how far any lap may be from it [Jay, 23 December, having driven 3%: "can we try making flat be about 12% of total road instead of 3%?"; before the climbs, half of every lap (M)]
+const FLAT_RUN = 150, FLAT_RUNS = 3;       // m a stretch reads as flat, and how many a lap has at least [invented: 4 s at the limit]
 const STEEP_LEAST = 0.2;            // of any lap steep, at least [before: 19% on average (M)]
 const LONG = 1000, LONGS = 6;       // m a long climb or descent, and how many a lap has at least [Jay: "longer up and downhill sections"; before, the longest was 941 m on average (M)]
 const MAX_GRADE = 0.086;            // [restated: verify-vary]
@@ -59,19 +60,20 @@ function runsOf(lay) {
 }
 
 if (on(1)) {
-  console.log("1. HARDLY EVER LEVEL");
+  console.log("1. SELDOM LEVEL");
   const lays = SEEDS.map((s) => layoutOf(s)), drawn = lays.filter((l) => l !== CLASSIC && l.climbs).length;
   check(drawn === lays.length, `every seed's lap has its own climbs (${drawn} of ${lays.length})`);
   const rows = lays.map((lay) => {
-    let level = 0, steep = 0, most = 0, n = 0, step = 0;
-    for (let u = 0; u < LAP; u += 10) { const g = Math.abs(gradeAtU(u, lay)); n++; if (g < FLAT) level++; if (g >= STEEP) steep++; most = Math.max(most, g); }
+    let level = 0, steep = 0, flatRun = 0; const flatRuns = []; let most = 0, n = 0, step = 0;
+    for (let u = 0; u < LAP; u += 10) { const g = Math.abs(gradeAtU(u, lay)); n++; if (g < FLAT) { level++; flatRun += 10; } else { if (flatRun >= FLAT_RUN) flatRuns.push(flatRun); flatRun = 0; } if (g >= STEEP) steep++; most = Math.max(most, g); }
     for (let u = -5; u < LAP + 5; u += 1) step = Math.max(step, Math.abs(heightAt(u + 1, lay) - heightAt(u, lay)));
     const r = runsOf(lay);
-    return { level: level / n, steep: steep / n, most, step, longs: r.filter((x) => x.n >= LONG).length, longest: Math.max(...r.map((x) => x.n)), tall: Math.max(...r.map((x) => Math.abs(x.h))) };
+    return { flats: flatRuns.length, flatLong: Math.max(0, ...flatRuns), level: level / n, steep: steep / n, most, step, longs: r.filter((x) => x.n >= LONG).length, longest: Math.max(...r.map((x) => x.n)), tall: Math.max(...r.map((x) => Math.abs(x.h))) };
   });
   const col = (k) => rows.map((r) => r[k]);
   console.log(`     case arose: ${rows.length} laps; level ${(mean(col("level")) * 100).toFixed(1)}% of the way on average, steep ${(mean(col("steep")) * 100).toFixed(0)}%, ${mean(col("longs")).toFixed(1)} climbs or descents of ${LONG} m or more, the longest ${mean(col("longest")).toFixed(0)} m, the tallest ${mean(col("tall")).toFixed(0)} m`);
-  check(Math.max(...col("level")) <= LEVEL_MOST, `no lap is level for more than ${LEVEL_MOST * 100}% of its length (most ${(Math.max(...col("level")) * 100).toFixed(1)}%)`);
+  check(Math.abs(mean(col("level")) - LEVEL_IS) < 0.01 && col("level").every((x) => Math.abs(x - LEVEL_IS) <= LEVEL_OFF), `about ${LEVEL_IS * 100}% of every lap is level (${(Math.min(...col("level")) * 100).toFixed(1)} to ${(Math.max(...col("level")) * 100).toFixed(1)}%)`);
+  check(Math.min(...col("flats")) >= FLAT_RUNS, `in whole stretches of ${FLAT_RUN} m or more, ${Math.min(...col("flats"))} to ${Math.max(...col("flats"))} a lap (the longest ${Math.max(...col("flatLong"))} m)`);
   check(Math.min(...col("steep")) >= STEEP_LEAST, `every lap is steep for at least ${STEEP_LEAST * 100}% of it (least ${(Math.min(...col("steep")) * 100).toFixed(0)}%)`);
   check(Math.min(...col("longs")) >= LONGS, `every lap has ${LONGS} climbs and descents of ${LONG} m or more (fewest ${Math.min(...col("longs"))})`);
   check(Math.max(...col("most")) <= MAX_GRADE, `none is steeper than ${(MAX_GRADE * 100).toFixed(1)}% (steepest ${(Math.max(...col("most")) * 100).toFixed(1)}%)`);
