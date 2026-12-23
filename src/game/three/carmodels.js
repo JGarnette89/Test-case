@@ -17,34 +17,47 @@ function bytesOf(b64) {
   return out.buffer;
 }
 
+/* One car's template from a parsed file: the whole car, and when the file has them its crash pieces (NAME~piece) and its upgrade parts (NAME+slot). */
+function templateOf(gltf, name, out) {
+  const node = gltf.scene.getObjectByName(name);
+  if (!node) return;
+  node.removeFromParent();
+  node.position.set(0, 0, 0);
+  if (!Array.isArray(node.userData.size)) { const s = new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()); node.userData.size = [s.x, s.y, s.z]; }
+  out[name] = node;
+  const core = gltf.scene.getObjectByName(`${name}~core`), names = Array.isArray(node.userData.parts) ? node.userData.parts : [];
+  if (core && names.length) {
+    const parts = {};
+    for (const p of names) { const n = gltf.scene.getObjectByName(`${name}~${p}`); if (n) parts[p] = n; }
+    setCarParts(node, { core, parts });
+  }
+  const ups = Array.isArray(node.userData.ups) ? node.userData.ups : [];
+  if (ups.length) {
+    const u = {};
+    for (const g of ups) { const n = gltf.scene.getObjectByName(`${name}+${g}`); if (n) u[g] = n; }
+    setCarUps(node, u);
+  }
+}
+
+/* THE GARAGE'S CARS (Jay, 22 December: "Test build first"): the American cars built to CAR-DESIGN.md, in their own file (tools/blender/export_heroes.py), loaded after the others and
+   added as hero_<car id>; actors.js draws a player's car with its hero model when there is one. If this file fails, the cars are drawn as before. */
+function loadHeroes(out) {
+  return import("./models/heroes.glb.js")
+    .then((m) => new Promise((resolve) => new GLTFLoader().parse(bytesOf(m.default), "", (gltf) => {
+      for (const node of [...gltf.scene.children]) if (/^hero_[a-z]+$/.test(node.name)) templateOf(gltf, node.name, out);
+      resolve(out);
+    }, () => resolve(out))))
+    .catch(() => out);
+}
+
 /* One template per model, by its name (a car's id in cars.js, or a traffic body). The Blender script writes each one's size and lamp places as extras, which the loader puts in userData. */
 export function loadCarModels() {
   loading ??= new Promise((resolve, reject) => {
     new GLTFLoader().parse(bytesOf(CARS_B64), "", (gltf) => {
       const out = {};
-      for (const name of CAR_MODEL_IDS) {
-        const node = gltf.scene.getObjectByName(name);
-        if (!node) continue;
-        node.removeFromParent();
-        node.position.set(0, 0, 0);
-        if (!Array.isArray(node.userData.size)) { const s = new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()); node.userData.size = [s.x, s.y, s.z]; }
-        out[name] = node;
-        /* A damage car (tools/blender/build_cars.py DAMAGE) also carries its core and its parts, each part placed where it sits on the car (three/actors.js breakCar). */
-        const core = gltf.scene.getObjectByName(`${name}~core`), names = Array.isArray(node.userData.parts) ? node.userData.parts : [];
-        if (core && names.length) {
-          const parts = {};
-          for (const p of names) { const n = gltf.scene.getObjectByName(`${name}~${p}`); if (n) parts[p] = n; }
-          setCarParts(node, { core, parts });
-        }
-        /* A player's car also carries its upgrade parts, one object per slot and level (three/actors.js THE UPGRADES ON THE CAR). */
-        const ups = Array.isArray(node.userData.ups) ? node.userData.ups : [];
-        if (ups.length) {
-          const u = {};
-          for (const g of ups) { const n = gltf.scene.getObjectByName(`${name}+${g}`); if (n) u[g] = n; }
-          setCarUps(node, u);
-        }
-      }
-      resolve(Object.keys(out).length === CAR_MODEL_IDS.length ? out : null);
+      for (const name of CAR_MODEL_IDS) templateOf(gltf, name, out);   // a damage car's crash pieces and a player's car's upgrade parts come with it (build_cars.py DAMAGE, upgrades())
+      if (CAR_MODEL_IDS.some((n) => !out[n])) { resolve(null); return; }
+      loadHeroes(out).then(resolve);
     }, reject);
   });
   return loading;

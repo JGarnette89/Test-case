@@ -34,3 +34,4 @@ tools/scratch/
 
 # agent worktrees (Claude Code isolation), never committed
 .claude/worktrees/
+__pycache__/
