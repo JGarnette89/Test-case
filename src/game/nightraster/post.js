@@ -39,7 +39,7 @@ uniform sampler2D tColor;
 uniform sampler2D tDepth;
 uniform sampler2D tSky;
 uniform vec2 res;
-uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze;
+uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze, leafCut;
 uniform vec3 hazeCol, edgeCol;
 uniform sampler2D tFarA, tFarB;   // the horizon of the place and of the next one (three/horizon.js), each sunk by its share
 uniform float farA, farB;
@@ -77,7 +77,8 @@ void main() {
     col = mix(col, hazeCol, f);
     vec2 px1 = 1.0 / res;
     float dn = (texture2D(tDepth, uv - vec2(px1.x, 0.0)).x + texture2D(tDepth, uv + vec2(px1.x, 0.0)).x + texture2D(tDepth, uv - vec2(0.0, px1.y)).x + texture2D(tDepth, uv + vec2(0.0, px1.y)).x) * 0.25;
-    if (!lamp && !sprite && dn - d > edgeK * (1.0 - d)) col = mix(col, edgeCol, edgeMix * (1.0 - edgeHaze * f));
+    bool leaf = !lamp && !sprite && src.a < leafCut;   // a tree (three/woods.js writes RASTER.leafAlpha): an edge only where it stands well in front, or every leaf is drawn round
+    if (!lamp && !sprite && dn - d > (leaf ? 7.0 : 1.0) * edgeK * (1.0 - d)) col = mix(col, edgeCol, edgeMix * (1.0 - edgeHaze * f));
   }
   col = clamp(floor(col * (levels - 1.0) + t) / (levels - 1.0), 0.0, 1.0);
   gl_FragColor = vec4(col, 1.0);
@@ -93,7 +94,7 @@ export function newRaster(renderer) {
     skyH: { value: 50 }, skyW: { value: 200 }, skyU0: { value: 0 }, levels: { value: RASTER.levels }, steps: { value: RASTER.hazeSteps }, exposure: { value: 1 },
     lightCut: { value: RASTER.lightCut }, lightFrom: { value: RASTER.lightFrom }, lightTo: { value: RASTER.lightTo },
     hazeCol: { value: raw(timeLook("night").haze) }, edgeCol: { value: raw(timeLook("night").outline) }, tFarA: { value: null }, tFarB: { value: null }, farA: { value: 0 }, farB: { value: 0 }, edgeMix: { value: timeLook("night").outlineMix },
-    edgeK: { value: RASTER.edgeK }, edgeHaze: { value: RASTER.edgeHaze }, lampCut: { value: (RASTER.markAlpha + RASTER.spriteAlpha) / 2 }, spriteCut: { value: (RASTER.spriteAlpha + 1) / 2 }, spriteHaze: { value: RASTER.spriteHaze },
+    edgeK: { value: RASTER.edgeK }, edgeHaze: { value: RASTER.edgeHaze }, lampCut: { value: (RASTER.markAlpha + RASTER.spriteAlpha) / 2 }, spriteCut: { value: (RASTER.spriteAlpha + RASTER.leafAlpha) / 2 }, leafCut: { value: (RASTER.leafAlpha + 1) / 2 }, spriteHaze: { value: RASTER.spriteHaze },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);

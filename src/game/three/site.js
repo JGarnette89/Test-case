@@ -85,9 +85,12 @@ export function newSite(lay, roads, junctions) {
       if (beside(p.u) > 0.02 && p.off < 0 && d < 24) h[v] += (z - h[v]) * (1 - smooth((d - 6) / 18));
       if (d <= 0) continue;
       const r = rise(p.u, side, d); if (!r) continue;
-      const free = smooth((ramp(x, y) - 7) / 60);
+      /* ground that climbs starts only past the last of the grid's squares the pavement touches, or that square's far corner would lift the grass over the lane */
+      const w = lapAt(p.u, lay).h, wide = side > 0 ? p.off - solid0(p.u) : -p.off - L - 1.8, room = wide - (X(1) - X(0)) * (Math.abs(Math.sin(w)) + Math.abs(Math.cos(w)));
+      if (r.up > 0) r.up *= smooth(room / 14);
+      const away = ramp(x, y), free = smooth((away - 7) / 60);
       if (r.city > 0) h[v] += (z + r.street - h[v]) * r.city * free;
-      h[v] += r.up * free;
+      h[v] += r.up * (r.up > 0 ? smooth((away - 28) / 42) : free);
     }
   }
   return { lay, share: at, unroll, spot, roadZ, edge, solid, left, beside, otherIn, otherOut, ramp, shape, hill, seed, ends: danglingEnds };

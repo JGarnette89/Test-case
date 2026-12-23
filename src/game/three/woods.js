@@ -4,6 +4,7 @@
    Built in code; nothing here is read by the sim.
    ===================================================================== */
 import * as THREE from "three";
+import { RASTER } from "../nightraster/palette.js";
 
 export const NEAR = 85, STEP = 14, TURN = 0.12;   // m drawn in full; m the camera moves, and radians it turns, before the lists are packed again [instrument]
 const C = new THREE.Color();
@@ -17,8 +18,8 @@ function shape(tris) {
   return g;
 }
 const noise = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-/* The bark is brown whatever the leaves' colour: the instance's colour multiplies it, so it is given as brown over a middling green. */
-const BARK = [1.6, 0.55, 1.1];
+/* The bark is brown whatever the leaves' colour: marked by a red below nothing, which the vertex shader reads (times the instance's colour it was scarlet under a tree in fall). */
+const BARK = [-1, 0, 0], BARK_GL = "vec3(0.105, 0.078, 0.058)";
 const trunk = (r, h, n = 5, top = 0.6) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283, b = ((i + 1) / n) * 6.283, p = (t, rr, y) => [Math.cos(t) * rr, y, Math.sin(t) * rr]; return [[p(a, r, -0.06), p(b, r, -0.06), p(b, r * top, h), BARK], [p(a, r, -0.06), p(b, r * top, h), p(a, r * top, h), BARK]]; }).flat();
 
 /* A SPRUCE, 1 tall: tiers of drooping boughs, each tier's edge a ragged star, dark in under the tier above and lighter at the tips. */
@@ -70,6 +71,10 @@ const palette = (kind, season) => (LEAVES[kind][season] ?? LEAVES[kind].summer).
 export function newWoods(trees) {
   const group = new THREE.Group(); group.userData.kind = "woods";
   const kinds = ["spruce", "maple"], CELL = 60, cells = new Map(), mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0, flatShading: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <color_vertex>", `#include <color_vertex>\nif (color.r < 0.0) vColor.rgb = ${BARK_GL};`);
+    s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${RASTER.leafAlpha.toFixed(2)};`);
+  };
   for (const t of trees) { const k = `${Math.floor(t.x / CELL)},${Math.floor(t.y / CELL)}`; let c = cells.get(k); if (!c) cells.set(k, c = { x: (Math.floor(t.x / CELL) + 0.5) * CELL, y: (Math.floor(t.y / CELL) + 0.5) * CELL, list: [] }); c.list.push(t); }
   const G = { spruce: [spruce(6, 4), spruce(2, 3)], maple: [maple(), mapleFar()], bare: [bare(9), bare(4)] }, all = [...cells.values()];
   const mk = (geo, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 256); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(256 * 3), 3); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = shadow; m.userData.kind = "trees"; group.add(m); return m; };

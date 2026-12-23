@@ -74,12 +74,12 @@ export function newRing(parent) {
   return {
     mesh,
     /* p = { a, b, f } (places.js placeAt), the eye and how far the ring stands from it, the sky's colour now, `veil` 0 to 1 how much the weather hides it, the look's key and its colours */
-    show(p, eye, far, sky, veil, k, C) {
+    show(p, eye, far, sky, veil, k, C, dip = 0) {   // `dip`: how far under the eye's level the land is lost in the haze, as a share of the distance (a truck's camera stands high, and a strip at its eye's own level hung over a band of sky)
       if (k !== key) { for (const t of tex.values()) t.dispose(); tex = new Map(); key = k; }
       U.tA.value = strip(p.a, C); U.tB.value = strip(p.b, C); U.wB.value = p.a === p.b ? 0 : p.f; U.wA.value = p.a === p.b ? 1 : 1 - p.f;
       U.softA.value = SOFT[p.a] ?? 0; U.softB.value = SOFT[p.b] ?? 0;
       U.sky.value.copy(sky); U.veil.value = veil;
-      mesh.visible = !!U.tA.value && veil < 0.97; mesh.position.copy(eye); mesh.scale.setScalar(far); mesh.updateMatrixWorld();
+      mesh.visible = !!U.tA.value && veil < 0.97; mesh.position.copy(eye); mesh.position.y -= Math.max(0, dip - RING_LOW) * far; mesh.scale.setScalar(far); mesh.updateMatrixWorld();
     },
     hide() { mesh.visible = false; },
     dispose() { for (const t of tex.values()) t.dispose(); geo.dispose(); mat.dispose(); },

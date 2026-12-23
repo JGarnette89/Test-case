@@ -75,7 +75,7 @@ export function newPlaceLife(scene, places) {
         for (const w of turbines) { if (Math.hypot(w.x - e0.x, w.y - e0.y) > reach + 60) continue; const s = t * 1.15 + w.a, c = Math.cos(w.h), i = Math.sin(w.h), cs = Math.cos(s), sn = Math.sin(s); M.set(c, -i * sn, -i * cs, w.x, 0, cs, -sn, w.z, i, c * sn, c * cs, w.y, 0, 0, 0, 1); blades.setMatrixAt(m++, M); }
         blades.count = m; blades.visible = m > 0; blades.instanceMatrix.needsUpdate = true;
       }
-      if (ringOn && colours) { eyes[0].getWorldPosition(eye); ring.show(p, eye, eyes[0].far * 0.96, sky, veil, key, colours); } else ring.hide();
+      if (ringOn && colours) { eyes[0].getWorldPosition(eye); ring.show(p, eye, eyes[0].far * 0.96, sky, veil, key, colours, Math.min(0.08, (0.8 * (eye.y - site.roadZ(u))) / reach)); } else ring.hide();
       api.place = p;
       void D;
       return p;
