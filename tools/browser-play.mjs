@@ -72,6 +72,7 @@ function probe(FPS) {
   window.requestAnimationFrame = (cb) => { const c = { id: ++id, cb, off: false }; queue.push(c); kick(); return c.id; };
   window.cancelAnimationFrame = (i) => { for (const c of queue) if (c.id === i) c.off = true; queue = queue.filter((c) => !c.off); };
   P.go = (n) => { P.until = n; kick(); };
+  P.asked = () => queue.length;   // frames the page is waiting for: none means it has stopped drawing
   const G = window.WebGL2RenderingContext?.prototype;
   if (!G) return;
   const count = (name, n, copies) => { const was = G[name]; G[name] = function (...a) { calls++; if (a[0] === 4) tris += (a[n] / 3) * (copies ? a[copies] : 1); return was.apply(this, a); }; };
@@ -140,11 +141,16 @@ async function visit(name, size, run) {
 const button = (page, name) => page.getByRole("button", { name });
 const cards = (page) => page.locator("button:not([disabled])").filter({ hasText: /km\/h/ });
 
-/* Let the page draw n frames, then hold it. A page that stops asking for frames never gets there. */
+/* Let the page draw n frames, then hold it. A page that stops asking for frames never gets there, and says so within a few seconds. */
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const frames = async (page, n) => {
   await page.evaluate((k) => window.__play.go(window.__play.frames + k), n);
-  await page.waitForFunction(() => window.__play.frames >= window.__play.until, null, { polling: 50, timeout: 420000 })
-    .catch(async () => { throw new Error(`the game stopped drawing: ${await page.evaluate(() => `${window.__play.frames} of ${window.__play.until} frames`)}`); });
+  for (let idle = 0; ; await pause(50)) {
+    const [at, to, asked] = await page.evaluate(() => [window.__play.frames, window.__play.until, window.__play.asked()]);
+    if (at >= to) return;
+    idle = asked ? 0 : idle + 1;
+    if (idle > 60) throw new Error(`the game stopped drawing ${to - at} frames short of the ${n} asked for`);
+  }
 };
 
 async function drive(d, { page, bad, res, shoot }) {
