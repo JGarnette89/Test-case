@@ -36,8 +36,9 @@ jobs:
         env:
           BASE_PATH: ./
       # Not in package.json: only this workflow needs it, and nobody's npm ci should fetch a browser.
+      # Its system libraries are on GitHub's computers already (their own Chrome uses them); asking for them again (--with-deps) once hung for minutes.
       - run: npm install --no-save --no-package-lock playwright@1.66.1
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       # Main, built and played the same way, to compare the number of draws with.
       - if: github.ref_name != 'main'
         continue-on-error: true
