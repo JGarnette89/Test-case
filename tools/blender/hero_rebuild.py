@@ -71,6 +71,11 @@ def _p(z, out=1.5, wrap=8, cx=3, cy=2, bevel=0.0, lean=0, mat="Paint"):
 
 def gale(c):
     # 1969 Camaro (wheelbase 2.74 m [D]): the grille set deep under the hood's beak, a thin chrome bumper split round it, turn lamps in the valance
+    # its own side: the body tucks under at the sill, is widest just above the middle, and a sharp shoulder ledge runs the length, kicking up into a hip over the rear wheel
+    c["side"] = dict(pts=[(0.92, 0.0), (0.955, 0.16), (0.985, 0.38), (1.0, 0.62), (1.0, 0.80)], belt_y=0.925, hard=(3, 5, 6, 7),
+                     rise=[(0, 0.10), (70, 0.10), (130, 0.0), (450, 0.0)])
+    c["rim_share"] = 0.52                                               # 14-inch wheels on tall tyres
+    c["lip"] = 2.0
     c["dlo"] = "Chrome"
     c["fascia"] = dict(heads=True, bumper=_b((35, 41), out=4.0, wrap=10, cx=4, cy=5, bevel=1.0, mat="Chrome", plate=False),
                        pieces=[_p((26, 35), out=0.3, wrap=4, bevel=0.0), _p((80, 86), out=3.0, wrap=8, cx=4, bevel=0.8)],
@@ -127,6 +132,10 @@ def thunderhead(c):
 
 def grimsel(c):
     # Golf GTI Mk2: a black grille band with a big and a small round lamp each side, black wrap-round bumpers and air dam
+    # its own side: a flat slab from sill to belt, barely tumbling in, one soft crease at the middle and a crisp belt
+    c["side"] = dict(pts=[(0.975, 0.0), (0.985, 0.20), (0.99, 0.40), (0.995, 0.58), (0.99, 0.90)], belt_y=0.975, hard=(3, 7))
+    c["wheel_r"], c["rim_share"], c["tire_w"] = 32.5, 0.55, 19              # 14-inch rims on tall 185/60 tyres: a small car's wheels, as big as the guide allows
+    c["lip"] = 1.6
     c["dlo"] = "Satin"
     c["face"]["panel"] = (67, 81, 0.97)
     c["fascia"] = dict(heads=True, bumper=_b((40, 52), out=4.0, wrap=22, cx=3, cy=2, bevel=1.2, mat="Satin", plate_z=46),
@@ -230,6 +239,11 @@ def laggar(c):
 
 def peregrine(c):
     # Skyline GT-R (R34): a big intake in the middle of the bumper, two more beside it, a lip
+    # its own side: upright and square, the lower body set in under a sharp shoulder high up, the shoulder kicking up over the rear wheel
+    c["side"] = dict(pts=[(0.94, 0.0), (0.955, 0.12), (0.955, 0.40), (1.0, 0.56), (1.0, 0.88)], belt_y=0.95, hard=(3, 4, 5, 6, 7),
+                     rise=[(0, 0.05), (90, 0.05), (140, 0.0), (450, 0.0)])
+    c["rim_share"] = 0.70                                               # 18-inch wheels on low tyres
+    c["lip"] = 3.2
     # the coupe's rear window laid down over a short boot, as on the reference (it stood upright over a long deck and read as a pickup)
     c["top"] = [(0, 80), (3, 100), (30, 103), (80, 105), (92, 107), (148, 133), (160, 135), (236, 135), (286, 96), (360, 90), (436, 82), (444, 76), (450, 66)]
     c["glass"] = (92, 150, 236, 286)
@@ -255,11 +269,51 @@ def gyrfalcon(c):
     c["fascia"] = dict(heads=True, bumper=_b((20, 36), out=2.5, cx=12, cy=8, lean=3, plate=False, intake=(0, 32, 22, 30, 1), turns=((34, 33, 2.5, 14),)))
 
 
+# EACH CAR'S OWN SIDE (Jay, 23 December: "Build their own sides"): its section from rocker to shoulder (share of the half width, height between the sill's foot and the
+# belt), where the belt's edge stands, which of its creases are sharp, a line rising over the rear wheel, its arch lips and its rims' share of the wheel, after its reference.
+SIDES = {
+    "supercell": dict(pts=[(0.92, 0.0), (0.95, 0.15), (0.98, 0.38), (1.0, 0.60), (0.99, 0.82)], belt_y=0.94, hard=(3, 5, 7), rise=[(0, 0.08), (90, 0.08), (160, 0.0), (450, 0.0)], rim=0.66),
+    "gust": dict(pts=[(0.97, 0.0), (0.98, 0.16), (0.985, 0.40), (0.995, 0.60), (0.99, 0.88)], belt_y=0.97, hard=(3, 5, 7), rim=0.60),
+    "squall": dict(pts=[(0.96, 0.0), (0.975, 0.14), (0.99, 0.40), (1.0, 0.66), (0.995, 0.90)], belt_y=0.965, hard=(3, 5, 7), rim=0.60),
+    "downburst": dict(pts=[(0.90, 0.0), (0.93, 0.15), (0.97, 0.35), (1.0, 0.55), (0.95, 0.85)], belt_y=0.92, hard=(5,), lip=1.8, rim=0.50),
+    "derecho": dict(pts=[(0.90, 0.0), (0.94, 0.18), (0.98, 0.40), (1.0, 0.62), (0.97, 0.88)], belt_y=0.92, hard=(), lip=1.5, rim=0.55),
+    "hailstone": dict(pts=[(0.95, 0.0), (0.97, 0.12), (0.985, 0.36), (1.0, 0.62), (1.0, 0.86)], belt_y=0.94, hard=(3, 5, 6, 7), rise=[(0, 0.05), (90, 0.05), (150, 0.0), (450, 0.0)], rim=0.72),
+    "thunderhead": dict(pts=[(0.92, 0.0), (0.95, 0.16), (0.98, 0.38), (1.0, 0.58), (0.98, 0.84)], belt_y=0.93, hard=(3,), rim=0.66),
+    "julier": dict(pts=[(0.96, 0.0), (0.975, 0.14), (0.985, 0.38), (0.99, 0.62), (1.0, 0.86)], belt_y=0.965, hard=(3, 6, 7), rim=0.60),
+    "spluga": dict(pts=[(0.965, 0.0), (0.98, 0.14), (0.985, 0.42), (0.99, 0.66), (0.99, 0.90)], belt_y=0.97, hard=(3, 5, 7), rim=0.60),
+    "albula": dict(pts=[(0.95, 0.0), (0.97, 0.20), (0.99, 0.42), (1.0, 0.60), (0.99, 0.86)], belt_y=0.955, hard=(3, 4, 7), rim=0.64),
+    "furka": dict(pts=[(0.90, 0.0), (0.94, 0.16), (0.98, 0.38), (1.0, 0.58), (0.97, 0.86)], belt_y=0.93, hard=(), lip=1.6, rim=0.62),
+    "gavia": dict(pts=[(0.93, 0.0), (0.96, 0.12), (0.99, 0.35), (1.0, 0.60), (0.97, 0.90)], belt_y=0.92, hard=(3, 4, 5, 6, 7), rim=0.60),
+    "iseran": dict(pts=[(0.93, 0.0), (0.96, 0.12), (0.985, 0.36), (1.0, 0.62), (0.985, 0.88)], belt_y=0.93, hard=(3, 5, 7), rim=0.62),
+    "bernina": dict(pts=[(0.91, 0.0), (0.95, 0.15), (0.985, 0.40), (1.0, 0.62), (0.98, 0.86)], belt_y=0.93, hard=(7,), rim=0.60),
+    "kestrel": dict(pts=[(0.96, 0.0), (0.975, 0.15), (0.985, 0.42), (0.995, 0.62), (0.99, 0.88)], belt_y=0.97, hard=(3, 5, 7), rim=0.55),
+    "hobby": dict(pts=[(0.92, 0.0), (0.95, 0.16), (0.98, 0.40), (1.0, 0.62), (0.97, 0.86)], belt_y=0.93, hard=(7,), rim=0.55),
+    "merlin": dict(pts=[(0.95, 0.0), (0.97, 0.14), (0.985, 0.40), (0.995, 0.62), (1.0, 0.86)], belt_y=0.96, hard=(3, 6, 7), rim=0.64),
+    "lanner": dict(pts=[(0.94, 0.0), (0.965, 0.14), (0.985, 0.40), (1.0, 0.60), (0.99, 0.86)], belt_y=0.95, hard=(3, 7), rim=0.62),
+    "laggar": dict(pts=[(0.90, 0.0), (0.93, 0.16), (0.96, 0.40), (0.99, 0.60), (0.97, 0.82)], belt_y=0.92, hard=(), rim=0.62),
+    "barbary": dict(pts=[(0.91, 0.0), (0.945, 0.15), (0.98, 0.38), (1.0, 0.60), (0.98, 0.84)], belt_y=0.93, hard=(7,), rim=0.64),
+    "gyrfalcon": dict(pts=[(0.93, 0.0), (0.96, 0.12), (0.985, 0.36), (1.0, 0.58), (0.98, 0.85)], belt_y=0.93, hard=(3, 5, 7), rim=0.60),
+}
+
+
+def _sides(c):
+    S = SIDES.get(c["id"])
+    if not S:
+        return
+    S = dict(S)
+    if "lip" in S:
+        c["lip"] = S.pop("lip")
+    if "rim" in S:
+        c["rim_share"] = S.pop("rim")
+    c["side"] = S
+
+
 def _fit(f):
     """The bumper stands proud of the nose by its `out`: the body is drawn that much shorter (the front overhang gives it up), so the car's whole length,
     bumper included, stays the sheet's length and inside the sim's box."""
     def g(c):
         f(c)
+        _sides(c)
         b = (c.get("fascia") or {}).get("bumper")
         if b:
             L0 = c.get("length", 450.0)

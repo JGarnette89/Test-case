@@ -256,12 +256,12 @@
   "dash_share": 0.162
  },
  "grimsel-race": {
-  "tris": 8376,
-  "tire_d": 66,
+  "tris": 8480,
+  "tire_d": 65.0,
   "shoulder": 93.0,
   "roof": 143.3,
   "ride": 14.1,
-  "wheel_to_shoulder": 0.71,
+  "wheel_to_shoulder": 0.699,
   "greenhouse": 0.389,
   "arch_gap": 2.0,
   "tire_inset": 1.8,
@@ -272,12 +272,12 @@
   "dash_share": 0.148
  },
  "grimsel-stock": {
-  "tris": 7606,
-  "tire_d": 66,
+  "tris": 7710,
+  "tire_d": 65.0,
   "shoulder": 94.5,
   "roof": 144.8,
   "ride": 15.6,
-  "wheel_to_shoulder": 0.699,
+  "wheel_to_shoulder": 0.688,
   "greenhouse": 0.389,
   "arch_gap": 3.5,
   "tire_inset": 1.8,
