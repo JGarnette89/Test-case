@@ -47,7 +47,7 @@ import { drawPixelText, pixelWidth } from "./nightraster/pixelfont.js";
 import { NR, RASTER } from "./nightraster/palette.js";
 import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
 import { skyAt } from "./conditions.js";
-import { heightAt, uOf, CLASSIC } from "./sections.js";
+import { poseOn, layoutOf, CLASSIC } from "./sections.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
@@ -119,10 +119,10 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls(), held = new Set(), btnIds = new Set(), glance = newGlance(), free = newFree();   // `glance`: look left, right and back (glance.js), the low camera only; `free`: the finger's turn of the camera in the watch (freelook.js)
-  const taping = racesGhost(hs0), tape = taping ? newTape() : null, best = taping ? ghost : null;   // no ghost for the truck or a test drive (runghost.js)
+  const taping = racesGhost(hs0), tape = taping ? newTape() : null, best = taping ? ghost : null, bestLay = best?.winds && best.road != null ? (best.road === hs0.lay?.seed ? hs0.lay : layoutOf(best.road)) : CLASSIC;   // no ghost for the truck or a test drive (runghost.js)
   let ghostShown = !!ghostOn;
   if (tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
-  const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0, hs0.lay?.seed ?? null) : null);
+  const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0, hs0.lay?.seed ?? null, !!hs0.lay?.winds?.length) : null);
   const flipGhost = () => { ghostShown = !ghostShown; onGhostOn?.(ghostShown); };
   let looksOn = !!looks;   // the look buttons shown (glance.js THE TOGGLE): hidden unless the player turned them on; kept by Game.jsx through onLooks
   let paused = false, pauseLeave = null;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
@@ -221,8 +221,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     /* THE GHOST (runghost.js): where the best run was at this moment of its own run, as a see-through copy of the car, fading as it overlaps the player's own; gone once the run has ended. Never in the world. */
     const gAt0 = best && ghostShown && !hs.end ? ghostAt(best, t - hs.t0) : null, mineA = gAt0 ? all.find((a) => a.player) : null;
     /* THE GHOST IS SET ON THIS ROAD'S OWN HEIGHT where it is: its path is where it drove, but a ghost from another road (sections.js layoutOf: a different road every run), or from this one before its
-       hills changed (the climbs, 23 December), would float or sink where the height differs */
-    const gAt = gAt0 && hs.sections ? { ...gAt0, z: heightAt(uOf(gAt0.x, gAt0.y), hs.lay ?? CLASSIC) } : gAt0;
+       hills changed (the climbs, 23 December), would float or sink where the height differs; and through a forest one road winds where the other does not (places.js), so it keeps its lane there (poseOn) */
+    const gAt = gAt0 && hs.sections ? poseOn(gAt0, bestLay, hs.lay ?? CLASSIC) : gAt0;
     const ghostA = gAt ? { id: "best-ghost", kind: "car", x: gAt.x, y: gAt.y, z: gAt.z, heading: gAt.heading, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(mineA?.length ? { length: mineA.length, width: mineA.width } : {}), runGhost: { alpha: ghostAlpha(Math.hypot(gAt.x - p.x, gAt.y - p.y)) } } : null;
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const vs = lowOn ? { live: all, poly: null, ghosts: [], mem } : viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });

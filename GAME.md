@@ -206,6 +206,15 @@ The decision point is the end of an acceleration lane, or the point where a merg
 - **A frame counter** is drawn on the canvas in the low camera only (top left: median and 90th percentile of the last 90 frames, in ms), so Jay can read his phone. The game had none; the usual camera still has none.
 - **Checks:** verify-endless section 18 (`tools/lib/slice30-check.mjs`; alone: `node tools/lib/slice30-run.mjs`). The game's own loop is run in Node with a stand-in canvas and a stand-in renderer under the real stage (`createStage(canvas, { renderer })`, which the game never passes).
 
+## Places along the highway (Jay, 23 December: "fill in the surrounding area with varying environment"; BUILT, a TEST until Jay's yes)
+
+- A drawn lap passes through five places: **city** (a raised expressway), **metro** (the 401 through the suburbs), **country** (the 401 between Windsor and London), **rural** (a back road) and **forest** (hills, rock cuts, and the road winds).
+- `src/game/places.js` says which place is where and how the forest winds. It is pure, and draws from its own random stream, so a road code's sections, exits and climbs stay what they were.
+- `src/game/three/site.js` knows where the pavement is, `places.js` builds what stands there, `woods.js` draws the trees, `kit.js` holds the one material, `horizon.js` paints the far strip, `placelife.js` moves the oncoming cars.
+- **Nothing solid stands within 2.2 m of the pavement, and the land never rises over it.** `tools/verify-highwayplaces.mjs` holds both.
+- Only the low camera draws places: from overhead a tower would hide the road.
+- To find how far round the lap a point is on a winding road, pass the lap: `uOf(x, y, lay)`.
+
 ## Language
 
 North American road terms, American spelling: intersection, curb, crosswalk, yield, turn signal, color, center. Ontario's "licence" for the noun.

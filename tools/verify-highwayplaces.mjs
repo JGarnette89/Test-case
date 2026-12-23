@@ -1,0 +1,153 @@
+/* =====================================================================
+   PLACES ALONG THE HIGHWAY (src/game/places.js, src/game/three/site.js, places.js, woods.js, placelife.js; Jay, 23 December 2026: "fill in the surrounding area with varying environment. Sometimes the user should
+   feel like they're driving over a major city, or a rural road, something like the 401 in Ontario or even a winding mountain road with thick forest on each side of the road").
+   Expectations are restated here, not read from the module's constants. Every negative assertion has its case-arose line directly above it.
+
+     1. EVERY LAP HAS ALL FIVE, one place at a time, each believable beside the next (never forest against downtown), the first three a run comes to all different, and the same seed the same places.
+     2. THE FOREST WINDS, and only the forest: swings a car feels, never tighter than the loop's own bends, none at a join or a ramp, easing in and out without a step.
+     3. THE ROAD CODES KEEP THEIR ROADS: the sections, exits, work zones and shoulders of 300 seeds are what they were before the places (the hash verify-climbs holds), and the classic lap has no places.
+     4. THE LAND NEVER COVERS THE ROAD in the scene the game builds, though the forest's hills and the city's streets move it (seen drawn, 23 December: grass over the left lane, seed 7 at u 800).
+     5. NOTHING SOLID STANDS WHERE A CAR CAN BE: every wall, tower, rock, pole and trunk under the height of a truck is clear of the pavement by more than half a car.
+     6. IT IS CHEAP: what is built along the road is a mesh every 160 m and no more, of one material.
+     7. A GHOST KEEPS ITS LANE where this road winds and its own did not, and the other way round.
+   Usage: node tools/verify-highwayplaces.mjs [sections, e.g. 1 4]
+   ===================================================================== */
+import { createHash } from "node:crypto";
+import { layoutOf, CLASSIC, LAP, lapAt, uOf, heightAt, junctions, poseOn, sectionsLoop } from "../src/game/sections.js";
+import { placeAt, shareOf, windAt } from "../src/game/places.js";
+import { endlessMap } from "../src/game/endless.js";
+import { packTape, unpackGhost, newTape, recordAt } from "../src/game/runghost.js";
+import { DEFAULT_CAR } from "../src/game/cars.js";
+import { loadMap, groundFor } from "../src/map/load.js";
+import { buildWorld } from "../src/game/three/world.js";
+
+let failed = 0;
+const check = (ok, msg) => { console.log(`${ok ? " ok " : "FAIL"} ${msg}`); if (!ok) failed++; };
+const want = process.argv.slice(2).filter((a) => /^\d+$/.test(a)).map(Number);
+const on = (n) => want.length === 0 || want.includes(n);
+const mod = (x) => ((x % LAP) + LAP) % LAP;
+
+const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1);   // [instrument]
+const ALL = ["city", "metro", "country", "rural", "forest"];
+const START_U = 1710;               // where a run's car is put [restated: verify-climbs]
+const RADIUS = 600;                 // m, the loop's own bends: no swing is tighter [restated: verify-sections]
+const SWING = 12;                   // m a winding forest road goes from side to side, at least, on the median lap [invented: more than three lanes, or it reads as straight]
+const LAND_UNDER = 0.05;            // m the drawn land stays under the pavement [instrument: a climb's hollow on main's own land comes to 0.06 at seed 43; the climbs' own check holds its three seeds to 0.3]
+const BODY = 1.5;                   // m from the pavement's edge a car whose middle is half a metre off the road can reach, with room [D: half of 1.9 m, and 0.5]
+const TALL = 4.2;                   // m, a truck's height: what is higher is over the road, not beside it
+const PLANS = "8608433c2417";       // [M, main a85ab1e: verify-climbs section 3's own hash over seeds 1 to 300]
+
+if (on(1)) {
+  console.log("1. EVERY LAP HAS ALL FIVE");
+  let missing = 0, clash = 0, same = 0, three = 0, gap = 0, changes = 0, long = 0;
+  for (const s of SEEDS) {
+    const { places } = layoutOf(s), n = places.length, kinds = new Set(places.map((p) => p.kind));
+    if (!ALL.every((k) => kinds.has(k))) missing++;
+    let run = 0;
+    places.forEach((p, i) => { const q = places[(i + 1) % n]; changes++; if ([p.kind, q.kind].sort().join() === "city,forest") clash++; if (p.kind === q.kind) same++; if (Math.abs(mod(p.at + p.length) - q.at) > 3) gap++; run += p.length; long = Math.max(long, p.length); });
+    if (Math.abs(run - LAP) > n) gap++;
+    const from = places.findIndex((p) => mod(START_U - p.at) < p.length), next = new Set([0, 1, 2, 3].map((i) => places[(from + i) % n].kind));
+    if (next.size >= 3) three++;
+  }
+  console.log(`     case arose: ${SEEDS.length} laps, ${changes} changes of place, the longest place ${long} m`);
+  check(missing === 0, `every lap has a city, the suburbs, the country, a back road and a forest (${missing} without)`);
+  check(clash === 0, `no forest stands against downtown (${clash})`);
+  check(gap === 0, `the places go round the lap with none missing between (${gap})`);
+  check(same <= changes * 0.12, `one place turns into another, seldom into itself (${same} of ${changes})`);
+  check(three >= SEEDS.length * 0.9, `the first four places a run comes to are of three kinds or more on ${three} of ${SEEDS.length} laps`);
+  const A = layoutOf(11), B = layoutOf(11);
+  check(JSON.stringify([A.places, A.winds]) === JSON.stringify([B.places, B.winds]) && JSON.stringify(A.places) !== JSON.stringify(layoutOf(12).places), "the same seed draws the same places, another seed others");
+  let worst = 0, off = 0;
+  for (let u = 0; u < LAP; u += 5) { const p = placeAt(A.places, u, LAP), q = placeAt(A.places, u + 5, LAP); let sum = 0; for (const k of ALL) { worst = Math.max(worst, Math.abs(shareOf(p, k) - shareOf(q, k))); sum += shareOf(p, k); } off = Math.max(off, Math.abs(sum - 1)); }
+  check(worst < 0.04 && off < 1e-9, `one place fades into the next: no share moves more than ${(worst * 100).toFixed(1)}% in 5 m, and they always come to one whole`);
+}
+
+if (on(2)) {
+  console.log("2. THE FOREST WINDS");
+  const swings = []; let tight = Infinity, near = Infinity, out = 0, n = 0, step = 0, pts = 0;
+  for (const s of SEEDS) {
+    const lay = layoutOf(s), J = junctions(lay); let most = 0;
+    for (const w of lay.winds) {
+      n++; let lo = 0, hi = 0;
+      for (let d = 0; d <= w.length; d += 4) {
+        const u = w.at + d, a = lapAt(u - 4, lay), b = lapAt(u, lay), c = lapAt(u + 4, lay), A = Math.hypot(b.x - a.x, b.y - a.y), B = Math.hypot(c.x - b.x, c.y - b.y), C = Math.hypot(c.x - a.x, c.y - a.y), area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2;
+        if (area > 1e-9) tight = Math.min(tight, (A * B * C) / (4 * area));
+        step = Math.max(step, Math.abs(A - 4)); pts++;
+        const y = windAt(lay.winds, u, LAP); lo = Math.min(lo, y); hi = Math.max(hi, y);
+        if (Math.abs(y) > 0.5 && shareOf(placeAt(lay.places, u, LAP), "forest") < 0.5) out++;
+      }
+      most = Math.max(most, hi - lo);
+      for (const j of J) near = Math.min(near, ...[0, w.length].map((d) => { const q = mod(j.u - w.at - d); return Math.min(q, LAP - q); }), mod(j.u - w.at) < w.length ? -1 : Infinity);
+    }
+    swings.push(most);
+  }
+  swings.sort((a, b) => a - b); const mid = swings[swings.length >> 1], none = swings.filter((x) => x === 0).length;
+  console.log(`     case arose: ${n} winding stretches on ${SEEDS.length} laps, ${pts} points; ${none} laps have no room for one; the median lap's road goes ${mid.toFixed(0)} m from side to side`);
+  check(none <= SEEDS.length * 0.1 && mid >= SWING, `nearly every lap has a winding forest road, and its swings are wide enough to feel`);
+  check(tight >= RADIUS, `no swing is tighter than the loop's bends (${tight.toFixed(0)} m, theirs ${RADIUS})`);
+  check(near >= 60, `every winding stretch is clear of the joins and the ramps (nearest ${near.toFixed(0)} m)`);
+  check(out === 0, `only the forest winds (${out} points outside it)`);
+  check(step < 0.5, `it eases in and out with no step (4 m of road is ${(4 + step).toFixed(2)} m at most)`);
+  check(!CLASSIC.winds && !CLASSIC.places, "the classic lap has neither places nor winding");
+}
+
+if (on(3)) {
+  console.log("3. THE ROAD CODES KEEP THEIR ROADS");
+  const one = (s) => { const l = layoutOf(s); return createHash("sha256").update(JSON.stringify([l.sections, l.interchanges, l.zones, l.shoulders, l.splits, l.startAt])).digest("hex").slice(0, 12); };
+  const all = createHash("sha256"); for (let s = 1; s <= 300; s++) all.update(one(s));
+  const got = all.digest("hex").slice(0, 12);
+  check(got === PLANS, `300 codes' sections, exits, work zones and shoulders are what they were (${got})`);
+}
+
+if (on(4) || on(5) || on(6)) {
+  const sceneOf = (lay) => { const ld = loadMap(endlessMap(0.12, { sections: true, lay })); return { lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] }; };
+  for (const s of [7, 29, 4]) {
+    const lay = layoutOf(s), sc = sceneOf(lay), W = buildWorld(sc), ground = W.group.children.find((o) => o.userData?.kind === "ground");
+    if (on(4)) {
+      if (s === 7) console.log("4. THE LAND NEVER COVERS THE ROAD");
+      const pos = ground.geometry.attributes.position, P = ground.geometry.parameters, nx = P.widthSegments + 1, cw = P.width / P.widthSegments, cd = P.height / P.heightSegments, ox = ground.position.x - P.width / 2, oy = ground.position.z - P.height / 2;
+      const drawn = (x, y) => { const u = (x - ox) / cw, v = (y - oy) / cd, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j, q = (a, b) => pos.getY(b * nx + a), a = q(i, j), b = q(i + 1, j), c = q(i, j + 1), d = q(i + 1, j + 1); return fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy); };
+      let worst = Infinity, at = "", n = 0, hills = 0, streets = 0;
+      for (const r of sc.loaded.roads) for (let i = 0; i + 1 < r.pts.length; i++) for (const e of [r.left, r.pts, r.right]) for (const f of [0, 0.25, 0.5, 0.75]) {
+        const a = e[i], b = e[i + 1], x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, z = r.pts[i].z + (r.pts[i + 1].z - r.pts[i].z) * f, gap = z - drawn(x, y); n++;
+        if (gap < worst) { worst = gap; at = `${r.id}, u ${uOf(x, y).toFixed(0)}`; }
+      }
+      for (let u = 0; u < LAP; u += 40) for (const off of [70, -70, 140]) { const p = lapAt(u, lay), d = drawn(p.x - Math.sin(p.h) * off, p.y + Math.cos(p.h) * off) - heightAt(u, lay); if (d > 10) hills++; if (d < -9) streets++; }
+      console.log(`     case arose: seed ${s}, ${n} points on the pavement; beside it the land stands 10 m over the road at ${hills} places and 9 m under it at ${streets}`);
+      check(hills > 10 && streets > 10 && worst >= LAND_UNDER, `seed ${s}: the land is under the pavement everywhere (closest ${worst.toFixed(2)} m, ${at})`);
+    }
+    if (on(5)) {
+      if (s === 7) console.log("5. NOTHING SOLID STANDS WHERE A CAR CAN BE");
+      /* the road's own edges, as offsets from the loop's line every 4 m (the widest of the pavement within 6 m) */
+      const N = Math.ceil(LAP / 4), R = new Float32Array(N).fill(-99), L = new Float32Array(N).fill(-99);
+      const off = (x, y) => { const u = uOf(x, y, lay), p = lapAt(u, lay); return { u, o: -(x - p.x) * Math.sin(p.h) + (y - p.y) * Math.cos(p.h) }; };
+      for (const r of sc.loaded.roads.filter((q) => /^lanes-/.test(q.id))) for (const [e, T, k] of [[r.right, R, 1], [r.left, L, -1]]) for (let i = 0; i + 1 < e.length; i++) for (const f of [0, 0.5]) { const q = off(e[i].x + (e[i + 1].x - e[i].x) * f, e[i].y + (e[i + 1].y - e[i].y) * f), c = Math.floor(mod(q.u) / 4) % N; for (const j of [-1, 0, 1]) { const m = (c + j + N) % N; T[m] = Math.max(T[m], q.o * k); } }
+      let close = Infinity, where = "", n = 0, up = 0;
+      const see = (x, z, y, what) => { const q = off(x, y), i = Math.floor(mod(q.u) / 4) % N, h = z - heightAt(q.u, lay); if (h < 0.35) return; if (h > TALL) { up++; return; } if (Math.abs(q.o) > 60) return; const d = q.o > 0 ? q.o - R[i] : -q.o - L[i]; n++; if (d < close) { close = d; where = `${what}, u ${q.u.toFixed(0)}, ${q.o.toFixed(1)} m across`; } };
+      for (const c of W.places.chunks) { const p = c.geometry.attributes.position; for (let i = 0; i < p.count; i++) see(p.getX(i), p.getY(i), p.getZ(i), "built"); }
+      const built = n; for (const t of W.places.trees) see(t.x, t.z + 1, t.y, "a trunk");
+      console.log(`     case arose: seed ${s}, ${built} corners of built things and ${n - built} trunks beside the road under ${TALL} m, ${up} corners higher`);
+      check(built > 2000 && n > built && close >= BODY, `seed ${s}: the nearest solid thing is ${close.toFixed(2)} m past the pavement (${where})`);
+    }
+    if (on(6)) {
+      if (s === 7) console.log("6. IT IS CHEAP");
+      const C = W.places.chunks, mats = new Set(C.map((o) => o.material)), T = C.map((o) => (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3), most = Math.max(...T), sum = T.reduce((a, b) => a + b, 0);
+      check(C.length <= Math.ceil(LAP / 160) && mats.size === 1, `seed ${s}: ${C.length} meshes round the lap, of one material`);
+      check(most <= 6000 && sum <= 180000, `seed ${s}: the fullest 160 m has ${most} triangles, the lap ${sum}`);
+    }
+  }
+}
+
+if (on(7)) {
+  console.log("7. A GHOST KEEPS ITS LANE");
+  const lay = layoutOf(SEEDS.find((s) => layoutOf(s).winds.length > 1)), flat = { ...lay, winds: [] }, off = (g, l) => { const u = uOf(g.x, g.y, l), p = lapAt(u, l); return -(g.x - p.x) * Math.sin(p.h) + (g.y - p.y) * Math.cos(p.h); };
+  let was = 0, now = 0, turn = 0, n = 0;
+  for (const [a, b] of [[flat, lay], [lay, flat], [lay, lay]]) for (let u = 0; u < LAP; u += 15) { const p = lapAt(u, a), g = { x: p.x - Math.sin(p.h) * 1.8, y: p.y + Math.cos(p.h) * 1.8, z: 0, heading: (p.h * 180) / Math.PI, m: 5 }, q = poseOn(g, a, b), v = uOf(q.x, q.y, b), h = (lapAt(v, b).h * 180) / Math.PI; n++; was = Math.max(was, Math.abs(off(g, b) - 1.8)); now = Math.max(now, Math.abs(off(q, b) - 1.8)); turn = Math.max(turn, Math.abs(((q.heading - h + 540) % 360) - 180)); }
+  console.log(`     case arose: ${n} places; left where it was driven, the ghost would be up to ${was.toFixed(0)} m off its lane`);
+  check(was > 8 && now < 0.1 && turn < 0.6, `moved across, it is within ${(now * 100).toFixed(1)} cm of its lane and ${turn.toFixed(2)} degrees of the road's heading`);
+  const tape = newTape(); for (let i = 0; i < 9; i++) recordAt(tape, i * 0.25, { x: i, y: 0, z: 0, heading: 0 }, i);
+  check(unpackGhost(packTape(tape, DEFAULT_CAR, 1, 5, true), DEFAULT_CAR)?.winds === true && unpackGhost(packTape(tape, DEFAULT_CAR, 1, 5), DEFAULT_CAR)?.winds === false, "a ghost keeps whether its road wound");
+}
+
+console.log(failed ? `\n${failed} FAILED` : "\nall passed");
+process.exit(failed ? 1 : 0);

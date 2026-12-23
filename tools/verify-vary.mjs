@@ -226,11 +226,11 @@ if (on(6)) {
   check(g?.road === 42 && g0?.road === null, "a ghost keeps the seed of the road it was driven on, and none on the classic lap");
   const lay = layoutOf(17), map = sectionsLoop(lay);
   let n = 0, worst = 0;
-  for (const r of map.roads.filter((q) => /^lanes-/.test(q.id))) for (let i = 0; i < r.points.length; i += 25) { const p = r.points[i]; worst = Math.max(worst, Math.abs(heightAt(uOf(p.x, p.y), lay) - (p.z ?? 0))); n++; }
+  for (const r of map.roads.filter((q) => /^lanes-/.test(q.id))) for (let i = 0; i < r.points.length; i += 25) { const p = r.points[i]; worst = Math.max(worst, Math.abs(heightAt(uOf(p.x, p.y, lay), lay) - (p.z ?? 0))); n++; }
   console.log(`     case arose: ${n} road points round a drawn lap`);
   check(worst < 0.05, `uOf finds each road point's place round the lap: the road's height there within 5 cm (worst ${(worst * 100).toFixed(1)} cm)`);
   const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
-  check(/const gAt = gAt0 && hs\.sections \? \{ \.\.\.gAt0, z: heightAt\(uOf\(gAt0\.x, gAt0\.y\), hs\.lay \?\? CLASSIC\) \} : gAt0/.test(src) && /packTape\(tape, hs0\.car, hs\.score \?\? 0, hs0\.lay\?\.seed \?\? null\)/.test(src), "the run records its road with its ghost, and sets every ghost on this road's height (one from another road, or from this one before its hills changed, would float or sink)");
+  check(/const gAt = gAt0 && hs\.sections \? poseOn\(gAt0, bestLay, hs\.lay \?\? CLASSIC\) : gAt0/.test(src) && /packTape\(tape, hs0\.car, hs\.score \?\? 0, hs0\.lay\?\.seed \?\? null, !!hs0\.lay\?\.winds\?\.length\)/.test(src), "the run records its road with its ghost, and sets every ghost on this road's height (one from another road, or from this one before its hills changed, would float or sink)");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

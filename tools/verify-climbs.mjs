@@ -89,7 +89,7 @@ if (on(2)) {
   console.log("2. A RUN OPENS ON A CLIMB");
   const es = newEndless(3, { car: "hatch", sections: true, vary: true }), p = es.world.course.at[es.me.k].layout.paths[es.me.route];
   let i = 1; while (i < p.at.length - 1 && p.at[i] < es.me.s) i++;
-  const u0 = uOf(p.pts[i].x, p.pts[i].y);
+  const u0 = uOf(p.pts[i].x, p.pts[i].y, es.lay);
   check(Math.abs(u0 - START_U) < 60, `a run's car is put at about u ${START_U} (${u0.toFixed(0)})`);
   const far = SEEDS.map((s) => { const lay = layoutOf(s); for (let d = 0; d < 6000; d += 10) if (gradeAtU(u0 + d, lay) >= STEEP) return d; return Infinity; });
   const firstUp = SEEDS.map((s) => { const lay = layoutOf(s); for (let d = 100; d < 400; d += 10) if (gradeAtU(u0 + d, lay) < 0 && d > 250) return false; return true; }).filter(Boolean).length;
@@ -132,7 +132,7 @@ if (on(5)) {
         const a = p.pts[i - 1], b = p.pts[i], d = p.at[i] - p.at[i - 1];
         n++;
         const g = Math.abs((b.z ?? 0) - (a.z ?? 0)) - 0.09 * d; if (g > steep) { steep = g; steepAt = `seed ${s}, ${id}`; }
-        if (!ramp) { const e = Math.abs(((a.z ?? 0) + (b.z ?? 0)) / 2 - heightAt(uOf((a.x + b.x) / 2, (a.y + b.y) / 2), lay)); if (e > off) { off = e; offAt = `seed ${s}, ${id} at ${p.at[i].toFixed(0)} m`; } }
+        if (!ramp) { const e = Math.abs(((a.z ?? 0) + (b.z ?? 0)) / 2 - heightAt(uOf((a.x + b.x) / 2, (a.y + b.y) / 2, lay), lay)); if (e > off) { off = e; offAt = `seed ${s}, ${id} at ${p.at[i].toFixed(0)} m`; } }
       }
     }
   }
@@ -181,7 +181,7 @@ if (on(6)) {
   let under = 0, over = 0, n = 0, slopes = 0;
   sites.forEach((q, i) => {
     G.getMatrixAt(i, m); const g = Math.hypot(q.gx, q.gy); if (g > 0.03) slopes++; if (g < 1e-6) return;
-    for (const d of [-7, 7]) { v.set((q.gx / g) * d, 0, (q.gy / g) * d).applyMatrix4(m); const gap = v.y - heightAt(uOf(v.x, v.z), layoutOf(2)); under = Math.min(under, gap); over = Math.max(over, gap); n++; }
+    for (const d of [-7, 7]) { v.set((q.gx / g) * d, 0, (q.gy / g) * d).applyMatrix4(m); const gap = v.y - heightAt(uOf(v.x, v.z, layoutOf(2)), layoutOf(2)); under = Math.min(under, gap); over = Math.max(over, gap); n++; }
   });
   console.log(`     case arose: ${sites.length} street lamps, ${slopes} on a grade of 3% or more; ${n} points of their pools`);
   check(slopes > 100 && under >= -0.001 && over < 0.4, `a lamp's pool of light lies on the road up and down a hill (${under.toFixed(2)} to ${over.toFixed(2)} m over it)`);

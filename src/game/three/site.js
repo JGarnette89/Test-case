@@ -10,8 +10,9 @@ import { danglingEnds, CONT_LEN } from "./surroundings.js";
 export const DU = 8;                 // m between the tables' entries [instrument]
 export const LEFT = 5.4;             // m from the loop's line to the road's left (median) edge: it never moves (sections.js) [D: a lane and a half]
 export const CLEAR = 2.2;            // m from the pavement's edge to anything solid: a car whose middle is half a metre off the road, where the run ends, does not touch it [D: half a car's width and that, with room]
-/* THE OTHER CARRIAGEWAY, where there is one (city, metro, country): m to the left of the road's left edge [invented; the wall is clear of the widest shoulder, 2.8 m] */
-export const OTHER = Object.freeze({ wall: 3.7, lanes0: 6.6, lanes: 4, lane: 3.6, edge: 24 });
+/* THE OTHER CARRIAGEWAY, where there is one (city, metro, country): m to the left of the road's left edge [invented; the wall is CLEAR of the widest shoulder, SHOULDER] */
+export const SHOULDER = 2.8;
+export const OTHER = Object.freeze({ wall: 4.4, lanes0: 7.3, lanes: 4, lane: 3.6, edge: 24.7 });
 export const APART = 58;             // m farther off it swings as the wall ends and it goes its own way
 export const STREET = 11;            // m the city's streets lie under the road [invented: the Gardiner's deck stands well clear of the street and the trucks on it]
 
@@ -52,7 +53,7 @@ export function newSite(lay, roads, junctions) {
   const beside = (u) => Math.min(1, at("city", u) + at("metro", u) + at("country", u));
   const otherIn = (u) => LEFT + OTHER.lanes0 + APART * (1 - smooth(beside(u) * 1.15)), otherOut = (u) => otherIn(u) - OTHER.lanes0 + OTHER.edge;
   /* the left side's own edge for whatever stands beyond the road there */
-  const left = (u) => (beside(u) > 0.04 ? otherOut(u) + CLEAR * 0.5 : LEFT + 3.4);
+  const left = (u) => (beside(u) > 0.04 ? otherOut(u) + CLEAR * 0.5 : LEFT + SHOULDER + CLEAR);
 
   /* THE RAMPS and the roads they go on as: how far (x, y) is from the nearest one's edge, up to FAR */
   const FAR = 80, BIN = 80, bins = new Map(), segs = [];

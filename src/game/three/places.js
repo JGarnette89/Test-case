@@ -50,7 +50,11 @@ export function buildPlaces(sc, ctx) {
   const stand = (u, side, d, z, turn = 0) => { const q = beside(u, side, d); return { ...frame(q.x, q.y, z ?? q.land, q.h + (side > 0 ? 0 : Math.PI) + turn), q }; };
   const lowest = (f, w, l) => { let m = Infinity, M = -Infinity; for (const [a, b] of [[0, 0], [-w, -l], [w, -l], [-w, l], [w, l]]) { const p = pointIn(f, a, 0, b), g = ground(p[0], p[2]); m = Math.min(m, g); M = Math.max(M, g); } return [m, M]; };
   const clearOf = (u, side, d, r) => { const q = beside(u, side, d); return site.ramp(q.x, q.y) > r; };
-  const plant = (x, y, h, kind, wide = 1) => { if (site.ramp(x, y) < 3 + h * 0.2) return; trees.push({ x, y, z: ground(x, y), h, kind, wide, tint: R(), turn: R() * 6.28 }); };
+  const plant = (x, y, h, kind, wide = 1) => {   // never on a road, nor its boughs over one (a farmhouse's trees, set round the house, came down on the lanes)
+    if (site.ramp(x, y) < 3 + h * 0.2) return;
+    const q = site.unroll(x, y); if ((q.off > 0 ? q.off - site.solid(q.u) : -q.off - site.left(q.u)) < h * 0.2) return;
+    trees.push({ x, y, z: ground(x, y), h, kind, wide, tint: R(), turn: R() * 6.28 });
+  };
   const steps = (from, to, by) => Array.from({ length: Math.max(0, Math.floor((to - from) / by)) }, (_, i) => from + i * by);
   const N = Math.round(LAP / DU), grid = Array.from({ length: N }, (_, i) => (i * LAP) / N), du = LAP / N;
 
@@ -312,5 +316,5 @@ export function buildPlaces(sc, ctx) {
   if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(wires, 3)); const w = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2c2d2f })); w.frustumCulled = false; w.userData = { kind: "wires" }; group.add(w); }
   const woods = newWoods(trees); stats.trees = trees.length; group.add(woods.group);
   stats.triangles = kids.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0);
-  return { group, site, ground: mat.ground, woods, lamps, turbines, stats, kit, chunks: kids, texts: [...texts.values()], cuts };
+  return { group, site, ground: mat.ground, woods, trees, lamps, turbines, stats, kit, chunks: kids, texts: [...texts.values()], cuts };
 }
