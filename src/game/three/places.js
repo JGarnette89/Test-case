@@ -317,10 +317,11 @@ export function buildPlaces(sc, ctx) {
   const bores = buildTunnels({ site, of, ground, seed: (sc.lay.seed ?? 1) * 31 + 7, plantTop: (u, off, h, kind) => { const p = spot(u, off); trees.push({ x: p.x, y: p.y, z: site.top(u, off) - 0.6, h, kind, wide: 1.1, tint: R(), turn: R() * 6.28 }); } });
   for (const o of bores) group.add(o);
   for (const t of site.lay.tunnels ?? []) for (const back of [500, 460, 540, 420]) {
-    const u = wrap(t.at - back), q = stand(u, 1, 3.2, Math.max(Z(u) - 0.4, beside(u, 1, 3.2).land)); if (site.ramp(q.x, q.y) < 14 || cuts.some(([a, b, s]) => s === 1 && u > a - 30 && u < b + 5)) continue;
+    const far = wrap(t.at - back), poles = share("rural", far) > 0.3, u = poles ? 16 + 46 * Math.round((far - 16) / 46) : far, d = poles ? 5.4 : 3.2, q = stand(u, 1, d, Math.max(Z(u) - 0.4, beside(u, 1, d).land));   // on a back road, just before a pole of its line and outside it, so none stands across the words
+    if (site.ramp(q.x, q.y) < 14 || cuts.some(([a, b, s]) => s === 1 && u > a - 30 && u < b + 5)) continue;
     for (const x of [-1.7, 1.7]) box(of(u), { ...q, c: Math.cos(q.q.h + Math.PI / 2), s: Math.sin(q.q.h + Math.PI / 2) }, x, -1, 0, 0.16, 4.6, 0.16, 0x8a7a63, { roof: null });
     board(q.x - Math.cos(q.q.h) * 0.15, q.y - Math.sin(q.q.h) * 0.15, q.z + 2.6, q.q.h, 4.6, 2, ["TUNNEL", "500 m"], "green");
-    for (let i = trees.length - 1; i >= 0; i--) { const t = site.unroll(trees[i].x, trees[i].y), d = wrap(u - t.u); if ((d < 70 || d > LAP - 6) && t.off > 0 && t.off < site.edge(u) + 11) trees.splice(i, 1); }   // nothing in front of it
+    for (let i = trees.length - 1; i >= 0; i--) { const t = site.unroll(trees[i].x, trees[i].y), d = wrap(u - t.u); if ((d < 70 || d > LAP - 6) && t.off > 0 && t.off < site.edge(u) + 13) trees.splice(i, 1); }   // nothing in front of it
     break;
   }
 
