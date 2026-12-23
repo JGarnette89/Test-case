@@ -22,7 +22,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import * as TX from "./textures.js";
 import { LANE } from "../../map/format.js";
-import { TRACKS, SNOW_ROAD, oldLine, buried, darkOf } from "../../sim/tracks.js";
+import { TRACKS, SNOW_ROAD, DEEP_ROAD, oldLine, buried, darkOf } from "../../sim/tracks.js";
 
 /* Horizontal metres hidden per metre of height: the eye is (1, 1/cos 30, 1) in Three's axes (iso/project.js TOWARD_EYE), so the run is sqrt 2 over 1/cos 30 [D: from the projection's lens, cos 30 = 0.866]. */
 export const COT_EL = Math.SQRT2 * Math.cos(Math.PI / 6);
@@ -326,11 +326,11 @@ export function buildSurroundings(sc, ctx, opts = {}) {
         for (let d = 5; d < total; d += 34) if (rand() < 0.7) { const q = beside(Math.min(total, d + rand() * 25), sgn, range(rand, 11, 40)); pine(q.x, q.y, q.z, range(rand, 6, 10), L.snow); }
       }
     }
-    if (L.snow) snowOn(s, total, at, gapAt);
+    if (L.snow) snowOn(s, total, at, gapAt, L.deep);
   }
   /* SNOW ON THE LAND: a sheet each side from the road's edge out to SHEET m, banked by the plow along the edge, and the snow left between the wheel tracks. Never on another road. */
-  function snowOn(s, total, at, gapAt) {
-    const OFF = [-0.15, 0.8, 1.7, 4, 16, 38], UP = [0.03, 0.75, 0.6, 0.16, 0.12, 0.12], lanes = Math.max(1, s.road.lanes ?? 1);
+  function snowOn(s, total, at, gapAt, deep = false) {
+    const OFF = [-0.15, 0.8, 1.7, 4, 16, 38], UP = deep ? [0.05, 1.5, 1.35, 0.8, 0.45, 0.3] : [0.03, 0.75, 0.6, 0.16, 0.12, 0.12], lanes = Math.max(1, s.road.lanes ?? 1);
     const quad = (a, b, c, d, hex) => { const x = (a.x + c.x) / 2, y = (a.y + c.y) / 2, g = new THREE.BufferGeometry(), P = (q) => [q.x, q.h, q.y]; g.setAttribute("position", new THREE.Float32BufferAttribute([...P(a), ...P(b), ...P(c), ...P(a), ...P(c), ...P(d)], 3)); g.computeVertexNormals(); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(12), 2)); paint(g, hex); cells.of(x, y).yard.push(g); };
     for (let d = 0; d < total - 0.5; d += 8) {
       const e = Math.min(total, d + 8), p = at(d), q = at(e);
@@ -343,11 +343,11 @@ export function buildSurroundings(sc, ctx, opts = {}) {
       const on = (w, off, up = 0.018) => ({ x: w.x - w.uy * off, y: w.y + w.ux * off, h: w.z + up });
       /* NO LANES TO SEE (sideroads.js buryLines, sim/bare.js): packed snow from edge to edge, and through it the tracks of whoever went before, each pair of wheels wandering across the road as its driver did, over the lines that are not
          there. At the ends the snow thins, with the slush between the wheels of each lane, and the lines show. */
-      if (buried(d, total) && buried(e, total)) quad(on(p, -p.hw + 0.7, 0.034), on(p, p.hw - 0.7, 0.034), on(q, q.hw - 0.7, 0.034), on(q, -q.hw + 0.7, 0.034), SNOW_ROAD);   // over the painted edges too (world.js Y_PAINT): the banks show where the road ends
+      if (buried(d, total) && buried(e, total)) quad(on(p, -p.hw + 0.7, 0.034), on(p, p.hw - 0.7, 0.034), on(q, q.hw - 0.7, 0.034), on(q, -q.hw + 0.7, 0.034), deep ? DEEP_ROAD : SNOW_ROAD);   // over the painted edges too (world.js Y_PAINT): the banks show where the road ends
       const track = (w, x, i) => oldLine(i, x, total, lanes * LANE) - (lanes * LANE) / 2;   // the ones a car holds the road better in (sim/tracks.js)
       for (let i = 0; i < lanes; i++) {
         const c0 = track(p, d, i), c1 = track(q, e, i);
-        if (buried(d, total)) for (const k of [-0.7, 0.7]) quad(on(p, c0 + k - 0.17, 0.04 + 0.003 * (i % 3)), on(p, c0 + k + 0.17, 0.04 + 0.003 * (i % 3)), on(q, c1 + k + 0.17, 0.04 + 0.003 * (i % 3)), on(q, c1 + k - 0.17, 0.04 + 0.003 * (i % 3)), darkOf(TRACKS.OLD));
+        if (buried(d, total)) for (const k of [-0.7, 0.7]) quad(on(p, c0 + k - 0.17, 0.04 + 0.003 * (i % 3)), on(p, c0 + k + 0.17, 0.04 + 0.003 * (i % 3)), on(q, c1 + k + 0.17, 0.04 + 0.003 * (i % 3)), on(q, c1 + k - 0.17, 0.04 + 0.003 * (i % 3)), darkOf(TRACKS.OLD, deep));
         else quad(on(p, c0 - 0.38), on(p, c0 + 0.38), on(q, c1 + 0.38), on(q, c1 - 0.38), 0x9aa2ab);   // between the wheels
       }
       for (const side of [1, -1]) quad(...(side > 0 ? [on(p, p.hw - 0.75), on(p, p.hw), on(q, q.hw), on(q, q.hw - 0.75)] : [on(p, -p.hw), on(p, -p.hw + 0.75), on(q, -q.hw + 0.75), on(q, -q.hw)]), 0xc9d1da);

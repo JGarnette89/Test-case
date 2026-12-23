@@ -14,6 +14,9 @@
      - the traffic: the most they can brake (crossing.js), and the room they leave for it. Bends are not in it: they take them well inside even fresh snow's grip.
      - and a driver who reads the road well steers for the best track near where they mean to be (bare.js bareStep); a poor one is found out of them more.
 
+   DEEP SNOW (`world.deep`, those of the bare roads it lies on; Jay, 23 December, having driven the tracks: "I think an extra deep snow road type is needed, where the tracks don't help much at all and the car slides even
+   more if you push it without the right tire on"). The same tracks are made there, and they hold little better than the snow beside them: DEEP.
+
    Pure: a tick makes new rows, and shares the rest with the world before it. No React, no DOM.
    ===================================================================== */
 import { widthOf } from "./traffic.js";
@@ -26,6 +29,7 @@ export const TRACKS = Object.freeze({
   FILL: 120,                      // s for a track to fill to a third of what it was [invented]
   HALF: 0.25, EDGE: 0.7,          // m either side of a wheel's own line: packed whole within the first, not at all beyond the second [invented: wider than a tyre, so a car needs no surgeon's hand to be in a track]
   HOLD: Object.freeze([0.55, 0.8]),   // the share of a dry road's grip and braking in fresh snow, and in a track packed hard (snow weather's own is 0.6) [invented, for Jay]
+  DEEP: Object.freeze([0.44, 0.5]),   // ...and the same in deep snow [invented, for Jay]
   EASE_S: 0.25,                   // s over which a car's grip follows what is under it [invented]
   REACH: 1.2, TRY: 0.3,           // m: how far to either side of where they mean to be a driver looks for a track, and how finely [invented]
   PULL: 0.8,                      // the share of the way the best reader of the road goes to it [invented]
@@ -64,7 +68,7 @@ export function packedAt(world, at, u, x, t = world.t ?? 0) {
 }
 /* ...under a vehicle whose middle is at `x`: its two sides, half each. */
 export const packedUnder = (world, a, at, u, x) => { const g = gaugeOf(a); return (packedAt(world, at, u, x - g) + packedAt(world, at, u, x + g)) / 2; };
-export const holdOf = (p) => TRACKS.HOLD[0] + (TRACKS.HOLD[1] - TRACKS.HOLD[0]) * p;
+export const holdOf = (p, deep = false) => { const [fresh, packed] = deep ? TRACKS.DEEP : TRACKS.HOLD; return fresh + (packed - fresh) * p; };
 
 /* ONE TICK: the snow after every car has driven from where it is in `was` to where it is in `now`. `placeOf(world, a)`: bare.js placeOn; `middleOf(world, a, at)`: how far right of the road's left edge its middle is. */
 export function trackStep(was, now, placeOf, middleOf) {
@@ -114,8 +118,11 @@ export const easeHold = (was, to, dt) => was + (to - was) * Math.min(1, dt / TRA
 
 /* HOW DARK A TRACK IS DRAWN, by how packed it is: from the snow's own colour to nearly the road's. */
 export const SNOW_ROAD = 0xbcc5cf, PACKED = 0x3f464e;
-export function darkOf(p) {
+/* ...and in deep snow, which is whiter, a rut goes down to more snow: never more than DEEP_DARK of the way to the road's colour, since it holds little better. */
+export const DEEP_ROAD = 0xdbe2ea, DEEP_DARK = 0.45;
+export function darkOf(p, deep = false) {
   let out = 0;
-  for (const s of [16, 8, 0]) { const a = (SNOW_ROAD >> s) & 255, b = (PACKED >> s) & 255; out |= Math.round(a + (b - a) * p) << s; }
+  if (deep) p *= DEEP_DARK;
+  for (const s of [16, 8, 0]) { const a = ((deep ? DEEP_ROAD : SNOW_ROAD) >> s) & 255, b = (PACKED >> s) & 255; out |= Math.round(a + (b - a) * p) << s; }
   return out;
 }

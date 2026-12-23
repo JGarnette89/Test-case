@@ -18,6 +18,7 @@ import { resistance, T_MAX } from "../sim/player.js";
 import { weatherOf } from "./conditions.js";
 import { CLIMB } from "./sections.js";
 import { driveOf } from "./drivetrain.js";
+import { onRoad } from "./tires.js";
 
 const KMH = 3.6, V100 = 100 / KMH;
 /* The tiers: the drag (slice 25's), the base braking and grip (m/s^2), and a colour family of three shades (speed, braking, handling) [invented, for Jay].
@@ -150,9 +151,9 @@ export const T_REACT = 0.75;      // s: slice 29's reaction, holding speed [inve
 export const BROW_SIGHT = 250;    // m [D: the 260 m, less the half car and what a downhill adds to the stop]
 export const carIn = (car, weather = null) => {
   const W = weatherOf(weather);
-  if (W.grip === 1 && W.brake === 1) return car;
-  const brake = car.brake * W.brake;
-  return { ...car, grip: car.grip * W.grip, brake, down: Math.max(car.top, Math.min(car.down, BROW_SIGHT / (T_REACT + V_REF / brake))) };
+  if (W.grip === 1 && W.brake === 1 && !car.tires) return car;
+  const brake = car.brake * onRoad(car.tires, W.brake, W);   // its tires: tires.js, the one place they change what the road gives
+  return { ...car, grip: car.grip * onRoad(car.tires, W.grip, W), brake, down: Math.max(car.top, Math.min(car.down, BROW_SIGHT / (T_REACT + V_REF / brake))) };
 };
 /* What the game sends the sim each tick for this car at speed v. */
 export const inputsOf = (car, v) => ({ power: driveAt(car.A0, car.P, v) / T_MAX, vmax: car.top, over: car.down - car.top, drag: car.drag, brake: brakeAt(car, v), grip: car.grip });   // `over`: how far past the top a hill may carry it

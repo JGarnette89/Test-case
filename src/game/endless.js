@@ -19,7 +19,7 @@ import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact, worldFor, pacerStep, ROLL } from "../sim/scene.js";
 import { limitAt } from "../sim/graph.js";
-import { paceOf } from "./pace.js";
+import { paceOf, fairLimit } from "./pace.js";
 import { placePlayer, roadEdges, shoulderOn } from "../sim/drive.js";
 import { placeOf, laneIndexOf } from "../sim/placement.js";
 import { lenOf } from "../sim/traffic.js";
@@ -32,6 +32,7 @@ import { zoomFor, LEAD_MAX } from "../iso/chase.js";
 import { groundAt, CENTRE_Y } from "../iso/freecam.js";
 import { CARS, DEFAULT_CAR, inputsOf, driveAt, scoreKeyOf, isRig, carIn } from "./cars.js";
 import { weatherOf, skyAt, mixWeather, roadSky, backSky } from "./conditions.js";
+import { slideOf } from "./tires.js";
 import { newHandling, stepHandling } from "./drivetrain.js";
 import { throttleOf } from "./sound.js";
 import { withRig } from "../sim/rig.js";
@@ -44,7 +45,7 @@ import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
 import { raceTick, newRaceState, raceOff, raceSoon, RACE } from "./race.js";
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC, LAP, uOf } from "./sections.js";
-import { KINDS, SIDE_BASE, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
+import { KINDS, SIDE_BASE, isSnowy, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -326,20 +327,20 @@ export function driven(car, hand, v, inp, sent, dt = DT) {
   return { h, rate, input: { ...sent, steer, power: sent.power * power, ...(turn > 0 ? { pull: (sent.pull ?? 0) + carry / turn } : {}) } };
 }
 /* THE ROADS WITH NO LANES TO SEE (sim/bare.js): the side roads it snows on. */
-export const bareOf = (lay) => { const roads = (lay.sides ?? []).flatMap((x, i) => (x.extra === "snow" ? [`lanes-${SIDE_BASE + i}-0`] : [])); return roads.length ? { bare: roads } : {}; };
+export const bareOf = (lay) => { const on = (f) => (lay.sides ?? []).flatMap((x, i) => (f(x) ? [`lanes-${SIDE_BASE + i}-0`] : [])), bare = on(isSnowy), deep = on((x) => x.extra === "deep"); return bare.length ? { bare, ...(deep.length ? { deep } : {}) } : {}; };
 
 /* WHAT THE SNOW UNDER THE PLAYER'S CAR HOLDS (sim/tracks.js; Jay, 23 December: "better grip in the tracks"): the share of a dry road's grip and braking, eased; null off such a road. */
 const trackMiddle = (world, a, at) => middleOf(a, at, a.player ? 0 : lateralOf(a.lc, world.t));
 export function snowHold(es) {
   const w = es.world, a = w.bare ? w.actors.find((q) => q.player) : null, at = a && placeOn(w, a);
   if (!at) return null;
-  const was = es.hold ?? weatherOf("snow").grip, p0 = packedUnder(w, a, at, at.u + TRACKS.ROW, trackMiddle(w, a, at)), to = holdOf(p0);   // the snow it is coming on to, not what it has just packed itself
+  const was = es.hold ?? weatherOf("snow").grip, p0 = packedUnder(w, a, at, at.u + TRACKS.ROW, trackMiddle(w, a, at)), to = holdOf(p0, at.deep);   // the snow it is coming on to, not what it has just packed itself
   return { hold: easeHold(was, to, DT), share: shareAt(at.u, at.end), a, at, p: p0 };
 }
 /* ...and under any vehicle, for the marks it leaves (three/snowtracks.js): half its gauge, m, and how packed the snow is; null off the packed snow. */
 export function trackUnder(world, a) {
   const at = a && placeOn(world, a);
-  return at && marked(at.u, at.end) ? { g: gaugeOf(a), p: packedUnder(world, a, at, at.u, trackMiddle(world, a, at)) } : null;
+  return at && marked(at.u, at.end) ? { ...(at.deep ? { deep: true } : {}), g: gaugeOf(a), p: packedUnder(world, a, at, at.u, trackMiddle(world, a, at)) } : null;
 }
 /* ...put in the weather's place: its grip and braking, scaled by how the snow there compares with the weather's own; never over what the weather mixing in leaves, or a packed track's. */
 export function onTracks(W, h) {
@@ -352,26 +353,35 @@ export function onTracks(W, h) {
      THE CAR SLIDES. Its nose turns as on a dry road, and the way it goes trails the way it points, `slip` radians, by SNOW.TRAIL s: little in a worn track, a lot in fresh snow; and the tyres can only pull it round so hard, SNOW.BITE of the grip there.
      FRESH SNOW TUGS at the wheel, one way and the other, by up to SNOW.TUG of a full drag; a worn track doesn't.
      THE TRACKS HOLD YOU. With the thumb off the car settles into a track near it (the lane assist's own hand, aimed at the track); in fresh snow nothing holds it.
+     DEEP SNOW (tracks.js DEEP) slides more, SNOW.DEEP: a track there takes away only HELP of the looseness, the trail is MORE times as long, and up to PUSH times that again the more of the tyres' grip the wheel asks for:
+     driven gently it goes where it is sent, pushed it doesn't, and tires that hold there are pushed later.
+     THE TIRES (tires.js) take or add a share of the slide and the tug, slideOf.
+     SLOW DOWN AND IT COMES BACK: what deep snow and summer tires add to the slide comes on with the speed, SNOW.EASY, so any road can be got through on any tires.
    Everything by how loose the snow is under the car, `looseAt`, and in and out with the road's own snow (bare.js shareAt). [invented, for Jay] */
 export const SNOW = Object.freeze({
   WORN: Object.freeze([0.2, 0.65]),     // packed this little is loose, and this much worn (tracks.js: an old track 0.4, one pass 0.35)
   TRAIL: Object.freeze([0.12, 0.7]),    // s, in a worn track and in loose snow
   BITE: 0.85, MOST: 0.35,               // of the grip there; radians of slip at most
+  DEEP: Object.freeze({ HELP: 0.25, MORE: 1.3, PUSH: 0.6, FROM: 0.8 }),   // FROM: the share of the grip from which it is pushed; all of it 2 grips further on
+  EASY: Object.freeze([50, 110]),       // km/h: whatever makes a road or a set of tires slide more than the all-seasons in ordinary snow does nothing up to the first, all of it from the second
   TUG: 0.16, WAVES: Object.freeze([61, 37]),   // of a full drag; m, the lengths of the tugs
 });
 const looseAt = (p) => { const x = Math.max(0, Math.min(1, (p - SNOW.WORN[0]) / (SNOW.WORN[1] - SNOW.WORN[0]))); return 1 - x * x * (3 - 2 * x); };
 export function snowSteer(es, car, held) {
-  const { me } = es, v = me.v ?? 0, at = held.at, x = me.off + at.pos * LANE + LANE / 2, loose = looseAt(held.p);
-  const tau = held.share * (SNOW.TRAIL[0] + (SNOW.TRAIL[1] - SNOW.TRAIL[0]) * loose), nose = car.grip + ((es.spec ?? CARS[es.car]).grip - car.grip) * held.share, turn = yawRateFor((me.steer ?? 0) + (me.assist ?? 0) + (es.tug ?? 0), v, nose), was = es.slip ?? 0;
+  const { me } = es, v = me.v ?? 0, at = held.at, x = me.off + at.pos * LANE + LANE / 2, loose = 1 - (1 - looseAt(held.p)) * (at.deep ? SNOW.DEEP.HELP : 1);
+  const nose = car.grip + (carIn(es.spec ?? CARS[es.car]).grip - car.grip) * held.share, turn = yawRateFor((me.steer ?? 0) + (me.assist ?? 0) + (es.tug ?? 0), v, nose), was = es.slip ?? 0;
+  const D = SNOW.DEEP, pushed = at.deep ? Math.max(0, Math.min(1, ((Math.abs(turn) * v) / car.grip - D.FROM) / 2)) : 0;
+  const k = Math.max(0, Math.min(1, (v * 3.6 - SNOW.EASY[0]) / (SNOW.EASY[1] - SNOW.EASY[0]))), more = slideOf(car.tires) * (at.deep ? D.MORE * (1 + D.PUSH * pushed) : 1), soft = more > 1 ? 1 + (more - 1) * k : more;
+  const tau = held.share * soft * (SNOW.TRAIL[0] + (SNOW.TRAIL[1] - SNOW.TRAIL[0]) * loose);
   let slip = 0;
   if (tau > 1e-3 && v > 1) {
     const most = (SNOW.BITE * car.grip) / v, eased = turn * tau + (was - turn * tau) * Math.exp(-DT / tau);
     slip = Math.abs(was / tau) > most ? was + (turn - Math.sign(was) * most) * DT : eased;
     slip = Math.max(-SNOW.MOST, Math.min(SNOW.MOST, slip));
   }
-  const tug = held.share * SNOW.TUG * loose * (0.6 * Math.sin((2 * Math.PI * at.u) / SNOW.WAVES[0]) + 0.4 * Math.sin((2 * Math.PI * at.u) / SNOW.WAVES[1] + 1));
+  const tug = held.share * soft * SNOW.TUG * loose * (0.6 * Math.sin((2 * Math.PI * at.u) / SNOW.WAVES[0]) + 0.4 * Math.sin((2 * Math.PI * at.u) / SNOW.WAVES[1] + 1));
   /* the track to settle into, and how much there is of one */
-  const line = held.share > 0.5 ? bestLine(es.world, held.a, at, at.u + 0.5 * v, x, x) : x, there = held.share > 0.5 ? 1 - looseAt(packedUnder(es.world, held.a, at, at.u + 0.5 * v, line)) : 1 - held.share;
+  const line = held.share > 0.5 ? bestLine(es.world, held.a, at, at.u + 0.5 * v, x, x) : x, there = held.share > 0.5 ? (at.deep ? SNOW.DEEP.HELP : 1) * (1 - looseAt(packedUnder(es.world, held.a, at, at.u + 0.5 * v, line))) : 1 - held.share;
   return { slip, tug, nose, slide: v * (Math.sin((me.psi ?? 0) - slip) - Math.sin(me.psi ?? 0)), aim: held.share > 0.5 ? line - x + me.off : null, hand: there };
 }
 
@@ -433,12 +443,12 @@ export function enTick(es, inp) {
   let sky = es.sky, snowed = es.snowed ?? null;
   if (turned && es.cond) {
     const rt = world.t - es.t0;
-    if (side?.extra === "snow" && !snowed) { snowed = { plan: es.sky ?? null, still: es.cond.weather }; sky = roadSky(es.cond.weather, "snow", rt); }
-    else if (side?.extra !== "snow" && snowed) { sky = backSky(snowed.plan, snowed.still, "snow", rt); snowed = null; }
+    if (isSnowy(side) && !snowed) { snowed = { plan: es.sky ?? null, still: es.cond.weather }; sky = roadSky(es.cond.weather, "snow", rt); }
+    else if (!isSnowy(side) && snowed) { sky = backSky(snowed.plan, snowed.still, "snow", rt); snowed = null; }
   }
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
   /* POINTS NEED PACE (pace.js): with `pace`, the metres the chain scores are scaled by how near the limit the car is, and by half again flat out. */
-  const pc = es.pace ? paceOf(me.v, limitAt(world.course, me) ?? 27.8, inp.slider) : null;
+  const pc = es.pace ? paceOf(me.v, fairLimit(limitAt(world.course, me) ?? 27.8, weatherOf(wx).pace, sideOf(sec, es.lay)?.extra), inp.slider) : null;
   const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) * payOf(sec, es.lay, here) });   // a side road pays more (sideroads.js KINDS pay)
   /* A RACE WON (race.js): RACE.LINKS links on the chain, then RACE.BONUS points at the multiplier they make. */
   if (raceEnd?.won) { ch.chain = chainStep(ch.chain, RACE.LINKS, world.t); const bonus = Math.round(RACE.BONUS * ch.chain.mult); ch.score += bonus; race = { ...race, show: { ...race.show, bonus }, log: race.log.map((e, i) => (i === race.log.length - 1 ? { ...e, bonus } : e)) }; }
@@ -467,7 +477,7 @@ export function sideCard(es) {
   const at = driverPose(me, world.course), leg = L.legs[me.s > p.clearAt ? p.to : p.from], u = uOf(at.x, at.y);
   /* the side road whose exit lanes the car is in: the highway's right lanes, the next fork's outermost (sideroads.js exitOf) */
   const lane = isSide(es.sec) || leg?.lane == null ? null : exitOf(es.lay, u, LAP, leg.lanes - 1 - leg.lane);
-  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, lane, taken: es.taken, since: es.turnedAt != null ? world.t - es.turnedAt : null });
+  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, lane, taken: es.taken, tires: es.spec?.tires, wx: es.cond?.weather === "snow", since: es.turnedAt != null ? world.t - es.turnedAt : null });
 }
 
 /* The score: km to one decimal. */
