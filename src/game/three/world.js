@@ -103,6 +103,36 @@ export function landOf(sc, roads, b) {
   return { at, drawn, x0, y0, cell, nx, ny, h };
 }
 
+/* WHERE A THING STANDS (Jay, 23 December 2026: "I had one wreck disappear under the road, on a hill"): the height under a wreck or a thrown part at (x, y). On a road, or between two of its points, it is the road's own drawn height,
+   level with the spot: the land under a road is only near it (its 20 m grid was up to 0.26 m under the outer lanes of the climbs, and where the land falls away beside the road, metres). Past the road's edge it eases to the
+   drawn land over STAND_EASE m. Where the ground beside the road is far under it (a deck, a wall), a wreck stays at the road's height (`held`: whatever stands at the edge stops it) and a loose part falls.
+   Where two roads are under it, the higher. */
+export const STAND_EASE = 3, STAND_REACH = 30, STAND_DROP = [1.5, 3];   // m; m; m of drop from which a wreck begins to be held, and is wholly [invented]
+export function standOn(roads, drawn) {
+  const bin = 40, bins = new Map(), key = (i, j) => i * 100003 + j;
+  for (const r of roads) {
+    const pts = r.pts ?? [];
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy); if (!(len > 0)) continue;
+      const away = (q, c) => (q ? Math.hypot(q.x - c.x, q.y - c.y) : 3.6), s = { x: a.x, y: a.y, tx: dx / len, ty: dy / len, len, za: a.z ?? 0, zb: b.z ?? 0, la: away(r.left?.[k], a), lb: away(r.left?.[k + 1], b), ra: away(r.right?.[k], a), rb: away(r.right?.[k + 1], b) };
+      const m = Math.max(s.la, s.lb, s.ra, s.rb) + STAND_REACH;
+      for (let i = Math.floor((Math.min(a.x, b.x) - m) / bin); i <= Math.floor((Math.max(a.x, b.x) + m) / bin); i++) for (let j = Math.floor((Math.min(a.y, b.y) - m) / bin); j <= Math.floor((Math.max(a.y, b.y) + m) / bin); j++) { const c = key(i, j); let l = bins.get(c); if (!l) bins.set(c, l = []); l.push(s); }
+    }
+  }
+  return (x, y, held = true) => {
+    let over = Infinity, z = 0;
+    for (const s of bins.get(key(Math.floor(x / bin), Math.floor(y / bin))) ?? []) {
+      const px = x - s.x, py = y - s.y, along = px * s.tx + py * s.ty, off = py * s.tx - px * s.ty, t = Math.max(0, Math.min(1, along / s.len));   // `off` is to the right of the way the road runs
+      const o = Math.max(0, off >= 0 ? off - (s.ra + (s.rb - s.ra) * t) : -off - (s.la + (s.lb - s.la) * t), Math.abs(along - t * s.len)), h = s.za + (s.zb - s.za) * t;
+      if (o < over - 1e-6 || (o <= over + 1e-6 && h > z)) { over = Math.min(o, over); z = h; }
+    }
+    const land = drawn(x, y);
+    if (over >= STAND_REACH) return land;
+    const w = Math.min(1, over / STAND_EASE), hold = held ? Math.max(0, Math.min(1, (z - land - STAND_DROP[0]) / (STAND_DROP[1] - STAND_DROP[0]))) : 0;
+    return z + (land - z) * w * (1 - hold);
+  };
+}
+
 /* POTHOLES (game/potholes.js; Jay, 18 December): each a dark hole in a broken grey rim, an ellipse POT_LEN along the road by POT_WID across, lying on the road at its grade POT_LIFT over its surface (the road's
    own lines lie 0.012 and 0.024 over it) and drawn in front of it by the depth test's offset. One mesh for all of them. Answers how many. */
 export const POT_LIFT = 0.045, POT_SEGS = 18, POT_INNER = 0.72;   // [invented, for the look; POT_LIFT clear of the road's top line at 0.024 even where the road bends up under it]
@@ -237,7 +267,7 @@ export function buildWorld(sc, opts = {}) {
     return { pts, left: on(l), right: on(r), verge: CONT_VERGE };
   }) : [];
   const land = landOf(sc, [...roads, ...beds], { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN });
-  world.groundAt = land ? land.at : () => zLow; world.land = !!land;
+  world.groundAt = land ? land.at : () => zLow; world.land = !!land; world.standAt = land ? standOn(roads, land.drawn) : null;
   if (land) {
     /* THE LAND FOLLOWS THE ROAD (the hills, Jay 18 December): a ground mesh with a corner on every node of landOf's grid, LAND_DROP under its height so the road stays on top */
     const { nx, ny, cell, h } = land, W = (nx - 1) * cell, D = (ny - 1) * cell, g = new THREE.PlaneGeometry(W, D, nx - 1, ny - 1); g.rotateX(-Math.PI / 2);
