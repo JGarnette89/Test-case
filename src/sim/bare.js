@@ -76,7 +76,7 @@ function findPlace(world, a) {
   if (!leg || !world.bare.includes(leg.road)) return null;
   const u = out ? exitAlong(world.course, a.k ?? 0, a.route, a.s) : approachAlong(world.course, a.k ?? 0, a.route, a.s);
   if (u == null) return null;
-  return { road: leg.road, u, pos: leg.pos ?? leg.lane ?? 0, across: leg.across ?? leg.lanes ?? 1, end: endOf(world.course, leg.road) };
+  return { road: leg.road, u, pos: leg.pos ?? leg.lane ?? 0, across: leg.across ?? leg.lanes ?? 1, end: endOf(world.course, leg.road), ...(world.deep?.includes(leg.road) ? { deep: true } : {}) };
 }
 /* How long the road is, along its middle: once a course. */
 const ends = new WeakMap();
@@ -199,7 +199,7 @@ export function bareStep(world, out, latOf) {
   if (vy < 0 && y < lo) { y = Math.min(here, Math.max(y, lo)); if (here < lo) y = here; vy = (y - here) / DT; }
   y -= line;
   const p0 = was?.pace ?? 1, pace = p0 + Math.max(-BARE.EASES * DT, Math.min(BARE.EASES * DT, 1 - (1 - paceFor(out)) * share - p0));
-  const under = 1 - (1 - holdOf(packedUnder(world, out, at, at.u + TRACKS.ROW, line + y + lat + edge))) * share, hold = easeHold(was?.hold ?? under, under, DT);
+  const under = 1 - (1 - holdOf(packedUnder(world, out, at, at.u + TRACKS.ROW, line + y + lat + edge), at.deep)) * share, hold = easeHold(was?.hold ?? under, under, DT);
   return refiled(world, { ...out, bare: { y, vy, pace, hold } }, at);
 }
 /* MORE THAN HALF A LANE OVER, a car is filed under the lane it is then in: the same place on the road, by another name. */

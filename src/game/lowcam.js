@@ -12,6 +12,7 @@
 import { newPlayer, stepPlayerOn } from "../sim/player.js";
 import { DT } from "../sim/crossing.js";
 import { CARS, STEEPEST, inputsOf, isRig, carIn, T_REACT } from "./cars.js";
+import { tiresOf } from "./tires.js";
 import { weatherOf } from "./conditions.js";
 import { RIG } from "../sim/rig.js";
 
@@ -52,7 +53,7 @@ const cache = new Map();
    a car the player must brake for, in snow either; the haze's length is HAZE_LEN times the weather's `haze`, so rain, snow and fog close in sooner beyond it.
    `car` is the car as driven when it is upgraded (upgrades.js tunedCar: better brakes move its stop), cars.js's own otherwise. */
 export function hazeFor(id, weather = null, car = CARS[id]) {
-  const W = weatherOf(weather), ck = `${id}|${weather ?? "clear"}${car === CARS[id] ? "" : `|${car.top}|${car.brake}`}`;
+  const W = weatherOf(weather), ck = `${id}|${weather ?? "clear"}${car === CARS[id] ? "" : `|${car.top}|${car.brake}|${tiresOf(car)}`}`;
   let h = cache.get(ck);
   /* the rig (slice 34): its cab's nose is 3.25 m ahead of its centre, not the car's 2.25, so the haze starts that much further out */
   if (!h) { const start = Math.ceil((stopDistance(carIn(car, weather)) + HALF_LEN + (isRig(id) ? RIG.tractor.length / 2 - HALF_LEN : 0)) / 5) * 5; h = Object.freeze({ start, end: start + Math.round(HAZE_LEN * W.haze) }); cache.set(ck, h); }
@@ -63,7 +64,7 @@ export function hazeFor(id, weather = null, car = CARS[id]) {
    grows with the speed, so the stop is that line already [M, tools/verify-climbs.mjs 9]. Below the top the haze is hazeFor's own wherever that is farther. */
 const lines = new Map();
 export function hazeAt(id, weather = null, car = CARS[id], v = 0) {
-  const h = hazeFor(id, weather, car), ck = `${id}|${weather ?? "clear"}|${car.top}|${car.brake}`;
+  const h = hazeFor(id, weather, car), ck = `${id}|${weather ?? "clear"}|${car.top}|${car.brake}|${tiresOf(car)}`;
   let L = lines.get(ck);
   if (!L) { const c = carIn(car, weather), nose = isRig(id) ? RIG.tractor.length / 2 : HALF_LEN; L = { top: stopDistance(c, c.top, -STEEPEST) + nose, down: stopDistance({ ...c, down: car.down }, car.down, -STEEPEST) + nose }; lines.set(ck, L); }
   const start = L.top + ((v - car.top) / (car.down - car.top)) * (L.down - L.top);

@@ -33,10 +33,11 @@ import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { conditionsFor, skyPlan, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS } from "./conditions.js";
-import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, REGIONS, REGION, BODY_IDS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig } from "./cars.js";
+import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, REGIONS, REGION, BODY_IDS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig, carIn } from "./cars.js";
 import { OWNED_KEY, FREE_IDS, carsOf, cleanOwned, ownedFromOld, owns, buyCar } from "./garage.js";
 import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
-import { PARTS_KEY, PARTS, PART, GRADE_NAMES, FAMILY_WORDS, emptyParts, cleanParts, upgradesOf, migrate, partsFor, ownedOf, whereIs, fittedIn, fit, takeOff, buyPart } from "./parts.js";
+import { PARTS_KEY, PARTS, PART, GRADE_NAMES, FAMILY_WORDS, emptyParts, cleanParts, upgradesOf, migrate, partsFor, ownedOf, whereIs, fittedIn, fit, takeOff, buyPart, PART_SLOTS, TIRE_SLOT } from "./parts.js";
+import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires, onTires, comparingTires } from "./tires.js";
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
 import { pointsText, multText } from "./chain.js";
@@ -695,7 +696,10 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, regi
 const stopCache = new Map();
 /* Metres from 100 km/h to a stop at full brake (lowcam.js stopDistance, less its reaction run) [D: the stepped sim]. */
 export const stopFrom100 = (car) => { const k = `${car.id}:${car.brake}`; let d = stopCache.get(k); if (d == null) { d = stopDistance(car, 100 / 3.6) - (100 / 3.6) * T_REACT; stopCache.set(k, d); } return d; };
-const statsOf = (c) => ({ top: Math.round(c.topKmh), t100: c.t100, stop: stopFrom100(c), grip: c.grip / G });
+/* On a clear road, on the tires fitted (cars.js carIn). */
+const statsOf = (own) => { const c = carIn(own); return { top: Math.round(c.topKmh), t100: c.t100, stop: stopFrom100(c), grip: c.grip / G }; };
+/* What a set of tires does on this car, in the metres it takes to stop from 100 km/h on a clear road and in snow. */
+const tireWords = (car, t) => { const c = onTires({ ...car, tires: undefined }, t), m = (w) => Math.round(stopFrom100(carIn(c, w))); return `Stops from 100 in ${m("clear")} m on a clear road, ${m("snow")} m in snow`; };
 /* What a slot's next level changes, in words. */
 function nextWords(slot, now, next) {
   const a = statsOf(now), b = statsOf(next);
@@ -790,12 +794,39 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, onFit, onTakeO
           </div>
         );
       })}
+      {upgradable(id) && <TireRack id={id} parts={parts} car={car} onFit={onFit} onTakeOff={onTakeOff} />}
       {upgradable(id) && <div style={{ ...S.dim, fontSize: 12 }}>A part you own fits any car it suits, one car at a time, and moving it is free. Each bar starts at this car as it came and ends fully fitted.</div>}
       {upgradable(id) && onShop && <button style={S.btnGhost} onClick={onShop}><Wrench size={18} /> Parts shop · {credits.toLocaleString("en-US")} credits</button>}
       <div style={S.row}>
         <button style={S.btnGhost} onClick={onBack}><ChevronLeft size={18} /> Cars</button>
         <button style={S.btn} onClick={onDrive}><Play size={18} /> Drive</button>
       </div>
+    </div>
+  );
+}
+
+/* THE TIRES (tires.js; Jay, 23 December: "tire options that would let a player specialize towards a certain road type"): the three sets, each with what it is for and where this car stops on it; the all-seasons are the car's own, the
+   others are bought in the parts shop. */
+function TireRack({ id, parts, car, onFit, onTakeOff }) {
+  const on = cleanTires(car.tires);
+  return (
+    <div data-slot={TIRE_SLOT} style={{ display: "flex", flexDirection: "column", gap: 4, textAlign: "left", padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)" }}>
+      <span style={{ fontSize: 15, fontWeight: 700, color: TEXT }}>Tires</span>
+      <span style={{ fontSize: 12, color: DIM }}>The exits show how your tires suit each road.</span>
+      {TIRE_IDS.map((t) => {
+        const p = PARTS.find((q) => q.tires === t), copies = p ? ownedOf(parts, p.id) : [], spare = copies.find((o) => !whereIs(parts, o.uid)), away = !spare && copies.length && on !== t ? whereIs(parts, copies[0].uid) : null, have = t === STOCK_TIRES || copies.length > 0;
+        const act = on === t || !have ? null : t === STOCK_TIRES ? () => onTakeOff?.(TIRE_SLOT) : () => onFit?.((spare ?? copies[0]).uid);
+        return (
+          <div key={t} data-tires={t} style={{ display: "flex", alignItems: "center", gap: 8, paddingTop: 4, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+            <span style={{ display: "flex", flexDirection: "column", flex: 1, gap: 1, lineHeight: 1.25 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: on === t ? AMBER : TEXT }}>{TIRES[t].name}</span>
+              <span style={{ fontSize: 11, color: DIM }}>{TIRES[t].say}{away ? ` On the ${CARS[away.car].name} now.` : ""}</span>
+              <span style={{ fontSize: 11, color: DIM }}>{tireWords(car, t)}</span>
+            </span>
+            {act ? <button style={{ ...S.btn, minHeight: 44, padding: "0 10px", fontSize: 13 }} onClick={act}>{away ? "Move here" : "Fit"}</button> : <span style={{ fontSize: 12, color: on === t ? AMBER : DIM }}>{on === t ? "Fitted" : "In the shop"}</span>}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -808,10 +839,10 @@ export function PartsShop({ parts = emptyParts(), credits = 0, owned = null, all
     <div style={{ ...S.card, maxWidth: 460, gap: 10 }}>
       <div style={{ ...S.big, fontSize: 28 }}>Parts shop</div>
       <div style={{ ...S.sub, fontSize: 14 }}>Credits: {credits.toLocaleString("en-US")}</div>
-      <div style={{ ...S.dim, fontSize: 12 }}>Buy a part once and fit it in the garage to any car it suits. Street parts fit every car; sport and race parts fit a family of cars.</div>
-      {SLOTS.map((slot) => (
+      <div style={{ ...S.dim, fontSize: 12 }}>Buy a part once and fit it in the garage to any car it suits. Street parts fit every car; sport and race parts fit a family of cars. Summer and winter tires suit different roads.</div>
+      {PART_SLOTS.map((slot) => (
         <div key={slot} style={{ display: "flex", flexDirection: "column", gap: 6, textAlign: "left" }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: DIM, letterSpacing: 0.5 }}>{SLOT_NAMES[slot].toUpperCase()}</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: DIM, letterSpacing: 0.5 }}>{slot === TIRE_SLOT ? "TIRES" : SLOT_NAMES[slot].toUpperCase()}</div>
           {PARTS.filter((p) => p.slot === slot).map((p) => {
             const can = credits >= p.price, mine = ownedOf(parts, p.id).length, cars = [...p.fits].sort((a, b) => has(b) - has(a));
             return (
@@ -819,7 +850,7 @@ export function PartsShop({ parts = emptyParts(), credits = 0, owned = null, all
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ display: "flex", flexDirection: "column", flex: 1, lineHeight: 1.25 }}>
                     <span style={{ fontSize: 14, fontWeight: 700, color: TEXT }}>{p.name}</span>
-                    <span style={{ fontSize: 11, color: DIM }}>{GRADE_NAMES[p.grade]}{p.family ? ` · for ${FAMILY_WORDS[p.family]}` : " · fits every car"}{mine ? ` · ${mine} owned` : ""}</span>
+                    <span style={{ fontSize: 11, color: DIM }}>{p.tires ? TIRES[p.tires].say : GRADE_NAMES[p.grade]}{p.family ? ` · for ${FAMILY_WORDS[p.family]}` : " · fits every car"}{mine ? ` · ${mine} owned` : ""}</span>
                   </span>
                   <button style={{ ...(can ? S.btn : S.btnGhost), minHeight: 44, padding: "0 10px", fontSize: 13, ...(can ? {} : { opacity: 0.5 }) }} disabled={!can} onClick={() => onBuy?.(p.id)}>Buy · {p.price.toLocaleString("en-US")}</button>
                 </div>
@@ -850,7 +881,19 @@ export function DriveCompare({ onDrive }) {
   );
 }
 
+/* THE COMPARISON OF THE TIRES (tires.js, ?compare=tires): the same car and road on each set. The road is dry, its first exits a snow road and a deep snow one. For testing only. */
+export const TIRE_ROAD = roadOf({ seed: 50, time: "day", season: "winter", weather: "clear" });
+export function TireCompare({ car, onDrive }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={S.sub}>Compare the tires on your {CARS[car].name}. Same road every time: dry, and then the first exits are a snow road and a deep snow one.</div>
+      {TIRE_IDS.map((t) => <button key={t} data-compare={t} style={{ ...S.btn, minHeight: 48, fontSize: 15 }} onClick={() => onDrive(t, TIRE_ROAD)}>{TIRES[t].name}</button>)}
+    </div>
+  );
+}
+
 export default function Game() {
+  const compareTires = typeof location !== "undefined" && comparingTires(location.search);
   const compare = typeof location !== "undefined" && comparing(location.search);
   const canvasRef = useRef(null);
   const frozen = useRef(null);                      // the frozen round the loop starts from
@@ -946,7 +989,7 @@ export default function Game() {
   const [unlocks, setUnlocks] = useState(emptyUnlocks());
   const [unlocksOk, setUnlocksOk] = useState(false);
   const [testReady, setTestReady] = useState(false);
-  const testRef = useRef(null);
+  const testRef = useRef(null), tryTiresRef = useRef(null);   // the tires a comparison run is on (TireCompare), in place of the car's own
   const prevCarRef = useRef(null);   // the car chosen before a test drive, given back if the test fails
   const saveUnlocks = (u) => { setUnlocks(u); writeJSON(UNLOCKS_KEY, u).catch(() => {}); };
   useEffect(() => {
@@ -1056,7 +1099,7 @@ export default function Game() {
       const ti = testRef.current;   // a test drive (unlocks.js): held at its tier's gate wave, ended after TEST_S
       const pinned = endless && ti == null && road && road.seed === endSeed ? road : null;   // A PINNED ROAD (seedrace.js): its own conditions in place of the clock's
       const cond = endless ? (pinned ? condOfRoad(pinned) : conditionsFor(endSeed, condLock)) : null;   // the run's conditions, read from the clock and the date now (conditions.js)
-      const spec = tunedCar(car, upsOf(upgrades, car));   // the car as upgraded (upgrades.js); a stock car is cars.js's own and the run is as it was
+      const ups = upsOf(upgrades, car), spec = tunedCar(car, tryTiresRef.current ? { ...ups, tires: tryTiresRef.current } : ups);   // the car as upgraded (upgrades.js); a stock car is cars.js's own and the run is as it was
       /* A DIFFERENT HIGHWAY EVERY RUN (sections.js layoutOf, `vary`) and WEATHER THAT CHANGES DURING THE RUN (conditions.js skyPlan, `sky`), unless the player locked the weather (Jay, 20 December) */
       const sky = pinned ? (pinned.sky ? skyPlan(endSeed, cond.season, cond.weather) : null) : cond && cleanLock(condLock).weather === REAL ? skyPlan(endSeed, cond.season, cond.weather) : null;
       lastRoadRef.current = endless && ti == null ? roadOfRun(endSeed, cond, sky) : null;
@@ -1131,7 +1174,7 @@ export default function Game() {
   const total = stars.reduce((s, n) => s + (n ?? 0), 0);
   const isLast = ix >= plan.length - 1;
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
-  const playEndless = (id = car, r = road) => { testRef.current = null; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setRoad(r); setRoadNote(null); setEndSeed(r ? r.seed : (Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
+  const playEndless = (id = car, r = road, tires = r && r === road ? tryTiresRef.current : null) => { testRef.current = null; tryTiresRef.current = tires; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setRoad(r); setRoadNote(null); setEndSeed(r ? r.seed : (Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
   /* THE TEST DRIVE of tier `ti` in car `id` (unlocks.js): the run is held at the tier's gate wave and ends after TEST_S; the last car stays the one the player chose. */
   /* PICKING A CAR opens its showcase (the truck, which has no upgrades, goes straight to its run). */
   const showcase = (id) => { if (isRig(id)) { playEndless(id); return; } testRef.current = null; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setPhase("showcase"); };
@@ -1154,6 +1197,7 @@ export default function Game() {
           <div style={S.big}>{GAME_NAME}</div>
           {road && <div style={S.hint}>Road {road.code} is ready to race{isDaily(road) ? " (today's daily road)" : ""}. Pick a car in Endless.</div>}
           {compare && <DriveCompare onDrive={(id, r) => playEndless(id, r)} />}
+          {compareTires && !isRig(car) && <TireCompare car={car} onDrive={(t, r) => playEndless(car, r, t)} />}
           <button style={S.btn} onClick={() => { setRegion(null); setPhase("carchoice"); }}><InfinityIcon size={18} /> Endless</button>
           <div style={S.dim}>Swim through the traffic until you crash. Endless is not graded as driving.</div>
           <div style={S.row} role="group" aria-label="Look">
@@ -1217,6 +1261,7 @@ export default function Game() {
             <button style={S.btn} onClick={() => playEndless(car)}><RotateCcw size={18} /> {endRes.test && !endRes.test.passed ? `Drive the ${CARS[car].name}` : road ? "Same road" : "Again"}</button>
           </div>
           {compare && <DriveCompare onDrive={(id, r) => playEndless(id, r)} />}
+          {compareTires && !isRig(car) && <TireCompare car={car} onDrive={(t, r) => playEndless(car, r, t)} />}
           {/* SEED RACES (seedrace.js): race this road again with its ghost, send it to a friend, or go back to a new road every run. */}
           {!endRes.test && endRes.road && (<>
             <div style={S.dim}>Road {endRes.road.code}{isDaily(endRes.road) ? " (today's daily road)" : ""} · {roadWords(endRes.road)}{endRes.roadBest != null ? ` · your best here ${pointsText(endRes.roadBest)}` : ""}</div>
