@@ -36,7 +36,7 @@ Pushing to `main` deploys both to GitHub Pages (https://jgarnette89.github.io/Te
 
 - `npm install`, then `npm run dev` (it binds to the LAN so a phone on the same wifi can open it). Open `/play.html` for the game.
 - `npm run build` must emit both `index.html` and `play.html`. `npm run preview` serves the real build.
-- The preview pane here delivers no animation frames, so you cannot watch the game run. Verify by reading, by the checks, and by asking Jay to open it. Do not try scripted playthroughs.
+- The preview pane here delivers no animation frames, so you cannot watch the game run in it. Push the branch and look at GitHub's own playthrough (Checks, below); do not try scripted playthroughs in the pane.
 
 ## Checks
 
@@ -44,6 +44,7 @@ Pushing to `main` deploys both to GitHub Pages (https://jgarnette89.github.io/Te
 - `node tools/verify-screens.mjs`: renders every screen under SSR. A passing build does not mean the app renders.
 - `node tools/verify-rounds.mjs` is the game's own check. It takes about 35 minutes and about 7 GB, so run it detached and alone: `nohup setsid bash -c "node tools/verify-rounds.mjs > LOG 2>&1; echo EXIT \$? >> LOG" &`, then watch the log for the EXIT line. Run it whenever `Game.jsx` changes, because `affected.mjs` misses that case.
 - Checks that load `react` or `three` need `npm install` first.
+- **GitHub runs them too.** Every push to any branch builds the game, plays it in a real browser (`tools/browser-play.mjs`: upright and sideways, each look, garage to end card) and runs the quick checks (`.github/workflows/play.yml`); a pull request also runs the long ones, `verify-rounds` and `verify-endless` included (`long-checks.yml`). Look at the run's pictures before asking Jay to try a build: the newest of each branch are in the `pictures` branch, a folder a branch, `overview.jpg` first (`git fetch --depth 1 origin pictures`). The browser draws without a graphics chip, so its frame times say nothing about a phone; compare draws and triangles.
 - More on the suite: [TESTING.md](TESTING.md) and [REPORT-CHECKS.md](REPORT-CHECKS.md).
 
 ## Rules that still hold
