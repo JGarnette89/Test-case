@@ -12,6 +12,7 @@
    SABOTAGE (23 December): the texture's flip taken out (repeat 1, offset 0): section 3's two mirror lines failed.
    The score's block put back in the middle (hudSides scoreX at the centre): section 1's side lines failed on every sideways screen (on the mirror and in the road's middle).
    The smooth pill drawn at the centre again ((size.w - bw) / 2): section 4's panel line failed.
+   The mirror's haze taken off the frame (no fog: hazeNow): section 4's frame line failed.
    Usage: node tools/verify-mirror.mjs
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -94,7 +95,7 @@ console.log("3. THE RIGHT WAY ROUND");
 console.log("4. THE SCREEN (source text)");
 {
   const run = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8"), st = readFileSync(new URL("../src/game/three/stage.js", import.meta.url), "utf8"), lay = readFileSync(new URL("../src/game/layout.js", import.meta.url), "utf8");
-  check(/size\.mirror = mirrorShown\(lowOn, watchAt != null\)/.test(run) && /mirror: size\.mirror \? \{ rect: mirrorRect\(size\), \.\.\.mirrorView\(/.test(run) && /if \(size\.mirror\) \{ const mr = mirrorRect\(size\);[^}]*roundRect\(mr\.x - 2, mr\.y - 2/.test(run), "HighwayRun sets size.mirror, hands the stage the strip and the view, and draws the frame round it");
+  check(/size\.mirror = mirrorShown\(lowOn, watchAt != null\)/.test(run) && /mirror: size\.mirror \? \{ rect: mirrorRect\(size\), fog: \{ near: hazeNow\.near, far: hazeNow\.far \}, \.\.\.mirrorView\(/.test(run) && /mirror\.render\(scene, \{ \.\.\.p\.mirror, fog: p\.mirror\.fog \?\? /.test(st) && /if \(size\.mirror\) \{ const mr = mirrorRect\(size\);[^}]*roundRect\(mr\.x - 2, mr\.y - 2/.test(run), "HighwayRun sets size.mirror, hands the stage the strip and the view, and draws the frame round it");
   const aimAt = st.indexOf("if (mirrorOn) (mirror ??= newMirror(renderer)).aim(p.mirror);"), eyesAt = st.indexOf("...(mirrorOn ? [mirror.camera] : [])"), fleetAt = st.indexOf("actors.fleet?.begin(eyes"), sceneryAt = st.indexOf("scenery?.show(low ? eyes"), drawAt = st.indexOf("if (mirrorOn) mirror.render(scene,"), mainAt = st.indexOf("else renderer.render(scene, low ? lowCamera : camera);");
   check(/const mirrorOn = !!\(low && p\.mirror && canMirror\(renderer\)\);/.test(st) && aimAt > 0 && aimAt < eyesAt && eyesAt < sceneryAt && eyesAt < fleetAt && drawAt > mainAt, "the stage aims the mirror before the scenery and the fleet choose what to draw, counts its camera among their eyes (phone speed, 23 December), and draws it after the main picture, where the renderer can");
   check(!canMirror({ render() {} }) && /size\.mirror \? MIRROR_ROWS/.test(lay), "a stand-in renderer is passed over; hudRows takes the mirror's rows sideways");

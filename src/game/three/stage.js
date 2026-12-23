@@ -196,7 +196,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
       /* THE REAR-VIEW MIRROR (game/mirror.js): `p.mirror` = { rect, from, to, fov, far }, drawn last, into its strip, in the main picture's haze (not with a check's stand-in renderer, which cannot draw into a target). */
-      if (mirrorOn) mirror.render(scene, { ...p.mirror, fog: { near: low.fogNear, far: low.fogFar } }, size);
+      if (mirrorOn) mirror.render(scene, { ...p.mirror, fog: p.mirror.fog ?? { near: low.fogNear, far: low.fogFar } }, size);   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
     },
     dispose() { mirror?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
