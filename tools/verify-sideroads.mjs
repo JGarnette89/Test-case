@@ -15,13 +15,14 @@
     10. BACK ON TO THE HIGHWAY (Jay, 23 December, of the first build: "if I enter the emerging lanes too soon, I am stopped" and "the merge lane to go back into the highway can get backed up"): a car that moves over
         early keeps its speed and is on the highway to everybody else; every lane of a side road is a lane of the highway after it; and busy traffic flows through the join at the pace of the road.
     11. THE EXTRAS: snow falls on a snow road and nowhere else, a street racer comes on a road that says so; and a kind of road taken before pays more the next time (Jay, 23 December: "pushing the user to specialize").
+     12. HOW EACH ROAD LOOKS: the ridge's forest, the truck route's depots, the express's barriers and the snow are there, none of it on a road, none tall enough to hide one.
    Usage: node tools/verify-sideroads.mjs [sections, e.g. 2 3]
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
 // check-input: ../src/game/Game.jsx
 import { readFileSync } from "node:fs";
 import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, LAP } from "../src/game/sections.js";
-import { cardOf, cardRect, payOf } from "../src/game/sideroads.js";
+import { cardOf, cardRect, payOf, roadLooks } from "../src/game/sideroads.js";
 import { newEndless, enTick, endlessMap, sideCard } from "../src/game/endless.js";
 import { raceOff, newRaceState } from "../src/game/race.js";
 import { loadMap } from "../src/map/load.js";
@@ -308,9 +309,9 @@ if (on(11)) {
   console.log("11. THE EXTRAS, AND TAKING A KIND AGAIN");
   const lays = SEEDS.map((s) => [s, layoutOf(s, { sides: true })]), find = (t) => { for (const [s, l] of lays) { const i = l.sides.findIndex(t); if (i >= 0) return [s, i]; } return null; };
   const enter = (seed, i, o = {}) => { const es = newEndless(seed, { sections: true, vary: true, sides: true, car: DEFAULT_CAR, race: true, cond: { time: "day", season: "summer", weather: "clear" }, ...o }), f = forkOf(es.world.course, `lanes-10${i}-0`); return { ...es, me: { ...es.me, k: f.k, route: f.route, s: f.p.stopAt - 60, off: 0, v: 28, psi: 0 } }; };
-  /* snow */
+  /* snow: the driver of these checks steers by how far off its line it is and knows no snow, so here it steers as much more as the grip is less, as a person does; without that it runs wide in the bends of the split */
   { const [seed, i] = find((s) => s.extra === "snow" && s.kind !== "ridge"); let es = enter(seed, i), pol = swimmer(), inAt = null, outAt = null, wx = [], after = [], before = null, first = null;
-    for (let t = 0; t < 200 && !es.end; t += DT) { es = enTick(alone(es), pol(es)); const side = es.sec >= 100; if (!side && inAt == null) before = es.wx?.grip ?? 1; if (side && inAt == null) { inAt = t; first = es.wx?.grip ?? 1; } if (inAt != null && side && t - inAt > 6) wx.push(es.wx.grip); if (inAt != null && !side) { outAt ??= t; if (t - outAt > 7) { after.push(es.wx.grip); if (after.length > 20) break; } } }
+    for (let t = 0; t < 240 && !es.end; t += DT) { const q = pol(es); es = enTick(alone(es), { ...q, steer: Math.max(-1, Math.min(1, q.steer / (es.wx?.grip ?? 1) ** 1.6)) }); const side = es.sec >= 100; if (!side && inAt == null) before = es.wx?.grip ?? 1; if (side && inAt == null) { inAt = t; first = es.wx?.grip ?? 1; } if (inAt != null && side && t - inAt > 6) wx.push(es.wx.grip); if (inAt != null && !side) { outAt ??= t; if (t - outAt > 7) { after.push(es.wx.grip); if (after.length > 20) break; } } }
     console.log(`     case arose: seed ${seed}, ${wx.length} ticks on a snow road, ${after.length} after it`);
     check(wx.length > 400 && before === 1 && first > 0.95 && wx.every((g) => Math.abs(g - 0.6) < 1e-9) && after.length > 0 && after.every((g) => g === 1), "it snows on a snow road only: the grip goes from 1 to 0.6 over a few seconds, and is back after it"); }
   /* a street racer */
@@ -325,6 +326,23 @@ if (on(11)) {
     seen.push(es.taken?.[kind] ?? 0);
     console.log(`     case arose: one drive of ${kind} from end to end${es.end ? ` (${es.end.why})` : ""}`);
     check(seen[0] === 0 && seen[1] === 1 && payOf(101, l, es.taken) === payFor(l.sides[1]) + AGAIN && payOf(100, l, es.taken) === payFor(l.sides[0]) && payOf(101, l, { [kind]: 9 }) === payFor(l.sides[1]) + 1, "a kind taken once pays 0.25 more the next time, another kind does not, and it stops at 1 more"); }
+}
+
+if (on(12)) {
+  console.log("12. HOW EACH ROAD LOOKS");
+  const kinds = new Set(); let on2 = 0, high = 0, n = 0, worst = "", w2 = "";
+  for (const s of [2, 6]) {
+    const lay = layoutOf(s, { sides: true }), L = loadMap(endlessMap(0.1, { sections: true, lay })), W = buildWorld({ loaded: L, ground: groundFor(L, { cell: 20 }), roads: L.roads.map((road) => ({ road, cars: [] })), junctions: junctionsOf(graphOf(L)), sidewalks: [], stops: [], props: [], roadLooks: roadLooks(lay) });
+    const st = W.surroundings.stats; for (const [k, v] of Object.entries({ ridge: st.pines > 500 && st.rocks > 50 && st.rails > 200, trucks: st.depots > 10, express: st.barriers > 100, snow: st.snow > 500 })) if (v) kinds.add(k);
+    /* the roads' pavement in 10 m squares: every one of the scenery's corners that stands over a road's surface, and every one too tall for how far it is from the road (surroundings.js THE RULE; its cap's limit, 1 / COT_EL = 0.816 m up for each m out [restated]) */
+    const bins = new Map(); for (const r of L.roads) for (let i = 0; i + 1 < r.pts.length; i++) for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) { const k = `${Math.floor(r.pts[i].x / 10) + a},${Math.floor(r.pts[i].y / 10) + b}`; let c = bins.get(k); if (!c) bins.set(k, c = new Set()); c.add(r); r.i ??= 0; }
+    const near = (x, y) => { let c = Infinity, d = Infinity, z = 0, id = ""; for (const r of bins.get(`${Math.floor(x / 10)},${Math.floor(y / 10)}`) ?? []) { const P = r.pts; for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1]; if (Math.abs(a.x - x) > 60 || Math.abs(a.y - y) > 60) continue; const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))), half = Math.hypot(r.left[i].x - a.x, r.left[i].y - a.y), q = Math.hypot(x - a.x - dx * t, y - a.y - dy * t); if (q < c) { c = q; d = q - half; z = a.z + (b.z - a.z) * t; id = `${r.id} at ${r.at[i].toFixed(0)} m`; } } } return { d, z, id }; };
+    for (const m of W.surroundings.meshes) { const p = m.geometry.attributes.position, step = 3 * Math.max(1, Math.round(p.count / 900)); for (let i = 0; i < p.count; i += step) { const x = p.getX(i), h = p.getY(i), y = p.getZ(i), q = near(x, y); n++; if (q.d < -0.25 && h - q.z > 0.1) { on2++; worst = `${on2} corners; seed ${s}, ${q.id}, ${(h - q.z).toFixed(2)} m over, ${(-q.d).toFixed(2)} m in`; } if (q.d < 60 && q.d > 0 && h - W.groundAt(x, y) > 1.2 + (q.d + 1.5) / 1.2247) { high++; w2 = `${(h - W.groundAt(x, y)).toFixed(1)} m tall ${q.d.toFixed(1)} m from the road`; } } }
+  }
+  console.log(`     case arose: ${n} corners of what stands beside the roads`);
+  check(kinds.size === 4, `each kind of road has its own (${[...kinds].join(", ")})`);
+  check(on2 === 0, `nothing stands on a road${worst ? ` (${worst})` : ""}`);
+  check(high === 0, `and nothing is tall enough to hide a road from the overhead camera${w2 ? ` (${high}: ${w2})` : ""}`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

@@ -49,7 +49,7 @@ import { NR, RASTER } from "./nightraster/palette.js";
 import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
 import { skyAt } from "./conditions.js";
 import { heightAt, uOf, offLoop, sideSigns, CLASSIC } from "./sections.js";
-import { CARD, cardRect, payText, payOf } from "./sideroads.js";
+import { CARD, cardRect, roadLooks, payText, payOf } from "./sideroads.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
@@ -112,7 +112,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
   if (hs0.potholes) sc.potholes = hs0.potholes;
   if (hs0.workZones) sc.workZones = hs0.workZones;   // WORK ZONES (sections.js ZONES): the stage draws their closed lane, barrels and signs   // POTHOLES (potholes.js): only a run with the low camera has them, and the stage draws them
-  if (hs0.lay?.sides) sc.sideSigns = sideSigns(hs0.lay);   // THE SIDE ROADS' BIG SIGNS (sideroads.js)
+  if (hs0.lay?.sides) { sc.sideSigns = sideSigns(hs0.lay); sc.roadLooks = roadLooks(hs0.lay); }   // THE SIDE ROADS' BIG SIGNS (sideroads.js)
   if (stage) { stage.setScene(sc); stage.setTime(cond ?? time); }
   const fx = cond ? newWeatherFx(cond.weather, def.seed) : null;   // falling snow or rain over the picture (weatherfx.js); none in clear weather or fog
   /* WEATHER THAT CHANGES DURING THE RUN (conditions.js skyPlan, endless.js skyTick): each weather's own flakes or drops, made the first time it comes, faded across a change; the haze moves from the one to the other; the

@@ -237,6 +237,8 @@ export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = nu
   const row = (k, side) => { const s = lay.sides[k]; return { name: (side ? `${side}: ` : "") + KINDS[s.kind].name, say: saysOf(s), pay: sidePay(s, taken), lit: lane === k }; };
   return { head: two ? `2 EXITS ON THE RIGHT, ${d} m` : `${i < 0 ? "LAST " : ""}EXIT, RIGHT LANE, ${d} m`, lit: lane != null, rows: two ? [row(at + 1, "L"), row(at, "R")] : [row(at)] };
 }
+/* HOW EACH ROAD LOOKS (three/surroundings.js `roadLooks`), by its section. */
+export const roadLooks = (lay) => (lay?.sides ? Object.fromEntries(lay.sides.map((s, i) => [SIDE_BASE + i, { kind: s.kind, snow: s.extra === "snow" }])) : null);
 export const payText = (pay) => `×${pay}`;
 /* WHERE THE CARD STANDS: held upright, under the score, the ghost's and the rival's lines (HighwayRun.js GAP_Y, RACE_Y), in the middle of what the throttle's track leaves; held sideways, between the score and that track, under
    PAUSE and over those lines, narrower where the screen is short of room. Never on a button. */

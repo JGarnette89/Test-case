@@ -11,6 +11,10 @@
    CAP_FRAC * d / COT_EL: its shadow on the picture stops short of the road. The cap clamps a building's WISH height (a house wants 5 to 8 m, a corner shop 9 to
    18 m); it is the one place the rule lives, and tools/verify-three.mjs section 5 measures it by casting rays from points of each body toward the camera.
 
+   3. A ROAD WITH A LOOK OF ITS OWN (`sc.roadLooks`, by the section in the road's id; Endless's side roads, game/sideroads.js; Jay, 23 December 2026: "The graphics need work"): the ridge has a pine forest,
+      rock cuts and a guardrail, the truck route depots with their trailers and containers, the express road concrete barriers and open land, each in place of the shops; and on a snow road the land is
+      under snow, with a plowed bank along each edge and tracks worn in each lane. The rule above holds for every one of them.
+
    Everything is seeded by the map and merged into a few meshes (a wall mesh, which carries the windows, and a plain one, per 80 m cell), so a lot costs triangles and
    not draw calls. Walls and roofs are built in code; no model, no image.
    ===================================================================== */
@@ -184,7 +188,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
       cp = { push: (g) => { const q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setY(i, q.getY(i) + ground(q.getX(i), q.getZ(i)) + LOT_LIFT); c.yard.push(g); } };
     }
     const wallHex = pick(rand, WALLS), roofHex = pick(rand, ROOFS), trim = pick(rand, TRIM);
-    flat(F, cp, 0, 0.005, 0, W, D, kind === "parking" ? 0x34363b : pick(rand, [0x5f8142, 0x6a8a48, 0x587a3e]));
+    flat(F, cp, 0, 0.005, 0, W, D, kind === "depot" ? 0x43454a : kind === "parking" ? 0x34363b : pick(rand, [0x5f8142, 0x6a8a48, 0x587a3e]));
     if (kind === "parking") {
       for (let i = -Math.floor(W / 2 / 2.8) + 1; i < Math.floor(W / 2 / 2.8); i++) { box(F, cp, i * 2.8, 0.02, -D / 2 + 3.5, 0.12, 0.02, 5, 0xeeeeea); box(F, cp, i * 2.8, 0.02, D / 2 - 3.5, 0.12, 0.02, 5, 0xeeeeea); }
       box(F, cp, 0, 0.9, D / 2 - 0.4, 0.15, 1.8, 0.15, 0x8a9097);
@@ -212,6 +216,15 @@ export function buildSurroundings(sc, ctx, opts = {}) {
       box(FB, c.plain, bx - bl * 0.2, hwall + R * 0.8, bz, 0.6, 1.4, 0.6, 0x7a4a3a);   // a chimney
       box(FB, c.plain, bx + bl * 0.15, 1.05, bz - bd / 2 - 0.03, 1.0, 2.1, 0.08, trim);   // the door
       stats.houses++;
+    } else if (kind === "depot") {   // the truck route's: a long shed, a door to each dock, trailers backed up to some, containers stacked at the side
+      h = Math.max(3.5, Math.min(o.wallWish, cap));
+      box(FB, c.plain, bx, h / 2, bz, bl, h, bd, pick(rand, METAL)); box(FB, c.plain, bx, h + 0.12, bz, bl + 0.5, 0.24, bd + 0.5, o.snow ? SNOW : 0x565a60); box(FB, c.plain, bx, h - 0.7, bz - bd / 2 - 0.04, bl, 0.9, 0.08, trim);
+      for (let u = -bl / 2 + 4; u <= bl / 2 - 4; u += 6) {
+        box(FB, c.plain, bx + u, 2, bz - bd / 2 - 0.05, 3, 3.2, 0.1, 0xe4e2da);
+        if (rand() < 0.45) { const zt = bz - bd / 2 - 7.2; if (capFor(edgeDist(worldOf(F, bx + u, zt - 6.5).x, worldOf(F, bx + u, zt - 6.5).y)) < 4) continue; box(F, cp, bx + u, 2.5, zt, 2.5, 2.7, 12.4, pick(rand, [0xe8e8e4, 0xd8dbe0, 0xc6cfd6, 0xb8452f])); box(F, cp, bx + u, 0.6, zt + 3.5, 2.2, 1.1, 4, 0x24262a); }
+      }
+      for (let i = 0, u = -W / 2 + 3; i < 3 && u + 1.5 < bx - bl / 2; i++, u += 3) for (let k = 0; k < 1 + Math.floor(rand() * 2.4); k++) box(F, cp, u, 1.3 + 2.6 * k, bz, 2.4, 2.5, 12, pick(rand, BOXES));
+      stats.depots++;
     } else {
       h = Math.max(3.2, Math.min(o.wallWish, cap));
       box(FB, c.wall, bx, h / 2, bz, bl, h, bd, wallHex, true);
@@ -228,7 +241,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
       if (rand() < 0.6) { box(F, cp, -W * 0.25, 0.45, -D / 2 + 0.5, W * 0.45, 0.9, 0.6, 0x3a6a30); stats.hedges++; }
       if (rand() < 0.5) { box(F, cp, 0, 0.5, D / 2 - 0.2, W, 1.0, 0.08, 0xcfc8b8); box(F, cp, -W / 2 + 0.04, 0.5, 0, 0.08, 1.0, D, 0xcfc8b8); box(F, cp, W / 2 - 0.04, 0.5, 0, 0.08, 1.0, D, 0xcfc8b8); stats.fences++; }
     }
-    const nTrees = kind === "house" ? 1 + (rand() < 0.5 ? 1 : 0) : rand() < 0.4 ? 1 : 0;
+    const nTrees = kind === "depot" ? 0 : kind === "house" ? 1 + (rand() < 0.5 ? 1 : 0) : rand() < 0.4 ? 1 : 0;
     for (let i = 0; i < nTrees; i++) treeAt(F, cp, range(rand, -W / 2 + 1.5, W / 2 - 1.5), range(rand, -D / 2 + o.setback * 0.5, -D / 2 + o.setback + 1));
     return true;
   };
@@ -238,6 +251,87 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   for (const t of opts.towers ?? []) {
     const F = frameOf(t.x, t.y, 0, 1, 0);
     if (lot("shop", F, 14, 14, { corner: true, minD: 2.5, setback: 2, bl: 10, bd: 10, wallWish: t.wish })) out.towers.push(out.lots[out.lots.length - 1]);
+  }
+
+  /* ---- 3. A ROAD'S OWN LOOK [invented: every number in it, for the look] ---- */
+  const lookOf = (s) => (s.cont ? null : sc.roadLooks?.[/^lanes-(\d+)-/.exec(String(s.road.id))?.[1]] ?? null);
+  /* how far (x, y) is from the nearest road's edge, as edgeDist, but from the segments near it only, so a forest does not ask about a whole lap: NEAR where it is farther than that */
+  const NEAR = 60, BIN = 80, bins = new Map();
+  if (sc.roadLooks) for (const g of segs) for (let i = Math.floor((Math.min(g.a.x, g.b.x) - NEAR - g.hw) / BIN); i <= Math.floor((Math.max(g.a.x, g.b.x) + NEAR + g.hw) / BIN); i++) for (let j = Math.floor((Math.min(g.a.y, g.b.y) - NEAR - g.hw) / BIN); j <= Math.floor((Math.max(g.a.y, g.b.y) + NEAR + g.hw) / BIN); j++) { const k = `${i},${j}`; let b = bins.get(k); if (!b) bins.set(k, b = []); b.push(g); }
+  const nearDist = (x, y) => { let d = NEAR; for (const g of bins.get(`${Math.floor(x / BIN)},${Math.floor(y / BIN)}`) ?? []) { const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - g.a.x) * dx + (y - g.a.y) * dy) / l2)), q = Math.hypot(x - g.a.x - dx * t, y - g.a.y - dy * t) - g.hw; if (q < d) d = q; } return d; };
+  const PINE = [0x2f5230, 0x27482c, 0x3a5e36, 0x31563a], ROCK = [0x7d7a74, 0x8c877d, 0x6d6b68], METAL = [0xa9b2b8, 0x8fa3b0, 0xc4c0b2, 0x9aa88f, 0xb7a48f], BOXES = [0xb8452f, 0x2f5f8f, 0x3c7a4c, 0xc98a2b, 0x7d7f86], SNOW = 0xe9eef4;
+  const mixHex = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), f).getHex();
+  const cone1 = new THREE.ConeGeometry(1, 1, 6, 1, true), stem = new THREE.CylinderGeometry(0.2, 0.28, 1, 5, 1, true), rockG = new THREE.IcosahedronGeometry(1, 0);
+  Object.assign(stats, { pines: 0, rocks: 0, rails: 0, depots: 0, barriers: 0, snow: 0 });
+  const landAt = (x, y, z) => (ground ? ground(x, y) : z);
+  const put = (g, hex, x, y, z, turn, sx, sy, sz) => { const q = g.clone(); paint(q, hex); q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(sx, sy, sz))); cells.of(x, y).plain.push(ni(q)); };
+  /* a pine as tall as it wishes or as its distance from the road allows; in snow its boughs are white over green */
+  const pine = (x, y, z, wish, snow) => {
+    const d = nearDist(x, y) - 2, h = Math.min(wish, capFor(d)); if (d < 2.5 || h < 3 || inProp(x, y)) return;
+    const g = landAt(x, y, z), r = h * range(rand, 0.17, 0.23), hex = mixHex(pick(rand, PINE), SNOW, snow ? 0.38 : 0), t = rand() * 6;
+    put(stem, 0x4a382a, x, y, g + h * 0.08, t, h / 12, h * 0.2, h / 12); put(cone1, hex, x, y, g + h * 0.42, t, r, h * 0.56, r); put(cone1, snow ? mixHex(hex, SNOW, 0.4) : hex, x, y, g + h * 0.76, t, r * 0.68, h * 0.48, r * 0.68); stats.pines++;
+  };
+  const rock = (x, y, z, h, w, snow) => {
+    const d = nearDist(x, y) - w; if (d < 1 || inProp(x, y)) return;
+    const top = Math.min(h, capFor(d)); if (top < 0.5) return;
+    put(rockG, mixHex(pick(rand, ROCK), SNOW, snow ? 0.45 : 0), x, y, landAt(x, y, z) + top * 0.2, rand() * 6, w, top * 0.8, w * range(rand, 0.7, 1)); stats.rocks++;
+  };
+  function ownLook(s, L) {
+    const cum = [0]; for (let i = 0; i + 1 < s.pts.length; i++) cum.push(cum[i] + Math.hypot(s.pts[i + 1].x - s.pts[i].x, s.pts[i + 1].y - s.pts[i].y));
+    const total = cum[cum.length - 1]; let k = 0;
+    const at = (d) => { if (cum[k] > d) k = 0; while (k + 2 < cum.length && cum[k + 1] < d) k++; const a = s.pts[k], b = s.pts[k + 1], l = cum[k + 1] - cum[k] || 1, t = Math.max(0, Math.min(1, (d - cum[k]) / l)); return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * t, ux: (b.x - a.x) / l, uy: (b.y - a.y) / l, hw: s.hwAt[k] + (s.hwAt[k + 1] - s.hwAt[k]) * t }; };
+    const beside = (d, sgn, off) => { const p = at(d); return { x: p.x - sgn * p.uy * (p.hw + off), y: p.y + sgn * p.ux * (p.hw + off), z: p.z, p }; };   // `off` m past the road's edge; sgn 1 the right
+    const gapAt = (d, sgn) => { const q = beside(d, sgn, 4); return nearDist(q.x, q.y) < 3.6; };   // another road is within about 8 m on that side: where they part and join, the ground between is paved and driven over, and nothing stands on it
+    for (const sgn of [1, -1]) {
+      if (L.kind === "ridge") {
+        for (let d = 2; d < total; d += 9) for (const [a, b, lo, hi] of [[6, 10, 5, 8], [14, 22, 8, 13], [26, 42, 10, 16]]) if (rand() < 0.85) { const q = beside(Math.min(total, d + rand() * 8), sgn, range(rand, a, b)); pine(q.x, q.y, q.z, range(rand, lo, hi), L.snow); }
+        for (let d = 60 + rand() * 120; d + 70 < total; d += range(rand, 160, 320)) for (let m = 0; m < 70; m += 4.5) { const q = beside(d + m, sgn, range(rand, 6, 7.5)); rock(q.x, q.y, q.z, range(rand, 3, 5.5), range(rand, 2.6, 4), L.snow); }   // a cut in the rock
+        for (let d = 0; d + 6 <= total; d += 6) {   // the guardrail: a post, and the rail to the next
+          const a = beside(d, sgn, 0.7), b = beside(d + 6, sgn, 0.7); if (gapAt(d, sgn) || gapAt(d + 6, sgn) || nearDist(a.x, a.y) < 0.6 || nearDist(b.x, b.y) < 0.6 || nearDist((a.x + b.x) / 2, (a.y + b.y) / 2) < 0.6) continue;
+          const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, F = frameOf((a.x + b.x) / 2, (a.y + b.y) / 2, 0, (b.x - a.x) / l, (b.y - a.y) / l), g = new THREE.BoxGeometry(l, 0.3, 0.06), q = g.attributes.position;
+          for (let i = 0; i < q.count; i++) q.setY(i, q.getY(i) + 0.62 + (q.getX(i) < 0 ? a.z : b.z));
+          paint(g, 0xb4babf); g.applyMatrix4(F.M); cells.of(F.cx, F.cy).plain.push(ni(g)); put(stem, 0x7c8287, a.x, a.y, a.z - 0.1, 0, 0.3, 1.5, 0.3); stats.rails++;
+        }
+      } else if (L.kind === "trucks") {
+        for (let d = 0; d + 60 < total;) {
+          const W = range(rand, 62, 84); if (d + W > total) break;
+          const p = at(d + W / 2), D = 46, off = p.hw + 5 + D / 2, F = frameOf(p.x - sgn * p.uy * off, p.y + sgn * p.ux * off, p.z, sgn * p.ux, sgn * p.uy);
+          if (rand() < 0.86) lot("depot", F, W, D, { setback: 23, bl: W - range(rand, 14, 24), bd: 18, wallWish: range(rand, 8, 13), snow: L.snow });
+          d += W + 4;
+        }
+      } else {
+        for (let d = 20; d < total; d += range(rand, 90, 170)) {   // a run of concrete barrier, then open land
+          const run = range(rand, 180, 340);
+          for (let m = 0; m < run && d + m + 6 <= total; m += 6) {
+            const a = beside(d + m, sgn, 3.6), b = beside(d + m + 6, sgn, 3.6); if (nearDist(a.x, a.y) < 3.3 || nearDist(b.x, b.y) < 3.3) continue;
+            const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, F = frameOf((a.x + b.x) / 2, (a.y + b.y) / 2, 0, (b.x - a.x) / l, (b.y - a.y) / l), h = capFor(3.3), za = landAt(a.x, a.y, a.z), zb = landAt(b.x, b.y, b.z), g = new THREE.BoxGeometry(l - 0.08, h + 0.8, 0.22);
+            const lean = (q) => { const y = q.attributes.position; for (let i = 0; i < y.count; i++) y.setY(i, y.getY(i) + (y.getX(i) < 0 ? za : zb)); return q; };   // its top and foot along the land's grade
+            g.translate(0, (h + 0.8) / 2 - 0.8, 0); lean(g); paint(g, Math.floor(m / 6) % 2 ? 0xbcb7ab : 0xb1aca0); g.applyMatrix4(F.M); cells.of(F.cx, F.cy).plain.push(ni(g));
+            const c = new THREE.BoxGeometry(l, 0.16, 0.36); c.translate(0, h, 0); lean(c); paint(c, L.snow ? SNOW : 0x3f6f78); c.applyMatrix4(F.M); cells.of(F.cx, F.cy).plain.push(ni(c)); stats.barriers++;
+          }
+          d += run;
+        }
+        for (let d = 5; d < total; d += 34) if (rand() < 0.7) { const q = beside(Math.min(total, d + rand() * 25), sgn, range(rand, 11, 40)); pine(q.x, q.y, q.z, range(rand, 6, 10), L.snow); }
+      }
+    }
+    if (L.snow) snowOn(s, total, at, gapAt);
+  }
+  /* SNOW ON THE LAND: a sheet each side from the road's edge out to SHEET m, banked by the plow along the edge, and the snow left between the wheel tracks. Never on another road. */
+  function snowOn(s, total, at, gapAt) {
+    const OFF = [-0.15, 0.8, 1.7, 4, 16, 38], UP = [0.03, 0.75, 0.6, 0.16, 0.12, 0.12], lanes = Math.max(1, s.road.lanes ?? 1);
+    const quad = (a, b, c, d, hex) => { const x = (a.x + c.x) / 2, y = (a.y + c.y) / 2, g = new THREE.BufferGeometry(), P = (q) => [q.x, q.h, q.y]; g.setAttribute("position", new THREE.Float32BufferAttribute([...P(a), ...P(b), ...P(c), ...P(a), ...P(c), ...P(d)], 3)); g.computeVertexNormals(); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(12), 2)); paint(g, hex); cells.of(x, y).yard.push(g); };
+    for (let d = 0; d < total - 0.5; d += 8) {
+      const e = Math.min(total, d + 8), p = at(d), q = at(e);
+      for (const sgn of [1, -1]) {
+        const row = (w) => OFF.map((o, i) => { const x = w.x - sgn * w.uy * (w.hw + o), y = w.y + sgn * w.ux * (w.hw + o), land = landAt(x, y, w.z), f = Math.min(1, o / 6); return { x, y, h: Math.max(land, w.z * (1 - f) + land * f) + UP[i], ok: nearDist(x, y) > o * 0.9 - 0.05 || nearDist(x, y) > 3 }; });
+        if (gapAt(d, sgn) || gapAt(e, sgn)) continue;
+        const A = row(p), B = row(q);
+        for (let i = 0; i + 1 < OFF.length; i++) if (A[i].ok && A[i + 1].ok && B[i].ok && B[i + 1].ok && (!i || [[A[i], A[i + 1]], [B[i], B[i + 1]], [A[i], B[i + 1]], [A[i + 1], B[i]], [A[i + 1], B[i + 1]]].every(([u, v]) => [0.25, 0.5, 0.75].every((f) => nearDist(u.x + (v.x - u.x) * f, u.y + (v.y - u.y) * f) > 0.3)))) { sgn > 0 ? quad(A[i], A[i + 1], B[i + 1], B[i], i < 3 ? 0xdfe6ee : SNOW) : quad(A[i], B[i], B[i + 1], A[i + 1], i < 3 ? 0xdfe6ee : SNOW); stats.snow++; }
+      }
+      const on = (w, off) => ({ x: w.x - w.uy * off, y: w.y + w.ux * off, h: w.z + 0.018 }), W0 = (2 * p.hw) / lanes, W1 = (2 * q.hw) / lanes;
+      for (let i = 0; i < lanes; i++) { const c0 = -p.hw + W0 * (i + 0.5), c1 = -q.hw + W1 * (i + 0.5); quad(on(p, c0 - 0.38), on(p, c0 + 0.38), on(q, c1 + 0.38), on(q, c1 - 0.38), 0x9aa2ab); }   // between the wheels
+      for (const side of [1, -1]) quad(...(side > 0 ? [on(p, p.hw - 0.75), on(p, p.hw), on(q, q.hw), on(q, q.hw - 0.75)] : [on(p, -p.hw), on(p, -p.hw + 0.75), on(q, -q.hw + 0.75), on(q, -q.hw)]), 0xc9d1da);
+    }
   }
 
   /* corners first: at some corners of each junction a shop (which WISHES to be a mid-rise) or a parking lot */
@@ -261,8 +355,10 @@ export function buildSurroundings(sc, ctx, opts = {}) {
     }
   }
 
-  /* then the frontage, strip by strip, both sides */
+  /* the roads with a look of their own first, then the frontage, strip by strip, both sides */
+  if (sc.roadLooks) for (const s of strips) { const L = lookOf(s); if (L) ownLook(s, L); }
   for (const s of strips) {
+    if (sc.roadLooks && lookOf(s)) continue;
     const cum = [0]; for (let i = 0; i + 1 < s.pts.length; i++) cum.push(cum[i] + Math.hypot(s.pts[i + 1].x - s.pts[i].x, s.pts[i + 1].y - s.pts[i].y));
     const total = cum[cum.length - 1], at = (d) => { let i = 0; while (i + 2 < cum.length && cum[i + 1] < d) i++; const a = s.pts[i], b = s.pts[i + 1], l = cum[i + 1] - cum[i] || 1, t = Math.max(0, Math.min(1, (d - cum[i]) / l)); return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z ?? 0, ux: (b.x - a.x) / l, uy: (b.y - a.y) / l }; };
     const big = s.kind === "arterial" || s.kind === "highway", coll = s.kind === "collector";
