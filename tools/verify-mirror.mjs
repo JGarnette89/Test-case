@@ -11,6 +11,7 @@
         sideways lines down with the mirror.
    SABOTAGE (23 December): the texture's flip taken out (repeat 1, offset 0): section 3's two mirror lines failed.
    The score's block put back in the middle (hudSides scoreX at the centre): section 1's side lines failed on every sideways screen (on the mirror and in the road's middle).
+   The smooth pill drawn at the centre again ((size.w - bw) / 2): section 4's panel line failed.
    Usage: node tools/verify-mirror.mjs
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -97,6 +98,10 @@ console.log("4. THE SCREEN (source text)");
   const aimAt = st.indexOf("if (mirrorOn) (mirror ??= newMirror(renderer)).aim(p.mirror);"), eyesAt = st.indexOf("...(mirrorOn ? [mirror.camera] : [])"), fleetAt = st.indexOf("actors.fleet?.begin(eyes"), sceneryAt = st.indexOf("scenery?.show(low ? eyes"), drawAt = st.indexOf("if (mirrorOn) mirror.render(scene,"), mainAt = st.indexOf("else renderer.render(scene, low ? lowCamera : camera);");
   check(/const mirrorOn = !!\(low && p\.mirror && canMirror\(renderer\)\);/.test(st) && aimAt > 0 && aimAt < eyesAt && eyesAt < sceneryAt && eyesAt < fleetAt && drawAt > mainAt, "the stage aims the mirror before the scenery and the fleet choose what to draw, counts its camera among their eyes (phone speed, 23 December), and draws it after the main picture, where the renderer can");
   check(!canMirror({ render() {} }) && /size\.mirror \? MIRROR_ROWS/.test(lay), "a stand-in renderer is passed over; hudRows takes the mirror's rows sideways");
+  /* GitHub's sideways picture, 23 December: the smooth look's score text moved to the left but its dark pill stayed in the middle under the mirror. Each look's panel is drawn where its own text is. */
+  const hudNR = readFileSync(new URL("../src/game/nightraster/hud.js", import.meta.url), "utf8");
+  check(/ctx\.roundRect\(left, T \+ 4, bw, 34, 17\)/.test(run) && /fillText\(pts, pcx, T \+ 17\)/.test(run) && /pcx = left \+ bw \/ 2/.test(run) && /box\(ctx, sx, top, sw, 44/.test(hudNR) && /cx = sx \+ sw \/ 2/.test(hudNR),
+    "the score's panel is drawn where its text is, in both looks (sideways with the mirror, both at the left)");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nALL PASSED");

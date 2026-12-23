@@ -333,7 +333,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km`, ch = hs.chain ?? { links: 0, mult: 1 }, T = hudRows(size).top;   // T: the score's top (layout.js; 74 upright, so 78 is T + 4 as it always was)
       ctx.font = `700 18px ${FONT}`;
       const side = hudSides(size), bw = Math.min(size.w - 32, ctx.measureText(pts).width + 32), left = side ? side.scoreX : (size.w - bw) / 2, pcx = left + bw / 2;   // side: sideways with the mirror (layout.js)   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
-      ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, T + 4, bw, 34, 17); ctx.fill();
+      ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(left, T + 4, bw, 34, 17); ctx.fill();
       ctx.fillStyle = AMBER; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pts, pcx, T + 17);
       ctx.font = `600 10px ${FONT}`; ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.fillText(kmText, pcx, T + 30);
       ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, side ? left + 4 : left + bw + 10, side ? T + 50 : T + 21);   // at the sides, under the pill
