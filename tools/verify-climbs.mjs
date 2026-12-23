@@ -13,6 +13,10 @@
      6. THE LAND AND THE ROADSIDE on drawn laps: the land never shows through the road, no building is sunk in it, the yards lie on it (as verify-hills sections 5 and 8), and it costs no more triangles than before.
      7. THE CARS FEEL IT: flat out up the steepest long climb a slow car loses far more of its speed than a fast one, every car pulls harder down than up, and none is held under the pace that scores for long.
      8. NO BUILDING STANDS ON A ROAD, in the scene the game builds: a ramp passed under a shop between the points its lot was tested at (seen drawn, 23 December, seeds 2 and 7).
+     9. PAST THE TOP, DOWNHILL (Jay, 23 December: "Allow cars to exceed their maximum speeds with momentum gained going downhill"): flat out, every car passes its top on the descents and none does on the level or uphill; the level
+        takes it back; no part throttle beats full throttle; and at every such speed the car still stops for what it can see, in the haze, over a brow and from the top-down camera, in every weather.
+     10. A WRECK LIES ON THE ROAD (Jay, 23 December: "I had one wreck disappear under the road, on a hill"): sliding up, down and over the steepest places it is drawn at the road's own height, the parts thrown off it land there
+        too, and beside a road whose land falls away a wreck is held at the edge.
    Usage: node tools/verify-climbs.mjs [sections, e.g. 1 4]
    ===================================================================== */
 import * as THREE from "three";
@@ -21,13 +25,17 @@ import path from "node:path";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { layoutOf, climbsFor, CLIMB, heightAt, gradeAtU, uOf, LAP, junctions, sectionsLoop, CLASSIC } from "../src/game/sections.js";
-import { newEndless, endlessMap } from "../src/game/endless.js";
-import { hazeFor } from "../src/game/lowcam.js";
-import { CARS, inputsOf } from "../src/game/cars.js";
-import { accelFor } from "../src/sim/player.js";
+import { newEndless, endlessMap, enTick, viewPast, sightPast, sightFor } from "../src/game/endless.js";
+import { hazeFor, hazeAt } from "../src/game/lowcam.js";
+import { CARS, CAR_IDS, inputsOf, carIn, isRig } from "../src/game/cars.js";
+import { tunedCar, LEVELS } from "../src/game/upgrades.js";
+import { accelFor, newPlayer, stepPlayerOn } from "../src/sim/player.js";
+import { topCentreAt } from "./lib/slice29-check.mjs";
 import { rng } from "../src/core/rng.js";
 import { loadMap, groundFor } from "../src/map/load.js";
-import { buildWorld } from "../src/game/three/world.js";
+import { buildWorld, standOn } from "../src/game/three/world.js";
+import { newActors, updateActors } from "../src/game/three/actors.js";
+import { startSlide, slideStep } from "../src/sim/wreck.js";
 import { buildLamps, lampSites } from "../src/game/three/lamps.js";
 
 let failed = 0;
@@ -189,7 +197,7 @@ if (on(6)) {
 
 if (on(7)) {
   console.log("7. THE CARS FEEL IT");
-  const step = (c, v, g) => { const i = inputsOf(c, v); return Math.max(0, Math.min(i.vmax, v + accelFor(1, v, g, i.power, i.drag, i.brake) * 0.05)); };
+  const step = (c, v, g) => { const i = inputsOf(c, v); return Math.max(0, Math.min(i.vmax + i.over, v + accelFor(1, v, g, i.power, i.drag, i.brake) * 0.05)); };
   const hold = (c, g) => { let v = c.top; for (let i = 0; i < 6000; i++) v = step(c, v, g); return v * 3.6; }, gain = (c, g) => { let v = 27.8; for (let i = 0; i < 80; i++) v = step(c, v, g); return (v - 27.8) * 3.6; };
   const slow = CARS.citycar, fast = CARS.gt;
   console.log(`     flat out on the level, up 6% and up 8%: ${[slow, fast].map((c) => `${c.name} ${(c.top * 3.6).toFixed(0)}, ${hold(c, 0.06).toFixed(0)}, ${hold(c, 0.08).toFixed(0)} km/h`).join("; ")}`);
@@ -218,6 +226,88 @@ if (on(8)) {
   }
   console.log(`     case arose: ${built} buildings on 3 laps, ${self} of whose footprints hold their own middle`);
   check(self === built && built > 900 && !bad, `no building stands on a road or a ramp${bad}`);
+}
+
+if (on(9)) {
+  console.log("9. PAST THE TOP, DOWNHILL");
+  const DT = 0.05, KMH = 3.6, REACT = 0.75, HALF = 2.25, CAB = 3.25, ROADS = 8;   // s; the stopped car's half length and the rig's cab [restated: verify-endless]; laps [instrument]
+  const road = (gradeAt) => ({ length: 1e7, headingAt: () => 0, edges: { left: -500, right: 500 }, lane: 3.6, gradeAt });
+  const tick = (me, c, slider, R) => stepPlayerOn(me, { steer: 0, slider, assist: 0, ...inputsOf(c, me.v) }, R, DT);
+  const run = (c, v, slider, g, s) => { let me = { ...newPlayer(0, 0, 0), v }; const R = road(() => g), out = [v]; for (let i = 0; i < s / DT; i++) { me = tick(me, c, slider, R); out.push(me.v); } return out; };
+  const all = [...Object.values(CARS), ...CAR_IDS.map((id) => tunedCar(id, { engine: LEVELS, brakes: LEVELS, handling: LEVELS }))];   // the sixteen, then the fifteen with every part
+  const laps = SEEDS.slice(0, ROADS).map((s) => { const lay = layoutOf(s), n = Math.floor(LAP / 5), g = Array.from({ length: n }, (_, i) => gradeAtU(i * 5, lay)); return { lay, n, g, at: (s0) => g[Math.floor(s0 / 5) % n] }; });
+
+  const drove = all.map((c) => { let most = 0, past = 0, up = 0, n = 0; for (const L of laps) { const R = road(L.at); let me = { ...newPlayer(0, 0, 0), v: 27 }; while (me.s < LAP) { const g = L.at(me.s), was = me.v; me = tick(me, c, 1, R); most = Math.max(most, me.v); n++; if (me.v > c.top + 0.1) { past++; if (g >= 0 && me.v > was) up++; } } } return { c, most, past: past / n, up }; });
+  const gain = (d) => (d.most - d.c.top) * KMH, stock = drove.slice(0, CAR_IDS.length), slowest = stock.reduce((a, b) => (b.c.top < a.c.top ? b : a)), fastest = stock.reduce((a, b) => (b.c.top > a.c.top ? b : a));
+  console.log(`     case arose: ${all.length} cars flat out round ${ROADS} laps, past their tops ${(mean(drove.map((d) => d.past)) * 100).toFixed(0)}% of the time; ${slowest.c.name} ${slowest.c.topKmh} km/h reached ${(slowest.most * KMH).toFixed(0)}, ${fastest.c.name} ${fastest.c.topKmh} reached ${(fastest.most * KMH).toFixed(0)}`);
+  check(drove.every((d) => gain(d) > 15) && gain(slowest) > gain(fastest), `every car passes its top by 15 km/h or more on a descent (least ${Math.min(...drove.map(gain)).toFixed(0)}), the slow ones by the most`);
+  check(drove.every((d) => d.most < d.c.down - 0.1), "and it is the hill that sets how fast, never the clamp");
+  check(drove.every((d) => d.up === 0), "past its top a car gains nothing on the level or uphill");
+  check(all.every((c) => [0, 0.03, 0.08].every((g) => Math.max(...run(c, 0.9 * c.top, 1, g, 200)) <= c.top + 1e-6)), "from under its top no car passes it on the level or uphill");
+  const back = all.map((c) => { const v = run(c, 1.1 * c.top, 1, 0, 60); return v.findIndex((x) => x < 1.03 * c.top) * DT; });
+  check(back.every((s) => s > 1 && s < 25), `on the level the extra speed runs off by itself, the throttle still down: from 10% over to 3% over in ${Math.min(...back).toFixed(0)} to ${Math.max(...back).toFixed(0)} s`);
+
+  let beat = 0, held = 0, tried = 0;
+  for (const c of all) for (const g of [-0.08, -0.03, 0, 0.03, 0.08]) for (let f = 0.2; f <= 1.15; f += 0.05) { const v = f * c.top, i = inputsOf(c, v), R = road(() => g), me = { ...newPlayer(0, 0, 0), v }, full = tick(me, c, 1, R).v;
+    for (let x = 0.15; x < 1; x += 0.05) { tried++; if (tick(me, c, x, R).v > full + 1e-9) beat++; if (accelFor(x, v, g, i.power, i.drag, i.brake) > accelFor(1, v, g, i.power, i.drag, i.brake) + 1e-9) held++; } }
+  console.log(`     case arose: ${tried} part throttles tried; at ${held} of them the maintain band alone would hold a speed that full throttle loses`);
+  check(held > 1000 && beat === 0, `no part throttle beats full throttle (${beat} do)`);
+
+  const stop = (c, v0, R, s0) => { let me = { ...newPlayer(0, 0, 0), s: s0, v: v0 }; for (let i = 0; i < Math.round(REACT / DT); i++) me = { ...tick(me, c, 0, R), v: v0 }; while (me.v > 0.01) me = tick(me, c, -1, R); return me.s - s0; };
+  let seen = 0, short = "", least = Infinity, brows = 0, blind = "", near = Infinity, thin = Infinity;
+  for (const L of laps) {
+    L.z = Float64Array.from({ length: L.n + 160 }, (_, i) => heightAt((i * 5) % LAP, L.lay));
+    L.brow = L.g.map((_, i) => { const e = Math.max(L.z[i], heightAt((i * 5 - LOW_BACK + LAP) % LAP, L.lay)) + LOW_UP; let steepest = -Infinity; for (let k = 2; k <= 66; k++) { const d = k * 5 + LOW_BACK; if ((L.z[i + k] + OBJECT - e) / d < steepest) return k * 5; steepest = Math.max(steepest, (L.z[i + k] - e) / d); } return Infinity; });   // as section 4, every 5 m, out to 330 m
+  }
+  for (const w of WEATHERS) for (const c0 of w === "fog" ? [] : all) {   // fog brakes as a clear day does; its haze is asked for below
+    const c = carIn(c0, w), nose = isRig(c.id) ? CAB : HALF;
+    for (const L of laps) { const R = road(L.at); let me = { ...newPlayer(0, 0, 0), v: 27 }, t = 0; while (me.s < LAP) { me = tick(me, c, 1, R); if (++t % 20 || me.v <= c.top) continue;   // each second it is past its top
+      const need = stop(c, me.v, R, me.s) + nose, hz = hazeAt(c.id, w, c0, me.v), b = L.brow[Math.floor(me.s / 5) % L.n]; seen++; thin = Math.min(thin, hz.end - hz.start); least = Math.min(least, hz.start - need); if (hz.start < need) short = `${c.id} ${w}`; if (b < Infinity) { brows++; near = Math.min(near, b - need); if (b < need) blind = `${c.id} ${c0.topKmh} ${w} u ${me.s.toFixed(0)}`; } } }
+  }
+  for (const w of WEATHERS) for (const c of all) { const far = hazeAt(c.id, w, c, carIn(c, w).down), h = hazeFor(c.id, w, c); if (far.end !== h.end || far.start >= far.end) short = `${c.id} ${w} the haze's end`; }
+  console.log(`     case arose: stopped for from ${seen} moments past the top, ${brows} of them with a brow ahead; the least to spare ${least.toFixed(0)} m before the haze, ${near.toFixed(0)} m before a brow hides the car`);
+  check(seen > 3000 && !short, `past its top, the haze starts farther out than the car needs to stop, in every weather${short && `: not ${short}`}`);
+  check(brows > 500 && !blind, `and no brow hides a stopped car nearer than it can stop${blind && `: ${blind}`}`);
+  check(thin > 25, `the haze still closes over ${thin.toFixed(0)} m or more, and ends where it did`);
+  const spare = CAR_IDS.map((id) => { const c = CARS[id], R = road(() => 0); return Math.min(...[0.05, 0.25, 0.5, 0.75, 1].map((f) => { const v = c.top + f * (c.down - c.top); return topCentreAt(v, viewPast(id, c, v)) - HALF - stop(c, v, R, 0); })); });
+  check(spare.every((x) => x > 0), `the top-down camera opens to show it too: ${Math.min(...spare).toFixed(0)} m or more to spare at the top of the screen`);
+
+  let es = newEndless(3, { car: "hatch", sections: true, vary: true }); const c = CARS.hatch, own = es.world.shapeSight;
+  es = { ...es, me: { ...es.me, v: 1.1 * c.top } }; es = enTick(es, { steer: 0, slider: 1 }); const went = es.me.v, wide = es.world.shapeSight; es = enTick({ ...es, me: { ...es.me, v: 0.9 * c.top } }, { steer: 0, slider: 0 });
+  check(went > 1.09 * c.top && own === sightFor("hatch") && wide === sightPast("hatch") && wide > own && es.world.shapeSight === own, `in the run itself the car keeps ${(went * KMH).toFixed(0)} of ${(1.1 * c.top * KMH).toFixed(0)} km/h; its new traffic comes from ${wide} m while past the top and ${own} m again under it`);
+}
+
+if (on(10)) {
+  console.log("10. A WRECK LIES ON THE ROAD");
+  const { readFileSync } = await import("node:fs"), RAD = Math.PI / 180, DT = 0.05, SIT = 0.05;   // m a wreck or a part may be off the road's height [instrument: the road is drawn straight between points up to 10 m apart]
+  let pts = 0, worstLand = 0, worst = 0, over = 0, at = "", slides = 0, moved = 0, rose = 0, off = 0, parts = 0, partOff = 0, partFar = 0, partAt = "", offAt = "";
+  for (const seed of [2, 5]) {
+    const lay = layoutOf(seed), ld = loadMap(endlessMap(0.12, { sections: true, lay })), W = buildWorld({ roads: ld.roads.map((road) => ({ road })), ground: groundFor(ld), junctions: [] }), z = (x, y) => heightAt(uOf(x, y), lay);
+    for (const r of ld.roads) if (/^lanes-/.test(r.id)) for (let i = 0; i + 1 < r.pts.length; i++) for (const f of [0.02, 0.5, 0.98]) for (const m of [0, 0.5]) {
+      const P = (k) => ({ x: r.left[k].x + (r.right[k].x - r.left[k].x) * f, y: r.left[k].y + (r.right[k].y - r.left[k].y) * f }), a = P(i), b = P(i + 1), x = a.x + (b.x - a.x) * m, y = a.y + (b.y - a.y) * m, d = z(x, y) - W.standAt(x, y);
+      pts++; over = Math.max(over, -d); if (d > worst) { worst = d; at = `seed ${seed} ${r.id} ${r.at[i].toFixed(0)} m`; } worstLand = Math.max(worstLand, z(x, y) - W.groundAt(x, y));
+    }
+    /* real slides (sim/wreck.js) from the steepest climbs and descents and the brows, at the fastest the game's cars go, with a part thrown up off each */
+    const where = [...Array(Math.floor(LAP / 50)).keys()].map((i) => i * 50).map((u) => ({ u, g: gradeAtU(u, lay), bend: Math.abs(gradeAtU(u + 40, lay) - gradeAtU(u - 40, lay)) })), pick = [...[...where].sort((a, b) => b.g - a.g).slice(0, 12), ...[...where].sort((a, b) => a.g - b.g).slice(0, 12), ...[...where].sort((a, b) => b.bend - a.bend).slice(0, 12)];
+    for (const { u } of pick) {
+      let best = null; for (const r of ld.roads) if (/^lanes-/.test(r.id)) r.pts.forEach((q, i) => { const d = Math.abs(uOf(q.x, q.y) - u); if (i + 1 < r.pts.length && (!best || d < best.d)) best = { d, q, n: r.pts[i + 1] }; });
+      const h = Math.atan2(best.n.y - best.q.y, best.n.x - best.q.x), v = 105, vx = v * Math.cos(h), vy = v * Math.sin(h);
+      let sl = startSlide({ x: best.q.x, y: best.q.y, z: best.q.z, rot: h / RAD, length: 4.5, width: 1.8 }, { x: best.q.x, y: best.q.y, vx, vy }, { x: best.q.x + 4 * Math.cos(h), y: best.q.y + 4 * Math.sin(h), vx: vx * 0.3, vy: vy * 0.3 });
+      const A = newActors(new THREE.Group()), box = new THREE.Mesh(new THREE.BoxGeometry(1, 0.2, 0.5)); A.groundAt = W.standAt; A.debrisT = 0; box.position.set(sl.x, sl.z + 1, sl.y); A.group.add(box);
+      A.debris.push({ obj: box, v: new THREE.Vector3(vx * 0.15, 5, vy * 0.15), w: new THREE.Vector3(0.01, 0, 0), floor: sl.z, born: 0, rest: false });
+      for (let t = DT; t < 6; t += DT) { sl = slideStep(sl); updateActors(A, [{ id: "w", kind: "car", x: sl.x, y: sl.y, z: sl.z, heading: sl.rot, length: 4.5, width: 1.8, crashed: true }], t); const d = Math.abs(A.byId.get("w").root.position.y - z(sl.x, sl.y)); if (d > off) { off = d; offAt = `seed ${seed} u ${u}`; } }
+      slides++; moved = Math.max(moved, Math.hypot(sl.x - best.q.x, sl.y - best.q.y)); rose = Math.max(rose, Math.abs(z(sl.x, sl.y) - best.q.z));
+      const lies = new THREE.Box3().setFromObject(box).min.y; if (Math.hypot(box.position.x - best.q.x, box.position.z - best.q.y) > 5) { parts++; const d = Math.abs(lies - z(box.position.x, box.position.z)); partFar = Math.max(partFar, Math.abs(z(box.position.x, box.position.z) - best.q.z)); if (d > partOff) { partOff = d; partAt = `seed ${seed} u ${u}`; } }
+    }
+  }
+  console.log(`     case arose: ${pts} places across the lanes, the land up to ${worstLand.toFixed(2)} m under them; ${slides} wrecks slid up to ${moved.toFixed(0)} m, their road up to ${rose.toFixed(2)} m higher or lower than where they were hit`);
+  check(worst < SIT && over < 0.2, `anywhere on the lanes a wreck stands on the road (at most ${worst.toFixed(3)} m under it, ${at}, and ${over.toFixed(2)} m over it, where a ramp lies on the lane)`);
+  check(slides === 72 && rose > 0.5 && off < SIT, `and stays on it all the way through its slide (at most ${off.toFixed(3)} m off, ${offAt})`);
+  check(parts > 40 && partOff < 0.1, `${parts} thrown parts come to rest on the road where they land (at most ${partOff.toFixed(3)} m off, ${partAt}; the road there up to ${partFar.toFixed(1)} m from where they came off)`);
+  /* a deck: the land 11 m down from 4 m past the edge, as a city's streets are */
+  const deck = standOn([{ pts: [{ x: 0, y: 0, z: 5 }, { x: 100, y: 0, z: 9 }], left: [{ x: 0, y: -8 }, { x: 100, y: -8 }], right: [{ x: 0, y: 6 }, { x: 100, y: 6 }] }], (x, y) => (y > 10 || y < -12 ? -4 : 6.4)), near = (a, b) => Math.abs(a - b) < 1e-6;
+  check(near(deck(50, 5), 7) && near(deck(50, -7.5), 7) && near(deck(50, 14), 7) && near(deck(50, 14, false), -4) && near(deck(50, 9.5), 6.4), "beside a drop a wreck is held at the road's height and a loose part falls; beside a verge it lies on the grass");
+  check(/actors\.groundAt = world\.land \? world\.standAt : null;/.test(readFileSync(new URL("../src/game/three/stage.js", import.meta.url), "utf8")), "the stage stands its cars by it (source text)");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nALL PASSED");

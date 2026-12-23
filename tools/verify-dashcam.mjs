@@ -151,7 +151,8 @@ console.log("8. the wiring");
   check(/const nr = !!\(low && low\.raster\), dc = !!\(low && low\.dash && !nr\);/.test(stage) && /else if \(dc && dash\.ok\) dash\.render\(scene, lowCamera,/.test(stage) && /else renderer\.render\(scene, low \? lowCamera : camera\)/.test(stage), "the stage draws the pass only for a low frame that asks, and as before where it did not compile");
   check(/mount = dashOn && watchAt == null \? \(\(\(\(p\.heading - \(UP_HEADING - chase\.rot\)\) % 360\) \+ 540\) % 360\) - 180 : 0;/.test(run) && /heading: UP_HEADING - chase\.rot \+ gl8\.yaw \+ free\.yaw \+ mount/.test(run), "the camera takes the car's own heading until the watch");
   check(/const allJ = dashOn && insideBody\(hs0\.car, lensNow\) \? allJ0\.filter\(\(a\) => !a\.player\) : allJ0;/.test(run) && /actors: allJ, t,/.test(run), "the player's car is left out only while the camera stands inside it");
-  check(/const haze = lowOn \? \(dashOn \? fogFor\(hs0\.car, lensOf\(\{ w: 1, h: 1 \}\), wx, car\) : lowFog\(hs0\.car, wx, car\)\) : null;/.test(run), "the haze is measured through the lens that sees it");
+  /* REVISED 23 December 2026 (a car past its top speed downhill, verify-climbs 9): the haze is asked for each frame, at the car's speed now; the lens is the same one. */
+  check(/const hazeIn = \(w, v\) => \(dashOn \? fogFor\(hs0\.car, lensOf\(\{ w: 1, h: 1 \}\), w, car, v\) : lowFog\(hs0\.car, w, car, v\)\);/.test(run) && /const hazeNow = lowOn \? fogIn\(\(w\) => hazeIn\(w, me\.v \?\? 0\)\) : null;/.test(run), "the haze is measured through the lens that sees it, at the car's speed now");
   check(/readJSON\(DASHCAM_KEY, false\)/.test(game) && /writeJSON\(DASHCAM_KEY, v\)/.test(game) && /const DASHCAM_KEY = "yourturn\.dashcam";/.test(game), "the choice is kept through src/storage.js, off by default");
 }
 
