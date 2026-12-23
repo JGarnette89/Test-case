@@ -250,7 +250,7 @@ export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = nu
   if (i < 0 && last < 0) return null;
   const at = i < 0 ? last : i, two = i >= 0 && lay.sides[i].exits === 2, d = Math.max(0, Math.round(to(lay.sides[at]) / 50) * 50), n = (k) => KINDS[lay.sides[k].kind].lanes;
   const row = (k, side) => { const s = lay.sides[k]; return { name: (side ? `${side}: ` : "") + nameOf(s), say: saysOf(s), pay: sidePay(s, taken), lit: lane === k }; };
-  return { head: `RIGHT ${n(at) + (two ? n(at + 1) : 0)} LANES EXIT IN ${d} m`, lit: lane != null, rows: two ? [row(at + 1, "L"), row(at, "R")] : [row(at)] };
+  return { head: `RIGHT ${n(at) + (two ? n(at + 1) : 0)} LANES EXIT ${d < 50 ? "HERE" : `IN ${d} m`}`, lit: lane != null, rows: two ? [row(at + 1, "L"), row(at, "R")] : [row(at)] };
 }
 /* The side road whose exit lanes hold a car `back` lanes in from the highway's right edge at `u`, or null: from SIGNS[0] m before the next fork on, the right lanes are the outer road's (or a single one's), the next ones in the inner's. */
 export function exitOf(lay, u, lap, back) {

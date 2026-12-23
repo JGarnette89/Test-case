@@ -511,11 +511,11 @@ function drawSideCard(ctx, r, card) {
   const two = card.rows.length > 1, z = r.h < CARD.h2;   // z: held sideways, two rows in one's room
   ctx.font = `700 ${two ? (z ? 9 : 11) : 12}px ${FONT}`; ctx.fillStyle = card.lit && !two ? AMBER : "rgba(255,255,255,0.85)"; ctx.fillText(card.head, r.x + 14, r.y + (two ? (z ? 7 : 11) : 14), r.w - 28);
   card.rows.forEach((q, i) => {
-    const y = r.y + (two ? (z ? 19 + i * 25 : 27 + i * 36) : 32), pw = q.pay ? (two ? 62 : 74) : 0;   // the pay's room at the right
+    const y = r.y + (two ? (z ? 19 + i * 25 : 27 + i * 36) : 32), pw = q.pay ? (two ? 68 : 80) : 0;   // the pay's room at the right
     if (two && q.lit) { ctx.fillStyle = "rgba(242,184,75,0.28)"; ctx.fillRect(r.x + 4, y - (z ? 6 : 9), r.w - 8, z ? 24 : 33); }
     ctx.textAlign = "left"; ctx.font = `800 ${two ? (z ? 12 : 15) : 19}px ${FONT}`; ctx.fillStyle = q.lit ? AMBER : "#ffffff"; ctx.fillText(q.name, r.x + 14, y, r.w - 28 - pw);
     ctx.font = `600 ${two ? (z ? 9 : 11) : 12}px ${FONT}`; ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillText(q.say, r.x + 14, y + (two ? (z ? 11 : 15) : 19), r.w - 28);
-    if (q.pay) { ctx.font = `800 ${two ? (z ? 14 : 19) : 26}px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(payText(q.pay), r.x + r.w - 14, two ? y : r.y + 25, pw); }
+    if (q.pay) { ctx.font = `800 ${two ? (z ? 14 : 19) : 26}px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(payText(q.pay), r.x + r.w - 14, two ? y : r.y + 25, pw - 6); }
   });
   ctx.textAlign = "left"; ctx.textBaseline = "top";
 }
