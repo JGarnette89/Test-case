@@ -1,9 +1,14 @@
-"""Builds the fifteen Endless cars and three traffic bodies as one GLB, in three made-up brands (Jay, 14 December 2026: "model each car after a real life counterpart,
-without copying directly ... a few brands ... that carry a distinctive look and personality through the tiers"; the brand plan he approved the same day).
+"""Builds the fifteen Endless cars and three traffic bodies as one GLB, in three regions (Jay, 14 December 2026: "model each car after a real life counterpart,
+without copying directly"; 22 December: "Instead of three brands, let's do regions. America, Europe and Asia", "Your picks" on the plan). The three made-up makes' looks carry on as
+each region's styling cues (hw America, au Europe, rw Asia). Each body is drawn from a real car, never copied and never named in the game (cars.js REGIONS):
+  America:  Economy Fiesta ST, GT Mustang EcoBoost, Tuner Mustang GT, Sports Corvette C8 (mid-engine), Hyper Ford GT.
+  Europe:   Economy Golf, GT Golf GTI, Tuner M2, Sports 911 (rear-engine), Hyper McLaren P1.
+  Asia:     Economy Civic hatch, GT WRX, Tuner Civic Type R, Sports GT-R (a closed coupe now, not the roadster), Hyper Lexus LFA (front-engine).
+The make plan of 14 December, as region cues:
 
-  Hartwell  (the speed cars, American muscle):  a long hood with a raised spine, ONE wide stripe off-centre over hood, roof and deck, raked lamps, chevron tails, wings that grow with the tier.
-  Aurenheim (the braking cars, German luxury):  upright cabins under a dark roof, the "horizon" chrome band all round the waist, stacked twin-bar lamps, big rims, red calipers from Tuner up.
-  Rhenwerk  (the handling cars, driver's cars): wheels at the corners, the "split", a black band down the centre line, lamp bars that stop short of it, flared arches from Tuner up.
+  America (Hartwell, the speed cars, American muscle):  a long hood with a raised spine, ONE wide stripe off-centre over hood, roof and deck, raked lamps, chevron tails, wings that grow with the tier.
+  Europe (Aurenheim, the braking cars, German luxury):  upright cabins under a dark roof, the "horizon" chrome band all round the waist, stacked twin-bar lamps, big rims, red calipers from Tuner up.
+  Asia (Rhenwerk, the handling cars, driver's cars): wheels at the corners, the "split", a black band down the centre line, lamp bars that stop short of it, flared arches from Tuner up.
   (Jay, 15 December: "Develop the brand identities further as you go, they need to be just a little more unique".)
   Traffic:  a Hartwell compact pickup, an Aurenheim compact van and a Rhenwerk crossover, beside the Economy and Sedan cars.
 
@@ -343,24 +348,24 @@ def arch_z(a, sill, x):
 # brand, tier, then the side profile (cm): rh the sill, tail, deck, rr / rf the roof's back and front, cowl the windscreen's foot, nose, bump the front's top edge,
 # wb the axles, wr the wheel radius; extras: wing [x, z, length, thickness, tilt deg], scoop, intakes, louvre, fin, open (a roadster), and the traffic bodies' own kinds.
 CARS = {
-    # Hartwell: speed
+    # America (Hartwell cues): speed
     "hatch":      dict(b="hw", t=0, rh=24, tail=95, deck=(10, 115), rr=(70, 145), rf=(235, 148), cowl=(300, 100), nose=(425, 88), bump=60, wb=(75, 375), wr=30, wing=(25, 146, 50, 4, 0)),
     "fastback":   dict(b="hw", t=1, rh=20, tail=85, deck=(30, 100), rr=(150, 135), rf=(215, 137), cowl=(270, 96), nose=(432, 85), bump=58, wb=(85, 360), wr=33),
-    "wingedhatch": dict(b="hw", t=2, rh=18, tail=92, deck=(10, 112), rr=(75, 140), rf=(240, 142), cowl=(300, 98), nose=(432, 84), bump=55, wb=(75, 378), wr=32, wing=(0, 146, 70, 5, 0)),
-    "gt":         dict(b="hw", t=3, rh=15, tail=82, deck=(25, 95), rr=(150, 124), rf=(220, 126), cowl=(262, 92), nose=(440, 80), bump=50, wb=(90, 350), wr=34, wing=(0, 99, 40, 4, 0), scoop=1),
+    "wingedhatch": dict(b="hw", t=2, rh=18, tail=86, deck=(30, 98), rr=(140, 130), rf=(212, 132), cowl=(266, 94), nose=(436, 84), bump=55, wb=(85, 358), wr=33, wing=(0, 100, 30, 3, 0), scoop=1),
+    "gt":         dict(b="hw", t=3, rh=15, tail=86, deck=(20, 98), rr=(185, 120), rf=(250, 122), cowl=(295, 88), nose=(445, 72), bump=48, wb=(90, 350), wr=34, wing=(0, 101, 35, 4, 0), intakes=1),
     "longtail":   dict(b="hw", t=4, rh=10, tail=80, deck=(20, 92), rr=(220, 112), rf=(285, 113), cowl=(335, 80), nose=(445, 58), bump=40, wb=(90, 360), wr=34, wing=(5, 104, 60, 6, 0), intakes=1),
-    # Aurenheim: braking
-    "wagon":      dict(b="au", t=0, rh=24, tail=100, deck=(6, 125), rr=(40, 158), rf=(262, 160), cowl=(322, 108), nose=(430, 92), bump=62, wb=(80, 375), wr=30),
-    "estate":     dict(b="au", t=1, rh=20, tail=98, deck=(4, 122), rr=(30, 145), rf=(235, 147), cowl=(300, 104), nose=(436, 90), bump=58, wb=(85, 365), wr=32),
+    # Europe (Aurenheim cues): braking
+    "wagon":      dict(b="au", t=0, rh=24, tail=98, deck=(8, 118), rr=(52, 150), rf=(250, 152), cowl=(316, 104), nose=(430, 90), bump=62, wb=(80, 375), wr=30),
+    "estate":     dict(b="au", t=1, rh=20, tail=96, deck=(8, 115), rr=(50, 145), rf=(240, 147), cowl=(305, 102), nose=(436, 88), bump=58, wb=(80, 372), wr=32, wing=(30, 146, 40, 3, 0)),
     "bigbrake":   dict(b="au", t=2, rh=17, tail=92, deck=(55, 100), rr=(125, 130), rf=(230, 133), cowl=(290, 98), nose=(438, 84), bump=54, wb=(85, 365), wr=34),
-    "midengine":  dict(b="au", t=3, rh=14, tail=85, deck=(20, 96), rr=(120, 122), rf=(190, 124), cowl=(240, 90), nose=(440, 78), bump=50, wb=(95, 355), wr=35, intakes=1),
+    "midengine":  dict(b="au", t=3, rh=14, tail=84, deck=(15, 92), rr=(95, 126), rf=(212, 128), cowl=(266, 92), nose=(440, 74), bump=50, wb=(95, 355), wr=35, wing=(10, 96, 40, 4, 0)),
     "airbrake":   dict(b="au", t=4, rh=9, tail=88, deck=(15, 92), rr=(200, 114), rf=(270, 115), cowl=(320, 82), nose=(445, 55), bump=38, wb=(90, 360), wr=35, wing=(8, 112, 50, 5, 18), fin=1, intakes=1),
-    # Rhenwerk: handling
-    "citycar":    dict(b="rw", t=0, rh=22, tail=92, deck=(5, 112), rr=(25, 146), rf=(270, 146), cowl=(322, 106), nose=(440, 90), bump=62, wb=(60, 395), wr=30),
-    "sportsedan": dict(b="rw", t=1, rh=18, tail=92, deck=(50, 102), rr=(120, 138), rf=(245, 140), cowl=(305, 100), nose=(440, 86), bump=56, wb=(70, 385), wr=32),
-    "widebody":   dict(b="rw", t=2, rh=15, tail=90, deck=(45, 100), rr=(105, 132), rf=(230, 134), cowl=(290, 98), nose=(442, 82), bump=52, wb=(68, 388), wr=34, wing=(0, 96, 30, 3, 0)),
-    "roadster":   dict(b="rw", t=3, rh=13, tail=88, deck=(25, 95), rr=(150, 98), rf=(212, 121), cowl=(258, 92), nose=(445, 76), bump=50, wb=(68, 388), wr=34, open=1),
-    "aero":       dict(b="rw", t=4, rh=10, tail=85, deck=(20, 95), rr=(170, 118), rf=(250, 119), cowl=(310, 84), nose=(446, 56), bump=38, wb=(70, 385), wr=34, louvre=1, intakes=1),
+    # Asia (Rhenwerk cues): handling
+    "citycar":    dict(b="rw", t=0, rh=22, tail=92, deck=(8, 112), rr=(45, 145), rf=(250, 147), cowl=(312, 104), nose=(440, 88), bump=62, wb=(60, 395), wr=30),
+    "sportsedan": dict(b="rw", t=1, rh=18, tail=92, deck=(50, 102), rr=(120, 138), rf=(245, 140), cowl=(305, 100), nose=(440, 86), bump=56, wb=(70, 385), wr=32, wing=(10, 104, 35, 3, 0), scoop=1),
+    "widebody":   dict(b="rw", t=2, rh=15, tail=90, deck=(10, 112), rr=(62, 140), rf=(240, 142), cowl=(300, 98), nose=(442, 82), bump=52, wb=(68, 388), wr=34, wing=(0, 122, 50, 4, 0)),
+    "roadster":   dict(b="rw", t=3, rh=13, tail=88, deck=(35, 100), rr=(130, 132), rf=(225, 134), cowl=(285, 96), nose=(445, 78), bump=50, wb=(68, 388), wr=34, wing=(5, 106, 40, 4, 0)),
+    "aero":       dict(b="rw", t=4, rh=10, tail=85, deck=(20, 92), rr=(110, 118), rf=(195, 120), cowl=(250, 86), nose=(446, 58), bump=38, wb=(70, 385), wr=34, louvre=1, intakes=1),
     # traffic bodies
     "pickup":     dict(b="hw", t=0, rh=26, tail=100, deck=(150, 104), rr=(162, 166), rf=(262, 166), cowl=(330, 112), nose=(440, 100), bump=72, wb=(80, 370), wr=32, bed=1),
     "van":        dict(b="au", t=0, rh=22, tail=72, deck=(2, 128), rr=(22, 182), rf=(330, 180), cowl=(398, 122), nose=(446, 98), bump=70, wb=(80, 375), wr=29),
@@ -612,7 +617,7 @@ def build(name, c):
         upgrades(P, c, dict(F=F, B=B, hw=hw, rh=rh, zb=zb, r=r, top=top, hood=hood, a=a, d=d, cab_top=cab_top, arches=arches, pods=pods))
     lamp_head = [F, round(zh + 0.02, 3), 0.6]
     lamp_tail = [B, round(zt, 3), 0.6]
-    return P.finish(dict(size=[LEN, height, WID], head=lamp_head, tail=lamp_tail, brand={"hw": "Hartwell", "au": "Aurenheim", "rw": "Rhenwerk"}[brand], sill=round(rh, 3), cabin=[round(X(a), 3), round(X(d), 3), round(zb, 3), round(cab_top, 3)]))
+    return P.finish(dict(size=[LEN, height, WID], head=lamp_head, tail=lamp_tail, region={"hw": "America", "au": "Europe", "rw": "Asia"}[brand], sill=round(rh, 3), cabin=[round(X(a), 3), round(X(d), 3), round(zb, 3), round(cab_top, 3)]))
 
 
 # THE UPGRADES THAT SHOW (Jay, 7 December: "they upgrade visually ... so the player can see their progress"; 17 December, approving the showcase plan: three slots, three levels,

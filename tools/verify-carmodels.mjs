@@ -3,7 +3,7 @@
    15 December: "Truck's good, start cars"). No GPU: the model file and the cars actors.js builds from it.
      1. THE FILE: src/game/three/models/cars.glb (and cars.glb.js, its bytes as the game imports them) holds all fifteen cars of cars.js and the three traffic bodies, each built to the
         sim's car (4.5 by 1.8 m, within 1 cm), its origin at its centre on the road, few enough triangles for a phone, the materials the game swaps in named, its lamp places written,
-        and each car carrying its make (cars.js BRANDS by its lead).
+        and each car carrying its region (cars.js REGIONS; Jay, 22 December, the makes became America, Europe and Asia).
      2. IN THE GAME: with the models handed to actors.js, the player's car is built from its own model at the pose's size and in its paint, with tail lamps that light; a traffic car is
         built from one of the everyday bodies and keeps it; switched off, or with no models loaded, every car is the boxes again; trucks, buses and walkers never use them.
      3. THE WHEELS SHOW (Jay, 18 December, after the showcase's close view: "you can see the wheels through the rest of the car"): every wheel of every body sits in an arch, so
@@ -21,7 +21,7 @@
 import fs from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { CARS, CAR_IDS, BRANDS } from "../src/game/cars.js";
+import { CARS, CAR_IDS, BODY_IDS, REGIONS } from "../src/game/cars.js";
 import { newActors, updateActors, setCarModels, setCarModelsOn, carModelFor, carModelIdOf, TRAFFIC_MODEL_IDS, CAR_MODEL_IDS } from "../src/game/three/actors.js";
 import { loadCarModels } from "../src/game/three/carmodels.js";
 import CARS_B64 from "../src/game/three/models/cars.glb.js";
@@ -48,7 +48,7 @@ const matsOf = (o) => { const s = new Set(); o.traverse((m) => { if (m.isMesh) s
 console.log("1. the file");
 check(Buffer.from(CARS_B64, "base64").equals(buf), `cars.glb.js holds the same ${buf.length} bytes as cars.glb (the game loads the .js)`);
 check(!!loaded && CAR_MODEL_IDS.every((id) => !!loaded[id]), `the game's loader finds all ${CAR_MODEL_IDS.length} models`);
-check(CAR_IDS.length === 15 && CAR_MODEL_IDS.length === 18, "fifteen cars and three traffic bodies");
+check(BODY_IDS.length === 15 && CAR_MODEL_IDS.length === 18 && CAR_IDS.every((id) => BODY_IDS.includes(CARS[id].body)), `fifteen car bodies and three traffic bodies, and each of the ${CAR_IDS.length} cars drawn with one of the fifteen (cars.js body; the garage, 22 December)`);
 let total = 0;
 for (const id of CAR_MODEL_IDS) {
   const n = gltf.scene.getObjectByName(id);
@@ -60,14 +60,14 @@ for (const id of CAR_MODEL_IDS) {
   const okOrigin = near(b.min.y, 0, 0.02) && near((b.min.x + b.max.x) / 2, 0, 0.02) && near((b.min.z + b.max.z) / 2, 0, 0.02);
   const okMats = ["Paint", "Glass", "Tire", "Head", "Tail"].every((k) => m.has(k));
   const okLamps = Array.isArray(ud.head) && Array.isArray(ud.tail) && ud.head[0] > 1.8 && ud.tail[0] < -1.8 && Array.isArray(ud.size) && near(ud.size[1], s.y, 0.03);
-  const okBrand = car ? ud.brand === BRANDS[car.lead] : Object.values(BRANDS).includes(ud.brand);
+  const okBrand = car ? ud.region === car.regionName : REGIONS.some((r) => r.name === ud.region);
   check(okSize && okOrigin && okMats && okLamps && okBrand && t <= BUDGET,
-    `${id}: ${s.x.toFixed(2)} by ${s.z.toFixed(2)}, ${s.y.toFixed(2)} high, bottom ${b.min.y.toFixed(3)}; ${t} triangles; ${ud.brand}${okMats ? "" : `; materials ${[...m].join(", ")}`}${okLamps ? "" : "; lamp places missing"}`);
+    `${id}: ${s.x.toFixed(2)} by ${s.z.toFixed(2)}, ${s.y.toFixed(2)} high, bottom ${b.min.y.toFixed(3)}; ${t} triangles; ${ud.region}${okMats ? "" : `; materials ${[...m].join(", ")}`}${okLamps ? "" : "; lamp places missing"}`);
 }
 check(total <= BUDGET * CAR_MODEL_IDS.length, `all eighteen: ${total} triangles`);
-for (const lead of Object.keys(BRANDS)) {
-  const tiers = Object.values(CARS).filter((c) => c.lead === lead).map((c) => c.tier).sort();
-  check(tiers.join() === "0,1,2,3,4", `${BRANDS[lead]} has a car in every tier`);
+for (const r of REGIONS) {
+  const n = Object.values(CARS).filter((c) => c.region === r.id).length;
+  check(n === 8, `${r.name} has eight cars (${n})`);
 }
 
 /* 3. Nine looks at each wheel straight from its side (its hub and eight points round 0.85 of its radius), from outside the car: the first thing each meets must be the tyre or the rim. */
@@ -142,10 +142,12 @@ function section2(sab) {
     const A = newActors(new THREE.Group()), a = me(id);
     updateActors(A, [a], 0);
     const e = A.byId.get("me"), b = drawnBounds(e), s = b.getSize(new THREE.Vector3());
-    const ok = near(s.x, 4.5, 0.02) && near(s.z, 1.8, 0.02) && near(b.max.y, loaded[id].userData.size[1], 0.05);
+    const body = CARS[id].body, hero = sab ? null : loaded[`hero_${id}`], tpl = hero ?? loaded[body];
+    /* a garage car (heroes.glb) is the sim's 4.5 by 1.8 m body with its mirrors (and a roadster's side pipes) standing out of it, so it may be up to 1.96 m across */
+    const ok = hero ? near(s.x, hero.userData.length ?? 4.5, 0.06) && s.x <= 4.56 && s.z >= 1.79 && s.z <= 1.96 && near(b.max.y, hero.userData.size[1], 0.05) : near(s.x, 4.5, 0.02) && near(s.z, 1.8, 0.02) && near(b.max.y, loaded[body].userData.size[1], 0.05);
     sizeOk &&= ok;
     if (sab) continue;
-    check(e.model === true && e.tpl === loaded[id] && ok, `${CARS[id].brand} ${CARS[id].name} is built from its own model, drawn ${s.x.toFixed(2)} by ${s.z.toFixed(2)}, ${b.max.y.toFixed(2)} high`);
+    check(e.model === true && e.tpl === tpl && ok, `${CARS[id].regionName} ${CARS[id].name} is built from ${hero ? `its garage model (hero_${id})` : `its body's model (${body})`}, drawn ${s.x.toFixed(2)} by ${s.z.toFixed(2)}, ${b.max.y.toFixed(2)} high`);
   }
   if (sab) { check(!sizeOk, "the wrong scale is caught by the size check"); return; }
   const A = newActors(new THREE.Group());
@@ -153,7 +155,8 @@ function section2(sab) {
   const e = A.byId.get("me"), red = new THREE.Color("#c8322b").getHex();
   check(e.paintParts.length > 0 && e.paintParts.every((p) => p.material.color.getHex() === red), `the player's paint is on the model (${e.paintParts.length} painted parts)`);
   check(e.lamps.tail.length > 0, `the model's tail lamps are the ones that light (${e.lamps.tail.length})`);
-  check(carModelIdOf({ kind: "car", player: true }) === "fastback" && carModelIdOf({ kind: "car", player: true, carId: "nope" }) === "fastback", "a player's car with no id (the rounds) is the default car");
+  const drawnAs = (id) => (loaded[`hero_${id}`] ? `hero_${id}` : CARS[id].body);
+  check(carModelIdOf({ kind: "car", player: true }) === drawnAs("fastback") && carModelIdOf({ kind: "car", player: true, carId: "nope" }) === drawnAs("fastback") && carModelIdOf({ kind: "car", player: true, carId: "supra" }) === drawnAs("supra"), "a player's car with no id (the rounds) is the default car; any car is drawn with its own garage model, or its body where it has none");
   /* traffic: the everyday bodies, each car keeping its own, and the body not tied to the paint */
   const ids = Array.from({ length: 300 }, (_, i) => carModelIdOf(traffic(i)));
   check(ids.every((id) => TRAFFIC_MODEL_IDS.includes(id)) && new Set(ids).size === TRAFFIC_MODEL_IDS.length, `traffic is drawn from the ${TRAFFIC_MODEL_IDS.length} everyday bodies, all of them in use`);
@@ -176,6 +179,44 @@ function section2(sab) {
 }
 section2(false);
 section2(true);
+
+/* 4. THE GARAGE'S CARS (Jay, 22 December: "Test build first"; 23 December, Europe after "Look good ... we can move on"; tools/blender/export_heroes.py -> models/heroes.glb):
+   the American and European cars built to CAR-DESIGN.md, in their own file, each
+   within the phone's budget (9,000 triangles, CAR-DESIGN.md section 11), on the road at its centre, the materials the game swaps named, its crash pieces and its upgrade parts there;
+   in the game, drawn as the player's car, an upgrade adds its parts on their mounts and Handling 1 and up lowers the body by the car's own drop.
+   SABOTAGE (run 23 December): HERO_BUDGET set to 7,000 FAILED the budget line for all eight cars; put back, all ok. */
+console.log("4. the garage's cars");
+const HERO_BUDGET = 9000;
+const hbuf = fs.readFileSync(new URL("../src/game/three/models/heroes.glb", import.meta.url));
+const HERO_B64 = (await import("../src/game/three/models/heroes.glb.js")).default;
+check(Buffer.from(HERO_B64, "base64").equals(hbuf), `heroes.glb.js holds the same ${hbuf.length} bytes as heroes.glb`);
+const hab = hbuf.buffer.slice(hbuf.byteOffset, hbuf.byteOffset + hbuf.byteLength);
+const hg = await new Promise((res, rej) => new GLTFLoader().parse(hab, "", res, rej));
+const BUILT = CAR_IDS.filter((id) => ["america", "europe"].includes(CARS[id].region));
+check(BUILT.length === 16 && BUILT.every((id) => !!loaded[`hero_${id}`]), `the game's loader adds a garage model for each of the ${BUILT.length} American and European cars`);
+for (const id of BUILT) {
+  const n = hg.scene.getObjectByName(`hero_${id}`);
+  if (!n) { check(false, `hero_${id} is in heroes.glb`); continue; }
+  const b = new THREE.Box3().setFromObject(n), s = b.getSize(new THREE.Vector3()), t = trisOf(n), m = matsOf(n), ud = n.userData ?? {};
+  const pieces = (ud.parts ?? []).filter((p) => hg.scene.getObjectByName(`hero_${id}~${p}`)), ups = (ud.ups ?? []).filter((u) => hg.scene.getObjectByName(`hero_${id}+${u}`));
+  check(t <= HERO_BUDGET && ud.region === CARS[id].regionName, `${CARS[id].name}: ${t} triangles (budget ${HERO_BUDGET}), region ${ud.region}`);
+  check(near(b.min.y, 0, 0.02) && near((b.min.x + b.max.x) / 2, 0, 0.03) && near((b.min.z + b.max.z) / 2, 0, 0.02) && near(s.x, ud.length ?? 4.5, 0.06) && s.x <= 4.56, `${CARS[id].name}: on the road at its centre, ${s.x.toFixed(2)} m long (drawn ${ud.length ?? 4.5} m, inside the sim's 4.5 m)`);
+  const popups = ["stingray", "countach"].includes(id);   // Downburst's and Gavia's lamps are under closed pop-up doors: no Head showing
+  check(["Paint", "Glass", "Tire", "Tail"].every((k) => m.has(k)) && (popups || m.has("Head")), `${CARS[id].name}: Paint, Glass, Tire${popups ? "" : ", Head"} and Tail named, so the game's paint and lamps take`);
+  check(!!hg.scene.getObjectByName(`hero_${id}~core`) && ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr", "hood", "bumper_f", "bumper_r"].every((p) => pieces.includes(p)), `${CARS[id].name}: crash pieces ${pieces.join(", ")}`);
+  check(["brakes1", "brakes2", "engine2", "engine3", "handling2", "handling3"].every((u) => ups.includes(u)), `${CARS[id].name}: upgrade parts ${ups.join(", ")}`);
+}
+{
+  setCarModelsOn(true); setCarModels(loaded);
+  const A = newActors(new THREE.Group());
+  const plain = { ...me("wingedhatch") }, fitted = { ...me("wingedhatch"), id: "me2", ups: { engine: 3, brakes: 2, handling: 3 } };
+  updateActors(A, [plain, fitted], 0);
+  const e0 = A.byId.get("me"), e1 = A.byId.get("me2");
+  const count = (e) => { let k = 0; e.look.traverse((o) => { if (o.isMesh) k++; }); return k; };
+  let dropped = null; e1.look.traverse((o) => { if (dropped === null && o !== e1.look && o.isGroup && o.position.y < 0) dropped = o.position.y; });
+  check(e0.tpl === loaded.hero_wingedhatch && count(e1) > count(e0), `Gale with every upgrade draws more parts than stock (${count(e1)} meshes, stock ${count(e0)})`);
+  check(dropped !== null && near(-dropped, loaded.hero_wingedhatch.userData.drop, 1e-6), `and its body sits lower by the car's own drop (${(-(dropped ?? 0) * 100).toFixed(1)} cm, not the old cars' ${(0.045 * 100).toFixed(1)})`);
+}
 setCarModels(null);
 
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");

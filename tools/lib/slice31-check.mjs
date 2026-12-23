@@ -355,13 +355,13 @@ export async function chainChecks(check, { quick = false } = {}) {
   console.log("  19.9 STORAGE: each car's best SCORE under its own new key, the old km bests dropped");
   const C1 = await import("../../src/storage.js?s31-first"), C2 = await import("../../src/storage.js?s31-second");
   const keys = CAR_IDS.map(scoreKeyOf), oldKm = CAR_IDS.map(bestKeyOf);
-  check(C1.isPersistent === true && C1.Storage !== C2.Storage && new Set(keys).size === 15 && keys.every((k) => k.startsWith("yourturn.endless.score.")) && BEST_KEY === scoreKeyOf("fastback"), "the case arose: a persistent adapter, a second instance as a reload, fifteen score keys each its own, the default car's the BEST_KEY");
+  check(C1.isPersistent === true && C1.Storage !== C2.Storage && new Set(keys).size === CAR_IDS.length && keys.every((k) => k.startsWith("yourturn.endless.score.")) && BEST_KEY === scoreKeyOf("fastback"), "the case arose: a persistent adapter, a second instance as a reload, fifteen score keys each its own, the default car's the BEST_KEY");
   for (const k of [...keys, ...OLD_BEST_KEYS]) await C1.writeJSON(k, null);
   for (const k of oldKm) await C1.writeJSON(k, 12345);
   await C1.writeJSON(scoreKeyOf("gt"), 9100);
   check((await Promise.all(oldKm.map((k) => C2.readJSON(k, 0)))).every((v) => v === 12345) && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 9100, "the case arose: fifteen old km bests and a new score are stored, and read back through a reloaded adapter");
   await dropOldBests(C1.Storage);
-  check((await Promise.all(oldKm.map((k) => C2.readJSON(k, 0)))).every((v) => v === 0) && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 9100 && oldKm.every((k) => OLD_BEST_KEYS.includes(k)) && OLD_BEST_KEYS.length === 21, "the old keys (slice 22's, slice 25's five and the fifteen km bests of slices 26 to 30: 21) are gone after the choice opens, and a car's new score is left");
+  check((await Promise.all(oldKm.map((k) => C2.readJSON(k, 0)))).every((v) => v === 0) && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 9100 && oldKm.every((k) => OLD_BEST_KEYS.includes(k)) && OLD_BEST_KEYS.length === 6 + CAR_IDS.length, "the old keys (slice 22's, slice 25's five and a km key for each car, as slices 26 to 30 kept for the fifteen) are gone after the choice opens, and a car's new score is left");
   const fin = async (id, m) => { const prev = await C1.readJSON(scoreKeyOf(id), 0), nb = betterBest(Number.isFinite(prev) ? prev : 0, m); if (nb !== prev) await C1.writeJSON(scoreKeyOf(id), nb); };
   await fin("hatch", 5200); await fin("hatch", 3100); await fin("fastback", 7400); await fin("hatch", 6000);
   check((await C2.readJSON(scoreKeyOf("hatch"), 0)) === 6000 && (await C2.readJSON(scoreKeyOf("fastback"), 0)) === 7400 && (await C2.readJSON(scoreKeyOf("gt"), 0)) === 9100, "a higher score replaces that car's best and no other's, a lower one leaves it, across a reload");
@@ -374,7 +374,7 @@ export async function chainChecks(check, { quick = false } = {}) {
   const tmp = mkdtempSync(path.join(path.resolve("node_modules/.cache"), "slice31-"));
   await build({ logLevel: "silent", configFile: false, build: { ssr: true, outDir: tmp, emptyOutDir: true, minify: false, rollupOptions: { input: path.resolve("src/game/Game.jsx"), output: { format: "es", entryFileNames: "screen.mjs" } } }, esbuild: { jsx: "automatic" } });
   const mod = await import(pathToFileURL(path.join(tmp, "screen.mjs")).href);
-  const html = renderToStaticMarkup(createElement(mod.CarChoice, { bests: { gt: 12480, hatch: 7 }, last: "fastback", onPick() {}, onBack() {} }));
+  const html = renderToStaticMarkup(createElement(mod.CarChoice, { bests: { gt: 12480, hatch: 7 }, last: "fastback", region: "america", all: true, onPick() {}, onBack() {} }));   // REVISED for the garage (22 December): a region's grid
   check(/best 12,480/.test(html) && /best 7</.test(html) && !/ km</.test(html.replace(/\d+ km\/h/g, "")), "the car choice card renders each car's best score with a thousands separator (GT 12,480, Hatch 7) and no km best  [M, this run: the bundled CarChoice]");
   check(pointsText(1234567.4) === "1,234,567" && pointsText(999) === "999" && pointsText(0) === "0" && pointsText(12480.49) === "12,480" && pointsText(12480.5) === "12,481", "the score reads as whole points with a thousands separator: 1,234,567, 999, 0, 12,480, 12,481  [stated in the check]");
 

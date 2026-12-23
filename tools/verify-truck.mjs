@@ -212,7 +212,7 @@ function drives() {
 async function choice() {
   console.log("6. the choice, its best, its camera");
   const src = fs.readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
-  check(CHOICE_IDS.includes(RIG_ID) && !CAR_IDS.includes(RIG_ID) && CAR_IDS.length === 15, `the rig is offered beside the fifteen (choice ${CHOICE_IDS.length}), not among them`);
+  check(CHOICE_IDS.includes(RIG_ID) && !CAR_IDS.includes(RIG_ID) && CHOICE_IDS.length === CAR_IDS.length + 1, `the rig is offered beside the ${CAR_IDS.length} cars (choice ${CHOICE_IDS.length}), not among them (24 since the garage, 22 December)`);
   check(/TRUCK<\/div>/.test(src) && /\[RIG_ID\]\.map\(cardOf\)/.test(src), "the car choice draws the rig's own row, TRUCK, with the cars' own card");
   check(/CHOICE_IDS\.forEach\(\(id\) => readJSON\(scoreKeyOf\(id\)/.test(src), "the choice loads the rig's best with the cars'");
   const keys = new Set(CHOICE_IDS.map(scoreKeyOf));

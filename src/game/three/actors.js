@@ -13,7 +13,7 @@ import * as THREE from "three";
 import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
 import * as TX from "./textures.js";
-import { CARS, CAR_IDS, DEFAULT_CAR } from "../cars.js";
+import { CARS, CAR_IDS, BODY_IDS, DEFAULT_CAR } from "../cars.js";
 
 /* The reference cars the sizes fall back to when a pose carries none (a car is 4.5 by 1.8). */
 const CAR = VEHICLES.car;
@@ -104,11 +104,14 @@ function dressModel(tpl, a, paint, L, W, H, root, body, paintParts) {
    and the sim reads none of it. The models carry their own lamps (materials Head and Tail), which light as the boxes' do; the glows and indicators sit at the lamp places the
    model names (userData.head / tail: [x, height, half-spread], three's axes). Without models (not loaded, a check in node, or the switch off) the boxes below are drawn. */
 export const TRAFFIC_MODEL_IDS = ["hatch", "wagon", "citycar", "fastback", "estate", "sportsedan", "pickup", "van", "crossover"];   // the Economy and Sedan cars and three everyday bodies [invented, for Jay: the brand plan, 14 December]
-export const CAR_MODEL_IDS = [...CAR_IDS, "pickup", "van", "crossover"];
+export const CAR_MODEL_IDS = [...BODY_IDS, "pickup", "van", "crossover"];   // the fifteen bodies (cars.js BODY_IDS: each car is drawn with its `body`) and three traffic ones
 let CAR_MODELS = null, CAR_MODELS_ON = true;
 export function setCarModels(m) { CAR_MODELS = m ?? null; }
 export function setCarModelsOn(on) { CAR_MODELS_ON = !!on; }
-export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player || a.runGhost ? (CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR) : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
+/* THE GARAGE'S CARS (Jay, 22 December: "Test build first"): a player's car that has its own model built to CAR-DESIGN.md (tools/blender/export_heroes.py -> models/heroes.glb,
+   named hero_<car id>) is drawn with it once it has loaded; any other car, and every car before then, with its body as before. */
+const playerModelId = (a) => { const id = CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR; return CAR_MODELS && CAR_MODELS[`hero_${id}`] ? `hero_${id}` : CARS[id].body; };
+export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player || a.runGhost ? playerModelId(a) : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
 export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return null; const id = carModelIdOf(a); return id ? CAR_MODELS[id] ?? null : null; };
 /* THE PARTS THAT COME OFF (Jay, 16 December: "some body damage/lost parts on impact"; he picked the parts built in Blender, a test on the Economy hatch first). A damage car's
    model (tools/blender/build_cars.py DAMAGE) comes with its core and its parts (bumpers, hood, boot, roof, doors, mirrors, wing, wheels) as well as the whole car, handed in by carmodels.js. A car is drawn
@@ -162,7 +165,7 @@ function upgradedLook(tpl, ups) {
       }
     }
   }
-  if (ups.handling > 0) body.position.y = -UP_DROP;
+  if (ups.handling > 0) body.position.y = -(tpl.userData.drop ?? UP_DROP);   // a garage car says how far its own suspension parts lower it
   return look;
 }
 export const DAMAGE = Object.freeze({

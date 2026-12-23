@@ -7,7 +7,8 @@
      3. THE TEST DRIVE: Endless with a time limit ends with "time" when the time is up, and a run with no limit is the same run, tick for tick, as before; a pass needs the whole time and a chain of x3.0 (Jay, 17 December: "Mix, option 3"; it was x2.0).
      4. THE TRUCK: a finished Hard set with 18 or more of 21 stars opens it, nothing else does.
      5. WHAT IS STORED: an unreadable stored value counts as nothing earned; ?cars=all and ?cars=locked on the address.
-     6. THE SCREEN: the car choice shows locked cars disabled with the mark to reach, and no locks when none are given; the test drive keeps no best.
+     6. THE SCREEN (since the garage, Jay, 22 December): the choice asks for a region, then shows all its cars, locked ones blacked out with their price and a Buy the purse can pay for; the truck
+        keeps its stars; the test drive keeps no best.
    Usage: node tools/verify-unlocks.mjs
    ===================================================================== */
 import { MARKS, TEST_S, TEST_MULT, emptyUnlocks, cleanUnlocks, openTierOf, isOpen, nextGoal, fallbackCar, testPassed, withTestTier, truckEarned, newlyOpen, allFromSearch, testWaveOf } from "../src/game/unlocks.js";
@@ -107,23 +108,28 @@ await build({ logLevel: "silent", configFile: false, build: { ssr: true, outDir:
 const mod = await import(pathToFileURL(path.join(tmp, "screen.mjs")).href);
 const bests = { [TIER_CARS[0][0]]: 2100 };
 const buttonsOf = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map((x) => ({ attrs: x[1], text: x[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() }));
-const locked = renderToStaticMarkup(createElement(mod.CarChoice, { bests, open: (id) => isOpen(id, bests, none), goal: nextGoal(bests, none), last: TIER_CARS[0][0], onPick() {}, onBack() {} }));
-const lb = buttonsOf(locked);
-const cardOf = (id) => lb.find((b) => b.text.startsWith(CARS[id].name + " "));
-check(TIER_CARS[0].every((id) => cardOf(id) && !/disabled/.test(cardOf(id).attrs)), "the Economy cards can be pressed");
-check(CAR_IDS.filter((id) => CARS[id].tier > 0).concat(RIG_ID).every((id) => cardOf(id) && /disabled/.test(cardOf(id).attrs)), "every other card, and the truck, is disabled");
+/* SINCE THE GARAGE (Jay, 22 December: no tiers, cars bought with credits, a region first, locked cars blacked out): the ladder above now only reads old saves and opens the truck. */
 const plain = (s) => s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-check(/LOCKED: 2,100 of 11,000 with an Economy car/.test(plain(locked)), "the Sedan row says how far: 2,100 of 11,000 with an Economy car");
-check(/LOCKED: 50,500 with a Sports car/.test(plain(locked)) && /LOCKED: 18 stars on a Hard Learn to drive set/.test(plain(locked)), "the Hyper row gives its mark, the truck its stars");
-/* THE NAMES (Jay, 17 December: each car its own name, carrying the make into the kind of car): fifteen different names, none a tier's (the clash that started it, "Sports GT"
-   beside the GT tier), and every card shows its make and its kind under the name. */
+const pick = renderToStaticMarkup(createElement(mod.CarChoice, { bests, open: (id) => isOpen(id, bests, none), owned: ["hatch", "wagon", "citycar", "fastback"], credits: 3200, last: "hatch", onPick() {}, onBack() {} }));
+check(["America", "Europe", "Asia"].every((r) => new RegExp(`${r} [0-9] of 8 owned`).test(plain(pick))) && /America 2 of 8 owned/.test(plain(pick)), "with no region chosen, the choice asks for one: America, Europe and Asia, each with how many of its eight cars are owned");
+const tb = buttonsOf(pick).find((b) => b.text.startsWith(CARS[RIG_ID].name + " "));
+check(!!tb && /disabled/.test(tb.attrs) && /LOCKED: 18 stars on a Hard Learn to drive set/.test(plain(pick)), "the truck stays under the regions, locked until its Hard Learn to drive stars");
+const us = renderToStaticMarkup(createElement(mod.CarChoice, { bests, region: "america", owned: ["hatch", "wagon", "citycar"], credits: 3200, last: "hatch", onBuyCar() {}, onPick() {}, onBack() {} }));
+const ub = buttonsOf(us), cardOf = (id) => ub.find((b) => b.text.startsWith(CARS[id].name + " "));
+const lockedIds = [...us.matchAll(/data-locked="(\w+)"/g)].map((m) => m[1]);
+check(!!cardOf("hatch") && !/disabled/.test(cardOf("hatch").attrs) && lockedIds.length === 7 && lockedIds.every((id) => CARS[id].region === "america" && !cardOf(id)), `America shows all eight cars: the owned Gust to press, the other ${lockedIds.length} locked`);
+const lockedHtml = (id) => /data-locked="(\w+)"[\s\S]*?(?=data-locked="|$)/.exec(us.slice(us.indexOf(`data-locked="${id}"`)))?.[0] ?? "";
+check(lockedIds.every((id) => !plain(lockedHtml(id)).includes(CARS[id].name) && /Locked/.test(plain(lockedHtml(id))) && plain(lockedHtml(id)).includes(`${CARS[id].price.toLocaleString("en-US")} credits`) && /<svg/.test(lockedHtml(id))), "a locked car hides its name and shows its blacked-out shape and its price in credits");
+const buys = ub.filter((b) => b.text === "Buy");
+check(buys.length === 7 && buys.filter((b) => !/disabled/.test(b.attrs)).length === lockedIds.filter((id) => CARS[id].price <= 3200).length && lockedIds.some((id) => CARS[id].price <= 3200), `with 3,200 credits, Buy is on only for the cars the purse can pay for (${lockedIds.filter((id) => CARS[id].price <= 3200).map((id) => CARS[id].name).join(", ")})`);
+/* THE NAMES (Jay, 17 December: each car its own name): every name different, none a tier's, and every owned card shows its region and its kind under the name. */
 const names = CAR_IDS.map((id) => CARS[id].name);
-check(names.length === 15 && new Set(names).size === 15, `fifteen different car names (${names.join(", ")})`);
+check(names.length === 24 && new Set(names).size === 24, `twenty-four different car names (${names.join(", ")})`);
 const tierNames = new Set(CAR_IDS.map((id) => CARS[id].tierName.toLowerCase()));
 check(names.every((n) => !n.toLowerCase().split(/\s+/).some((w) => tierNames.has(w))), "no car name holds a tier's name");
-check(CAR_IDS.every((id) => CARS[id].brand && CARS[id].kind && cardOf(id)?.text.includes(`${CARS[id].brand} ${CARS[id].kind}`)), "every car's card shows its make and its kind, as \"Hartwell inline-four hatch\"");
-const free = renderToStaticMarkup(createElement(mod.CarChoice, { bests, last: "fastback", onPick() {}, onBack() {} }));
-check(!/disabled|LOCKED/.test(free), "with no locks given, the choice is as before: nothing disabled, nothing locked");
+const allHtml = ["america", "europe", "asia"].map((r) => renderToStaticMarkup(createElement(mod.CarChoice, { bests, region: r, all: true, onPick() {}, onBack() {} }))).join("");
+const ab = buttonsOf(allHtml), cardAll = (id) => ab.find((b) => b.text.startsWith(CARS[id].name + " "));
+check(CAR_IDS.every((id) => CARS[id].regionName && CARS[id].kind && cardAll(id)?.text.includes(`${CARS[id].regionName} ${CARS[id].kind}`)) && !/data-locked|disabled/.test(allHtml), "with every car open (?cars=all), each region shows all its cars, each card with its region and its kind, nothing locked");
 
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);

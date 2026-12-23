@@ -2,7 +2,8 @@
    THE MAKES' OWN SOUND (Jay, 16 December: "one thing that I want is for each car brand to have a signature sound", and "Start the test build" on the plan: each make's engine and horn built in code, the Economy cars first).
    Pure data and arithmetic, no Web Audio and no React: audio.js plays what this file describes, and a check reads it here where Node has no AudioContext.
 
-   ONE VOICE A MAKE (cars.js BRANDS), carried by the make's cars so that it can grow from Economy to Hyper later; every tier is voiced, each adding a layer (TIER_SOUND below); the voices here are the Economy's:
+   (Jay, 22 December: the three makes became three regions, cars.js REGIONS; each voice is now its region's, America's the speed cars', Europe's the braking cars', Asia's the handling cars'.)
+   ONE VOICE A MAKE (now a region, cars.js REGIONS), carried by the make's cars so that it can grow from Economy to Hyper later; every tier is voiced, each adding a layer (TIER_SOUND below); the voices here are the Economy's:
    - HARTWELL (speed): a cross-plane V8, deep and lumpy at low revs (its eight pulses uneven in strength and spacing, so the engine's cycle itself is heard), opening into a roar at the top.
    - AURENHEIM (braking): a turbo straight six, even and muffled, with the turbo's whistle building as boost rises and a hiss of the blow-off valve when the throttle is let go under boost.
    - RHENWERK (handling): a high-revving four, raspy, that screams near its redline.
@@ -30,7 +31,7 @@ export const REF_RPM = 1200;
    `roar`, `turbo`, `scream` are each make's signature extra. `horn` its horn: the tones sounded together, the wave, the filter and the toots (start and length, s). */
 export const VOICES = Object.freeze({
   speed: Object.freeze({
-    brand: "Hartwell", engine: "V8", cyl: 8, idle: 720, redline: 6200, gears: 5, firstKmh: 58,
+    region: "America", engine: "V8", cyl: 8, idle: 720, redline: 6200, gears: 5, firstKmh: 58,
     amps: [1.0, 0.42, 0.86, 0.55, 0.97, 0.38, 0.8, 0.6], offsets: [0, 0.09, -0.05, 0.11, 0, -0.08, 0.06, -0.1],
     ring: 1.6, decay: 0.42, grit: 0.28, drive: [1.6, 3.4], lp: [420, 900, 1700], level: [0.11, 0.1, 0.07],
     roar: { hz: 620, q: 1.1, gain: 0.4 },
@@ -40,7 +41,7 @@ export const VOICES = Object.freeze({
     horn: { tones: [262, 330], wave: "sawtooth", lp: 1900, gain: 0.16, toots: [[0, 0.55]] },
   }),
   braking: Object.freeze({
-    brand: "Aurenheim", engine: "turbo six", cyl: 6, idle: 780, redline: 6800, gears: 6, firstKmh: 50,
+    region: "Europe", engine: "turbo six", cyl: 6, idle: 780, redline: 6800, gears: 6, firstKmh: 50,
     amps: [1, 1, 1, 1, 1, 1], offsets: [0, 0, 0, 0, 0, 0],
     ring: 2.4, decay: 0.3, grit: 0.06, drive: [1.1, 1.8], lp: [520, 700, 1300], level: [0.1, 0.08, 0.07],
     turbo: { whistleLo: 1100, whistleHi: 2400, whistle: 0.035, whoosh: 0.04, spool: 0.7, unspool: 0.35, hiss: 0.13, shiftHiss: 0.07 },
@@ -48,7 +49,7 @@ export const VOICES = Object.freeze({
     horn: { tones: [435, 548], wave: "square", lp: 2600, gain: 0.11, toots: [[0, 0.45]] },
   }),
   handling: Object.freeze({
-    brand: "Rhenwerk", engine: "four", cyl: 4, idle: 950, redline: 8800, gears: 5, firstKmh: 52,
+    region: "Asia", engine: "four", cyl: 4, idle: 950, redline: 8800, gears: 5, firstKmh: 52,
     amps: [1, 0.94, 1, 0.94], offsets: [0, 0.02, 0, -0.02],
     ring: 3.6, decay: 0.24, grit: 0.45, drive: [2.2, 4.5], lp: [900, 1200, 3200], level: [0.085, 0.08, 0.08],
     scream: { hz: 2100, from: 0.62, gain: 0.5 },
@@ -122,8 +123,9 @@ export function tierVoice(lead, tier, topKmh) {
 /* The voice of a car of cars.js, or null where it has none (the rig). One per car, made once. */
 const voices = new Map();
 export function voiceOf(car) {
-  if (!car || car.rig || !VOICED_TIERS.includes(car.tierId) || !VOICES[car.lead]) return null;
-  if (!voices.has(car.id)) voices.set(car.id, tierVoice(car.lead, VOICED_TIERS.indexOf(car.tierId), car.topKmh));
+  const key = car?.voice ?? car?.lead;   // the region's voice (cars.js REGIONS), at the car's hidden class
+  if (!car || car.rig || !VOICED_TIERS.includes(car.tierId) || !VOICES[key]) return null;
+  if (!voices.has(car.id)) voices.set(car.id, tierVoice(key, VOICED_TIERS.indexOf(car.tierId), car.topKmh));
   return voices.get(car.id);
 }
 

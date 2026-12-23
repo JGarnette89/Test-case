@@ -14,7 +14,7 @@
    ===================================================================== */
 import { testLoop } from "../map/samples.js";
 import { step, DT } from "../sim/crossing.js";
-import { GRIP } from "../sim/player.js";
+import { GRIP, yawRateFor } from "../sim/player.js";
 import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact, worldFor, pacerStep, ROLL } from "../sim/scene.js";
@@ -30,8 +30,10 @@ import { LANE } from "../map/format.js";
 import { DEFAULT_MERGE_TOLERANCE } from "../sim/lanechange.js";
 import { zoomFor, LEAD_MAX } from "../iso/chase.js";
 import { groundAt, CENTRE_Y } from "../iso/freecam.js";
-import { CARS, DEFAULT_CAR, inputsOf, scoreKeyOf, isRig, carIn } from "./cars.js";
+import { CARS, DEFAULT_CAR, inputsOf, driveAt, scoreKeyOf, isRig, carIn } from "./cars.js";
 import { weatherOf, skyAt, mixWeather } from "./conditions.js";
+import { newHandling, stepHandling } from "./drivetrain.js";
+import { throttleOf } from "./sound.js";
 import { withRig } from "../sim/rig.js";
 import { newChainState, chainObserve, chainStep } from "./chain.js";
 import { lowSightFor, hazeAt } from "./lowcam.js";
@@ -293,6 +295,14 @@ export function skyTick(es) {
   return { ...es, world, wx: W, cond: k.now === es.cond?.weather ? es.cond : { ...es.cond, weather: k.now } };
 }
 
+/* WHAT THE DRIVETRAIN MAKES OF ONE TICK'S HANDS (drivetrain.js stepHandling): `sent` is what the sim would be sent without it (the shaped steer, the car's inputs); back come the new state `h`, the tail's `rate` and the `input` to
+   send. The nose's own carry goes in as the sim's `pull`, a turn that is not the player's hand, so the lane assist still knows when the hands are off (sim/player.js). */
+export function driven(car, hand, v, inp, sent, dt = DT) {
+  const throttle = throttleOf(inp.slider), { h, steer, power, carry, rate } = stepHandling(hand ?? newHandling(), { car, pull: throttle * driveAt(car.A0, car.P, v), throttle, steer: inp.steer ?? 0, shaped: sent.steer, dt });
+  const turn = carry ? yawRateFor(1, v, car.grip) : 0;
+  return { h, rate, input: { ...sent, steer, power: sent.power * power, ...(turn > 0 ? { pull: carry / turn } : {}) } };
+}
+
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
   es = skyTick(es);
@@ -303,7 +313,12 @@ export function enTick(es, inp) {
     es = { ...es, past, world: { ...es.world, shapeSight: sight, shapeBehind: behindFor(sight) } };
   }
   const shaped = es.car ? shapeSteer(inp.steer ?? 0) : inp.steer ?? 0, strafe = es.car ? strafeEase(es.strafe ?? 0, strafeTarget(myCar, es.me.v ?? 0, shaped), DT) : 0;
-  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(myCar, es.me.v ?? 0) : {}), ...(es.car ? { strafe } : {}) }, es.world, DT);
+  /* THE DRIVETRAIN (drivetrain.js; Jay, 22 December): which wheels drive, and how much of their grip the throttle is using, change how far the car turns, how hard it pulls and how far its tail steps out. The truck has none, and
+     after the run's end the wreck is the slide's. */
+  const v0 = es.me.v ?? 0, sent = { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW, ...(es.car ? inputsOf(myCar, v0) : {}), ...(es.car ? { strafe } : {}) };
+  const hd = myCar?.drive && !es.end ? driven(myCar, es.hand, v0, inp, sent) : null;
+  let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, hd ? hd.input : sent, es.world, DT);
+  if (hd) me = { ...me, slip: hd.h.slip, slipDot: hd.rate };
   /* THE HORN: the target is asked of the world as it stands before the tick, as the sim's own playerHonk is. */
   /* POTHOLES (potholes.js), where the run has them: a wheel that drops into one costs the car JOLT_DV before the sim steps it on, and the jolt's time is kept for the picture and the sound. */
   let holes = es.holes;
@@ -348,7 +363,7 @@ export function enTick(es, inp) {
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
   me = asWreck(afterContact(me, c, world).me, world);
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, ...(hd ? { hand: hd.h } : {}), dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
 }
 
 /* The score: km to one decimal. */

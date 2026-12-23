@@ -535,7 +535,7 @@ export function carriedPlayer(me, carry) {
   if (me.slide) return carry ? { ...me, slide: { ...me.slide, x: me.slide.x + me.slide.vx * carry, y: me.slide.y + me.slide.vy * carry, rot: me.slide.rot + me.slide.w * carry } } : me;   // a wreck (sim/wreck.js)
   if (!carry || me.noLane) return me;
   const psi = me.psi + (me.psiDot ?? 0) * carry;
-  return { ...me, psi, s: me.s + me.v * Math.cos(psi) * carry, off: me.off + me.v * Math.sin(psi) * carry };
+  return { ...me, ...(me.slipDot ? { slip: me.slip + me.slipDot * carry } : {}), psi, s: me.s + me.v * Math.cos(psi) * carry, off: me.off + me.v * Math.sin(psi) * carry };
 }
 
 /* THE PLAYER'S POSE IN THE WORLD, with the height of the road under

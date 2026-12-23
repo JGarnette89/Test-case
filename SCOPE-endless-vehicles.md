@@ -217,3 +217,16 @@ Slice 25 builds the five cars, which differ by power and top speed only. This fi
 5. **The merge round's forgiving noSignal rule:** "Leave this for now."
 
 **Next slice after 26 (slice 27):** the horn that clears the road, traffic held up with speed, and dusk.
+
+## 22 December 2026: regions and shared parts
+
+- **Regions replace the makes** (Jay: "Instead of three brands, let's do regions. America, Europe and Asia ... we just put the cars we like, rather than create brands"; "Your picks" on the plan). One car per region per tier; America keeps speed, Europe braking, Asia handling, so every stat is unchanged. Each car is drawn from a real one (looks only; no real make or model name in the game): America Fiesta ST, Mustang EcoBoost, Mustang GT, Corvette C8, Ford GT; Europe Golf, Golf GTI, M2, 911, McLaren P1; Asia Civic hatch, WRX, Civic Type R, GT-R, Lexus LFA. Model names (Gust, Grimsel ...) and ids kept. cars.js REGIONS, build_cars.py.
+- **Shared parts replace bought levels** (Jay: "players can instead buy parts that fit specific slots shared on some cars. For example, a turbo could fit on a few different cars"; "I'd like to see some parts passed down ... when it makes sense"). parts.js: street parts fit all, sport parts fit a family (engine, wheel size, engine position), race parts are made for a tier and also fit the tier below, on sale once their tier is open. Owned once, one car at a time, moved free. A part's grade is the slot's level, so the ceiling holds. Old levels become parts. All prices [invented, for Jay].
+
+## 22 December 2026, later: the garage (no tiers)
+
+- Jay: "get away from the tiers entirely and strictly just gate cars behind the user spending credits. Better cars can cost more without being forced to meet a certain standard ... offer as many as possible and let them grind directly towards them"; "choose a region, and then see all the cars from that region ... blacked out like a locked character"; parts "bought from a parts screen (that will show compatible vehicles) separate from the car selection screen"; the car screen "more like a garage". He picked "Garage first" (models rebuilt after).
+- 24 cars, 8 a region, each with its own stats and price (cars.js ROWS; garage.js). Free: Gust (America), Grimsel (Europe), Kestrel (Asia). Prices 1,500 to 35,000 credits [invented]. Old ids kept for 15 of them; a car the old ladder opened stays owned. Each car is drawn with one of the 15 old Blender bodies (`body`) until its own model is built.
+- Lineup (inspiration only, no real names): America Fox-body Mustang, Grand National, Corvette C2, '69 Camaro, Cobra, Hellcat, Viper, Ford GT; Europe Golf GTI Mk2, E30 M3, Quattro, 190E Evo, 911, Countach, F40, McLaren F1; Asia AE86, Miata, Lancer Evo, Impreza 22B, RX-7, Skyline GT-R, Supra, NSX.
+- Tiers are hidden: `tier` is a class that sets drag, the sound's layers and the rival's car only. Score gates and test drives are gone; the truck still opens with Hard stars.
+- Parts (parts.js): street fits all; sport and race fit a family (engine big/small, wheels by class, engine position); bought in the parts shop, fitted in the garage. Fully fitted = stock plus 18% engine, +0.9 m/s^2 brakes and grip [invented] (upgrades.js).
