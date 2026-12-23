@@ -727,16 +727,20 @@ def fascia(M, c, drop):
         mats = mats or {}
         rows = []
         zs = [(z0, bev), (z0 + bev, 0.0), (z1 - bev, 0.0), (z1, bev)] if bev else [(z0, 0.0), (z1, 0.0)]
+        wrap = min(wrap, L - (c["wheels"][1] + arch_ext(c) + 9))     # the wrap stops short of the wheel arch and its lip: run into it, it broke through the arch's lip
         for z, inset in zs:
             zz = z - drop
             xf = L + out - inset - lean * (z1 - z) / max(1.0, z1 - z0)          # the foot set back: the face looks down and holds a shadow
             xb = L - wrap
             hb, hf = body_hw(c, xb, zz, drop) + 0.35, body_hw(c, L - 1.5, zz, drop) + 0.35 - inset * 0.6
+            # the side follows the body's own width between the wrap's end and the corner, so the fender never pokes through it (a straight side let it, in jagged patches)
+            xc_ = min(xf - cx, L - 1.5)
+            mids = [(xb + (xc_ - xb) * t_, body_hw(c, xb + (xc_ - xb) * t_, zz, drop) + 0.35) for t_ in (0.35, 0.7)] if xc_ - xb > 6 else []
             if y_in is None:
-                pts = [(xb, -hb), (xf - cx, -hf), (xf, -(hf - cy)), (xf, hf - cy), (xf - cx, hf), (xb, hb)]
+                pts = [(xb, -hb)] + [(x_, -h_) for x_, h_ in mids] + [(xf - cx, -hf), (xf, -(hf - cy)), (xf, hf - cy), (xf - cx, hf)] + [(x_, h_) for x_, h_ in reversed(mids)] + [(xb, hb)]
             else:
                 yi = y_in * hf
-                pts = [(xb, yi), (xf, yi), (xf, hf - cy), (xf - cx, hf), (xb, hb)]
+                pts = [(xb, yi), (xf, yi), (xf, hf - cy), (xf - cx, hf)] + [(x_, h_) for x_, h_ in reversed(mids)] + [(xb, hb)]
             rows.append((zz, pts))
         return rows
     b = F.get("bumper")
