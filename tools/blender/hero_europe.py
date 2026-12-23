@@ -12,73 +12,76 @@ Sizes are cm on the sim's 4.5 m car [invented, for Jay], so a car shorter than 4
 L = 450.0
 
 EUROPE = {
-    # GRIMSEL, from a 1984-91 Golf GTI. Recognized by: the upright two-box hatch with a thick C-pillar; twin round lamps each side, the outer one bigger, in a slim grille with
-    # a red line along it; black bumpers that wrap round; a black rubbing strip along the side; a small spoiler at the roof's end. Front engine, front drive: a short hood.
+    # GRIMSEL, from a 1984-91 Golf GTI. Recognized by: the short, upright two-box hatch with a thick C-pillar; twin round lamps each side, the outer one bigger, in a slim
+    # grille with a red line along it; black bumpers that wrap round; a black rubbing strip along the side; a small spoiler at the roof's end. Front engine, front drive: a short
+    # hood. Drawn 4.15 m long, centred in the sim's 4.5 m (the main chat, 23 December: at 4.5 m it read as a wagon).
     "grimsel": dict(
-        id="grimsel", kind="hatch", layout="front", engine="small", drive="fwd", paint="#a8161d", wheel_color="#b3b6ba",
-        top=[(0, 64), (2, 96), (16, 101), (30, 116), (48, 134), (64, 142), (84, 143), (200, 143), (262, 141), (316, 101), (380, 93), (440, 86), (447, 82), (450, 72)],
-        belt=[(0, 92), (20, 95), (170, 95), (316, 93), (440, 86), (450, 80)],
-        bottom=[(0, 30), (12, 19), (60, 16), (400, 16), (436, 20), (450, 28)],
-        width=[(0, 0.93), (10, 0.975), (80, 0.985), (200, 0.975), (358, 0.985), (440, 0.965), (450, 0.93)],
-        glass=(18, 62, 262, 316), side_glass=(98, 302), b_pillar=180, tumble=0.86, crown=2.5, waist=0.5, char=0.52, sill=0.2, strip="Satin", rocker="Satin",
-        wheels=(80, 358), wheel_r=33, tire_w=21, rim_share=0.56, arch_gap=3.5, track=0.965, dish=2.0, spokes=8, spoke_w=0.18, lugs=4,
-        doors=[178, 306], hood_gap=322, deck_gap=66,
+        id="grimsel", kind="hatch", layout="front", engine="small", drive="fwd", paint="#a8161d", wheel_color="#b3b6ba", length=415,
+        top=[(0, 64), (2, 96), (14, 101), (30, 118), (50, 132), (66, 138), (84, 140), (190, 143), (240, 141), (290, 101), (350, 93), (406, 86), (412, 82), (415, 72)],
+        belt=[(0, 92), (20, 95), (160, 95), (290, 93), (406, 86), (415, 80)],
+        bottom=[(0, 30), (12, 19), (60, 16), (370, 16), (402, 20), (415, 28)],
+        width=[(0, 0.93), (10, 0.975), (71, 0.985), (190, 0.975), (328, 0.985), (406, 0.965), (415, 0.93)],
+        glass=(16, 66, 240, 290), side_glass=(110, 278), b_pillar=165, tumble=0.86, crown=2.5, waist=0.5, char=0.52, sill=0.2, strip="Satin", rocker="Satin",
+        wheels=(71, 328), wheel_r=33, tire_w=21, rim_share=0.56, arch_gap=3.5, track=0.965, dish=2.0, spokes=8, spoke_w=0.18, lugs=4,
+        doors=[164, 282], hood_gap=296, deck_gap=70,
         face=dict(grille=(70, 80), grille_w=0.36, head="round", head_z=75, head_r=(7.6, 5.6), head_y=(0.74, 0.49), bezel="Satin", bars=3, pin=True, lamp_seg=12),
         tail=dict(kind="blocks", z=82, h=13, y=(0.56, 0.93), frame="Satin"),
-        bumper="black", bumper_z=(14, 25), mirror_shape="wedge", mirror_mat="Satin", mirror_r=3.0, handle_mat="Satin", fuel=(64, 84, 1),
-        motor="i4", engine_x=388, engine_z=44, spoiler="lip", spoiler_mat="Satin", rear_deck=(58, 66), wing_h=6,
+        bumper="black", bumper_z=(14, 25), mirror_shape="wedge", mirror_mat="Satin", mirror_r=3.0, handle_mat="Satin", fuel=(60, 84, 1),
+        motor="i4", engine_x=360, engine_z=44, spoiler="lip", spoiler_mat="Satin", rear_deck=(62, 70), wing_h=6,
         exhausts=((-36, 3.0),), caliper="#2a2b2e",
     ),
-    # JULIER, from a 1986-91 BMW E30 M3. Recognized by: the crisp three-box two-door with a big glasshouse; the nose leaning forward; four round lamps in a full-width
-    # slatted grille; box flares round all four arches; a wing on the boot lid; cross-spoke wheels. Front engine, rear drive.
+    # JULIER, from a 1986-91 BMW E30 M3. Recognized by: low and wide on its box flares; a flat roof over a big, thin-pillared glasshouse and a low beltline; the nose leaning
+    # forward, four round lamps in a dark full-width band; a short boot with a wing on it; cross-spoke wheels. Front engine, rear drive. Drawn 4.38 m long.
     "julier": dict(
-        id="julier", kind="sedan", layout="front", engine="small", paint="#e4e1da", wheel_color="#c4c7cb",
-        top=[(0, 74), (3, 94), (40, 97), (100, 98), (124, 100), (158, 132), (178, 137), (240, 137), (292, 97), (380, 92), (440, 86), (447, 80), (450, 70)],
-        belt=[(0, 92), (60, 94), (200, 92), (292, 92), (440, 86), (450, 80)],
-        bottom=[(0, 32), (14, 18), (60, 14), (400, 14), (436, 18), (450, 26)],
-        width=[(0, 0.92), (12, 0.955), (104, 0.955), (200, 0.945), (370, 0.955), (440, 0.94), (450, 0.9)], flare={0: ("box", 3.6), 1: ("box", 3.6)},
-        glass=(124, 162, 240, 292), side_glass=(136, 282), b_pillar=196, tumble=0.84, crown=2.5, waist=0.5, char=0.6, sill=0.18, shoulder_z=0.94,
-        wheels=(104, 370), wheel_r=32, tire_w=24, rim_share=0.6, arch_gap=3.5, track=0.978, dish=2.5, spokes=10, spoke_w=0.07, mesh=True, lugs=4,
-        doors=[198, 288], hood_gap=296, deck_gap=122,
-        face=dict(grille=(59, 73), grille_w=0.40, head="round", head_z=66, head_r=(7.2, 7.2), head_y=(0.80, 0.58), bezel="Satin", bars=4, lamp_seg=12, panel=(57, 75, 0.95)),
-        tail=dict(kind="blocks", z=84, h=12, y=(0.40, 0.94), louvres=2, frame="Satin"),
-        bumper="split", mirror_shape="wedge", mirror_r=3.0, handle_mat="Satin", fuel=(70, 86, 1),
-        motor="i4", engine_x=386, engine_z=44, spoiler="wing", stock_wing_h=6, wing_chord=0.7, wing_plates=False, rear_deck=(12, 22),
+        id="julier", kind="sedan", layout="front", engine="small", paint="#e4e1da", wheel_color="#c4c7cb", length=438,
+        top=[(0, 72), (3, 92), (30, 95), (90, 96), (104, 98), (132, 128), (148, 135), (230, 136), (282, 95), (360, 90), (424, 87), (432, 83), (438, 74)],
+        belt=[(0, 89), (60, 90), (200, 89), (282, 89), (424, 86), (438, 80)],
+        bottom=[(0, 30), (14, 17), (60, 13.5), (400, 13.5), (426, 16), (438, 22)],
+        width=[(0, 0.92), (12, 0.95), (97, 0.95), (200, 0.94), (359, 0.95), (428, 0.94), (438, 0.9)], flare={0: ("box", 4.6), 1: ("box", 4.6)},
+        glass=(104, 140, 230, 282), side_glass=(118, 274), b_pillar=186, tumble=0.9, crown=1.5, waist=0.5, char=0.62, sill=0.2, shoulder_z=0.94, nose_lean=6,
+        wheels=(97, 359), wheel_r=32, tire_w=24, rim_share=0.6, arch_gap=3.5, track=0.985, dish=2.5, spokes=9, spoke_w=0.07, mesh=True, lugs=4,
+        doors=[188, 278], hood_gap=288, deck_gap=102,
+        face=dict(grille=(58, 72), grille_w=0.40, head="round", head_z=65, head_r=(7.0, 7.0), head_y=(0.80, 0.58), bezel="Satin", bars=4, lamp_seg=10, panel=(56, 73, 0.95)),
+        tail=dict(kind="blocks", z=82, h=12, y=(0.40, 0.94), louvres=2, frame="Satin"),
+        bumper="split", mirror_shape="wedge", mirror_r=3.0, handle_mat="Satin", fuel=(70, 84, 1),
+        motor="i4", engine_x=372, engine_z=44, spoiler="wing", stock_wing_h=6, wing_chord=0.7, wing_plates=False, wing_post_y=0.55, rear_deck=(12, 22),
         exhausts=((-38, 3.0), (-30, 3.0)), caliper="#2a2b2e",
     ),
-    # SPLUGA, from a 1980-91 Audi Quattro. Recognized by: the square coupe with a long, sloping rear window; box flares standing out round flat-topped arches; flush
-    # rectangular lamps beside a wide slatted grille; a black rubber lip on the boot; a full-width ribbed tail lamp bar. A turbocharged five set ahead of the front axle, four-wheel drive.
+    # SPLUGA, from a 1980-91 Audi Quattro. Recognized by: standing tall on its wheels, a rally car's ride; slab sides with a crease high up and big box flares round
+    # flat-topped arches; a long hood sloping down to a low nose that sits well ahead of the front wheels; an upright windscreen and a long rear window over a stubby boot;
+    # flush rectangular lamps; a full-width ribbed tail lamp bar. A turbocharged five ahead of the front axle, four-wheel drive. Drawn 4.44 m long.
     "spluga": dict(
-        id="spluga", kind="coupe", layout="front", engine="small", drive="awd", paint="#4b4e53", metallic=True, wheel_color="#aeb2b6", stock_ind="turbo",
-        top=[(0, 72), (3, 92), (40, 95), (100, 97), (118, 100), (166, 130), (184, 136), (238, 136), (288, 96), (380, 91), (440, 86), (447, 80), (450, 70)],
-        belt=[(0, 90), (60, 92), (200, 90), (288, 90), (440, 85), (450, 80)],
-        bottom=[(0, 30), (14, 18), (60, 15), (400, 15), (436, 19), (450, 27)],
-        width=[(0, 0.92), (12, 0.95), (88, 0.95), (200, 0.94), (346, 0.95), (440, 0.935), (450, 0.9)], flare={0: ("box", 4.4), 1: ("box", 4.4)}, arch="flat",
-        glass=(118, 170, 238, 288), side_glass=(126, 280), b_pillar=192, tumble=0.85, crown=2.5, waist=0.5, char=0.56, sill=0.2, rocker="Satin",
-        wheels=(88, 346), wheel_r=32, tire_w=24, rim_share=0.58, arch_gap=3.5, track=0.982, dish=2.0, spokes=8, spoke_w=0.26, lugs=5,
-        doors=[194, 286], hood_gap=294, deck_gap=116,
-        face=dict(grille=(60, 72), grille_w=0.34, head="rect", rects=[(0.40, 0.62, 61, 71), (0.64, 0.92, 61, 71)], bars=4),
+        id="spluga", kind="coupe", layout="front", engine="small", drive="awd", paint="#4b4e53", metallic=True, wheel_color="#aeb2b6", stock_ind="turbo", length=444,
+        top=[(0, 72), (3, 93), (30, 96), (80, 97), (108, 100), (160, 126), (180, 133), (232, 134), (276, 98), (340, 92), (420, 84), (436, 80), (444, 70)],
+        belt=[(0, 92), (60, 93), (200, 92), (276, 92), (420, 84), (444, 78)],
+        bottom=[(0, 32), (14, 20), (60, 16), (400, 16), (430, 20), (444, 28)],
+        width=[(0, 0.92), (12, 0.945), (78, 0.945), (200, 0.94), (336, 0.945), (430, 0.93), (444, 0.9)], flare={0: ("box", 5.0), 1: ("box", 5.0)}, arch="flat",
+        glass=(108, 166, 232, 276), side_glass=(118, 268), b_pillar=186, tumble=0.8, crown=2.0, waist=0.5, char=0.7, sill=0.24, shoulder_z=0.96, rocker="Satin",
+        wheels=(78, 336), wheel_r=32, tire_w=24, rim_share=0.58, arch_gap=3.5, track=0.983, dish=2.0, spokes=8, spoke_w=0.26, lugs=5,
+        doors=[188, 272], hood_gap=282, deck_gap=106,
+        face=dict(grille=(57, 67), grille_w=0.34, head="rect", rects=[(0.40, 0.62, 57, 67), (0.64, 0.92, 57, 67)], bars=4),
         tail=dict(kind="bar", z=82, h=12, y=0.93, louvres=3, mid=14),
         bumper="split", mirror_shape="wedge", mirror_mat="Satin", mirror_r=3.0, handle_mat="Satin", fuel=(60, 84, 1),
         motor="i5", engine_x=398, engine_z=42, spoiler="lip", spoiler_mat="Satin", rear_deck=(4, 14),
         exhausts=((-40, 3.6),), caliper="#2a2b2e",
     ),
-    # ALBULA, from a 1990 Mercedes 190E 2.5-16 Evolution II. Recognized by: the compact four-door sedan; round flares over all four wheels; grey cladding on the lower doors;
-    # wide flush lamps and a low slatted grille; ribbed tail lamps; the tall wing on posts over the boot; flat-faced wheels. Front engine, rear drive.
+    # ALBULA, from a 1990 Mercedes 190E 2.5-16 Evolution II. Recognized by: a compact four-door with a tall, upright glasshouse and a high boot; short overhangs; round flares
+    # over all four wheels; grey cladding on the lower doors; wide flush lamps and a low slatted grille; ribbed tail lamps; the tall wing on fins over the boot; flat-faced
+    # wheels. Front engine, rear drive. Drawn 4.45 m long.
     "albula": dict(
-        id="albula", kind="sedan", layout="front", engine="small", paint="#232a36", metallic=True, wheel_color="#a9adb2",
-        top=[(0, 76), (3, 96), (40, 99), (100, 100), (118, 102), (152, 131), (170, 136), (240, 136), (296, 98), (380, 93), (440, 87), (447, 80), (450, 70)],
-        belt=[(0, 94), (60, 95), (200, 93), (296, 93), (440, 87), (450, 80)],
-        bottom=[(0, 30), (14, 17), (60, 14), (400, 14), (436, 17), (450, 24)],
-        width=[(0, 0.92), (12, 0.955), (100, 0.96), (200, 0.95), (371, 0.96), (440, 0.94), (450, 0.9)], flare={0: ("round", 3.0), 1: ("round", 3.0)},
-        glass=(118, 156, 240, 296), side_glass=(124, 286), b_pillar=222, tumble=0.85, crown=2.5, waist=0.5, char=0.6, sill=0.2,
+        id="albula", kind="sedan", layout="front", engine="small", paint="#232a36", metallic=True, wheel_color="#a9adb2", length=445,
+        top=[(0, 80), (3, 100), (40, 103), (104, 104), (120, 108), (146, 136), (160, 138), (238, 138), (290, 99), (360, 95), (430, 88), (439, 82), (445, 72)],
+        belt=[(0, 96), (60, 96), (200, 93), (290, 93), (430, 88), (445, 82)],
+        bottom=[(0, 32), (14, 17), (60, 13), (400, 13), (432, 16), (445, 24)],
+        width=[(0, 0.92), (12, 0.955), (101, 0.96), (200, 0.95), (372, 0.96), (434, 0.94), (445, 0.9)], flare={0: ("round", 3.0), 1: ("round", 3.0)},
+        glass=(120, 152, 238, 290), side_glass=(128, 282), b_pillar=218, tumble=0.9, crown=2.0, waist=0.5, char=0.6, sill=0.2,
         rocker="Clad", clad_to=3, clad_color="#5b5f66",
-        wheels=(100, 371), wheel_r=32, tire_w=26, rim_share=0.66, arch_gap=3.5, track=0.978, dish=1.5, spokes=12, spoke_w=0.06, hubcap=True, hubcap_mat="Alloy", lugs=0,
-        doors=[146, 222, 290], hood_gap=300, deck_gap=116,
-        face=dict(grille=(58, 74), grille_w=0.30, head="rect", rects=[(0.38, 0.92, 60, 72)], bars=2, vbars=(-0.5, 0, 0.5)),
-        tail=dict(kind="blocks", z=84, h=14, y=(0.38, 0.95), louvres=4, frame="Satin"),
+        wheels=(101, 372), wheel_r=32, tire_w=26, rim_share=0.66, arch_gap=3.5, track=0.978, dish=1.5, spokes=12, spoke_w=0.06, hubcap=True, hubcap_mat="Alloy", lugs=0,
+        doors=[146, 218, 286], hood_gap=296, deck_gap=118,
+        face=dict(grille=(58, 72), grille_w=0.30, head="rect", rects=[(0.38, 0.92, 59, 70)], bars=2, vbars=(-0.5, 0, 0.5)),
+        tail=dict(kind="blocks", z=86, h=14, y=(0.38, 0.95), louvres=4, frame="Satin"),
         bumper="split", mirror_shape="wedge", mirror_r=3.0, handle_mat="Satin", fuel=(64, 88, 1),
-        motor="i4", engine_x=388, engine_z=44, spoiler="wing", stock_wing_h=18, wing_chord=1.1, rear_deck=(4, 18),
+        motor="i4", engine_x=386, engine_z=44, spoiler="wing", stock_wing_h=18, wing_chord=1.1, wing_post_y=0.55, rear_deck=(4, 18),
         exhausts=((-38, 3.2), (-30, 3.2)), caliper="#2a2b2e",
     ),
     # FURKA, from an air-cooled Porsche 911 (the 1989-98 cars). Recognized by: the roof falling in one line to the tail; round lamps standing on the front fenders' tops,

@@ -24,7 +24,14 @@ from hero_engines import ENGINES, engine, tube, obox, ab, prism_y, prism_x
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/hero"
 ONLY = sys.argv[2:]
 CM = 0.01
-L, HWC = 450.0, 90.0       # the sim's car: length and half width, cm
+L, HWC = 450.0, 90.0       # the sim's car: length and half width, cm. L is the drawn length of the car being built (use_car): 450 unless a sheet sets "length"
+
+
+def use_car(c):
+    """Set the drawn length for this car. A small car (the hot hatch) is drawn shorter than the sim's 4.5 m, centred in it, so its proportions stay its own
+    (the main chat, 23 December: the hatch drawn 4.5 m long read as a wagon)."""
+    global L
+    L = float(c.get("length", 450.0))
 
 
 def lin(hexstr):
@@ -390,9 +397,17 @@ def body(c, drop, bay=None, split=False):
     xs, gaps = stations(c)
     groups = []
     rings = []
+    lean = c.get("nose_lean", 0.0)
     for x in xs:
         p, g = section(c, x, drop)
-        ring = [M.v(x, y, z) for y, z in p] + [M.v(x, -y, z) for y, z in reversed(p[1:-1])]
+        if lean and x > L - 14:
+            zb_, zt_ = p[0][1], max(z for _, z in p)
+            f_ = (x - (L - 14)) / 14
+            p = [(y, z) for y, z in p]
+            xx = [x - lean * f_ * max(0.0, 1.0 - (z - zb_) / max(1.0, 0.75 * (zt_ - zb_))) for y, z in p]
+            ring = [M.v(xx[i], y, z) for i, (y, z) in enumerate(p)] + [M.v(xx[len(p) - 1 - j - 1], -y, z) for j, (y, z) in enumerate(reversed(p[1:-1]))]
+        else:
+            ring = [M.v(x, y, z) for y, z in p] + [M.v(x, -y, z) for y, z in reversed(p[1:-1])]
         rings.append((x, g, ring))
     n = len(rings[0][2])
     hood = (c["hood_gap"], L - 6)
@@ -436,7 +451,8 @@ def body(c, drop, bay=None, split=False):
             elif band == 7:
                 mi = satin if side else gap if lid else paint
             elif band == 8 and side:
-                mi = satin if (c.get("b_pillar") and abs(xm - c["b_pillar"]) < 4) else glass
+                sail = gm < 0.62 and xm > (xr1 + xf1) / 2                 # the mirror's sail: a shallow pane here would lie nearly flat and catch the sky as a white sliver
+                mi = satin if (sail or (c.get("b_pillar") and abs(xm - c["b_pillar"]) < 4)) else glass
             elif band >= 10 and gm > 0.4 and (xf1 < xm < xf0 or xr0 < xm < xr1):
                 mi = paint if (c.get("split") and band == 12 and xr0 < xm < xr1) else glass
             elif at_gap and not door_gap and band >= 7 and gm < 0.4:
@@ -569,8 +585,8 @@ def wheel(c, xw, side, brake_grade):
 
 # ---------------------------------------------------------------- face, tail and details
 
-def nose_w(c, x=L - 1):
-    return HWC * curve(c["width"], x)
+def nose_w(c, x=None):
+    return HWC * curve(c["width"], L - 1 if x is None else x)
 
 
 def lamps(M, c, drop):
@@ -975,8 +991,15 @@ def parts(c, ups, drop, open_bay=False, only=None):
                 if race or c.get("wing_plates", True):
                     plate = [(fx(-5), wz - 6), (fx(24), wz - 3), (fx(24), wz + 5), (fx(-5), wz + 6)]
                     prism_y(M, m_, plate, *rng(span, span + 1.0))
-                post = [(x0 + 8, zd - 1), (x0 + 15, zd - 1), (x0 + 13, wz), (x0 + 6, wz)]
-                prism_y(M, "Satin" if race else m_, post, *rng(0.46 * tw, 0.46 * tw + 1.4))
+                if race:
+                    post = [(x0 + 8, zd - 1), (x0 + 15, zd - 1), (x0 + 13, wz), (x0 + 6, wz)]
+                    prism_y(M, "Satin", post, *rng(0.46 * tw, 0.46 * tw + 1.4))
+                else:
+                    # a stock wing's posts are body-coloured fins rooted in the deck, wide at the foot, so the wing reads as part of the car
+                    yp = c.get("wing_post_y", 0.5) * tw
+                    zf_ = surf_z(c, fx(10), yp, drop) - 2.0
+                    post = [(fx(-1), zf_), (fx(22), zf_), (fx(16), wz + 0.5), (fx(4), wz + 1.5)]
+                    prism_y(M, m_, post, *rng(yp, yp + 2.6))
             else:
                 # the wing's ends come down into the rear fenders as their own panels
                 zs_ = surf_z(c, x0 + 12, 0.9 * tw, drop) - 1.5
@@ -1211,6 +1234,7 @@ def clear():
 
 
 def build(c, ups, open_bay=False):
+    use_car(c)
     drop = (0, 0.5, 1.0, 1.5)[ups["handling"]]      # stance: lowered by the suspension parts, cm [invented, for Jay]
     setup_mats(c)
     bay_x = None
@@ -1342,7 +1366,7 @@ def main():
                 m = measure(c, objs, drop)
                 out[f"{cid}-{name}"] = m
                 print(cid, name, json.dumps(m))
-            if os.environ.get("SHOTS") == "none" or (os.environ.get("SHOTS") == "quick" and name != "stock"):
+            if os.environ.get("SHOTS") == "none" or (os.environ.get("SHOTS") in ("quick", "stock") and name != "stock"):
                 continue                                    # measure only, no renders (quick: the stock car alone)
             if not (os.environ.get("SHOTS") == "light" and name == "bay-race"):
                 render(c, name)
