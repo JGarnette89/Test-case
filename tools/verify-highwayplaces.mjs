@@ -10,6 +10,8 @@
      5. NOTHING SOLID STANDS WHERE A CAR CAN BE: every wall, tower, rock, pole and trunk under the height of a truck is clear of the pavement by more than half a car.
      6. IT IS CHEAP: what is built along the road is a mesh every 160 m and no more, of one material.
      7. A GHOST KEEPS ITS LANE where this road winds and its own did not, and the other way round.
+     8. A WRECK STAYS ON THE ROAD it was on, and stops at a wall that stands beside it (Jay, 23 December: "I had one wreck disappear under the road, on a hill in the city biome").
+     9. THE SIGNS ARE TRUE: each says what kind of road comes next and how far it is.
    Usage: node tools/verify-highwayplaces.mjs [sections, e.g. 1 4]
    ===================================================================== */
 import { createHash } from "node:crypto";
@@ -101,7 +103,7 @@ if (on(3)) {
 
 if (on(4) || on(5) || on(6)) {
   const sceneOf = (lay) => { const ld = loadMap(endlessMap(0.12, { sections: true, lay })); return { lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] }; };
-  for (const s of [7, 29, 4]) {
+  for (const s of [7, 9, 29, 4]) {
     const lay = layoutOf(s), sc = sceneOf(lay), W = buildWorld(sc), ground = W.group.children.find((o) => o.userData?.kind === "ground");
     if (on(4)) {
       if (s === 7) console.log("4. THE LAND NEVER COVERS THE ROAD");
@@ -124,9 +126,18 @@ if (on(4) || on(5) || on(6)) {
       for (const r of sc.loaded.roads.filter((q) => /^lanes-/.test(q.id))) for (const [e, T, k] of [[r.right, R, 1], [r.left, L, -1]]) for (let i = 0; i + 1 < e.length; i++) for (const f of [0, 0.5]) { const q = off(e[i].x + (e[i + 1].x - e[i].x) * f, e[i].y + (e[i + 1].y - e[i].y) * f), c = Math.floor(mod(q.u) / 4) % N; for (const j of [-1, 0, 1]) { const m = (c + j + N) % N; T[m] = Math.max(T[m], q.o * k); } }
       let close = Infinity, where = "", n = 0, up = 0;
       const see = (x, z, y, what) => { const q = off(x, y), i = Math.floor(mod(q.u) / 4) % N, h = z - heightAt(q.u, lay); if (h < 0.35) return; if (h > TALL) { up++; return; } if (Math.abs(q.o) > 60) return; const d = q.o > 0 ? q.o - R[i] : -q.o - L[i]; n++; if (d < close) { close = d; where = `${what}, u ${q.u.toFixed(0)}, ${q.o.toFixed(1)} m across`; } };
-      for (const c of W.places.chunks) { const p = c.geometry.attributes.position; for (let i = 0; i < p.count; i++) see(p.getX(i), p.getY(i), p.getZ(i), "built"); }
+      /* every built triangle, a point each 2 m of it: a house's walls have no corner between the ground and a truck's roof (one stood across the lanes, 23 December, seed 9 at u 16610, and its corners alone said nothing) */
+      for (const c of W.places.chunks) {
+        const p = c.geometry.attributes.position, V = (i) => [p.getX(i), p.getY(i), p.getZ(i)];
+        for (let i = 0; i < p.count; i += 3) {
+          const A = V(i), B = V(i + 1), C = V(i + 2), q = off((A[0] + B[0] + C[0]) / 3, (A[2] + B[2] + C[2]) / 3), z = heightAt(q.u, lay), size = Math.max(Math.hypot(...A.map((v, k) => v - B[k])), Math.hypot(...A.map((v, k) => v - C[k])), Math.hypot(...B.map((v, k) => v - C[k])));
+          if (Math.max(A[1], B[1], C[1]) < z + 0.2 || Math.min(A[1], B[1], C[1]) > z + TALL + 1 || Math.abs(q.o) > 45 + size) continue;
+          const m = Math.max(1, Math.min(40, Math.ceil(size / 2)));
+          for (let a = 0; a <= m; a++) for (let b = 0; a + b <= m; b++) { const k = 1 - (a + b) / m; see(...[0, 1, 2].map((t) => A[t] * k + (B[t] * a) / m + (C[t] * b) / m), "built"); }
+        }
+      }
       const built = n; for (const t of W.places.trees) see(t.x, t.z + 1, t.y, "a trunk");
-      console.log(`     case arose: seed ${s}, ${built} corners of built things and ${n - built} trunks beside the road under ${TALL} m, ${up} corners higher`);
+      console.log(`     case arose: seed ${s}, ${built} points of built things and ${n - built} trunks beside the road under ${TALL} m, ${up} points higher`);
       check(built > 2000 && n > built && close >= BODY, `seed ${s}: the nearest solid thing is ${close.toFixed(2)} m past the pavement (${where})`);
     }
     if (on(6)) {
@@ -135,6 +146,43 @@ if (on(4) || on(5) || on(6)) {
       check(C.length <= Math.ceil(LAP / 160) && mats.size === 1, `seed ${s}: ${C.length} meshes round the lap, of one material`);
       check(most <= 6000 && sum <= 180000, `seed ${s}: the fullest 160 m has ${most} triangles, the lap ${sum}`);
     }
+  }
+}
+
+if (on(9)) {
+  console.log("9. THE SIGNS ARE TRUE");
+  let n = 0, wrong = 0, order = 0, empty = 0;
+  for (const s of [7, 9, 29]) {
+    const lay = layoutOf(s), ld = loadMap(endlessMap(0.12, { sections: true, lay })), W = buildWorld({ lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] });
+    for (const t of W.places.told) {
+      n++; if (!t.says.length) empty++;
+      if (t.says.length > 1 && t.says[0].m > t.says[1].m) order++;
+      for (const q of t.says) { const at = (d) => shareOf(placeAt(lay.places, t.u + d, LAP), q.kind); if (!(at(q.m + 420) > 0.5 && at(q.m - 420) < 0.5)) wrong++; }   // it begins within a sign's half kilometre of where the sign says
+    }
+  }
+  console.log(`     case arose: ${n} signs on 3 laps`);
+  check(n > 20 && empty === 0 && wrong === 0 && order === 0, `every sign names a kind of road that begins where it says, the nearer first (${wrong} wrong, ${order} out of order, ${empty} with nothing to say)`);
+}
+
+if (on(8)) {
+  console.log("8. A WRECK STAYS ON THE ROAD");
+  /* every place a car's middle can come to rest: anywhere on the pavement and 3 m past its edges, all round the lap */
+  for (const s of [7, 9]) {
+    const lay = layoutOf(s), ld = loadMap(endlessMap(0.12, { sections: true, lay })), W = buildWorld({ lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: [], sidewalks: [], stops: [], props: [] }), S = W.places.site;
+    let low = 0, high = 0, n = 0, city = 0, through = -Infinity, held = 0, over = 0;
+    for (let u = 0; u < LAP; u += 9) {
+      const p = lapAt(u, lay), R = S.edge(u); if (shareOf(placeAt(lay.places, u, LAP), "city") > 0.9) city++;
+      for (let o = -5.4 - 3; o <= R + 3; o += 0.8) {
+        const x = p.x - Math.sin(p.h) * o, y = p.y + Math.cos(p.h) * o; if (S.ramp(x, y) < 3) continue;
+        const q = W.held(x, y, p.h + 1.2, 4.5, 1.9), at = q ?? { x, y }, g = W.groundAt(at.x, at.y) - heightAt(uOf(at.x, at.y, lay), lay); n++;
+        if (o > -5.4 && o < R) { low = Math.min(low, g); high = Math.max(high, g); } else over = Math.min(over, g);
+        if (q) { held++; const d = Math.sin(1.2) * 2.25 + Math.cos(1.2) * 0.95, k = -(q.x - p.x) * Math.sin(p.h) + (q.y - p.y) * Math.cos(p.h); if (k > 0) through = Math.max(through, k + d - S.solid(u)); }
+      }
+    }
+    console.log(`     case arose: seed ${s}, ${n} places, ${city} of them along the city, ${held} held off by a wall`);
+    check(city > 100 && low > -0.06 && high < 0.06, `seed ${s}: a wreck on the pavement stands on it (${(low * 100).toFixed(1)} to ${(high * 100).toFixed(1)} cm)`);
+    check(over > -2.5, `seed ${s}: within 3 m of the pavement it is never far under it (${over.toFixed(2)} m)`);
+    check(held > 200 && through < 0.35, `seed ${s}: one turned across the road stops at the parapet (${through.toFixed(2)} m into it at most)`);
   }
 }
 

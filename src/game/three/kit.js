@@ -6,6 +6,7 @@
    With no document (a check in Node) or no WebGL2 the skins are left out and everything keeps its flat colour.
    ===================================================================== */
 import * as THREE from "three";
+import { RASTER } from "../nightraster/palette.js";
 
 const PX = 256;
 const stream = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -99,6 +100,11 @@ export const SKINS = {
   } },
   /* the land's own cover on a bank or a verge: painted the ground's colour, whatever the season and the look make it (kitMaterial `ground`) */
   turf: { w: 8, h: 8, paint(g, _, r) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(0,0,0,${r() * 0.16})`; g.fillRect(r() * PX, r() * PX, 3, 6); } } },
+  /* THE GROUND'S OTHER COVERS AND THIN THINGS: a gravel verge, a concrete apron, and rails and wires. The Night Raster pass draws no line round them (kitMaterial `quiet`): a verge 4 cm under the road, or a wire a tenth of a pixel
+     thick, came out as black dots running over the land (Jay, 23 December: "black lines and dots moving across the landscape") */
+  gravel: { w: 1, h: 1, paint(g) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); } },
+  apron: { w: 6, h: 3, paint(g, l, r) { SKINS.concrete.paint(g, l, r); } },
+  thin: { w: 1, h: 1, paint(g) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); } },
   /* a lamp, a beacon: all lit */
   lamp: { w: 1, h: 1, paint(g, lit) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); lit.fillStyle = "#fff"; lit.fillRect(0, 0, PX, PX); } },
 };
@@ -127,6 +133,9 @@ function skinSheet() {
    `snow.value` 0 to 1, how much snow lies on whatever faces up; `crop.value` = (how far the crops are cut down, how far they have turned) and `ripe.value` the colour they turn to. A crop's own height rides in its skin's
    layer number (LIFT, below), so a field can be cut to stubble without being built again. */
 export const LIFT = 0.1;
+export const THIN_FAR = 75, QUIET = RASTER.leafAlpha.toFixed(2), THIN = RASTER.spriteAlpha.toFixed(2);   // m past which a rail is not drawn: under a pixel thick, it only flickers
+/* A material of the ground's own, told to the raster pass as such. */
+export const quiet = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${QUIET};`); }; m.customProgramCacheKey = () => "quiet"; return m; };
 export function kitMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, flatShading: true }), tex = skinSheet(), lit = { value: 0 };
   const ground = { value: new THREE.Color(0.1, 0.18, 0.05) }, snow = { value: 0 }, crop = { value: new THREE.Vector2(0, 0) }, ripe = { value: new THREE.Color(0xb79a5a) };
@@ -135,7 +144,8 @@ export function kitMaterial() {
     m.onBeforeCompile = (s) => {
       s.uniforms.tSkins = { value: tex }; s.uniforms.uLit = lit; s.uniforms.uGround = ground; s.uniforms.uSnow = snow; s.uniforms.uCrop = crop; s.uniforms.uRipe = ripe;
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 skin;\nuniform vec2 uCrop;\nvarying vec3 vSkin;\nvarying float vUp;")
-        .replace("#include <begin_vertex>", `#include <begin_vertex>\nvSkin = vec3(skin.xy, floor(skin.z + 0.001)); vUp = normal.y; transformed.y -= (skin.z - vSkin.z) * ${(1 / LIFT).toFixed(1)} * uCrop.x;`);
+        .replace("#include <begin_vertex>", `#include <begin_vertex>\nvSkin = vec3(skin.xy, floor(skin.z + 0.001)); vUp = normal.y; transformed.y -= (skin.z - vSkin.z) * ${(1 / LIFT).toFixed(1)} * uCrop.x;`)
+        .replace("#include <project_vertex>", `#include <project_vertex>\nif (vSkin.z == ${LAYER.thin}.0 && distance(cameraPosition.xz, skin.xy) > ${THIN_FAR}.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform mediump sampler2DArray tSkins;\nuniform float uLit, uSnow;\nuniform vec2 uCrop;\nuniform vec3 uGround, uRipe;\nvarying vec3 vSkin;\nvarying float vUp;")
         .replace("#include <map_fragment>", "vec4 skinT = texture(tSkins, vec3(vSkin.xy, floor(vSkin.z + 0.5)));\ndiffuseColor.rgb *= pow(skinT.rgb, vec3(2.2));")
         .replace("#include <color_fragment>", `#include <color_fragment>
@@ -144,6 +154,10 @@ export function kitMaterial() {
   if (turf) diffuseColor.rgb *= uGround;
   else if (crops) diffuseColor.rgb = mix(diffuseColor.rgb, uRipe * dot(diffuseColor.rgb, vec3(1.1, 1.6, 0.6)) * 1.35, uCrop.y);
   if (!turf && !lamp) diffuseColor.rgb = mix(diffuseColor.rgb, uGround, uSnow * smoothstep(0.35, 0.75, abs(vUp)) * (crops ? 0.86 : 0.92)); }`)
+        .replace("#include <dithering_fragment>", `#include <dithering_fragment>
+{ float k = floor(vSkin.z + 0.5);
+  if (k == ${LAYER.thin}.0) gl_FragColor.a = ${THIN};
+  else if (k == ${LAYER.turf}.0 || k == ${LAYER.gravel}.0 || k == ${LAYER.apron}.0 || k == ${LAYER.rows}.0) gl_FragColor.a = ${QUIET}; }`)
         .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vec3(1.0, 0.72, 0.40) * vColor * (uLit * skinT.a * skinT.a * 1.5) * (floor(vSkin.z + 0.5) == %P%.0 ? pow(skinT.rgb, vec3(2.2)) * vec3(0.9, 1.2, 2.1) : vec3(1.0));".replace("%P%", LAYER.poster));
     };
     m.customProgramCacheKey = () => "kit-skins";
@@ -208,10 +222,11 @@ export function drum(P, f, x, y0, z, r0, r1, h, hex, { n = 8, skin = "plain", ca
   for (let i = 0; i < n; i++) { const j = (i + 1) % n; P.quad(a[j], a[i], b[i], b[j], hex, L, 0, 0, Math.max(0.125, (6.283 * r0) / n / S.w), h / S.h); if (cap != null && r1 > 0.02) P.tri(at(f, x, y0 + h, z), b[i], b[j], cap); }
 }
 /* A bar from point to point ([x, z up, y] each), square, `t` thick. */
-export function bar(P, a, b, t, hex) {
+export function bar(P, a, b, t, hex, thin = false) {   // `thin`: a rail or a wire (SKINS thin), whose skin's place is its own middle on the ground, so that it goes whole past THIN_FAR
+  const L = thin ? LAYER.thin : 0, mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, uv = thin ? [mx, mz, mx, mz] : [0, 0, 1, 1];
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1e-6, nx = (-dz / l) * t * 0.5, nz = (dx / l) * t * 0.5, up = Math.abs(dy) > l ? null : t * 0.5;
-  if (up == null) { for (const [ox, oz] of [[t / 2, 0], [0, t / 2]]) P.quad([a[0] - ox, a[1], a[2] - oz], [a[0] + ox, a[1], a[2] + oz], [b[0] + ox, b[1], b[2] + oz], [b[0] - ox, b[1], b[2] - oz], hex); return; }
-  P.quad([a[0] + nx, a[1], a[2] + nz], [b[0] + nx, b[1], b[2] + nz], [b[0] - nx, b[1], b[2] - nz], [a[0] - nx, a[1], a[2] - nz], hex);
-  P.quad([a[0], a[1] - up, a[2]], [b[0], b[1] - up, b[2]], [b[0], b[1] + up, b[2]], [a[0], a[1] + up, a[2]], hex);
+  if (up == null) { for (const [ox, oz] of [[t / 2, 0], [0, t / 2]]) P.quad([a[0] - ox, a[1], a[2] - oz], [a[0] + ox, a[1], a[2] + oz], [b[0] + ox, b[1], b[2] + oz], [b[0] - ox, b[1], b[2] - oz], hex, L, ...uv); return; }
+  P.quad([a[0] + nx, a[1], a[2] + nz], [b[0] + nx, b[1], b[2] + nz], [b[0] - nx, b[1], b[2] - nz], [a[0] - nx, a[1], a[2] - nz], hex, L, ...uv);
+  P.quad([a[0], a[1] - up, a[2]], [b[0], b[1] - up, b[2]], [b[0], b[1] + up, b[2]], [a[0], a[1] + up, a[2]], hex, L, ...uv);
 }
 export { LAYER, at as pointIn };

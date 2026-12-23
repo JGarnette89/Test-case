@@ -9,7 +9,7 @@ import { danglingEnds, CONT_LEN } from "./surroundings.js";
 
 export const DU = 8;                 // m between the tables' entries [instrument]
 export const LEFT = 5.4;             // m from the loop's line to the road's left (median) edge: it never moves (sections.js) [D: a lane and a half]
-export const CLEAR = 2.2;            // m from the pavement's edge to anything solid: a car whose middle is half a metre off the road, where the run ends, does not touch it [D: half a car's width and that, with room]
+export const CLEAR = 2.3;            // m from the pavement's edge to anything solid: a car whose middle is half a metre off the road, where the run ends, does not touch it [D: half a car's width and that, with room]
 /* THE OTHER CARRIAGEWAY, where there is one (city, metro, country): m to the left of the road's left edge [invented; the wall is CLEAR of the widest shoulder, SHOULDER] */
 export const SHOULDER = 2.8;
 export const OTHER = Object.freeze({ wall: 4.4, lanes0: 7.3, lanes: 4, lane: 3.6, edge: 24.7 });
@@ -94,6 +94,21 @@ export function newSite(lay, roads, junctions) {
       h[v] += r.up * (r.up > 0 ? smooth((away - 28) / 42) : free);
     }
   }
-  return { lay, share: at, unroll, spot, roadZ, edge, solid, left, beside, otherIn, otherOut, ramp, shape, hill, seed, ends: danglingEnds };
+  /* THE GROUND A CAR STANDS ON at (x, y): the pavement's own height as far as whatever runs along its edge, a ramp's on a ramp, and past that the land, given as `land` (x, y). A wreck was set on the land's grid, which in the city goes down
+     to the streets STREET m under the road, so one near the edge sank through it (Jay, 23 December: "one wreck disappear under the road, on a hill in the city biome"). */
+  function surface(x, y, land) {
+    const p = unroll(x, y); if (Math.abs(p.off) > 60) return land(x, y);
+    const past = p.off > 0 ? p.off - solid(p.u) : -p.off - LEFT - SHOULDER - CLEAR, z = roadZ(p.u);
+    if (past <= 0) return z;
+    if (ramp(x, y) < 2) return land(x, y);
+    const f = smooth(past / 4); return z + (land(x, y) - z) * f;
+  }
+  /* A WRECK STOPS AT A WALL: (x, y) moved back to where a car L by W pointing along `hd` just touches the parapet, the noise wall or the median wall, where there is one. Drawing only. */
+  function held(x, y, hd, L, W) {
+    const p = unroll(x, y), t = hd - lapAt(p.u, lay).h, half = (Math.abs(Math.sin(t)) * L + Math.abs(Math.cos(t)) * W) / 2; if (Math.abs(p.off) > 60 || ramp(x, y) < 6) return null;
+    const right = at("city", p.u) > 0.5 ? solid(p.u) - half : Infinity, lft = beside(p.u) > 0.5 ? LEFT + OTHER.wall - half : Infinity, to = p.off > right ? right : -p.off > lft ? -lft : null;
+    return to == null ? null : spot(p.u, to);
+  }
+  return { lay, surface, held, share: at, unroll, spot, roadZ, edge, solid, left, beside, otherIn, otherOut, ramp, shape, hill, seed, ends: danglingEnds };
 }
 export { smooth, wrap, wave };

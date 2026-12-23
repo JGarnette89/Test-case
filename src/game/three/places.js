@@ -13,11 +13,11 @@ import * as THREE from "three";
 import { LAP } from "../sections.js";
 import { placeAt } from "../places.js";
 import { DU, LEFT, OTHER, STREET, smooth, wrap, wave } from "./site.js";
-import { Pour, kitMaterial, frame, box, gable, drum, bar, LAYER, SKINS, mixHex, pointIn } from "./kit.js";
+import { Pour, kitMaterial, frame, box, gable, drum, bar, LAYER, SKINS, THIN, quiet, mixHex, pointIn } from "./kit.js";
 import { newWoods } from "./woods.js";
 import * as TX from "./textures.js";
 
-export const CHUNK = 160;
+export const CHUNK = 160, WIRE_FAR = 130;
 const stream = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const CONC = 0xb9b5ab, CONC_D = 0x9c988e, STEEL = 0xaab0b5;
 
@@ -45,6 +45,7 @@ export function buildPlaces(sc, ctx) {
   /* a place beside the road: `d` m past the solid line on that side (1 right, -1 left) */
   const offOf = (u, side, d) => (side > 0 ? site.solid(u) + d : -(site.left(u) + d));
   const beside = (u, side, d) => { const off = offOf(u, side, d), p = spot(u, off); return { ...p, off, land: ground(p.x, p.y) }; };
+  for (const k of ["asphalt", "ground", "white", "yellow"]) quiet(mat[k]);   // the pavement and the land: no black line in Night Raster where one is a hand's breadth under the other
   const V = (p, z) => [p.x, z, p.y];   // three's own order
   /* a standing thing's frame there, its x along the road and its z away from it */
   const stand = (u, side, d, z, turn = 0) => { const q = beside(u, side, d); return { ...frame(q.x, q.y, z ?? q.land, q.h + (side > 0 ? 0 : Math.PI) + turn), q }; };
@@ -71,11 +72,11 @@ export function buildPlaces(sc, ctx) {
     if (site.ramp(q.x, q.y) > 1.6) {
       const out = city > 0.5 ? [site.solid(u) + 0.2, site.solid(v) + 0.2] : [er[0] + 1.1, er[1] + 1.1];
       const under = Math.min(site.edge(u - du), er[0], er[1], site.edge(v + du)) - 0.6;   // from under the pavement, where a lane opens or ends too: its slanted edge left a wedge of grass bare
-      strip(u, v, [under, under], out, -0.04, -0.05, hex, town > 0.5 ? LAYER.concrete : 0);
+      strip(u, v, [under, under], out, -0.04, -0.05, hex, town > 0.5 ? LAYER.apron : LAYER.gravel);
       if (city <= 0.5) { const a = spot(u, out[0] + 3), b = spot(v, out[1] + 3); strip(u, v, out, [out[0] + 3, out[1] + 3], -0.05, 0, turf(u), LAYER.turf, 0.12, [ground(a.x, a.y) + 0.03, ground(b.x, b.y) + 0.03]); }
     }
     const wallIn = LEFT + OTHER.wall, has = s0 > 0.5 && s1 > 0.5, lo = has ? [-wallIn, -wallIn] : [-LEFT - 1.1, -LEFT - 1.1];
-    strip(u, v, [-LEFT + 0.6, -LEFT + 0.6], lo, -0.04, -0.05, hex, town > 0.5 ? LAYER.concrete : 0);
+    strip(u, v, [-LEFT + 0.6, -LEFT + 0.6], lo, -0.04, -0.05, hex, town > 0.5 ? LAYER.apron : LAYER.gravel);
     if (!has) { const a = spot(u, lo[0] - 3), b = spot(v, lo[1] - 3); strip(u, v, lo, [lo[0] - 3, lo[1] - 3], -0.05, 0, turf(u), LAYER.turf, 0.12, [ground(a.x, a.y) + 0.03, ground(b.x, b.y) + 0.03]); }
 
     /* ---- 2. THE MEDIAN WALL AND THE OTHER CARRIAGEWAY ---- */
@@ -137,7 +138,7 @@ export function buildPlaces(sc, ctx) {
     box(P, f, 0, 0.25, (r + l) / 2, wide, deck - 0.25, r - l, hex, { skin: "concrete", roof: 0x55585e });
     for (let k = 0; k < 5; k++) box(P, f, -wide / 2 + 1.2 + (k * (wide - 2.4)) / 4, -0.55, (r + l) / 2, 0.45, 0.82, r - l - 1, town ? 0x6f7f74 : 0x8b8f8c, { roof: null });   // its girders
     for (const s of [-1, 1]) { box(P, f, (s * wide) / 2, deck - 0.3, (r + l) / 2, 0.35, 1.25, r - l + 60, hex, { skin: "concrete", roof: 0xcfcbc0 }); }
-    for (const [z, w] of [[-(LEFT + OTHER.wall + 0.34), 0.9], [r - 7.4, 1], [l + 7.4, 1]]) { const p = pointIn(f, 0, 0, z), g = Math.min(ground(p[0], p[2]), Z(u)) - 0.6; for (let k = 0; k < 3; k++) box(P, f, -wide / 2 + 1.6 + (k * (wide - 3.2)) / 2, g - zb, z, w, zb - g - 0.55, w, hex, { skin: "concrete", roof: null }); box(P, f, 0, -1.3, z, wide - 0.6, 0.8, w + 0.3, hex, { skin: "concrete" }); }   // piers and their caps
+    for (const [z, w] of [[-(LEFT + OTHER.wall + 0.34), 0.55], [r - 7.4, 1], [l + 7.4, 1]]) { const p = pointIn(f, 0, 0, z), g = Math.min(ground(p[0], p[2]), Z(u)) - 0.6; for (let k = 0; k < 3; k++) box(P, f, -wide / 2 + 1.6 + (k * (wide - 3.2)) / 2, g - zb, z, w, zb - g - 0.55, w, hex, { skin: "concrete", roof: null }); box(P, f, 0, -1.3, z, wide - 0.6, 0.8, w + 0.3, hex, { skin: "concrete" }); }   // piers and their caps
     for (const s of [1, -1]) {   // the road up to it on a bank each side
       const z0 = s > 0 ? r - 1 : l + 1, far = 70, top = (k) => pointIn(f, k, deck, z0), q = pointIn(f, 0, 0, z0 + s * far), zEnd = Math.min(zb + deck, ground(q[0], q[2]) + 0.4) - zb, w = wide / 2;
       const T = (x, z, y) => pointIn(f, x, y, z), foot = (x, z) => { const p = pointIn(f, x, 0, z); return [p[0], ground(p[0], p[2]) - 0.3, p[2]]; }, z1 = z0 + s * far, sl = 12, grass = 0xf2f2f2;
@@ -153,16 +154,23 @@ export function buildPlaces(sc, ctx) {
     if (!m) { const tx = TX.roadBoard(lines, w / t, kind); m = tx ? new THREE.MeshBasicMaterial({ map: tx }) : new THREE.MeshStandardMaterial({ color: kind === "blue" ? 0x1d4f91 : 0x0b6b3a }); m.userData.board = true; texts.set(key, m); }
     const o = new THREE.Mesh(new THREE.PlaneGeometry(w, t), m); o.position.set(x, z, y); o.rotation.y = Math.atan2(-Math.cos(h), -Math.sin(h)); o.userData = { kind: "board" }; group.add(o); stats.signs++;
   };
-  const NAMES = [["LONDON", "CHATHAM"], ["TORONTO", "KINGSTON"], ["WINDSOR", "TILBURY"], ["KITCHENER", "GUELPH"], ["OSHAWA", "BELLEVILLE"]];
+  /* WHAT THE SIGNS SAY IS TRUE (Jay, 23 December: the real towns came in no real order, and "the names should be generated and descriptive of the parameters you'll face on that route"): the next two kinds of road ahead, the nearer
+     first, each with how far it is to where it begins, to the half kilometre. The side roads' own names are the road choice's, and go here when the two are joined. */
+  const CALLED = { city: "DOWNTOWN", metro: "SUBURBS", country: "OPEN HIGHWAY", rural: "COUNTRY ROAD", forest: "WINDING ROAD" }, told = [], PL = sc.lay.places;
+  const ahead = (u) => {
+    const out = [], i = PL.findIndex((p) => wrap(u - p.at) < p.length); let was = PL[i]?.kind;
+    for (let k = 1; k <= PL.length && out.length < 2; k++) { const p = PL[(i + k) % PL.length], m = wrap(p.at - u); if (p.kind === was) continue; was = p.kind; if (m > 400 && !out.some((q) => q.kind === p.kind)) out.push({ kind: p.kind, m: Math.round(m / 500) * 500 }); }
+    told.push({ u, says: out });
+    return out.map((q) => `${CALLED[q.kind]}   ${q.m < 1000 ? `${q.m} m` : `${q.m / 1000} km`}`);
+  };
   const gantry = (u, town) => {
     const r = site.solid(u) + 1.6, l = -(LEFT + OTHER.wall + 0.34), p = spot(u, 0), f = frame(p.x, p.y, levelOver(u, 4), p.h), P = of(u), y = 6.1;
     for (const z of [r, l]) box(P, f, 0, -2, z, 0.42, y + 3.6, 0.42, STEEL, { roof: null });
     for (const [yy, x] of [[y, -0.55], [y + 1.5, -0.55], [y, 0.55], [y + 1.5, 0.55]]) { const a = pointIn(f, x, yy, l), b = pointIn(f, x, yy, r); bar(P, a, b, 0.16, STEEL); }
     for (let z = l, k = 0; z + 1.6 <= r; z += 1.6, k++) bar(P, pointIn(f, -0.55, y + (k % 2) * 1.5, z), pointIn(f, -0.55, y + ((k + 1) % 2) * 1.5, z + 1.6), 0.08, STEEL);
-    const lanes = Math.round((site.edge(u) + LEFT) / 3.6), set = pick(NAMES), dash = Math.max(2, Math.min(3, Math.floor(lanes / 2)));
+    const lanes = Math.round((site.edge(u) + LEFT) / 3.6), wide = town && lanes >= 5;
     const face = (z, w, lines, kind) => { const q = pointIn(f, -0.75, y + 0.8, z); board(q[0], q[2], q[1], p.h, w, 2.9, lines, kind); };
-    if (town && lanes >= 5) { face(-LEFT + 3.6 * dash * 0.55, 8.4, ["401 EAST EXPRESS", set[0]], "green"); face(-LEFT + 3.6 * (lanes - 1.6), 8.4, ["401 EAST COLLECTORS", set[1]], "blue"); }
-    else face(-LEFT + 1.8 * lanes, 8, ["401 EAST", set[0]], "green");
+    face(-LEFT + 1.8 * lanes, wide ? 11 : 9, ahead(u), "green");
     stats.gantries++;
   };
   const roomFor = (u, need) => { for (const side of [1, -1]) for (const d of [-need, 0, need]) for (const k of [2, 30, 60]) if (!clearOf(u + d, side, k, 14)) return false; return Math.abs(site.solid(u + 20) - site.solid(u - 20)) < 3; };
@@ -177,7 +185,7 @@ export function buildPlaces(sc, ctx) {
   for (const p of sc.lay.places) if (p.kind === "country" || p.kind === "rural") {
     const u = p.at + p.length * 0.32, q = stand(u, 1, 4.5, Math.max(Z(u) - 0.4, beside(u, 1, 4.5).land)); if (site.ramp(q.x, q.y) < 20) continue;
     for (const x of [-2.2, 2.2]) box(of(u), { ...q, c: Math.cos(q.q.h + Math.PI / 2), s: Math.sin(q.q.h + Math.PI / 2) }, x, -1, 0, 0.16, 5, 0.16, 0x8a7a63, { roof: null });
-    const km = 20 + Math.floor(R() * 60), s = pick(NAMES); board(q.x - Math.cos(q.q.h) * 0.15, q.y - Math.sin(q.q.h) * 0.15, q.z + 2.9, q.q.h, 6, 2.2, [`${s[1]}  ${km}`, `${s[0]}  ${km + 60 + Math.floor(R() * 90)}`], "green");
+    board(q.x - Math.cos(q.q.h) * 0.15, q.y - Math.sin(q.q.h) * 0.15, q.z + 2.9, q.q.h, 6, 2.2, ahead(u), "green");
   }
 
   /* ---- 5. THE CITY: towers in the streets on both sides, close and tall ---- */
@@ -230,13 +238,15 @@ export function buildPlaces(sc, ctx) {
   const CROPS = [{ h: 2.3, top: 0x7f9a4c, side: 0x7c9447, late: 0xb79a5a }, { h: 0.85, top: 0xd9bd6c, side: 0xc7a95a, late: 0xc9ad63 }, { h: 0.55, top: 0x5f8a45, side: 0x55793e, late: 0xa98a45 }, { h: 0.5, top: 0x86a857, side: 0x6f9147, late: 0x86a857 }];   // corn, wheat, soybeans, hay [invented colours]
   const farmy = (u) => share("country", u) + share("rural", u), yard = [];
   const barnyard = (u, side, d) => {
-    const f = stand(u, side, d + 16, undefined, R() < 0.5 ? 0 : Math.PI / 2), q = f.q; if (site.ramp(q.x, q.y) < 50) return false;
+    const end = R() < 0.5, f = stand(u, side, d + 16, undefined, end ? Math.PI / 2 : 0), q = f.q;   // `end`: its end to the road, its silos away from it
+     if (site.ramp(q.x, q.y) < 50) return false;
     const P = of(u), [g0, g1] = lowest(f, 14, 9), y = g1 - f.z + 0.2, red = pick([0x8f3228, 0x8f3228, 0x9a9890, 0x6f6a62, 0xe6e2d8]), w = range(20, 30), l = range(11, 14), h = range(5, 6.4), roof = pick([0x9aa0a4, 0x6f757a, 0x7a3b2e]);
     box(P, f, 0, g0 - f.z - 0.8, 0, w + 0.3, y - (g0 - f.z) + 1.5, l + 0.3, 0x9b968c, { skin: "concrete", roof: null }); box(P, f, 0, y, 0, w, h, l, red, { skin: "boards", roof: null }); gable(P, f, 0, y + h, 0, w + 1, l + 1, l * 0.52, roof, { gambrel: true, end: red });
     box(P, f, -w * 0.2, y, -l / 2 - 0.05, 4, 4.2, 0.1, 0xe9e5da, { roof: null, sides: 1 }); box(P, f, 0, y, l / 2 + 0.05, 4, 4.2, 0.1, 0xe9e5da, { roof: null, sides: 4 });
     const n = 1 + Math.floor(R() * 3); for (let i = 0; i < n; i++) { const x = w / 2 + 4 + i * 6.4, r = 2.6, sh = range(13, 20); drum(P, f, x, g0 - f.z - 0.8, 1, r, r, sh, i % 2 ? 0x4f6f92 : 0xc9c6bd, { n: 10, skin: "concrete", cap: null }); drum(P, f, x, g0 - f.z - 0.8 + sh, 1, r, r * 0.35, 1.8, 0xdadde0, { n: 10 }); }
-    const hx = -w / 2 - 22, hf = { ...f }; { const p = pointIn(f, hx, 0, -2), gy = ground(p[0], p[2]) - f.z; box(P, hf, hx, gy - 1, -2, 10, 7, 8.5, pick([0xd9c7ae, 0xb0735a, 0xe8e4da]), { skin: "brick", roof: null }); gable(P, hf, hx, gy + 6, -2, 11, 9.6, 3, 0x4a4744, { skin: "plain", end: 0xd9c7ae, endSkin: "plain" }); }
-    for (let i = 0; i < 7; i++) { const p = pointIn(f, hx + range(-14, 12), 0, range(-14, 14)); if (Math.hypot(p[0] - pointIn(f, hx, 0, -2)[0], p[2] - pointIn(f, hx, 0, -2)[2]) > 8.5) plant(p[0], p[2], range(8, 14), R() < 0.6 ? "maple" : "spruce", 1); }
+    /* the house is beside it along the road, never between it and the road (one stood on the lanes, seed 9 at u 16610) */
+    const hx = end ? 2 : -w / 2 - 22, hz = end ? l / 2 + 24 : -2, hf = { ...f }; { const p = pointIn(f, hx, 0, hz), gy = ground(p[0], p[2]) - f.z; box(P, hf, hx, gy - 1, hz, 10, 7, 8.5, pick([0xd9c7ae, 0xb0735a, 0xe8e4da]), { skin: "brick", roof: null }); gable(P, hf, hx, gy + 6, hz, 11, 9.6, 3, 0x4a4744, { skin: "plain", end: 0xd9c7ae, endSkin: "plain" }); }
+    for (let i = 0; i < 7; i++) { const p = pointIn(f, hx + range(-14, 12), 0, hz + range(-12, 16)); if (Math.hypot(p[0] - pointIn(f, hx, 0, hz)[0], p[2] - pointIn(f, hx, 0, hz)[2]) > 8.5) plant(p[0], p[2], range(8, 14), R() < 0.6 ? "maple" : "spruce", 1); }
     stats.barns++; return true;
   };
   const field = (u0, u1, side, d0, d1, c) => {
@@ -260,16 +270,16 @@ export function buildPlaces(sc, ctx) {
     if (R() < 0.5) for (let i = 0; i < 46; i++) { const q = beside(range(a, b), side, range(d1 + 84, d1 + 130)); plant(q.x, q.y, range(10, 17), "maple"); }
   }
   /* a back road's poles and wires, and its wire fence; the country's turbines */
-  const wires = [];
+  const wires = [], mids = [];
   for (const [side, d] of [[1, 2.4]]) {
     let last = null;
     for (let u = 20; u < LAP; u += 46) {
       const q = beside(u, side, d), ok = share("rural", u) > 0.5 && site.ramp(q.x, q.y) > 5; if (!ok) { last = null; continue; }
       const f = frame(q.x, q.y, q.land, q.h + Math.PI / 2), P = of(u); drum(P, f, 0, -1, 0, 0.17, 0.11, 11.2, 0x5f4d3c, { n: 5, cap: null }); box(P, f, 0, 9, 0, 2.6, 0.14, 0.14, 0x5f4d3c); box(P, f, 0, 7.9, 0.3, 0.45, 0.9, 0.45, 0x8d9498);
-      const pts = [-1.2, 0, 1.2].map((x) => pointIn(f, x, 9.25, 0)); if (last) pts.forEach((p, i) => { const a = last[i]; for (let k = 0; k < 6; k++) { const w = (t) => [a[0] + (p[0] - a[0]) * t, a[1] + (p[1] - a[1]) * t - 1.1 * 4 * t * (1 - t), a[2] + (p[2] - a[2]) * t]; wires.push(...w(k / 6), ...w((k + 1) / 6)); } }); last = pts;
+      const pts = [-1.2, 0, 1.2].map((x) => pointIn(f, x, 9.25, 0)); if (last) pts.forEach((p, i) => { const a = last[i]; for (let k = 0; k < 6; k++) { const w = (t) => [a[0] + (p[0] - a[0]) * t, a[1] + (p[1] - a[1]) * t - 1.1 * 4 * t * (1 - t), a[2] + (p[2] - a[2]) * t]; wires.push(...w(k / 6), ...w((k + 1) / 6)); const m = [(a[0] + p[0]) / 2, (a[2] + p[2]) / 2]; mids.push(...m, ...m); } }); last = pts;
     }
   }
-  for (let u = 100; u < LAP; u += 9) for (const side of [1, -1]) if (share("rural", u) > 0.6 && wave(u * 2.3, side) > 0) { const a = beside(u, side, 3.6), b = beside(u + 9, side, 3.6); if (site.ramp(a.x, a.y) < 4 || site.ramp(b.x, b.y) < 4) continue; const P = of(u); box(P, frame(a.x, a.y, a.land, a.h), 0, -0.3, 0, 0.12, 1.55, 0.12, 0x8a7a63, { roof: null }); for (const y of [0.55, 1.05]) bar(P, V(a, a.land + y), V(b, b.land + y), 0.05, 0x9a948a); }
+  for (let u = 100; u < LAP; u += 9) for (const side of [1, -1]) if (share("rural", u) > 0.6 && wave(u * 2.3, side) > 0) { const a = beside(u, side, 3.6), b = beside(u + 9, side, 3.6); if (site.ramp(a.x, a.y) < 4 || site.ramp(b.x, b.y) < 4) continue; const P = of(u); box(P, frame(a.x, a.y, a.land, a.h), 0, -0.3, 0, 0.12, 1.55, 0.12, 0x8a7a63, { roof: null }); for (const y of [0.55, 1.05]) bar(P, V(a, a.land + y), V(b, b.land + y), 0.09, 0xa89f8c, true); }
   for (let u = 80; u < LAP; u += range(260, 420)) if (share("country", u) > 0.7) { const side = R() < 0.5 ? 1 : -1, d = range(75, 170), q = beside(u, side, d); if (site.ramp(q.x, q.y) < 60) continue; const P = of(u), f = frame(q.x, q.y, q.land, q.h), H = 84; drum(P, f, 0, -2, 0, 2.3, 1.35, H + 2, 0xeceeee, { n: 8, cap: null }); box(P, f, 1.2, H - 0.6, 0, 8, 3.2, 3.2, 0xeceeee); box(P, f, 3.6, H + 2.8, 0, 0.7, 0.7, 0.7, 0xff2a1a, { skin: "lamp" }); turbines.push({ x: q.x - Math.cos(q.h) * 3.4, y: q.y - Math.sin(q.h) * 3.4, z: q.land + H + 1, h: q.h, a: R() * 6.28, u }); stats.turbines++; }
 
   /* ---- 8. THE FOREST: trees up both sides from the ditch to the skyline, rock cuts, bends signed ---- */
@@ -314,8 +324,11 @@ export function buildPlaces(sc, ctx) {
   /* ---- pour each chunk, the wires, and the packed things ---- */
   const kit = kitMaterial(), kids = [];
   for (const [k, P] of chunks) { if (!P.count) continue; const o = new THREE.Mesh(P.geometry(), kit); o.castShadow = true; o.receiveShadow = true; o.userData = { kind: "place-chunk", k }; group.add(o); kids.push(o); }
-  if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(wires, 3)); const w = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2c2d2f })); w.frustumCulled = false; w.userData = { kind: "wires" }; group.add(w); }
+  if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(wires, 3)); g.setAttribute("mid", new THREE.Float32BufferAttribute(mids, 2));
+    const wm = new THREE.LineBasicMaterial({ color: 0x2c2d2f });   // a span goes whole past WIRE_FAR: farther off its wires run together into dots
+    wm.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 mid;").replace("#include <project_vertex>", `#include <project_vertex>\nif (distance(cameraPosition.xz, mid) > ${WIRE_FAR}.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`); s.fragmentShader = s.fragmentShader.replace("#include <fog_fragment>", `#include <fog_fragment>\ngl_FragColor.a = ${THIN};`); };
+    const w = new THREE.LineSegments(g, wm); w.frustumCulled = false; w.userData = { kind: "wires" }; group.add(w); }
   const woods = newWoods(trees); stats.trees = trees.length; group.add(woods.group);
   stats.triangles = kids.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0);
-  return { group, site, ground: mat.ground, woods, trees, lamps, turbines, stats, kit, chunks: kids, texts: [...texts.values()], cuts };
+  return { group, site, ground: mat.ground, woods, trees, told, lamps, turbines, stats, kit, chunks: kids, texts: [...texts.values()], cuts };
 }
