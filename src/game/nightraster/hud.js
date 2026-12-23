@@ -7,18 +7,18 @@
 import { NR } from "./palette.js";
 import { drawPixelText, pixelWidth } from "./pixelfont.js";
 import { speedSpot, hudRows, hudSides } from "../layout.js";
-import { isHotWord } from "../chain.js";
+import { isHotWord, KEPT, POP_WORDS } from "../chain.js";
 import { CARD, payText } from "../sideroads.js";
 
 const H = NR.hud;
 
-/* What the HUD says. `run` = { score, km, wave, kmh, mult, links, quiet (0..1 of the chain's quiet stretch left), pop: { word, age } or null, popS, signal ("left", "right" or null), blink, horn: { n, max, honking } }. */
+/* What the HUD says. `run` = { score, km, wave, kmh, mult, links, quiet (0..1 of the chain's quiet stretch left), held (a close follow keeps the chain), pays (false: kept, waiting for a link), pop: { word, age } or null, popS, signal ("left", "right" or null), blink, horn: { n, max, honking } }. */
 export function hudOf(run) {
   const pts = String(Math.round(run.score ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: isHotWord(run.pop.word), alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
+  const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: isHotWord(run.pop.word), kept: run.pop.word === POP_WORDS.held, alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
   return {
     score: pts, km: `${(run.km ?? 0).toFixed(1)} KM${run.road ? ` ${run.road}` : ""}`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
-    mult: (run.links ?? 0) > 0 ? `×${(run.mult ?? 1).toFixed(1)}` : null, quiet: Math.max(0, Math.min(1, run.quiet ?? 0)), pop,
+    mult: (run.links ?? 0) > 0 ? `×${(run.mult ?? 1).toFixed(1)}` : null, quiet: Math.max(0, Math.min(1, run.quiet ?? 0)), pop, held: !!run.held, pays: run.pays !== false,
     pace: run.pace ? { word: run.pace, flat: !!run.paceFlat } : null,
   };
 }
@@ -42,13 +42,14 @@ export function drawRasterHud(ctx, size, run) {
   if (s.mult) {
     const mw = pixelWidth(s.mult, 3) + 12, xr = side ? sx + sw + 8 + mw : sx - 8;   // its right edge: left of the score, or at the sides to its right
     box(ctx, xr - mw, top + 4, mw, 30, H.panel, H.border);
-    drawPixelText(ctx, s.mult, xr - 6, top + 9, { px: 3, colour: H.amber, align: "right", glow: H.glow });
+    drawPixelText(ctx, s.mult, xr - 6, top + 9, { px: 3, colour: s.pays ? H.amber : KEPT, align: "right", glow: s.pays ? H.glow : null });
+    if (s.held) { ctx.fillStyle = KEPT; ctx.fillRect(Math.round(xr - mw) - 2, top + 34, Math.round(mw) + 4, 8); }
     ctx.fillStyle = H.dark; ctx.fillRect(Math.round(xr - mw), top + 36, Math.round(mw), 4);
-    ctx.fillStyle = H.amber; ctx.fillRect(Math.round(xr - mw * s.quiet), top + 36, Math.round(mw * s.quiet), 4);
+    ctx.fillStyle = s.held ? KEPT : H.amber; ctx.fillRect(Math.round(xr - mw * s.quiet), top + 36, Math.round(mw * s.quiet), 4);
     if (s.pop) {
       ctx.globalAlpha = s.pop.alpha;
       const pw = pixelWidth(s.pop.word, 2) + 10;
-      box(ctx, xr - pw, top + 44, pw, 22, s.pop.near ? H.red : H.green, H.dark);
+      box(ctx, xr - pw, top + 44, pw, 22, s.pop.near ? H.red : s.pop.kept ? KEPT : H.green, H.dark);
       drawPixelText(ctx, s.pop.word, xr - pw + 5, top + 48, { px: 2, colour: s.pop.near ? "#ffffff" : H.dark });
       ctx.globalAlpha = 1;
     }
