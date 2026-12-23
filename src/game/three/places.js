@@ -70,7 +70,8 @@ export function buildPlaces(sc, ctx) {
     const er = [site.edge(u), site.edge(v)], q = spot(u, er[0] + 1.2);
     if (site.ramp(q.x, q.y) > 1.6) {
       const out = city > 0.5 ? [site.solid(u) + 0.2, site.solid(v) + 0.2] : [er[0] + 1.1, er[1] + 1.1];
-      strip(u, v, [er[0] - 0.6, er[1] - 0.6], out, -0.04, -0.05, hex, town > 0.5 ? LAYER.concrete : 0);
+      const under = Math.min(site.edge(u - du), er[0], er[1], site.edge(v + du)) - 0.6;   // from under the pavement, where a lane opens or ends too: its slanted edge left a wedge of grass bare
+      strip(u, v, [under, under], out, -0.04, -0.05, hex, town > 0.5 ? LAYER.concrete : 0);
       if (city <= 0.5) { const a = spot(u, out[0] + 3), b = spot(v, out[1] + 3); strip(u, v, out, [out[0] + 3, out[1] + 3], -0.05, 0, turf(u), LAYER.turf, 0.12, [ground(a.x, a.y) + 0.03, ground(b.x, b.y) + 0.03]); }
     }
     const wallIn = LEFT + OTHER.wall, has = s0 > 0.5 && s1 > 0.5, lo = has ? [-wallIn, -wallIn] : [-LEFT - 1.1, -LEFT - 1.1];
@@ -79,11 +80,11 @@ export function buildPlaces(sc, ctx) {
 
     /* ---- 2. THE MEDIAN WALL AND THE OTHER CARRIAGEWAY ---- */
     if (has) {   // Ontario's tall wall: wide at its foot, a narrow top; the city's has green blades on it
-      const P = of(u), za = Z(u), zb = Z(v), H = 1.1, w = 0.34, t = 0.13, m = wallIn + w, rep = u / 6, R1 = (u + du) / 6;
+      const P = of(u), za = Z(u), zb = Z(v), H = 1.1 * smooth((s0 - 0.5) / 0.1), H1 = 1.1 * smooth((s1 - 0.5) / 0.1), w = 0.34, t = 0.13, m = wallIn + w, rep = u / 6, R1 = (u + du) / 6;
       const at = (uu, o, z) => V(spot(uu, o), z);
-      P.quad(at(u, -m + w, za - 0.1), at(v, -m + w, zb - 0.1), at(v, -m + t, zb + H), at(u, -m + t, za + H), CONC, LAYER.concrete, rep, 0, R1, 0.4);
-      P.quad(at(v, -m - w, zb - 0.1), at(u, -m - w, za - 0.1), at(u, -m - t, za + H), at(v, -m - t, zb + H), CONC, LAYER.concrete, rep, 0, R1, 0.4);
-      P.quad(at(u, -m + t, za + H), at(v, -m + t, zb + H), at(v, -m - t, zb + H), at(u, -m - t, za + H), 0xcfcbc0);
+      P.quad(at(u, -m + w, za - 0.1), at(v, -m + w, zb - 0.1), at(v, -m + t, zb + H1), at(u, -m + t, za + H), CONC, LAYER.concrete, rep, 0, R1, 0.4);
+      P.quad(at(v, -m - w, zb - 0.1), at(u, -m - w, za - 0.1), at(u, -m - t, za + H), at(v, -m - t, zb + H1), CONC, LAYER.concrete, rep, 0, R1, 0.4);
+      P.quad(at(u, -m + t, za + H), at(v, -m + t, zb + H1), at(v, -m - t, zb + H1), at(u, -m - t, za + H), 0xcfcbc0);
       if (city > 0.5) for (let k = 0; k < 9; k++) { const p = spot(u + (k * du) / 9, -m), f = frame(p.x, p.y, Z(u + (k * du) / 9), p.h + 0.9); box(P, f, 0, H, 0, 0.46, 0.5, 0.03, 0x55806a, { roof: null, sides: 1 }); }
       stats.walls++;
     }
