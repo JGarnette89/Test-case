@@ -24,7 +24,7 @@ Pushing to `main` deploys both to GitHub Pages (https://jgarnette89.github.io/Te
 ## Where things live
 
 - `src/game/`: the game. `Game.jsx` (screens and rounds), `HighwayRun.js` (the highway and Endless run), `endless.js`, `round.js`, `cars.js`, `chain.js`, `beam.js`, `daynight.js`, `lowcam.js`.
-- `src/game/three/`: the 3D renderer (three.js): `stage.js`, `actors.js`, `lamps.js`, `beams.js`, `signals.js`, `textures.js`, `surroundings.js`, `view.js`.
+- `src/game/three/`: the 3D renderer (three.js): `stage.js`, `actors.js`, `lamps.js`, `beams.js`, `signals.js`, `textures.js`, `surroundings.js`, `view.js`; and what keeps a phone's frame cheap without changing the picture: `fleet.js` (every vehicle of a kind in one draw), `scenery.js` (only the near part of the lap). A second camera over the same scene (a mirror) is handed to `stage.frame` as `eyes`, or what only it sees is left out.
 - `src/sim/`: the stepped simulation (drivers, lanes, shaping, waves, the player's car in `player.js`, the horn, contact).
 - `src/core/`: the driver model (the axes, perception, motion). It stands alone; `verify-core` holds that.
 - `src/map/`: maps, edges, car lists. `src/iso/`: the 2D drawing, projection, HUD and chase camera.
