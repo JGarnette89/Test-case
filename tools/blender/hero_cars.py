@@ -328,6 +328,31 @@ def section(c, x, drop):
             d = depth * ((x - sx0) / (sx1 - sx0)) ** 0.8               # the side is pressed in, deepest at the scoop's sharp front edge
     xr0_, xr1_, xf1_, xf0_ = c["glass"]
     zt_mid = zt - c.get("bubble", 0.0) * max(0.0, min(1.0, (x - xr1_) / 12.0, (xf1_ - x) / 12.0))   # the double bubble is the roof's alone: a hollow down the screen would mirror the hood
+    S = c.get("side")
+    if S:
+        # THE CAR'S OWN SIDE (Jay, 23 December: "Build their own sides"): the section from the rocker to the belt drawn from the car's own profile, each point a share of the
+        # half width and a height between the sill's foot and the belt, so where its creases stand, how far each stands out, the tumble under the sill and the shoulder's ledge
+        # are its reference's; `rise` lifts the character line and the shoulder along the length (a hip line kicking up over the rear wheel)
+        pr = S["pts"]
+        dz = curve(S["rise"], x) if S.get("rise") else 0.0
+        def pz(i, f):
+            return zsb + min(0.995, max(0.0, f + (dz if i in (3, 4) else 0.0))) * h
+        fx = (fl, fl, fl, fl, 0.25 * fb + fr)
+        side_pts = [(pr[i][0] * w + fx[i] - (0.3 * d if i else 0.0), pz(i, pr[i][1])) for i in range(5)]
+        side_pts[0] = (side_pts[0][0], zsb + 1.2)
+        y7 = S.get("belt_y", 0.955) * w + 0.4 * fr
+        return [
+            (0.0, zb),
+            (tuck * w, zb if zsb == zb else zsb),
+            *side_pts,
+            (y7, zbelt),
+            (y7 - 0.015 * w + 0.3 * fr * 0 , zbelt + 0.5),
+            (gy6, gz6),
+            (gy7, gz7 - 0.6 * v),
+            (min(22.0, 0.5 * gy7), zt - 0.03 * c["crown"] - v),
+            (min(6.0, 0.2 * gy7), zt - v),
+            (0.0, zt_mid - v),
+        ], g
     sl = c.get("sill", 0.16)
     return [
         (0.0, zb),
@@ -464,7 +489,7 @@ def body(c, drop, bay=None, split=False):
             elif band == 11 and c.get("stripes"):
                 mi = stripe
             f.material_index = mi
-        for k in (3, 5, 7):
+        for k in (c.get("side") or {}).get("hard", (3, 5, 7)):
             for kk in (k, n - k):
                 e = M.bm.edges.get([a[kk], b[kk]])
                 if e:
