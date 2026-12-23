@@ -19,7 +19,7 @@ import { stepDriver, withDriver, driverPose } from "../sim/drive.js";
 import { afterContact } from "../sim/contact.js";
 import { playerContact, worldFor, pacerStep, ROLL } from "../sim/scene.js";
 import { limitAt } from "../sim/graph.js";
-import { paceOf } from "./pace.js";
+import { paceOf, fairLimit } from "./pace.js";
 import { placePlayer, roadEdges, shoulderOn } from "../sim/drive.js";
 import { placeOf, laneIndexOf } from "../sim/placement.js";
 import { lenOf } from "../sim/traffic.js";
@@ -484,7 +484,7 @@ export function enTick(es, inp) {
   }
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
   /* POINTS NEED PACE (pace.js): with `pace`, the metres the chain scores are scaled by how near the limit the car is, and by half again flat out. */
-  const pc = es.pace ? paceOf(me.v, limitAt(world.course, me) ?? 27.8, inp.slider) : null;
+  const pc = es.pace ? paceOf(me.v, fairLimit(limitAt(world.course, me) ?? 27.8, weatherOf(wx).pace, sideOf(sec, es.lay)?.extra), inp.slider) : null;
   const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) * payOf(sec, es.lay, here) });   // a side road pays more (sideroads.js KINDS pay)
   /* A RACE WON (race.js): RACE.LINKS links on the chain, then RACE.BONUS points at the multiplier they make. */
   if (raceEnd?.won) { ch.chain = chainStep(ch.chain, RACE.LINKS, world.t); const bonus = Math.round(RACE.BONUS * ch.chain.mult); ch.score += bonus; race = { ...race, show: { ...race.show, bonus }, log: race.log.map((e, i) => (i === race.log.length - 1 ? { ...e, bonus } : e)) }; }

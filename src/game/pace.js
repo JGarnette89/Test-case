@@ -12,6 +12,11 @@
    ===================================================================== */
 export const PACE = Object.freeze({ ZERO: 0.6, FULL: 1.0, FLAT: 1.5, FLAT_IN: 0.98 });
 
+/* A ROAD IN BAD WEATHER ASKS FOR LESS (23 December: on deep snow, where the traffic does 50 km/h and pushing it puts you off the road, a careful driver was told TOO SLOW: NO POINTS all the way): the limit counts as what the traffic makes of it there,
+   its weather's `pace` (game/conditions.js), and on a side road under snow, or deep snow, this much of that again. */
+export const SLOWED = Object.freeze({ snow: 0.8, deep: 0.65 });
+export const fairLimit = (limit, pace = 1, extra = null) => limit * pace * (SLOWED[extra] ?? 1);
+
 /* At speed `v` (m/s) on a road of `limit` (m/s), the throttle at `slider` (-1 to 1): { share: 0 to 1 below the limit, flat: whether flat out, factor: what a metre counts for }. */
 export function paceOf(v, limit, slider, cfg = PACE) {
   const r = (v ?? 0) / limit, share = Math.max(0, Math.min(1, (r - cfg.ZERO) / (cfg.FULL - cfg.ZERO))), flat = (slider ?? 0) >= cfg.FLAT_IN && r >= cfg.FULL;
