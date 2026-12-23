@@ -37,8 +37,9 @@ import { newChainState, chainObserve, chainStep } from "./chain.js";
 import { lowSightFor } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
-import { raceTick, newRaceState, RACE } from "./race.js";
-import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC } from "./sections.js";
+import { raceTick, newRaceState, raceOff, RACE } from "./race.js";
+import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC, LAP, uOf } from "./sections.js";
+import { kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, LANE_BEFORE } from "./sideroads.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
@@ -94,6 +95,9 @@ export const SIGHT_GAME = Math.max(...Object.keys(CARS).map((id) => sightFor(id)
 export const START_PREROLL = 8, START_SIGHT = 40;
 /* The dial steps SKILL_STEP a wave, down to slice 19's Hard (-0.45) and one step past it [invented: the spec's]. */
 export const SKILL_STEP = 0.05, SKILL_FLOOR = -0.5;
+/* ON A LAP WITH SIDE ROADS THE DIAL IS EASED: a side road's drivers are far from the wave's, and every driver in view is redrawn when the dial moves (sim/skill.js), which shifts a car up to 0.38 m sideways in one tick over 0.8 of
+   it [M, 23 December, seeds 1 to 3]. So it goes a wave's own step at a time, one every SKILL_EVERY s, about 4 s from one road's drivers to another's [invented]. */
+export const SKILL_EVERY = 0.25;
 /* The trucks' share rises TRUCK_STEP a wave from 0.1 (Easy's) to at most 0.3 [invented: the spec's]. */
 export const START_TRUCKS = 0.1, TRUCK_STEP = 0.02, TRUCK_CAP = 0.3;
 export const BEST_KEY = scoreKeyOf(DEFAULT_CAR);   // the best SCORE of the default car, through src/storage.js (slice 31: the best is the score, each car its own, cars.js scoreKeyOf)
@@ -136,6 +140,13 @@ export function levelOf(wave, lanes = BASE_LANES) {
     trucks: round3(Math.min(TRUCK_CAP, START_TRUCKS + TRUCK_STEP * n)),
     ahead: WINDOW_AHEAD,
   };
+}
+
+/* The levers at a wave in section `sec` of a layout (null: the old loop's three lanes): levelOf's, and on a side road (sideroads.js) that road's own trucks, its busier traffic and its drivers' skill in place of the wave's. */
+export function levelHere(wave, sec, lay = CLASSIC) {
+  const L = levelOf(wave, sec == null ? BASE_LANES : lanesOfSection(sec, lay)), K = kindOf(sec, lay);
+  if (!K) return L;
+  return { ...L, target: Math.min(CAP_CARS, Math.round(L.target * K.busy)), skill: DRIVERS[sideOf(sec, lay).drivers].skill, trucks: K.trucks };
 }
 
 /* ------------------------------------------------------------------ the map and the run */
@@ -204,9 +215,10 @@ export function sectionNow(world, me) {
    inWeather, from before the pre-roll) and the player's car (enTick, cars.js carIn); the time and season are the picture's (HighwayRun.js). Absent, the run is exactly as before. */
 /* `spec`: the car as driven when it is upgraded (upgrades.js tunedCar), kept on the run as `spec`; a stock car's run carries none and is exactly what it was. */
 /* `vary` (sections.js layoutOf; Jay, 20 December: "I'd definitely like the highway to vary between runs"): on the lane sections' road, the lap is the one the run's seed draws, kept on the run as `lay`; absent, the classic lap, exactly as before. */
+/* `sides` (sideroads.js; Jay, 23 December: "Choose your road"): the lap has side roads to choose, one on each straight; only with `vary`. Absent, the run is exactly as before. */
 /* `sky` (conditions.js skyPlan; Jay, 20 December: "Dynamic weather within a run"): the weather's spells through the run; absent, the run's weather (cond.weather) holds all run, as before. */
-export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false, vary = false, reckless = false, pace = false, race = false, cond = null, sky = null, spec = null } = {}) {
-  const lay = sections && vary ? layoutOf(seed) : CLASSIC;
+export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false, vary = false, reckless = false, pace = false, race = false, cond = null, sky = null, spec = null, sides = false } = {}) {
+  const lay = sections && vary ? layoutOf(seed, { sides }) : CLASSIC;
   const def = { ...endlessType({ sections, lay }), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
   const L = levelOf(wave, sections ? lanesOfSection(START_SECTION, lay) : BASE_LANES);
@@ -310,17 +322,21 @@ export function enTick(es, inp) {
   if (es.reckless && !c.fresh?.length) ({ world, hotAt, hotN } = hotTick(es, world, wave, narrow));
   /* THE RIVAL RACE (race.js): after the reckless drivers, so a challenger is never taken for one; read against the metres driven to the end of this tick. */
   let race = es.race, raceEnd = null;
+  const turned = !!es.lay?.sides && isSide(sec) !== isSide(es.sec);   // on to a side road, or off one (sideroads.js)
+  if (turned && race && isSide(sec)) ({ rs: race, world } = raceOff(race, world, wave));
   if (race && !c.fresh?.length) ({ world, rs: race, result: raceEnd } = raceTick(race, world, { wave, vMe: me.v ?? 0, meDist: dist, car: es.car, narrow, test: es.limit != null }));
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
   /* POINTS NEED PACE (pace.js): with `pace`, the metres the chain scores are scaled by how near the limit the car is, and by half again flat out. */
   const pc = es.pace ? paceOf(me.v, limitAt(world.course, me) ?? 27.8, inp.slider) : null;
-  const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) });
+  const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) * payOf(sec, es.lay) });   // a side road pays more (sideroads.js KINDS pay)
   /* A RACE WON (race.js): RACE.LINKS links on the chain, then RACE.BONUS points at the multiplier they make. */
   if (raceEnd?.won) { ch.chain = chainStep(ch.chain, RACE.LINKS, world.t); const bonus = Math.round(RACE.BONUS * ch.chain.mult); ch.score += bonus; race = { ...race, show: { ...race.show, bonus }, log: race.log.map((e, i) => (i === race.log.length - 1 ? { ...e, bonus } : e)) }; }
   /* A LANE CHANGE CANCELS THE STALK, as a car's does and as hwTick's does (slice 31 review): Endless left it on, so one signal could pay GREAT SIGNAL on every later change the same way, and the traffic kept
      offering courtesy to a signal already spent. HighwayRun turns the button off when me.signal comes back null. */
   if (moved && me.signal === moved) me = { ...me, signal: null };   // only the signal for the move just made: one already put on the other way, for the next move, stays
-  if (wave !== es.wave || newSec) { const L = levelOf(wave, es.sections ? lanesOfSection(sec, es.lay ?? CLASSIC) : BASE_LANES); world = { ...world, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead }; }
+  let skillTo = es.skillTo ?? null, skillAt = es.skillAt ?? null;
+  if (wave !== es.wave || newSec) { const L = levelHere(wave, es.sections ? sec : null, es.lay ?? CLASSIC); world = { ...world, target: L.target, skill: es.lay?.sides ? world.skill : L.skill, trucks: L.trucks, shapeAhead: L.ahead }; skillTo = L.skill; }
+  if (es.lay?.sides && skillTo != null && world.skill !== skillTo && world.t - (es.skillAt ?? -Infinity) >= SKILL_EVERY - 1e-6) { world = { ...world, skill: round3(world.skill + Math.max(-SKILL_STEP, Math.min(SKILL_STEP, skillTo - world.skill))) || 0 }; skillAt = world.t; }
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };
   else if (!onPaved(world, me)) end = { why: inWorkZone(es, me) ? "cones" : "road" };   // off the road in a work zone is into its barrels
@@ -328,7 +344,17 @@ export function enTick(es, inp) {
   if (end) world = slideWrecks(es.world, world, { ended: end.why === "contact" });   // the tick that ends the run: the cars it crashed start to slide from how they moved before it
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
   me = asWreck(afterContact(me, c, world).me, world);
-  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
+  return { ...es, me, world: withDriver(world, me), horn: ht.h, strafe, dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(race ? { race } : {}), ...(pc ? { paceNow: pc } : {}) };
+}
+
+/* WHAT THE PLAYER IS TOLD ABOUT THE SIDE ROADS NOW (sideroads.js cardOf), read off the run: where round the loop the car is, whether it is in an exit lane or an acceleration lane, and how long since it changed road. */
+export function sideCard(es) {
+  if (!es.lay?.sides || es.end) return null;
+  const { world, me } = es, L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
+  if (!p) return null;
+  const at = driverPose(me, world.course), leg = L.legs[me.s > p.clearAt ? p.to : p.from], u = uOf(at.x, at.y);
+  const onExitRoad = es.lay.sides.some((s) => u > s.fork - LANE_BEFORE && u < s.fork + 60);
+  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, inLane: onExitRoad && leg?.lane != null && leg.lane === leg.lanes - 1, merging: !!leg?.accel && !leg.accelDrop && !isSide(es.sec), since: es.turnedAt != null ? world.t - es.turnedAt : null });
 }
 
 /* The score: km to one decimal. */

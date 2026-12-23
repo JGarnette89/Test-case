@@ -7,6 +7,7 @@
 import { NR } from "./palette.js";
 import { drawPixelText, pixelWidth } from "./pixelfont.js";
 import { isHotWord } from "../chain.js";
+import { payText } from "../sideroads.js";
 
 const H = NR.hud;
 
@@ -15,7 +16,7 @@ export function hudOf(run) {
   const pts = String(Math.round(run.score ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: isHotWord(run.pop.word), alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
   return {
-    score: pts, km: `${(run.km ?? 0).toFixed(1)} KM`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
+    score: pts, km: `${(run.km ?? 0).toFixed(1)} KM${run.road ? ` ${run.road}` : ""}`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
     mult: (run.links ?? 0) > 0 ? `×${(run.mult ?? 1).toFixed(1)}` : null, quiet: Math.max(0, Math.min(1, run.quiet ?? 0)), pop,
     pace: run.pace ? { word: run.pace, flat: !!run.paceFlat } : null,
   };
@@ -58,6 +59,18 @@ export function drawRasterHud(ctx, size, run) {
   }
   /* the speed, where the readout was */
   drawPixelText(ctx, s.speed, 10, size.h - 132, { px: 2, colour: H.ink });
+  ctx.restore();
+}
+
+/* THE SIDE ROADS' CARD (sideroads.js cardOf) in the look: a dark panel edged green, or amber once you are taking it; the pay on the right. `r`: its place (cardRect). */
+export function drawRasterCard(ctx, r, card) {
+  box(ctx, r.x, r.y, r.w, r.h, H.dark, card.lit ? H.amber : H.green);
+  const x = r.x + 10;
+  ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+  drawPixelText(ctx, card.lines[0].toUpperCase(), x, r.y + 8, { px: 1.5, colour: card.lit ? H.amber : H.green });
+  drawPixelText(ctx, card.lines[1], x, r.y + 24, { px: 2, colour: H.ink });
+  drawPixelText(ctx, card.lines[2].toUpperCase(), x, r.y + 45, { px: 1.25, colour: H.ink });
+  if (card.pay) drawPixelText(ctx, payText(card.pay), r.x + r.w - 10, r.y + 8, { px: 3, colour: H.amber, align: "right", glow: H.glow });
   ctx.restore();
 }
 

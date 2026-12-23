@@ -28,7 +28,7 @@ import { signalRects, hornRect } from "./signalbuttons.js";
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
-import { enTick, kmOf, endlessZoom, HORN_MAX } from "./endless.js";
+import { enTick, sideCard, kmOf, endlessZoom, HORN_MAX } from "./endless.js";
 import { CHAIN, pointsText, multText, quietLeft, isHotWord } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
@@ -42,12 +42,13 @@ import { drawBeams, nightLayer } from "./beam.js";
 import { withCues, drawHornCues } from "./hornCue.js";
 import { DRAW_M } from "./three/beams.js";
 import { timeOf, BEAM_STRENGTH, HAZE } from "./daynight.js";
-import { drawRasterHud, drawRasterButton, drawRasterPips } from "./nightraster/hud.js";
+import { drawRasterHud, drawRasterButton, drawRasterPips, drawRasterCard } from "./nightraster/hud.js";
 import { drawPixelText, pixelWidth } from "./nightraster/pixelfont.js";
 import { NR, RASTER } from "./nightraster/palette.js";
 import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
 import { skyAt } from "./conditions.js";
-import { heightAt, uOf, CLASSIC } from "./sections.js";
+import { heightAt, uOf, offLoop, sideSigns, CLASSIC } from "./sections.js";
+import { cardRect, payText, payOf } from "./sideroads.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
@@ -61,6 +62,7 @@ const EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const AMBER = "#F2B84B";
 const RACE_Y = 180;   // the rival race's line, px from the top [invented, for Jay: under the ghost's readout (GAP_Y to GAP_Y + 24) and the pace word (164)]
+const GHOST_OFF = 40;   // m off the loop a ghost from another road may be and still be drawn: farther, it is on a side road this lap does not have (sideroads.js), so it is not drawn till it is back; its line goes on
 const GAP_Y = 150;   // the ghost's readout, px from the top [invented, for Jay: clear of the score, the chain's word and the test drive's line, which never shows with a ghost]
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
@@ -106,6 +108,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const time = cond ? cond.time : timeOf(def.seed), strength = BEAM_STRENGTH[time], fog = HAZE[time];   // the drive's own draw of day or night (daynight.js), or the run's conditions' time
   if (hs0.potholes) sc.potholes = hs0.potholes;
   if (hs0.workZones) sc.workZones = hs0.workZones;   // WORK ZONES (sections.js ZONES): the stage draws their closed lane, barrels and signs   // POTHOLES (potholes.js): only a run with the low camera has them, and the stage draws them
+  if (hs0.lay?.sides) sc.sideSigns = sideSigns(hs0.lay);   // THE SIDE ROADS' BIG SIGNS (sideroads.js)
   if (stage) { stage.setScene(sc); stage.setTime(cond ?? time); }
   const fx = cond ? newWeatherFx(cond.weather, def.seed) : null;   // falling snow or rain over the picture (weatherfx.js); none in clear weather or fog
   /* WEATHER THAT CHANGES DURING THE RUN (conditions.js skyPlan, endless.js skyTick): each weather's own flakes or drops, made the first time it comes, faded across a change; the haze moves from the one to the other; the
@@ -217,7 +220,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (hs.me.body) all = withRigDrawn(all, hs.me, owed, hs.world.course);   // slice 34: the rig's tractor and trailer (rigdraw.js)
     const p = driverPose(carriedPlayer(me, owed), world.course);
     /* THE GHOST (runghost.js): where the best run was at this moment of its own run, as a see-through copy of the car, fading as it overlaps the player's own; gone once the run has ended. Never in the world. */
-    const gAt0 = best && ghostShown && !hs.end ? ghostAt(best, t - hs.t0) : null, mineA = gAt0 ? all.find((a) => a.player) : null;
+    const gRaw = best && ghostShown && !hs.end ? ghostAt(best, t - hs.t0) : null, gAt0 = gRaw && hs.sections && (best.road ?? null) !== (hs.lay?.seed ?? null) && offLoop(gRaw.x, gRaw.y) > GHOST_OFF ? null : gRaw, mineA = gAt0 ? all.find((a) => a.player) : null;
     /* A GHOST FROM ANOTHER ROAD (sections.js layoutOf: a different road every run): its path is where it drove, set on this road's own height there, so it neither floats nor sinks where this road's hills differ */
     const gAt = gAt0 && hs.sections && (best.road ?? null) !== (hs.lay?.seed ?? null) ? { ...gAt0, z: heightAt(uOf(gAt0.x, gAt0.y), hs.lay ?? CLASSIC) } : gAt0;
     const ghostA = gAt ? { id: "best-ghost", kind: "car", x: gAt.x, y: gAt.y, z: gAt.z, heading: gAt.heading, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(mineA?.length ? { length: mineA.length, width: mineA.width } : {}), runGhost: { alpha: ghostAlpha(Math.hypot(gAt.x - p.x, gAt.y - p.y)) } } : null;
@@ -320,12 +323,13 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     /* ENDLESS draws its SCORE here, on the canvas (slice 31): points with a thousands separator, the km beneath it, smaller; the wave on the right; and on the left, with a chain live, the multiplier with a thin bar that drains over the
        quiet stretch, and the word of the last link for a second. Nothing is React state. Without a chain nothing is drawn at the left. */
+    const roadPay = endless && payOf(hs.sec, hs.lay) !== 1 ? payText(payOf(hs.sec, hs.lay)) : null;   // on a side road, what it pays, beside the km
     if (endless && nrOn) {
       const ch = hs.chain ?? { links: 0, mult: 1 };
-      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, popS: CHAIN.POP_S });
+      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, popS: CHAIN.POP_S });
       ctx.textAlign = "center"; ctx.textBaseline = "top";
     } else if (endless) {
-      const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km`, ch = hs.chain ?? { links: 0, mult: 1 };
+      const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km${roadPay ? ` · ROAD ${roadPay}` : ""}`, ch = hs.chain ?? { links: 0, mult: 1 };
       ctx.font = `700 18px ${FONT}`;
       const bw = Math.min(size.w - 32, ctx.measureText(pts).width + 32), left = (size.w - bw) / 2;   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
       ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect((size.w - bw) / 2, 78, bw, 34, 17); ctx.fill();
@@ -366,6 +370,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
     if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t);
+    /* THE SIDE ROADS' CARD (sideroads.js): not over a challenger's banner, which stands in the same place for three seconds. */
+    const sCard = endless && watchAt == null && !hs.race?.show ? sideCard(hs) : null;
+    if (sCard) { const r = cardRect(size); if (nrOn) drawRasterCard(ctx, r, sCard); else drawSideCard(ctx, r, sCard); }
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
     if (!nrOn) drawReadout(ctx, endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`, 8, size.h - 96 - 36, { maxW: size.w - 80 });
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
@@ -489,6 +496,19 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   };
   handle = schedule(tick);
   return stop;
+}
+
+/* THE SIDE ROADS' CARD as a green highway sign, its edge amber once you are taking the exit; the pay large on the right. */
+function drawSideCard(ctx, r, card) {
+  ctx.fillStyle = "rgba(8,92,52,0.92)"; ctx.strokeStyle = card.lit ? AMBER : "#ffffff"; ctx.lineWidth = card.lit ? 3 : 2;
+  ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 9); ctx.fill(); ctx.stroke();
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.font = `700 12px ${FONT}`; ctx.fillStyle = card.lit ? AMBER : "rgba(255,255,255,0.85)"; ctx.fillText(card.lines[0], r.x + 14, r.y + 14, r.w - 28);
+  const pw = card.pay ? 74 : 0;   // the pay's room at the right
+  ctx.font = `800 19px ${FONT}`; ctx.fillStyle = "#ffffff"; ctx.fillText(card.lines[1], r.x + 14, r.y + 32, r.w - 28 - pw);
+  ctx.font = `600 12px ${FONT}`; ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillText(card.lines[2], r.x + 14, r.y + 51, r.w - 28);
+  if (card.pay) { ctx.font = `800 26px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = AMBER; ctx.fillText(payText(card.pay), r.x + r.w - 14, r.y + 25, pw); }
+  ctx.textBaseline = "top";
 }
 
 /* THE RIVAL RACE ON SCREEN (race.js): `rs` the race state, `view` raceView's answer (null when no race is on), `t` the world clock. The moment a challenger comes past and the result are a

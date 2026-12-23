@@ -104,6 +104,7 @@ export function oncoming(layout, mine, theirs) {
    with y down is a right turn. */
 export function intentOf(layout, from, to) {
   if (from === to) return "straight";
+  if (layout.legs[to].fork && !layout.legs[from].fork) return "right";   // A FORK (map/format.js road `fork`): a road that leaves beside the carriageway almost straight on, as a highway exit does, is the turn to the right by name, not by its angle
   const turn = norm(layout.legs[to].bearing - (layout.legs[from].bearing + 180));
   return Math.abs(turn) < STRAIGHT_TOL ? "straight" : turn > 0 ? "right" : "left";
 }
@@ -372,7 +373,7 @@ export function graphOf(loaded, { lane = 3.6, control = null, conflicts: withCon
              drove the whole map at one limit. It rides on the leg
              because the leg is what a car knows it is on. */
           speed: (r.speed ?? 50) / 3.6,
-          inLane, outLane, oneWay: !!r.oneWay,
+          inLane, outLane, oneWay: !!r.oneWay, ...(r.fork && l.end === "start" ? { fork: true } : {}),
           /* The road's shoulder patches, paved road outside its lanes either side (map/shoulder.js); none on most roads. */
           ...(r.shoulder ? { shoulder: r.shoulder } : {}),
           /* Arc positions on the two lanes: where the approach begins

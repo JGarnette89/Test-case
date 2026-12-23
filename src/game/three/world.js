@@ -202,6 +202,22 @@ function zoneRoadAt(byId, table, u) {
   return null;
 }
 
+/* THE SIDE ROADS' BIG SIGNS (game/sideroads.js bigSigns): each a green board on a post at the road's right edge, held out over the lane that leaves, facing the
+   traffic, lit by nothing but itself so it reads at night. Answers how many. */
+export const BOARD_W = 9, BOARD_H = 4.5, BOARD_UP = 5.6, POST_OUT = 1.6;   // m [invented, for the look: over a truck's 4 m, and wide enough to read from about 80 m on a phone]
+function bigSignsDrawn(list, mat, add) {
+  for (const q of list) {
+    const c = Math.cos(q.h), s = Math.sin(q.h), at = (r) => ({ x: q.x - s * r, y: q.y + c * r }), P = at(POST_OUT), top = BOARD_UP + BOARD_H;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, top, 10), mat.pole); post.position.set(P.x, q.z + top / 2, P.y); post.castShadow = true; add(post);
+    const B = at(POST_OUT - BOARD_W / 2), t = TX.bigSign(q.lines, q.pay);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_H), t ? new THREE.MeshBasicMaterial({ map: t }) : std({ color: 0x0b6b3a }));
+    const back = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W, BOARD_H, 0.15), mat.pole);
+    for (const [m, d] of [[face, 0.36], [back, 0.25]]) { m.position.set(B.x - c * d, q.z + BOARD_UP + BOARD_H / 2, B.y - s * d); m.rotation.y = Math.atan2(-c, -s); add(m); }
+    face.userData = { kind: "big-sign", text: q.lines.join(" "), d: q.d }; back.userData = { kind: "big-sign-back" };
+  }
+  return list.length;
+}
+
 export function buildWorld(sc, opts = {}) {
   const group = new THREE.Group(), world = { group, roads: [], junctions: [], heads: [], sigLines: [], sidewalks: [], props: [], trees: [], signs: [], stats: {} };
   const texAsphalt = TX.asphalt(), texConcrete = TX.concrete(), texGrass = TX.grass();
@@ -411,6 +427,7 @@ export function buildWorld(sc, opts = {}) {
   /* ---- the world around the road (slice 18): the road ends gone on, the frontage, the corners; drawing only, seeded by the map ---- */
   world.potholes = potholesOf(sc.potholes ?? [], add);
   world.workZones = zonesDrawn(sc.workZones ?? [], roads, mat, add, S_ASPH);
+  world.bigSigns = bigSignsDrawn(sc.sideSigns ?? [], mat, add);
   world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null }, opts);
   add(world.surroundings.group);
 

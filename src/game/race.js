@@ -119,6 +119,12 @@ export function raceTick(rs, world, { wave, vMe, meDist, car, narrow = false, te
   return { world: changed ? { ...world, actors } : world, rs: { n, next, now, log, show }, result };
 }
 
+/* THE PLAYER TOOK ANOTHER ROAD (sideroads.js): the challenger stays on the highway, so the race is off, neither won nor lost, and the next is due a wave later. */
+export function raceOff(rs, world, wave) {
+  if (!rs?.now) return { rs, world };
+  return { rs: { ...rs, now: null, next: wave + 1, show: rs.show?.kind === "appear" ? null : rs.show }, world: { ...world, actors: world.actors.map((a) => (a.id === rs.now.id && a.race ? { ...a, race: { ...a.race, done: true } } : a)) } };
+}
+
 /* What the screen shows of the race on: { name, gap (m, + they are ahead), left (m the player has to go) } or null. */
 export function raceView(rs, world, meDist, cfg = RACE) {
   const now = rs?.now;

@@ -1,0 +1,197 @@
+/* =====================================================================
+   SIDE ROADS (src/game/sideroads.js, src/game/sections.js draftSides, src/game/endless.js `sides`; Jay, 9 December 2026: "This will allow the driver to choose their path and take a more difficult stretch of road for
+   greater rewards"; 23 December: "Choose your road"). Expectations are restated here, not read from the modules' constants. Every negative assertion has its case-arose line directly above it.
+
+     1. THE LAPS: every seed draws a lap of its own with two side roads, one of each kind, one on each straight; it loads with nothing dropped, capped or crossing; the first is reached early; the same seed is the same road.
+     2. BY LANE: at a fork the exit lane goes on to the side road and nowhere else, every other lane goes straight on, and no two paths there conflict.
+     3. AT SPEED: a car in the exit lane drives on to the side road, along it and back on to the loop at 120 and 160 km/h, where the old exit ramp throws the same car off the road.
+     4. THE RUN GOES ON: the wave goes up by one on to the side road and by one off it; a metre there scores its pay; the traffic is that road's own; the chain and the distance carry on.
+     5. THE TRAFFIC: through busy forks and joins no traffic car crashes near one, and the side road has traffic on it.
+     6. THE CARD: it comes at least 15 s before the fork at 130 km/h, says the road, the pay and the lane, never covers a button, the throttle, the score or the lines under it, held either way.
+     7. THE RACE is called off, neither won nor lost, when the player leaves; a ghost from another road is not drawn off this one.
+     8. WITHOUT `sides` nothing is different; the game asks for them on every Endless run; the big signs are built.
+   Usage: node tools/verify-sideroads.mjs [sections, e.g. 2 3]
+   ===================================================================== */
+// check-input: ../src/game/HighwayRun.js
+// check-input: ../src/game/Game.jsx
+import { readFileSync } from "node:fs";
+import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, LAP } from "../src/game/sections.js";
+import { cardOf, cardRect } from "../src/game/sideroads.js";
+import { newEndless, enTick, endlessMap, sideCard } from "../src/game/endless.js";
+import { raceOff, newRaceState } from "../src/game/race.js";
+import { loadMap } from "../src/map/load.js";
+import { graphOf } from "../src/sim/graph.js";
+import { DT } from "../src/sim/crossing.js";
+import { CARS, DEFAULT_CAR } from "../src/game/cars.js";
+import { signalRects, hornRect } from "../src/game/signalbuttons.js";
+import { lookRects, lookToggleRect, warnRect } from "../src/game/glance.js";
+import { pauseRect } from "../src/game/pause.js";
+import { swimmer } from "./lib/endless-drive.mjs";
+import { buildWorld } from "../src/game/three/world.js";
+
+let failed = 0;
+const check = (ok, msg) => { console.log(`${ok ? " ok " : "FAIL"} ${msg}`); if (!ok) failed++; };
+const want = process.argv.slice(2).filter((a) => /^\d+$/.test(a)).map(Number);
+const on = (n) => want.length === 0 || want.includes(n);
+
+const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);   // [instrument]
+const PAY = { ridge: 2, trucks: 1.5 }, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay, LANES = { ridge: 2, trucks: 3 };   // [restated: sideroads.js KINDS, DRIVERS]
+const START = 1300, EARLY = 1700;   // m: where a run starts, and the farthest on its first fork may be, under a minute at 110 km/h [restated: sections.js START_AT; invented]
+const isSideRoad = (id) => /^lanes-1\d\d-/.test(String(id));
+const roadUnder = (w, a) => { const L = w.course.at[a.k ?? 0]?.layout, p = L?.paths?.[a.route]; return p ? String(L.legs[a.s > p.clearAt ? p.to : p.from]?.road) : ""; };
+const forkOf = (C, road) => { for (let k = 0; k < C.at.length; k++) for (const [route, p] of Object.entries(C.at[k].layout?.paths ?? {})) if (String(C.at[k].layout.legs[p.to]?.road) === road) return { k, route, p, L: C.at[k].layout }; return null; };
+const alone = (es) => ({ ...es, world: { ...es.world, target: 0, actors: es.world.actors.filter((a) => a.player) } });
+
+if (on(1)) {
+  console.log("1. THE LAPS");
+  const lays = SEEDS.map((s) => layoutOf(s, { sides: true }));
+  console.log(`     case arose: ${lays.length} seeds drawn`);
+  check(lays.every((l) => l !== CLASSIC && l.sides?.length === 2), "every seed draws a lap of its own, with two side roads");
+  check(lays.every((l) => new Set(l.sides.map((s) => s.kind)).size === 2 && l.sides[0].join < 7000 && l.sides[1].fork > 7000), "one of each kind, one on each straight");
+  check(new Set(lays.map((l) => l.sides[0].kind)).size === 2, "either kind comes first");
+  const first = lays.map((l) => l.sides[0].fork - START);
+  check(Math.max(...first) <= EARLY, `the first fork is ${Math.min(...first)} to ${Math.max(...first)} m from the start`);
+  check(new Set(lays.map((l) => JSON.stringify(l.sides.map((s) => s.ys)))).size >= 35, "and they swing differently from seed to seed");
+  let bad = [], steep = 0, n = 0;
+  for (const s of SEEDS.slice(0, 10)) {
+    const L = loadMap(endlessMap(0.1, { sections: true, lay: layoutOf(s, { sides: true }) }));
+    for (const w of L.warnings) if (!/snapped-join/.test(w.code)) bad.push(`${s}: ${w.message ?? w.code}`);
+    for (const r of L.roads.filter((q) => isSideRoad(q.id))) for (let i = 1; i < r.pts.length; i++) { n++; if (Math.abs(r.pts[i].z - r.pts[i - 1].z) / Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y) > 0.09) steep++; }
+  }
+  console.log(`     case arose: ${n} steps of side road on 10 laps`);
+  check(bad.length === 0, `each lap loads with nothing capped, dropped, slowed or crossing${bad.length ? `: ${bad.slice(0, 3).join("; ")}` : ""}`);
+  check(steep === 0, `no side road is steeper than 9% (${steep} steps)`);
+  check(JSON.stringify(layoutOf(7, { sides: true })) === JSON.stringify(layoutOf(7, { sides: true })) && layoutOf(7, { sides: true }).seed !== layoutOf(7).seed, "a lap with side roads is another road from the same seed, by name too (a ghost from before is not taken for one on it)");
+}
+
+if (on(2)) {
+  console.log("2. BY LANE");
+  let forks = 0, wrong = 0, conflicts = 0, straight = 0;
+  for (const s of SEEDS.slice(0, 8)) {
+    const g = graphOf(loadMap(endlessMap(0.1, { sections: true, lay: layoutOf(s, { sides: true }) })));
+    for (const i of [0, 1]) {
+      const f = forkOf(g, `lanes-10${i}-0`);
+      if (!f) { wrong++; continue; }
+      forks++;
+      conflicts += Object.keys(f.L.conflicts).length;
+      for (const p of Object.values(f.L.paths)) { const from = f.L.legs[p.from], side = isSideRoad(f.L.legs[p.to].road), last = from.lane === from.lanes - 1; if (side !== last) wrong++; if (!side) straight++; }
+    }
+  }
+  console.log(`     case arose: ${forks} forks, ${straight} paths straight on`);
+  check(forks === 16 && wrong === 0, "at every fork the right lane goes to the side road and nowhere else, and every other lane goes on");
+  check(conflicts === 0, `no two paths at a fork conflict (${conflicts})`);
+}
+
+/* a drive from the exit lane, alone on the road, at a steady speed */
+function drive(seed, i, kmh) {
+  const es0 = alone(newEndless(seed, { sections: true, vary: true, sides: true, pace: true, car: DEFAULT_CAR })), f = forkOf(es0.world.course, `lanes-10${i}-0`);
+  let es = { ...es0, me: { ...es0.me, k: f.k, route: f.route, s: f.p.stopAt - 100, off: 0, v: kmh / 3.6, psi: 0 } };
+  const pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: kmh / 3.6 }, aimOfTop: 1, follow: false }), log = { kind: es0.lay.sides[i].kind, drivers: es0.lay.sides[i].drivers, skill: [], jump: 0, on: null, off: null, pays: [], world: null };
+  es = enTick(es, { steer: 0, slider: 0 });
+  let wave = es.wave, side = false;
+  for (let t = 0; t < 230 && !es.end && !log.off; t += DT) {
+    const was = es;
+    es = alone(enTick(es, pol(es)));
+    const now = es.sec >= 100;
+    if (now) log.skill.push(es.world.skill);
+    log.jump = Math.max(log.jump, Math.abs(es.world.skill - was.world.skill));
+    if (now && !side) { log.on = { wave: es.wave - wave, dist: es.dist }; wave = es.wave; log.world = null; }
+    if (!now && side) log.off = { wave: es.wave - wave, dist: es.dist };
+    if (es.paceNow?.factor > 0) (now ? log.pays : (log.plain ??= [])).push((es.score - was.score) / ((es.dist - was.dist) * es.paceNow.factor * es.chain.mult));
+    side = now;
+  }
+  return { ...log, end: es.end?.why ?? null, es };
+}
+if (on(3) || on(4)) {
+  console.log("3. AT SPEED, and 4. THE RUN GOES ON");
+  const runs = [];
+  for (const [seed, i] of [[1, 0], [2, 0], [6, 1]]) for (const kmh of [120, 160]) runs.push({ seed, i, kmh, ...drive(seed, i, kmh) });
+  for (const r of runs) console.log(`     seed ${r.seed}, ${r.kind} at ${r.kmh} km/h: on at ${r.on?.dist.toFixed(0)} m, off at ${r.off?.dist.toFixed(0)} m${r.end ? `, ended: ${r.end}` : ""}`);
+  check(new Set(runs.map((r) => r.kind)).size === 2 && runs.every((r) => r.on && r.off && !r.end), "every car in the exit lane drives the side road and comes back on to the loop");
+  /* the old exit, on the classic lap */
+  const e0 = alone(newEndless(1, { sections: true, car: DEFAULT_CAR })), f = forkOf(e0.world.course, "off-0");
+  let e = { ...e0, me: { ...e0.me, k: f.k, route: f.route, s: f.p.stopAt - 60, off: 0, v: 120 / 3.6, psi: 0, signal: "right" } };
+  for (let t = 0; t < 15 && !e.end; t += DT) e = enTick(e, { steer: 0, slider: 0.3, signal: "right" });
+  check(e.end?.why === "road", `the old exit at 120 km/h ends the run (${e.end?.why ?? "it does not"})`);
+  check(runs.every((r) => r.on.wave === 1 && r.off.wave === 1), "the wave goes up by one on to the side road and by one off it");
+  console.log(`     case arose: drivers ${[...new Set(runs.map((r) => r.drivers))].join(" and ")}`);
+  check(new Set(runs.map((r) => r.drivers)).size === 2 && runs.every((r) => r.skill[r.skill.length - 1] === DRIVERS[r.drivers].skill) && runs.every((r) => r.jump <= 0.05 + 1e-9), "each road has its drivers' skill, and the dial gets there in steps of 0.05 or less, so no car in view twitches");
+  const bad = runs.filter((r) => !r.pays.length || r.pays.some((p) => Math.abs(p - payFor(r)) > 1e-6) || !r.plain?.length || r.plain.some((p) => Math.abs(p - 1) > 1e-6));
+  check(bad.length === 0, `a metre scores its road's and its drivers' pay there (${runs.filter((r) => r.kmh === 120).map((r) => `${r.kind}, ${r.drivers} drivers ×${r.pays[0]?.toFixed(2)}`).join(", ")}) and 1 on the loop`);
+}
+
+if (on(5)) {
+  console.log("5. THE TRAFFIC");
+  let near = [], seenOn = {}, trucks = {}, ticks = 0, leaving = 0;
+  for (const [seed, i] of [[1, 0], [2, 0], [4, 0], [6, 1]]) {
+    let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR });
+    const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), seen = new Set();
+    es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: 20, off: 0, v: 28, psi: 0 } };
+    const pol = swimmer();
+    for (let t = 0; t < 45 && !es.end; t += DT) {
+      es = enTick(es, pol(es)); ticks++;
+      for (const c of es.world.crashes ?? []) { const id = `${c.a}|${c.b}`; if (seen.has(id) || /player/.test(id)) continue; seen.add(id); const a = es.world.actors.find((x) => x.id === c.a); near.push(`seed ${seed} ${t.toFixed(0)} s on ${a ? roadUnder(es.world, a) : "?"}`); }
+      if (es.sec >= 100 && Math.round(t * 20) % 20 === 0) { const xs = es.world.actors.filter((a) => !a.player && isSideRoad(roadUnder(es.world, a))); (seenOn[kind] ??= []).push(xs.length); (trucks[kind] ??= []).push(xs.filter((a) => a.kind === "truck").length / Math.max(1, xs.length)); }
+      if (t < 10) leaving = Math.max(leaving, es.world.actors.filter((a) => !a.player && isSideRoad(roadUnder(es.world, a))).length);
+    }
+  }
+  const mean = (v) => (v?.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
+  console.log(`     case arose: ${ticks} ticks through four forks at wave 6`);
+  check(near.length === 0, `no traffic car crashes${near.length ? `: ${near.join("; ")}` : ""}`);
+  check(mean(seenOn.ridge) >= 12 && mean(seenOn.trucks) >= 20, `both roads are busy (${mean(seenOn.ridge).toFixed(0)} cars on the ridge, ${mean(seenOn.trucks).toFixed(0)} on the truck route)`);
+  check(mean(trucks.trucks) > 2 * mean(trucks.ridge) && mean(trucks.trucks) > 0.25, `the truck route has the trucks (${(100 * mean(trucks.trucks)).toFixed(0)}% against ${(100 * mean(trucks.ridge)).toFixed(0)}%)`);
+}
+
+if (on(6)) {
+  console.log("6. THE CARD");
+  const lay = layoutOf(1, { sides: true }), at = (d, o = {}) => cardOf({ lay, sec: 0, u: lay.sides[0].fork - d, lap: LAP, ...o });
+  check(at(15 * 130 / 3.6) && !at(1500) && !at(-100), "it shows 15 s before the fork at 130 km/h, and neither far before it nor after");
+  const c = at(500);
+  check(c.pay === payFor(lay.sides[0]) && /RIDGE|TRUCK/.test(c.lines[1]) && /right lane, 500 m/i.test(c.lines[0]) && c.lines[2].includes(`${lay.sides[0].drivers} drivers`) && at(500, { inLane: true }).lit, `it says ${c.lines.join(" / ")} / ×${c.pay}, and lights once you are in the lane`);
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  let over = [], n = 0;
+  for (const [a, b] of [[360, 640], [360, 780], [412, 915], [430, 932], [768, 1024], [850, 295]]) for (const size of a > b ? [{ w: a, h: b }] : [{ w: a, h: b }, { w: b, h: a }]) {
+    const r = cardRect(size), mid = size.w / 2;
+    const things = { signals: signalRects(size), horn: hornRect(size), looks: lookRects(size), toggle: lookToggleRect(), pause: pauseRect(size), warn: warnRect(size, 0), slider: { x: size.w - 64, y: 84, w: 64, h: size.h - 84 }, score: { x: mid - 75, y: 74, w: 150, h: 44 }, lines: { x: mid - 115, y: 118, w: 230, h: 90 } };   // the score's panel and the ghost's, pace's and rival's lines under it, to 206 px [restated: HighwayRun.js GAP_Y, RACE_Y]
+    for (const [name, q] of Object.entries(things).flatMap(([k2, v]) => (Array.isArray(v) ? v.map((x) => [k2, x]) : [[k2, v]]))) { n++; if (hit(r, q)) over.push(`${name} at ${size.w} by ${size.h}`); }
+    if (r.x < 0 || r.x + r.w > size.w || r.y + r.h > size.h) over.push(`the screen's edge at ${size.w} by ${size.h}`);
+  }
+  console.log(`     case arose: ${n} places compared`);
+  check(over.length === 0, `it covers no button or readout${over.length ? `: ${over.join("; ")}` : ""}`);
+  const es = newEndless(1, { sections: true, vary: true, sides: true, car: DEFAULT_CAR }), f = forkOf(es.world.course, "lanes-100-0");
+  const here = { ...es, me: { ...es.me, k: f.k, route: f.route, s: f.p.stopAt - 200, off: 0 } }, left = Object.entries(f.L.paths).find(([, p]) => f.L.legs[p.from].lane === 0)[0];
+  check(sideCard(here)?.lit === true && sideCard({ ...here, me: { ...here.me, route: left } })?.lit === false, "in a run, it knows the exit lane from the others");
+}
+
+if (on(7)) {
+  console.log("7. THE RACE AND THE GHOST");
+  const world = { actors: [{ id: 5, race: { name: "Victor" } }, { id: 6 }] }, rs = { ...newRaceState(), now: { id: 5, name: "Victor", phase: "on" }, show: { kind: "appear", name: "Victor", t: 0 } }, off = raceOff(rs, world, 4);
+  check(off.rs.now === null && off.rs.next === 5 && off.rs.log.length === 0 && off.rs.show === null && off.world.actors[0].race.done, "a race on is called off with no result, and the next is a wave later");
+  const es = newEndless(1, { sections: true, vary: true, sides: true, race: true, car: DEFAULT_CAR }), f = forkOf(es.world.course, "lanes-100-0");
+  let e = { ...alone(es), me: { ...es.me, k: f.k, route: f.route, s: f.p.stopAt - 20, off: 0, v: 33, psi: 0 } }, was = null;
+  const ahead = Object.entries(f.L.paths).find(([, p]) => f.L.legs[p.from].lane === 0);   // the challenger, in the far lane 60 m behind, going straight on
+  const rival = { ...es.world.actors.find((a) => !a.player && a.kind !== "truck"), k: f.k, route: ahead[0], s: f.p.stopAt - 80, v: 30, race: { name: "Victor", top: 40 }, hot: { v: 30, made: 0 } };
+  e = { ...e, race: { ...e.race, now: { id: rival.id, name: "Victor", phase: "on", at: 0, me0: 0, them: 0 } }, world: { ...e.world, actors: [...e.world.actors, rival] } };
+  for (let t = 0; t < 4 && e.sec < 100 && !e.end; t += DT) { was = e; e = enTick(e, { steer: 0, slider: 0.3 }); }
+  console.log(`     case arose: the player drove on to section ${e.sec} with a race ${was?.race?.now ? "on" : "off"}`);
+  check(e.sec === 100 && was?.race?.now && e.race.now === null && e.race.log.length === 0 && (e.score - was.score) < 100, "in a run too: no win is paid for leaving");
+  const m = sectionsLoop(layoutOf(1, { sides: true })), mid = (id) => { const p = m.roads.find((r) => r.id === id).points; return p[Math.floor(p.length / 2)]; };
+  check(offLoop(mid("lanes-100-2").x, mid("lanes-100-2").y) > 100 && offLoop(mid("lanes-0-1").x, mid("lanes-0-1").y) < 10, "a place on a side road is far off the loop, a place on the loop is not");
+  check(/offLoop\(gRaw\.x, gRaw\.y\) > GHOST_OFF \? null/.test(readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8")), "and a ghost from another road is not drawn there");
+}
+
+if (on(8)) {
+  console.log("8. WITHOUT `sides`, THE GAME, THE SIGNS");
+  const plain = newEndless(3, { car: DEFAULT_CAR, sections: true, vary: true });
+  check(plain.lay === layoutOf(3) && !plain.lay.sides && plain.lay.interchanges.length === 1 && sideCard(plain) === null && sideSigns(plain.lay).length === 0, "a run that does not ask for them is on the lap it was");
+  const game = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), calls = game.match(/newEndless\(endSeed, \{[^}]*\}\)/g) ?? [];
+  console.log(`     case arose: ${calls.length} Endless starts in the game`);
+  check(calls.length === 3 && calls.every((c) => /sides: true/.test(c)), "every Endless start in the game asks for side roads");
+  const lay = layoutOf(2, { sides: true }), signs = sideSigns(lay), L = loadMap(sectionsLoop(lay)), near = L.roads.filter((r) => /^lanes-0-/.test(r.id));
+  const w = buildWorld({ roads: near.map((road) => ({ road })), junctions: [], sideSigns: signs });
+  let boards = 0, clear = Infinity; w.group.traverse((o) => { if (o.userData?.kind === "big-sign") { boards++; clear = Math.min(clear, o.position.y - 2.25); } });
+  check(signs.length === 6 && boards === 6 && w.bigSigns === 6, `three big signs for each side road (${boards} built)`);
+}
+
+console.log(failed ? `\n${failed} FAILED` : "\nall passed");
+process.exit(failed ? 1 : 0);
