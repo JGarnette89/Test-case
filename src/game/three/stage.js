@@ -11,9 +11,10 @@
 import * as THREE from "three";
 import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.js";
 import { buildWorld, setLights } from "./world.js";
-import { newActors, updateActors } from "./actors.js";
+import { newActors, updateActors, useFleet } from "./actors.js";
 import { buildLamps } from "./lamps.js";
-import { newBeams, updateBeams, DRAW_M } from "./beams.js";
+import { newBeams, updateBeams, packBeams, DRAW_M } from "./beams.js";
+import { newScenery } from "./scenery.js";
 import { newRaster } from "../nightraster/post.js";
 import { newDashcam } from "./dashpost.js";
 import { newCockpit } from "./cockpit.js";
@@ -55,14 +56,21 @@ function wetRoad(A, wet) {
   A.color.copy(A.userData.dry.color).lerp(WET_C, wet); A.roughness = A.userData.dry.roughness + (WET_ROAD.roughness - A.userData.dry.roughness) * wet;
 }
 
-export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) {   // `renderer`: a stand-in for a check in Node, which has no GPU (slice 30); the game never passes one
+/* The points in the scene (the road's reflectors, the land's lights, the far cars' stand-ins), found once and again after the world is dressed. */
+const pointsIn = (scene) => { const out = []; scene.traverse((o) => { if (o.isPoints) out.push(o); }); return out; };
+
+export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = true } = {}) {   // `renderer`: a stand-in for a check in Node, which has no GPU (slice 30); the game never passes one
   let renderer;
-  try { renderer = given ?? new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" }); } catch { return null; }
+  try { renderer = given ?? new THREE.WebGLRenderer({ canvas, antialias: smooth, alpha: false, powerPreference: "high-performance" }); } catch { return null; }
   renderer.setPixelRatio(Math.min(dpr, (typeof window !== "undefined" && window.devicePixelRatio) || 1));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  /* PHONE SPEED (Jay, 23 December 2026: "Start 1"): the traffic drawn by the fleet (fleet.js), the beams packed into one mesh (beams.js packBeams), and only the scenery near the camera handed to three
+     (scenery.js). The picture is the same; only the work is less. With a real WebGL2 renderer alone: a check's stand-in has no `capabilities` and sees the stage's own meshes, as before. */
+  const lean = !!renderer.capabilities?.isWebGL2;
+  let scenery = null, points = null;
   const L0 = LOOKS.day;
   renderer.toneMappingExposure = L0.exposure;
   const scene = new THREE.Scene();
@@ -114,6 +122,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
         world.group.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.emissiveMap) { m.userData.emi0 ??= m.emissiveIntensity; m.emissiveIntensity = L.windows ? m.userData.emi0 : 0; } });
         if (time !== "day" && !lamps && scn) { lamps = buildLamps(scn); world.group.add(lamps); }
         if (lamps) lamps.visible = time !== "day";
+        scenery?.settle(lamps);
       }
     },
     setScene(sc) {
@@ -123,7 +132,10 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       if (beams) scene.remove(beams.group);
       world = buildWorld(sc);
       scene.add(world.group);
+      actors?.fleet?.dispose(); scenery = null; points = null;
+      if (lean) scenery = newScenery(world);
       actors = newActors(scene); actors.time = time;
+      if (lean) useFleet(actors);
       beams = newBeams(scene);
     },
     /* WEATHER THAT CHANGES DURING A RUN (game/conditions.js skyAt; Jay, 20 December): part way through a change, `k` = { from, to, f }, the sky's grey, the sun's dimming and the wet road are mixed f of the way
@@ -149,7 +161,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       const nr = !!(low && low.raster), dc = !!(low && low.dash && !nr);
       if (dc && !dash) dash = newDashcam(renderer);
       if (nr && !raster) { raster = newRaster(renderer); trails = newTrails(scene); far = newFarCars(scene); }
-      if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key); dressed = world; }   // dressed again for another time of day
+      if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key); dressed = world; points = null; }   // dressed again for another time of day
       if (trails) trails.mesh.visible = far.points.visible = nr && raster.ok;
       if (low) {
         lowCamera ??= newLowCamera();
@@ -166,16 +178,20 @@ export function createStage(canvas, { dpr = 2, renderer: given = null } = {}) { 
       sun.target.updateMatrixWorld();
       /* SLICE 35: the cues turn with the camera (its right, in three's frame) and the lamps read the time of day */
       const e = (low ? lowCamera : camera).matrixWorld.elements;
+      const eyes = [low ? lowCamera : camera, ...(p.eyes ?? [])];   // `p.eyes`: any other camera this frame's scene will be drawn through (a mirror), so what only it sees is there too
+      scenery?.show(low ? eyes : null, sun.target.position);
+      actors.fleet?.begin(eyes, c.x, c.z ?? 0, c.y, SHADOW_REACH / Math.max(0.2, sunAt.y) + 10);
       actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.groundAt : null;
-      updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t);   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
+      updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
-      if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null); else updateBeams(beams, null, [], 0, p.cam);
+      if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength, p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);
+      if (lean) packBeams(beams);
       setLights(world, p.t, p.lights);
-      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, time: key }); }
+      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: low.fogFar, time: key, points: lean ? points ??= pointsIn(scene) : null }); }
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
     },
-    dispose() { cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }

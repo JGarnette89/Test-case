@@ -92,7 +92,12 @@ export function newRaster(renderer) {
   quad.frustumCulled = false;
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   scene.add(quad);
-  let rt = null, sky = null, key = "", ok = true;
+  /* THE PASS AT ITS OWN SIZE (phone speed): the pass answers one colour for each pixel of the small picture, so it is drawn into a target of that size (`small`) and then blown up by a shader that only looks each
+     pixel up; before, the whole sum ran for every pixel of the phone's screen, many times over for the same answer. The same `p` as the pass's own, so the blocks fall where they did. */
+  const upU = { tSmall: { value: null }, res: U.res }, up = new THREE.ShaderMaterial({ uniforms: upU, vertexShader: VERT, depthTest: false, depthWrite: false, toneMapped: false, fragmentShader: "uniform sampler2D tSmall; uniform vec2 res; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tSmall, (floor(vUv * res) + 0.5) / res).rgb, 1.0); }" });
+  const upQuad = new THREE.Mesh(quad.geometry, up), upScene = new THREE.Scene();
+  upQuad.frustumCulled = false; upScene.add(upQuad);
+  let rt = null, small = null, sky = null, key = "", ok = true;
   const ahead = new THREE.Vector3(), dir = new THREE.Vector3();
   /* A device that cannot compile the pass says so here, once (three r160 calls it in place of logging) [instrument]. */
   const before = renderer.debug?.onShaderError ?? null;
@@ -102,9 +107,11 @@ export function newRaster(renderer) {
     const { nw, nh } = internalSize(w, h, renderer.getPixelRatio?.() ?? 1), sw = skyWidth(nw, nh, fov), sh = Math.max(8, Math.round(nh * RASTER.skyShare)), k = `${nw}x${nh}x${sw}x${sh}x${time}`;
     if (k === key) return;
     key = k;
-    rt?.dispose(); sky?.dispose();
+    rt?.dispose(); small?.dispose(); sky?.dispose();
     const depthTexture = new THREE.DepthTexture(nw, nh);
     rt = new THREE.WebGLRenderTarget(nw, nh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, depthTexture, generateMipmaps: false });
+    small = new THREE.WebGLRenderTarget(nw, nh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+    upU.tSmall.value = small.texture;
     sky = null;
     if (typeof document !== "undefined") {
       const c = Object.assign(document.createElement("canvas"), { width: sw, height: sh });
@@ -122,16 +129,17 @@ export function newRaster(renderer) {
   return {
     get ok() { return ok; },
     /* One frame: `scene` through the perspective `camera` into the small target, then the pass to the screen. `heading` in degrees, the sim's (the backdrop slides with it); `fogNear`, `fogFar` the haze's depths; `time` day, dusk or night. */
-    render(scene0, camera, { w, h, heading, fogNear, fogFar, time = "night" }) {
+    render(scene0, camera, { w, h, heading, fogNear, fogFar, time = "night", points = null }) {
       fit(w, h, camera.fov, time);
       /* three multiplies a point's size by the screen's pixel ratio even into a target, so a point meant as `rasterPx` px of the small picture is divided back here [instrument: WebGLMaterials refreshUniformsPoints, r160] */
       const pr = renderer.getPixelRatio?.() ?? 1;
-      scene0.traverseVisible((o) => {
+      const sizeOf = (o) => {
         if (!o.isPoints) return;
         const px = o.material?.userData?.rasterPx;
         if (px) o.material.size = px / pr;
         if (o.material?.userData?.rasterResY) o.material.uniforms.resY.value = U.res.value.y;   // far.js: its stand-ins are sized in px of the small picture
-      });
+      };
+      if (points) points.forEach(sizeOf); else scene0.traverseVisible(sizeOf);   // `points`: the stage's own list, in place of a walk of the whole scene every frame
       renderer.setRenderTarget(rt);
       renderer.clear();
       renderer.render(scene0, camera);
@@ -145,8 +153,11 @@ export function newRaster(renderer) {
       U.fogNear.value = fogNear; U.fogFar.value = fogFar;
       U.skyU0.value = ((((heading * Math.PI) / 180) / (2 * Math.PI)) * RASTER.skyRepeat) % 1;
       U.exposure.value = renderer.toneMappingExposure;
+      renderer.setRenderTarget(small);
       renderer.render(scene, cam);
+      renderer.setRenderTarget(null);
+      renderer.render(upScene, cam);
     },
-    dispose() { rt?.dispose(); sky?.dispose(); mat.dispose(); quad.geometry.dispose(); if (renderer.debug) renderer.debug.onShaderError = before; },
+    dispose() { rt?.dispose(); small?.dispose(); sky?.dispose(); mat.dispose(); up.dispose(); quad.geometry.dispose(); if (renderer.debug) renderer.debug.onShaderError = before; },
   };
 }
