@@ -32,13 +32,12 @@ function spruce(tiers, points) {
   }
   return shape(t);
 }
-/* A MAPLE, 1 tall: a trunk, a dark heart, and round it a crown of leaves in clumps, each a ragged triangle leaning its own way, lit on top and dark beneath (a dented ball read as a toy's tree). */
-function heart(r, y, G = THREE.IcosahedronGeometry) { const g0 = new G(1, 0), g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position, out = []; for (let i = 0; i < p.count; i += 3) out.push([...[0, 1, 2].map((k) => [p.getX(i + k) * r, y + p.getY(i + k) * r * 0.9, p.getZ(i + k) * r]), 0.42, 0.42, 0.42]); return out; }
-function crown(n, size, seed) {
+/* A MAPLE, 1 tall: a trunk, boughs of leaves in rough lumps, and loose clumps round its edge, each a ragged triangle leaning its own way (one dented ball read as a toy's tree, and clumps alone as scraps in the air). */
+function crown(n, size, seed, out0 = 0.33) {
   const out = [], G = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n, yy = 1 - 1.75 * t, rr = Math.sqrt(Math.max(0, 1 - Math.min(1, yy * yy))), a = i * G, q = noise(i * 1.7 + seed), dent = 0.8 + 0.3 * Math.sin(3 * a + seed) * Math.sin(5 * yy + seed) + 0.16 * q;
-    const c = [Math.cos(a) * rr * 0.33 * dent, 0.63 + yy * 0.33 * dent, Math.sin(a) * rr * 0.33 * dent], s = size * (0.75 + 0.5 * noise(i * 5.3 + seed)), spin = q * 6.28;
+    const c = [Math.cos(a) * rr * out0 * dent, 0.63 + yy * out0 * dent, Math.sin(a) * rr * out0 * dent], s = size * (0.75 + 0.5 * noise(i * 5.3 + seed)), spin = q * 6.28;
     /* two ways across the clump, near the crown's own skin but tilted */
     const nx = Math.cos(a) * rr + (noise(i * 2.1) - 0.5) * 0.9, ny = yy + (noise(i * 3.3) - 0.35) * 0.9, nz = Math.sin(a) * rr + (noise(i * 4.7) - 0.5) * 0.9, l = Math.hypot(nx, ny, nz) || 1, N = [nx / l, ny / l, nz / l];
     const T = Math.abs(N[1]) > 0.9 ? [1, 0, 0] : [-N[2], 0, N[0]], tl = Math.hypot(...T), U = T.map((v) => v / tl), W = [N[1] * U[2] - N[2] * U[1], N[2] * U[0] - N[0] * U[2], N[0] * U[1] - N[1] * U[0]];
@@ -47,8 +46,18 @@ function crown(n, size, seed) {
   }
   return out;
 }
-const maple = () => shape([...trunk(0.028, 0.45), ...heart(0.25, 0.62), ...crown(112, 0.1, 2)]);
-const mapleFar = () => shape([...trunk(0.03, 0.35, 3).filter((_, i) => i % 2 === 0), ...heart(0.29, 0.62, THREE.OctahedronGeometry), ...crown(22, 0.2, 6)]);
+/* The crown's bulk: boughs of leaves, each a rough many-sided lump (no two the same), dark in under the next and lit on top, so the tree is full from every side and the loose clumps only roughen its edge. */
+function boughs(list, seed, Shape = THREE.IcosahedronGeometry) {
+  const out = [], g = new Shape(1, 0), G = g.index ? g.toNonIndexed() : g, p = G.attributes.position;
+  list.forEach(([a, d, y, r], k) => {
+    const cx = Math.cos(a) * d, cz = Math.sin(a) * d, pt = (i) => { const v = [p.getX(i), p.getY(i), p.getZ(i)], q = 0.8 + 0.42 * noise(Math.round(v[0] * 9) * 1.3 + Math.round(v[1] * 9) * 2.7 + Math.round(v[2] * 9) * 4.1 + seed + k * 11); return [cx + v[0] * r * q, y + v[1] * r * 0.82 * q, cz + v[2] * r * q]; };
+    for (let i = 0; i < p.count; i += 3) { const t = [pt(i), pt(i + 1), pt(i + 2)], lit = t.map((v) => 0.5 + 0.62 * Math.max(0, Math.min(1, (v[1] - 0.34) / 0.6)) * (0.8 + 0.2 * noise(i + k * 5))); out.push([...t, ...lit]); }
+  });
+  return out;
+}
+const LOBES = [[0, 0, 0.8, 0.2], [0.4, 0.17, 0.62, 0.21], [2.5, 0.18, 0.6, 0.2], [4.6, 0.16, 0.65, 0.2], [1.5, 0.13, 0.46, 0.18], [3.9, 0.12, 0.45, 0.17]];
+const maple = () => shape([...trunk(0.028, 0.45), ...boughs(LOBES, 3), ...crown(16, 0.07, 2, 0.26)]);
+const mapleFar = () => shape([...trunk(0.03, 0.35, 3).filter((_, i) => i % 2 === 0), ...boughs(LOBES.slice(0, 3).map(([a, d, y, r]) => [a, d * 0.7, y - 0.02, r * 1.55]), 6, THREE.OctahedronGeometry)]);
 /* and in winter: the bare limbs */
 function bare(limbs) {
   const BARK = 1, t = trunk(0.026, 0.42, 4).map(([a, b, c]) => [a, b, c, 1]), up = (a, len, tilt, y) => [Math.cos(a) * len * Math.sin(tilt), y + len * Math.cos(tilt), Math.sin(a) * len * Math.sin(tilt)];

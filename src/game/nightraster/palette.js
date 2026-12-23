@@ -35,19 +35,19 @@ export const NR = Object.freeze({
 export const TIMES = Object.freeze({
   night: Object.freeze({
     asphalt: NR.asphalt, specks: ["#222739", "#141826"], line: NR.line, yellow: NR.yellow, land: NR.land, haze: NR.haze,
-    sky: NR.sky, star: NR.star, disc: NR.moon, discShade: NR.moonShade, discAt: [0.31, 0.22, 0.07], clouds: null,
+    sky: NR.sky, star: NR.star, disc: NR.moon, discShade: NR.moonShade, discAt: [0.065, 0.22, 0.07], clouds: null,
     skylineFar: NR.skylineFar, skyline: NR.skyline, window: NR.window, towerLight: NR.towerLight,
     landLights: 1, trails: true, lamp: "#ff7a6a", markReach: 150, outline: "#7d8cc0", outlineMix: 0.55,
   }),
   dusk: Object.freeze({
     asphalt: "#2e2936", specks: ["#3a3443", "#231f2a"], line: "#a497ad", yellow: "#b8873c", land: "#2b2431", haze: "#6e4a68",
-    sky: ["#1b1736", "#2c2046", "#462955", "#6a3459", "#954658", "#c4624f", "#ee8c4b"], star: "#e8d8ff", disc: "#ffd07a", discShade: "#ffb25a", discAt: [0.64, 0.8, 0.11], clouds: "#7a3f5c",
+    sky: ["#1b1736", "#2c2046", "#462955", "#6a3459", "#954658", "#c4624f", "#ee8c4b"], star: "#e8d8ff", disc: "#ffd07a", discShade: "#ffb25a", discAt: [0.05, 0.8, 0.11], clouds: "#7a3f5c",
     skylineFar: "#4a3352", skyline: "#211a2c", window: "#ffcf6b", towerLight: "#ff3b30",
     landLights: 0.6, trails: true, lamp: "#ff5a48", markReach: 100, outline: "#120c18", outlineMix: 0.7,
   }),
   day: Object.freeze({
     asphalt: "#525765", specks: ["#5f6472", "#454a57"], line: "#e4e8ef", yellow: "#d8a63c", land: "#4f7d3b", haze: "#a6bcd8",
-    sky: ["#3a68c0", "#4778cb", "#5687d5", "#6897dd", "#7ca8e4", "#93b9ea", "#aecbef"], star: null, disc: "#fff6d2", discShade: "#fff6d2", discAt: [0.22, 0.2, 0.08], clouds: "#eef3fb",
+    sky: ["#3a68c0", "#4778cb", "#5687d5", "#6897dd", "#7ca8e4", "#93b9ea", "#aecbef"], star: null, disc: "#fff6d2", discShade: "#fff6d2", discAt: [0.15, 0.2, 0.08], clouds: "#eef3fb",
     skylineFar: "#8aa0c0", skyline: "#62708c", window: null, towerLight: null,
     landLights: 0, trails: false, lamp: "#d0231a", markReach: 0, outline: "#121722", outlineMix: 0.75,
   }),
@@ -110,7 +110,7 @@ export const RASTER = Object.freeze({
   trailGone: 160,     // and gone by here, so far trails don't run together into one red smear
   levels: 32,         // per colour channel, as the SNES's 15-bit colour
   hazeSteps: 6,       // the haze comes in this many hard steps, dithered between them
-  skyRepeat: 3,       // the backdrop goes round the horizon this many times in a full turn
+  skyRepeat: 2,       // the backdrop goes round the horizon this many times in a full turn: at 3 a phone held sideways had two moons in view
   skyShare: 0.42,     // of the internal picture's height: the backdrop's own height above the horizon
   catEyeEvery: 12,    // m between cat's eyes on a lane line
   reflectorEvery: 6,  // m between the reflectors at the road's edges
