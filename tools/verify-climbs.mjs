@@ -28,6 +28,7 @@ import { accelFor } from "../src/sim/player.js";
 import { rng } from "../src/core/rng.js";
 import { loadMap, groundFor } from "../src/map/load.js";
 import { buildWorld } from "../src/game/three/world.js";
+import { buildLamps, lampSites } from "../src/game/three/lamps.js";
 
 let failed = 0;
 const check = (ok, msg) => { console.log(`${ok ? " ok " : "FAIL"} ${msg}`); if (!ok) failed++; };
@@ -170,6 +171,18 @@ if (on(6)) {
     const was = tris(buildWorld(sceneOf(endlessMap(0.12, { sections: true, lay: { ...lay, climbs: undefined, hills: [{ at: 450, length: 700, to: -38 }, { at: 2300, length: 700, to: 0 }].filter(() => false) } })))), now = tris(W);
     check(now <= was * 1.25, `seed ${s}: the hills cost little to draw (${now} triangles; the same lap dead level ${was})`);
   }
+}
+
+if (on(6)) {
+  /* the street lamps' pools of light lie on the slope: a point of each, near its rim up and down the road, over the road and not far over it */
+  const ld = loadMap(endlessMap(0.12, { sections: true, lay: layoutOf(2) })), roads = ld.roads.filter((r) => /^lanes-/.test(r.id)), sites = lampSites(roads.map((road) => ({ road }))), G = buildLamps({ roads: roads.map((road) => ({ road })) }).children[2], m = new THREE.Matrix4(), v = new THREE.Vector3();
+  let under = 0, over = 0, n = 0, slopes = 0;
+  sites.forEach((q, i) => {
+    G.getMatrixAt(i, m); const g = Math.hypot(q.gx, q.gy); if (g > 0.03) slopes++; if (g < 1e-6) return;
+    for (const d of [-7, 7]) { v.set((q.gx / g) * d, 0, (q.gy / g) * d).applyMatrix4(m); const gap = v.y - heightAt(uOf(v.x, v.z), layoutOf(2)); under = Math.min(under, gap); over = Math.max(over, gap); n++; }
+  });
+  console.log(`     case arose: ${sites.length} street lamps, ${slopes} on a grade of 3% or more; ${n} points of their pools`);
+  check(slopes > 100 && under >= -0.001 && over < 0.4, `a lamp's pool of light lies on the road up and down a hill (${under.toFixed(2)} to ${over.toFixed(2)} m over it)`);
 }
 
 if (on(7)) {

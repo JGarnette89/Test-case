@@ -9,6 +9,7 @@ import * as TX from "./textures.js";
 export const LAMP_EVERY = 45;   // m between lamps along a road [invented]
 export const LAMP_H = 6.2;      // m, the head's height [invented]
 const LAMP_OUT = 1.8;           // m beyond the road's edge the pole stands [invented]
+const POOL_LIFT = 0.09;         // m over the road: clear of a hollow's curve across the pool, 0.04 m [D: POOL_R squared over twice sections.js SAG_R]
 const POOL_R = 8;               // m, the pool of light's radius on the road [invented]
 
 /* Where the lamps stand: along each ribbon's edge, alternating sides, the pole a little outside the edge. */
@@ -25,7 +26,7 @@ export function lampSites(roads) {
       while (at <= seg) {
         const u = at / seg, x = a.x + (b.x - a.x) * u, y = a.y + (b.y - a.y) * u, z = (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * u;
         const ox = a.x - c.x, oy = a.y - c.y, ol = Math.hypot(ox, oy) || 1;
-        out.push({ x: x + (ox / ol) * LAMP_OUT, y: y + (oy / ol) * LAMP_OUT, z, side: flip++ % 2 });
+        out.push({ x: x + (ox / ol) * LAMP_OUT, y: y + (oy / ol) * LAMP_OUT, z, side: flip++ % 2, gx: (((b.z ?? 0) - (a.z ?? 0)) * (b.x - a.x)) / (seg * seg), gy: (((b.z ?? 0) - (a.z ?? 0)) * (b.y - a.y)) / (seg * seg) });   // gx, gy: how fast the road rises there along x and along y
         at += LAMP_EVERY;
       }
       owed = at - seg;
@@ -48,7 +49,8 @@ export function buildLamps(sc) {
   sites.forEach((s, i) => {
     m.makeTranslation(s.x, s.z, s.y); P.setMatrixAt(i, m);
     m.makeTranslation(s.x, s.z + LAMP_H, s.y); H.setMatrixAt(i, m);
-    m.makeTranslation(s.x, s.z + 0.05, s.y); G.setMatrixAt(i, m);
+    /* the pool lies on the road's own slope (seen drawn, 23 December): laid level, half of it was under the road on a climb and it ended in a straight edge across the lanes */
+    m.set(1, 0, 0, s.x, s.gx, 1, s.gy, s.z + POOL_LIFT, 0, 0, 1, s.y, 0, 0, 0, 1); G.setMatrixAt(i, m);
   });
   for (const o of [P, H, G]) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; group.add(o); }
   group.userData.count = sites.length;
