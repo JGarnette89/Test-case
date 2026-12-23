@@ -13,6 +13,8 @@
      6. THE LAND AND THE ROADSIDE on drawn laps: the land never shows through the road, no building is sunk in it, the yards lie on it (as verify-hills sections 5 and 8), and it costs no more triangles than before.
      7. THE CARS FEEL IT: flat out up the steepest long climb a slow car loses far more of its speed than a fast one, every car pulls harder down than up, and none is held under the pace that scores for long.
      8. NO BUILDING STANDS ON A ROAD, in the scene the game builds: a ramp passed under a shop between the points its lot was tested at (seen drawn, 23 December, seeds 2 and 7).
+     9. PAST THE TOP, DOWNHILL (Jay, 23 December: "Allow cars to exceed their maximum speeds with momentum gained going downhill"): flat out, every car passes its top on the descents and none does on the level or uphill; the level
+        takes it back; no part throttle beats full throttle; and at every such speed the car still stops for what it can see, in the haze, over a brow and from the top-down camera, in every weather.
    Usage: node tools/verify-climbs.mjs [sections, e.g. 1 4]
    ===================================================================== */
 import * as THREE from "three";
@@ -21,10 +23,12 @@ import path from "node:path";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { layoutOf, climbsFor, CLIMB, heightAt, gradeAtU, uOf, LAP, junctions, sectionsLoop, CLASSIC } from "../src/game/sections.js";
-import { newEndless, endlessMap } from "../src/game/endless.js";
-import { hazeFor } from "../src/game/lowcam.js";
-import { CARS, inputsOf } from "../src/game/cars.js";
-import { accelFor } from "../src/sim/player.js";
+import { newEndless, endlessMap, enTick, viewPast, sightPast, sightFor } from "../src/game/endless.js";
+import { hazeFor, hazeAt } from "../src/game/lowcam.js";
+import { CARS, CAR_IDS, inputsOf, carIn, isRig } from "../src/game/cars.js";
+import { tunedCar, LEVELS } from "../src/game/upgrades.js";
+import { accelFor, newPlayer, stepPlayerOn } from "../src/sim/player.js";
+import { topCentreAt } from "./lib/slice29-check.mjs";
 import { rng } from "../src/core/rng.js";
 import { loadMap, groundFor } from "../src/map/load.js";
 import { buildWorld } from "../src/game/three/world.js";
@@ -189,7 +193,7 @@ if (on(6)) {
 
 if (on(7)) {
   console.log("7. THE CARS FEEL IT");
-  const step = (c, v, g) => { const i = inputsOf(c, v); return Math.max(0, Math.min(i.vmax, v + accelFor(1, v, g, i.power, i.drag, i.brake) * 0.05)); };
+  const step = (c, v, g) => { const i = inputsOf(c, v); return Math.max(0, Math.min(i.vmax + i.over, v + accelFor(1, v, g, i.power, i.drag, i.brake) * 0.05)); };
   const hold = (c, g) => { let v = c.top; for (let i = 0; i < 6000; i++) v = step(c, v, g); return v * 3.6; }, gain = (c, g) => { let v = 27.8; for (let i = 0; i < 80; i++) v = step(c, v, g); return (v - 27.8) * 3.6; };
   const slow = CARS.citycar, fast = CARS.gt;
   console.log(`     flat out on the level, up 6% and up 8%: ${[slow, fast].map((c) => `${c.name} ${(c.top * 3.6).toFixed(0)}, ${hold(c, 0.06).toFixed(0)}, ${hold(c, 0.08).toFixed(0)} km/h`).join("; ")}`);
@@ -218,6 +222,55 @@ if (on(8)) {
   }
   console.log(`     case arose: ${built} buildings on 3 laps, ${self} of whose footprints hold their own middle`);
   check(self === built && built > 900 && !bad, `no building stands on a road or a ramp${bad}`);
+}
+
+if (on(9)) {
+  console.log("9. PAST THE TOP, DOWNHILL");
+  const DT = 0.05, KMH = 3.6, REACT = 0.75, HALF = 2.25, CAB = 3.25, ROADS = 8;   // s; the stopped car's half length and the rig's cab [restated: verify-endless]; laps [instrument]
+  const road = (gradeAt) => ({ length: 1e7, headingAt: () => 0, edges: { left: -500, right: 500 }, lane: 3.6, gradeAt });
+  const tick = (me, c, slider, R) => stepPlayerOn(me, { steer: 0, slider, assist: 0, ...inputsOf(c, me.v) }, R, DT);
+  const run = (c, v, slider, g, s) => { let me = { ...newPlayer(0, 0, 0), v }; const R = road(() => g), out = [v]; for (let i = 0; i < s / DT; i++) { me = tick(me, c, slider, R); out.push(me.v); } return out; };
+  const all = [...Object.values(CARS), ...CAR_IDS.map((id) => tunedCar(id, { engine: LEVELS, brakes: LEVELS, handling: LEVELS }))];   // the sixteen, then the fifteen with every part
+  const laps = SEEDS.slice(0, ROADS).map((s) => { const lay = layoutOf(s), n = Math.floor(LAP / 5), g = Array.from({ length: n }, (_, i) => gradeAtU(i * 5, lay)); return { lay, n, g, at: (s0) => g[Math.floor(s0 / 5) % n] }; });
+
+  const drove = all.map((c) => { let most = 0, past = 0, up = 0, n = 0; for (const L of laps) { const R = road(L.at); let me = { ...newPlayer(0, 0, 0), v: 27 }; while (me.s < LAP) { const g = L.at(me.s), was = me.v; me = tick(me, c, 1, R); most = Math.max(most, me.v); n++; if (me.v > c.top + 0.1) { past++; if (g >= 0 && me.v > was) up++; } } } return { c, most, past: past / n, up }; });
+  const gain = (d) => (d.most - d.c.top) * KMH, stock = drove.slice(0, CAR_IDS.length), slowest = stock.reduce((a, b) => (b.c.top < a.c.top ? b : a)), fastest = stock.reduce((a, b) => (b.c.top > a.c.top ? b : a));
+  console.log(`     case arose: ${all.length} cars flat out round ${ROADS} laps, past their tops ${(mean(drove.map((d) => d.past)) * 100).toFixed(0)}% of the time; ${slowest.c.name} ${slowest.c.topKmh} km/h reached ${(slowest.most * KMH).toFixed(0)}, ${fastest.c.name} ${fastest.c.topKmh} reached ${(fastest.most * KMH).toFixed(0)}`);
+  check(drove.every((d) => gain(d) > 15) && gain(slowest) > gain(fastest), `every car passes its top by 15 km/h or more on a descent (least ${Math.min(...drove.map(gain)).toFixed(0)}), the slow ones by the most`);
+  check(drove.every((d) => d.most < d.c.down - 0.1), "and it is the hill that sets how fast, never the clamp");
+  check(drove.every((d) => d.up === 0), "past its top a car gains nothing on the level or uphill");
+  check(all.every((c) => [0, 0.03, 0.08].every((g) => Math.max(...run(c, 0.9 * c.top, 1, g, 200)) <= c.top + 1e-6)), "from under its top no car passes it on the level or uphill");
+  const back = all.map((c) => { const v = run(c, 1.1 * c.top, 1, 0, 60); return v.findIndex((x) => x < 1.03 * c.top) * DT; });
+  check(back.every((s) => s > 1 && s < 25), `on the level the extra speed runs off by itself, the throttle still down: from 10% over to 3% over in ${Math.min(...back).toFixed(0)} to ${Math.max(...back).toFixed(0)} s`);
+
+  let beat = 0, held = 0, tried = 0;
+  for (const c of all) for (const g of [-0.08, -0.03, 0, 0.03, 0.08]) for (let f = 0.2; f <= 1.15; f += 0.05) { const v = f * c.top, i = inputsOf(c, v), R = road(() => g), me = { ...newPlayer(0, 0, 0), v }, full = tick(me, c, 1, R).v;
+    for (let x = 0.15; x < 1; x += 0.05) { tried++; if (tick(me, c, x, R).v > full + 1e-9) beat++; if (accelFor(x, v, g, i.power, i.drag, i.brake) > accelFor(1, v, g, i.power, i.drag, i.brake) + 1e-9) held++; } }
+  console.log(`     case arose: ${tried} part throttles tried; at ${held} of them the maintain band alone would hold a speed that full throttle loses`);
+  check(held > 1000 && beat === 0, `no part throttle beats full throttle (${beat} do)`);
+
+  const stop = (c, v0, R, s0) => { let me = { ...newPlayer(0, 0, 0), s: s0, v: v0 }; for (let i = 0; i < Math.round(REACT / DT); i++) me = { ...tick(me, c, 0, R), v: v0 }; while (me.v > 0.01) me = tick(me, c, -1, R); return me.s - s0; };
+  let seen = 0, short = "", least = Infinity, brows = 0, blind = "", near = Infinity, thin = Infinity;
+  for (const L of laps) {
+    L.z = Float64Array.from({ length: L.n + 160 }, (_, i) => heightAt((i * 5) % LAP, L.lay));
+    L.brow = L.g.map((_, i) => { const e = Math.max(L.z[i], heightAt((i * 5 - LOW_BACK + LAP) % LAP, L.lay)) + LOW_UP; let steepest = -Infinity; for (let k = 2; k <= 66; k++) { const d = k * 5 + LOW_BACK; if ((L.z[i + k] + OBJECT - e) / d < steepest) return k * 5; steepest = Math.max(steepest, (L.z[i + k] - e) / d); } return Infinity; });   // as section 4, every 5 m, out to 330 m
+  }
+  for (const w of WEATHERS) for (const c0 of w === "fog" ? [] : all) {   // fog brakes as a clear day does; its haze is asked for below
+    const c = carIn(c0, w), nose = isRig(c.id) ? CAB : HALF;
+    for (const L of laps) { const R = road(L.at); let me = { ...newPlayer(0, 0, 0), v: 27 }, t = 0; while (me.s < LAP) { me = tick(me, c, 1, R); if (++t % 20 || me.v <= c.top) continue;   // each second it is past its top
+      const need = stop(c, me.v, R, me.s) + nose, hz = hazeAt(c.id, w, c0, me.v), b = L.brow[Math.floor(me.s / 5) % L.n]; seen++; thin = Math.min(thin, hz.end - hz.start); least = Math.min(least, hz.start - need); if (hz.start < need) short = `${c.id} ${w}`; if (b < Infinity) { brows++; near = Math.min(near, b - need); if (b < need) blind = `${c.id} ${c0.topKmh} ${w} u ${me.s.toFixed(0)}`; } } }
+  }
+  for (const w of WEATHERS) for (const c of all) { const far = hazeAt(c.id, w, c, carIn(c, w).down), h = hazeFor(c.id, w, c); if (far.end !== h.end || far.start >= far.end) short = `${c.id} ${w} the haze's end`; }
+  console.log(`     case arose: stopped for from ${seen} moments past the top, ${brows} of them with a brow ahead; the least to spare ${least.toFixed(0)} m before the haze, ${near.toFixed(0)} m before a brow hides the car`);
+  check(seen > 3000 && !short, `past its top, the haze starts farther out than the car needs to stop, in every weather${short && `: not ${short}`}`);
+  check(brows > 500 && !blind, `and no brow hides a stopped car nearer than it can stop${blind && `: ${blind}`}`);
+  check(thin > 25, `the haze still closes over ${thin.toFixed(0)} m or more, and ends where it did`);
+  const spare = CAR_IDS.map((id) => { const c = CARS[id], R = road(() => 0); return Math.min(...[0.05, 0.25, 0.5, 0.75, 1].map((f) => { const v = c.top + f * (c.down - c.top); return topCentreAt(v, viewPast(id, c, v)) - HALF - stop(c, v, R, 0); })); });
+  check(spare.every((x) => x > 0), `the top-down camera opens to show it too: ${Math.min(...spare).toFixed(0)} m or more to spare at the top of the screen`);
+
+  let es = newEndless(3, { car: "hatch", sections: true, vary: true }); const c = CARS.hatch, own = es.world.shapeSight;
+  es = { ...es, me: { ...es.me, v: 1.1 * c.top } }; es = enTick(es, { steer: 0, slider: 1 }); const went = es.me.v, wide = es.world.shapeSight; es = enTick({ ...es, me: { ...es.me, v: 0.9 * c.top } }, { steer: 0, slider: 0 });
+  check(went > 1.09 * c.top && own === sightFor("hatch") && wide === sightPast("hatch") && wide > own && es.world.shapeSight === own, `in the run itself the car keeps ${(went * KMH).toFixed(0)} of ${(1.1 * c.top * KMH).toFixed(0)} km/h; its new traffic comes from ${wide} m while past the top and ${own} m again under it`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nALL PASSED");
