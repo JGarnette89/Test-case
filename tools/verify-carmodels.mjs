@@ -144,7 +144,7 @@ function section2(sab) {
     const e = A.byId.get("me"), b = drawnBounds(e), s = b.getSize(new THREE.Vector3());
     const body = CARS[id].body, hero = sab ? null : loaded[`hero_${id}`], tpl = hero ?? loaded[body];
     /* a garage car (heroes.glb) is the sim's 4.5 by 1.8 m body with its mirrors (and a roadster's side pipes) standing out of it, so it may be up to 1.96 m across */
-    const ok = hero ? near(s.x, 4.5, 0.05) && s.z >= 1.79 && s.z <= 1.96 && near(b.max.y, hero.userData.size[1], 0.05) : near(s.x, 4.5, 0.02) && near(s.z, 1.8, 0.02) && near(b.max.y, loaded[body].userData.size[1], 0.05);
+    const ok = hero ? near(s.x, hero.userData.length ?? 4.5, 0.06) && s.x <= 4.56 && s.z >= 1.79 && s.z <= 1.96 && near(b.max.y, hero.userData.size[1], 0.05) : near(s.x, 4.5, 0.02) && near(s.z, 1.8, 0.02) && near(b.max.y, loaded[body].userData.size[1], 0.05);
     sizeOk &&= ok;
     if (sab) continue;
     check(e.model === true && e.tpl === tpl && ok, `${CARS[id].regionName} ${CARS[id].name} is built from ${hero ? `its garage model (hero_${id})` : `its body's model (${body})`}, drawn ${s.x.toFixed(2)} by ${s.z.toFixed(2)}, ${b.max.y.toFixed(2)} high`);
@@ -200,7 +200,7 @@ for (const id of BUILT) {
   const b = new THREE.Box3().setFromObject(n), s = b.getSize(new THREE.Vector3()), t = trisOf(n), m = matsOf(n), ud = n.userData ?? {};
   const pieces = (ud.parts ?? []).filter((p) => hg.scene.getObjectByName(`hero_${id}~${p}`)), ups = (ud.ups ?? []).filter((u) => hg.scene.getObjectByName(`hero_${id}+${u}`));
   check(t <= HERO_BUDGET && ud.region === CARS[id].regionName, `${CARS[id].name}: ${t} triangles (budget ${HERO_BUDGET}), region ${ud.region}`);
-  check(near(b.min.y, 0, 0.02) && near((b.min.x + b.max.x) / 2, 0, 0.03) && near((b.min.z + b.max.z) / 2, 0, 0.02) && near(s.x, 4.5, 0.05), `${CARS[id].name}: on the road at its centre, ${s.x.toFixed(2)} m long`);
+  check(near(b.min.y, 0, 0.02) && near((b.min.x + b.max.x) / 2, 0, 0.03) && near((b.min.z + b.max.z) / 2, 0, 0.02) && near(s.x, ud.length ?? 4.5, 0.06) && s.x <= 4.56, `${CARS[id].name}: on the road at its centre, ${s.x.toFixed(2)} m long (drawn ${ud.length ?? 4.5} m, inside the sim's 4.5 m)`);
   const popups = ["stingray", "countach"].includes(id);   // Downburst's and Gavia's lamps are under closed pop-up doors: no Head showing
   check(["Paint", "Glass", "Tire", "Tail"].every((k) => m.has(k)) && (popups || m.has("Head")), `${CARS[id].name}: Paint, Glass, Tire${popups ? "" : ", Head"} and Tail named, so the game's paint and lamps take`);
   check(!!hg.scene.getObjectByName(`hero_${id}~core`) && ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr", "hood", "bumper_f", "bumper_r"].every((p) => pieces.includes(p)), `${CARS[id].name}: crash pieces ${pieces.join(", ")}`);

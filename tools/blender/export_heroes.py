@@ -105,13 +105,14 @@ def lamp_places(c):
         tail = [-H.L / 2, t["z"], t["y"][-1] * tw]
     else:
         tail = [-H.L / 2, t["z"], (t["y"][0] + t["y"][1]) / 2 * tw]
-    head = [head[0] / 100 if f["head"] in ("band", "popup") else 2.25, head[1] / 100, head[2] / 100]
-    tail = [-2.25, tail[1] / 100, tail[2] / 100]
+    head = [head[0] / 100 if f["head"] in ("band", "popup") else H.L / 200, head[1] / 100, head[2] / 100]
+    tail = [-H.L / 200, tail[1] / 100, tail[2] / 100]
     return [round(v, 3) for v in head], [round(v, 3) for v in tail]
 
 
 def build_one(gid, hid):
     c = H.CARS[hid]
+    H.use_car(c)
     H.clear()
     H.setup_mats(c)
     name = f"hero_{gid}"
@@ -201,6 +202,7 @@ def build_one(gid, hid):
     belt = H.curve(c["belt"], (xr1 + xf1) / 2) / 100
     roof = max(H.curve(c["top"], x) for x in range(0, 451, 2)) / 100
     whole["size"] = [4.5, round(max(zs), 3), 1.8]
+    whole["length"] = round(H.L / 100, 3)          # drawn length: a small car is drawn shorter than the sim's 4.5 m, centred in it
     whole["head"], whole["tail"] = head, tail
     whole["sill"] = round(sill, 3)
     whole["cabin"] = [round((xr1 - H.L / 2) / 100, 3), round((xf1 - H.L / 2) / 100, 3), round(belt, 3), round(roof if not c.get("open") else belt, 3)]
