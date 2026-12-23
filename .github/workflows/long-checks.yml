@@ -1,0 +1,67 @@
+# On a pull request: the long checks its changes can break, shared out over
+# several of GitHub's computers (tools/ci-plan.mjs). They run on the pull
+# request as it would be once merged. The quick checks and the browser run on
+# every push already (play.yml).
+#
+# By hand (Actions -> long checks -> Run workflow) it runs every long check.
+name: long checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: long-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Choose the checks
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.plan.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: plan
+        run: |
+          list=$(node tools/ci-plan.mjs long $ALL)
+          echo "$list"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+        env:
+          ALL: ${{ github.event_name == 'workflow_dispatch' && '--all' || '' }}
+
+  check:
+    needs: plan
+    if: needs.plan.outputs.list != '[]'
+    name: Long checks (${{ matrix.part.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tools/check.mjs ${{ matrix.part.checks }} --jobs ${{ matrix.part.jobs }} --timeout 6000
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs ${{ matrix.part.name }}
+          path: tools/scratch/check-logs/*.log
+          retention-days: 14
