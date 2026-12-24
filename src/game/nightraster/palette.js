@@ -104,6 +104,7 @@ export const RASTER = Object.freeze({
   markAlpha: 0.25,    // the alpha a lamp or reflector dot writes into the small picture, so the pass knows a light: it never takes an edge and cuts the haze fully
   spriteAlpha: 0.5,   // the alpha a far car's stand-in writes (far.js), so the pass knows one: it takes no edge of its own (the pass draws one round it) and cuts spriteHaze of the haze
   roadAlpha: 0.72, lineAlpha: 0.76, landAlpha: 0.8,   // the pavement, its painted lines and the land write their own (three/kit.js quiet), which the 16-bit look tells apart (sixteen/pass.js); to this look they are all leafAlpha's
+  laidAlpha: 0.985,   // and what lies on them, a yard or a side road's snow (three/surroundings.js), for the same reason: to this look it is a thing like any other
   leafAlpha: 0.85,    // the alpha a tree writes (three/woods.js), so the pass outlines the woods against the sky and not every leaf
   tunnelAlpha: 0.93,  // the alpha a tunnel's inside writes (three/tunnel.js): the haze reaches it only as far as its mouth
   spriteHaze: 0.55,   // of the haze a far car's stand-in cuts through, so its paint still reads at the haze's far end

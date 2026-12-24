@@ -2,7 +2,7 @@
    THE 16-BIT LOOK's PICTURE: the 3D stage's scene rendered small, then one full-screen pass over it (nightraster/post.js does the same work for Night Raster, and has the same interface, so three/stage.js swaps the one for
    the other). What the pass does with a pixel depends on what it is, which the materials say in its alpha (nightraster/palette.js RASTER, the marks):
      the sky       sky.js's strip, fixed to the horizon, slid by the heading, with the place's own horizon over it;
-     the road, its lines, the land   the palette's own colours, in shade where the scene's are: the light of the hour is divided out of them (`light`), so #46b03c is #46b03c at noon and the land is not dulled by a film
+     the road, its lines, the land and what is laid on it (a side road's snow)   the palette's own colours, in shade where the scene's are: the light of the hour is divided out of them (`light`), so #46b03c is #46b03c at noon and the land is not dulled by a film
                    curve. Bands BAND m long run under the car, straight across the view, as the consoles drew them line by line; tufts on the land near by;
      anything else its own colour in a few tones, cooler in the shade and warmer in the light, with an ink line round it where it stands before something farther (Night Raster's own edge);
      a lamp, a far car's stand-in   as they are.
@@ -24,7 +24,7 @@ uniform sampler2D tColor;
 uniform highp sampler2D tDepth;   // highp: see nightraster/post.js
 uniform sampler2D tSky, tFarA, tFarB;
 uniform vec2 res, fwd;
-uniform vec3 eye, hazeCol, edgeCol, gainG, gainO;
+uniform vec3 eye, hazeCol, edgeCol, lineCol, snowCol, gainG, gainO;
 uniform mat4 inv;
 uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, farA, farB, odo, band, tunnelGate;
 varying vec2 vUv;
@@ -44,9 +44,12 @@ void main() {
   vec3 col;
   if (d >= 0.99999) {
     float v = (uv.y - horizon) * res.y / skyH;
-    if (v < 0.0) col = hazeCol;
-    else {
-      float su = fract(skyU0 + (floor(vUv.x * res.x) - res.x * 0.5) / skyW);
+    float su = fract(skyU0 + (floor(vUv.x * res.x) - res.x * 0.5) / skyW);
+    if (v < 0.0) {   // looked down on, from a crest: what stands on the horizon goes on down to the land, into the haze in steps
+      vec4 qa = texture2D(tFarA, vec2(su, 0.02)), qb = texture2D(tFarB, vec2(su, 0.02)), sk = texture2D(tSky, vec2(su, 0.004));
+      col = farA >= farB ? (farA > 0.01 && qa.a > 0.5 ? qa.rgb : sk.rgb) : (qb.a > 0.5 ? qb.rgb : sk.rgb);
+      col = mix(col, hazeCol, clamp(floor(-v / ${F(PICTURE.under)} * 5.0 + 1.0) / 5.0, 0.0, 1.0));
+    } else {
       col = texture2D(tSky, vec2(su, min(v, 0.995))).rgb;
       if (farA > 0.01 && v < farA) { vec4 q = texture2D(tFarA, vec2(su, v / farA)); if (q.a > 0.5) col = q.rgb; }
       if (farB > 0.01 && v < farB) { vec4 q = texture2D(tFarB, vec2(su, v / farB)); if (q.a > 0.5) col = q.rgb; }
@@ -55,17 +58,20 @@ void main() {
     vec4 src = texture2D(tColor, uv);
     float a = src.a, dist = viewDist(d);
     bool lamp = a < ${cut(R.markAlpha, R.spriteAlpha)}, sprite = !lamp && a < ${cut(R.spriteAlpha, R.roadAlpha)}, road = !lamp && !sprite && a < ${cut(R.roadAlpha, R.lineAlpha)};
-    bool line = a >= ${cut(R.roadAlpha, R.lineAlpha)} && a < ${cut(R.lineAlpha, R.landAlpha)}, land = a >= ${cut(R.lineAlpha, R.landAlpha)} && a < ${cut(R.landAlpha, R.leafAlpha)}, leaf = a >= ${cut(R.landAlpha, R.leafAlpha)} && a < ${cut(R.leafAlpha, R.tunnelAlpha)}, bored = a >= ${cut(R.leafAlpha, R.tunnelAlpha)} && a < ${cut(R.tunnelAlpha, 1)};
-    bool ground = road || line || land;
+    bool line = a >= ${cut(R.roadAlpha, R.lineAlpha)} && a < ${cut(R.lineAlpha, R.landAlpha)}, land = a >= ${cut(R.lineAlpha, R.landAlpha)} && a < ${cut(R.landAlpha, R.leafAlpha)}, leaf = a >= ${cut(R.landAlpha, R.leafAlpha)} && a < ${cut(R.leafAlpha, R.tunnelAlpha)}, bored = a >= ${cut(R.leafAlpha, R.tunnelAlpha)} && a < ${cut(R.tunnelAlpha, R.laidAlpha)}, laid = a >= ${cut(R.tunnelAlpha, R.laidAlpha)} && a < ${cut(R.laidAlpha, 1)};
+    bool ground = road || line || land || laid;
     if (lamp || sprite) col = plain(src.rgb);
-    else col = plain(src.rgb * (ground ? gainG : bored ? gainO * ${F(PICTURE.tunnel)} : gainO));
-    if (road || land) {
+    else if (road || land || laid) {
+      vec3 c = src.rgb * gainG; float m = max(c.r, max(c.g, c.b)), w = smoothstep(0.45, 0.7, m) * smoothstep(0.6, 0.78, min(c.r, min(c.g, c.b)) / max(m, 1e-4));
+      col = plain(mix(c, snowCol * m * ${F(PICTURE.snow)}, w));   // snow, in the hour's own white and a little under the screen's, so the tracks in it and its shaded sides are seen
+    } else col = plain(src.rgb * (line ? gainG : bored ? vec3(${F(PICTURE.tunnel)}) : gainO));
+    if (road || land || laid) {
       vec4 w4 = inv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); vec2 w = w4.xz / w4.w;
       bool odd = mod(floor((dot(w - eye.xz, fwd) + odo) / ${F(PICTURE.bandM)}), 2.0) > 0.5;
       if (road) col *= odd ? 0.92 : 1.0;
-      else { col *= odd ? band : 1.0; if (dist < 70.0 && hash(floor(w / 0.55)) > 0.9) col *= 0.88; }
-      float m = max(col.r, max(col.g, col.b)); col *= floor(m * 16.0 + 0.5) / 16.0 / max(m, 0.001);   // in tones too, so a lamp's light and a shadow come in steps
-    } else if (line) col = min(vec3(1.0), col * 1.3);
+      else if (land) { col *= odd ? band : 1.0; if (dist < 70.0 && hash(floor(w / 0.55)) > 0.9) col *= 0.88; }
+      float m = max(col.r, max(col.g, col.b)); float n = m > 0.7 ? 28.0 : 16.0; col *= floor(m * n + 0.5) / n / max(m, 0.001);   // in tones too, so a lamp's light and a shadow come in steps
+    } else if (line) { float m = min(1.0, max(col.r, max(col.g, col.b)) * 1.3); col = col.b > 0.62 * max(col.r, col.g) ? lineCol * m : min(vec3(1.0), col * 1.3); }   // white is the hour's white, in the shade too
     else if (!lamp && !sprite) col = paint(col, leaf ? ${F(PICTURE.leafTones)} : ${F(PICTURE.tones)}, 1.13);
     float f = clamp(((bored ? min(dist, tunnelGate) : dist) - fogNear) / (fogFar - fogNear), 0.0, 1.0);
     f = clamp(floor(f * ${F(PICTURE.steps)} + 0.5) / ${F(PICTURE.steps)}, 0.0, 1.0);
@@ -88,7 +94,7 @@ export const lightOn = ({ sky, sun, hemi, sunI, up }) => ["r", "g", "b"].map((c)
 export const lumOf = ([r, g, b]) => 0.3 * r + 0.55 * g + 0.15 * b;
 
 export function newSixteen(renderer) {
-  const v = (x) => ({ value: x }), U = { tColor: v(null), tDepth: v(null), tSky: v(null), tFarA: v(null), tFarB: v(null), res: v(new THREE.Vector2(1, 1)), fwd: v(new THREE.Vector2(1, 0)), eye: v(new THREE.Vector3()), hazeCol: v(new THREE.Color()), edgeCol: v(new THREE.Color()), gainG: v(new THREE.Vector3(1, 1, 1)), gainO: v(new THREE.Vector3(1, 1, 1)), inv: v(new THREE.Matrix4()) };
+  const v = (x) => ({ value: x }), U = { tColor: v(null), tDepth: v(null), tSky: v(null), tFarA: v(null), tFarB: v(null), res: v(new THREE.Vector2(1, 1)), fwd: v(new THREE.Vector2(1, 0)), eye: v(new THREE.Vector3()), hazeCol: v(new THREE.Color()), edgeCol: v(new THREE.Color()), lineCol: v(new THREE.Color()), snowCol: v(new THREE.Color()), gainG: v(new THREE.Vector3(1, 1, 1)), gainO: v(new THREE.Vector3(1, 1, 1)), inv: v(new THREE.Matrix4()) };
   for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "skyH", "skyW", "skyU0", "farA", "farB", "odo", "band", "tunnelGate"]) U[k] = v(0);
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const upU = { tSmall: v(null), res: v(new THREE.Vector2(1, 1)), flip: v(0) }, up = new THREE.ShaderMaterial({ uniforms: upU, vertexShader: VERT, fragmentShader: COPY, depthTest: false, depthWrite: false, toneMapped: false });
@@ -134,10 +140,11 @@ export function newSixteen(renderer) {
       target(main, nw, nh);
       if (k !== key) {
         key = k; L = sixteenLook(time); for (const t of strips.values()) t?.dispose(); strips = new Map(); sz = [sw, sh]; sky?.dispose(); sky = paper((g) => paintSky(g, sw, sh, L));
-        U.tSky.value = sky; U.hazeCol.value.copy(raw(L.haze)); U.edgeCol.value.copy(raw(L.outline)); U.band.value = L.band;
+        U.tSky.value = sky; U.hazeCol.value.copy(raw(L.haze)); U.edgeCol.value.copy(raw(L.outline)); U.lineCol.value.copy(raw(L.line)); U.snowCol.value.set(L.snow); U.band.value = L.band;
       }
       const E = lightOn(light), l = lumOf(E);
-      U.gainG.value.set(...E.map((e) => 1.06 / e)); U.gainO.value.set(...E.map((e) => 1.5 / Math.sqrt(e * l)));   // the ground wholly out of the hour's colour, everything else halfway, so an evening is still warm on a car
+      const out = (k, of) => E.map((e) => k / (e ** of * l ** (1 - of)));
+      U.gainG.value.set(...out(1.06, PICTURE.outOf.ground)); U.gainO.value.set(...out(1.5, PICTURE.outOf.rest));
       if (place) { const one = place.a === place.b; U.tFarA.value = stripOf(place.a); U.tFarB.value = stripOf(place.b); U.farA.value = one ? 1 : 1 - place.f; U.farB.value = one ? 0 : place.f; } else U.farA.value = U.farB.value = 0;
       U.tunnelGate.value = place?.gate ?? 1e6;
       camera.getWorldDirection(dir); dir.y = 0; dir.normalize();

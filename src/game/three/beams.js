@@ -11,6 +11,7 @@
    allocated once, at their largest.
    ===================================================================== */
 import * as THREE from "three";
+import { ADD_LIGHT } from "./kit.js";
 import { beamsOf, footprints, litPolygon } from "../beam.js";
 import { inPolygon } from "../highway.js";
 
@@ -27,7 +28,9 @@ export const DRAW_M = 160;         // m: beams are built for vehicles this near 
 export const LIFT = 0.05;          // m above the road surface, against z-fighting (world.js lays its own layers 0.012 and 0.024 above the road) [instrument]
 const WARM = [1, 0.925, 0.69];     // the 2D beam's own rgb (255, 236, 176)
 
-const MAT = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const MAT = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, ...ADD_LIGHT, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+/* The light's own colour, times `c` (per channel; null for as it is): the 16-bit look divides the hour's colour out of the ground, and so out of what lies on it. */
+export const tintBeams = (c) => { if (c) MAT.color.setRGB(...c); else MAT.color.setRGB(1, 1, 1); };
 
 function newMesh() {
   const g = new THREE.BufferGeometry(), n = MAX_ROWS * COLS;

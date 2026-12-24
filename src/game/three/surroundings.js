@@ -23,6 +23,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import * as TX from "./textures.js";
 import { LANE } from "../../map/format.js";
 import { TRACKS, SNOW_ROAD, DEEP_ROAD, oldLine, buried, darkOf } from "../../sim/tracks.js";
+import { RASTER } from "../nightraster/palette.js";
 
 /* Horizontal metres hidden per metre of height: the eye is (1, 1/cos 30, 1) in Three's axes (iso/project.js TOWARD_EYE), so the run is sqrt 2 over 1/cos 30 [D: from the projection's lens, cos 30 = 0.866]. */
 export const COT_EL = Math.SQRT2 * Math.cos(Math.PI / 6);
@@ -405,6 +406,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   /* a yard laid on the hills is drawn a hair in front of the land by the depth test's own offset, not lifted off it: lifted, its edge was a step the post pass (nightraster/post.js) outlined in a dotted
      line that crawled as you drove (Jay, 18 December: "dots moving across the terrain") */
   const yardM = plainM.clone(); yardM.polygonOffset = true; yardM.polygonOffsetFactor = -1; yardM.polygonOffsetUnits = -4;
+  yardM.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${RASTER.laidAlpha};`); };   // told to the small-picture looks as lying on the ground (nightraster/palette.js)
   for (const c of cells.cells.values()) for (const [list, m, kind] of [[c.wall, wallM, "scenery-wall"], [c.plain, plainM, "scenery"], [c.yard, yardM, "scenery"]]) {
     if (!list.length) continue;
     const g = mergeGeometries(list, false);

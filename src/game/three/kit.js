@@ -145,6 +145,8 @@ export const THIN_FAR = 75, QUIET = RASTER.leafAlpha.toFixed(2), THIN = RASTER.s
 export const TUN = { gate: { value: 1e6 }, sky: { value: new THREE.Color(1, 1, 1) } };
 export const TUN_GLSL = "uniform vec3 uTunSky;\nuniform float uTunGate;\nvec3 tunLight(vec3 t) { float a = t.x / 10.0, q = abs(fract(a) - 0.5) * 2.0, far = smoothstep(0.12, 0.45, fwidth(a)); return vec3(1.0, 0.80, 0.54) * (0.34 + 0.62 * mix(1.0 - smoothstep(0.0, 1.0, q), 0.5, far)) + uTunSky * t.y * t.y; }";
 export const tunFog = (src, inside) => src.replace("#include <fog_fragment>", `#ifdef USE_FOG\n{ float fd = (${inside}) ? min(vFogDepth, uTunGate) : vFogDepth; gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, fd)); }\n#endif`);
+/* LIGHT LAID OVER THE SCENE (a beam, a lamp's pool, a glow): three's own additive blending for the colour, and the alpha left as it was, since the small-picture looks read there what the thing under it is (RASTER's marks). */
+export const ADD_LIGHT = Object.freeze({ blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
 /* A material of the ground's own, told to the raster pass as such, and lit by the lamps inside a tunnel (`tun`, tunnel.js shadeRoads; a mesh without it is outside). */
 export const quiet = (m, inTunnel = 0x6b6b6e, mark = RASTER.leafAlpha) => {   // `mark`: the alpha it writes, which says what it is
     // `inTunnel`: its colour under a tunnel's lamps, the same by day and by night, wet or snowy out

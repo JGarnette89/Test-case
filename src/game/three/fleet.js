@@ -12,6 +12,7 @@
    Only the stage asks for a fleet, and only with a real WebGL2 renderer; the checks in Node, and the showroom, see actors.js's own meshes as before.
    ===================================================================== */
 import * as THREE from "three";
+import { ADD_LIGHT } from "./kit.js";
 
 const FIXED = 0, PAINT = 1, TAIL = 2, LEFT = 3, RIGHT = 4;   // what a vertex takes from its instance
 const M = new THREE.Matrix4(), INV = new THREE.Matrix4(), N3 = new THREE.Matrix3(), P = new THREE.Vector3(), S = new THREE.Sphere();
@@ -150,7 +151,7 @@ export function newFleet(parent, use) {
   glowGeo.index = quad.index; glowGeo.setAttribute("position", quad.attributes.position); glowGeo.setAttribute("uv", quad.attributes.uv);
   const gAt = new THREE.InstancedBufferAttribute(new Float32Array(GLOWS * 4), 4).setUsage(THREE.DynamicDrawUsage), gCol = new THREE.InstancedBufferAttribute(new Float32Array(GLOWS * 4), 4).setUsage(THREE.DynamicDrawUsage);
   glowGeo.setAttribute("aAt", gAt); glowGeo.setAttribute("aCol", gCol);
-  const glowMesh = new THREE.Mesh(glowGeo, new THREE.ShaderMaterial({ uniforms: { map: { value: use.glow("head").map } }, vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  const glowMesh = new THREE.Mesh(glowGeo, new THREE.ShaderMaterial({ uniforms: { map: { value: use.glow("head").map } }, vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, transparent: true, ...ADD_LIGHT, depthWrite: false, fog: false }));
   glowMesh.frustumCulled = false; glowMesh.renderOrder = 3; group.add(glowMesh);
   let nGlow = 0;
   const glow = (m, q, kind, size) => {

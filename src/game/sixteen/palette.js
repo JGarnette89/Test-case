@@ -38,21 +38,28 @@ export const PICTURE = Object.freeze({
   levels: 32,                                        // per colour channel, as 15-bit colour
   tones: 6, leafTones: 5,                            // brightnesses a painted thing, and a tree, is drawn in
   steps: 6,                                          // the haze comes in this many
+  under: 0.14,                                       // of the sky strip's height: how far below the horizon what stands on it is still seen
+  snow: 0.84,                                        // how bright a white ground is drawn, of the light on it
   bandM: 9,                                          // m of road and land to a band
-  lit: { day: 1, dusk: 0.7, night: 0.42 },           // how bright the world is lit, as a share of the day: a clear blue night, so a lamp is only somewhat brighter than what it stands on
-  glow: { day: 1, dusk: 0.35, night: 0.28 },         // the lamps' soft glows, as a share of their own
-  beam: { day: 1, dusk: 0.8, night: 0.8 },           // and the headlights' light on the road
-  tunnel: 2.2,                                       // times the tunnels' own light, which was set for the film curve this look leaves out
+  lit: { day: 0.36, dusk: 0.2, night: 0.42 },        // how strong the light on level ground is, as a share of the smooth look's day: the pass divides it out again, so this says what a lamp's light counts for against it. No higher by
+                                                     // day and at dusk, or white paint in a low sun is cut off at the small picture's eight bits and turns green
+  glow: { day: 0.4, dusk: 0.12, night: 0.28 },        // the lamps' soft glows, as a share of their own
+  beam: { day: 0.4, dusk: 0.35, night: 1.3 },         // and the headlights' light on the road
+  beamTint: [1.1, 1, 0.72],                          // as it is seen, once the hour's colour is divided out
+  outOf: { ground: 0.88, rest: 0.3 },                 // how much of the hour's own colour is divided out: most of it from the ground, so the palette's colour stands; less from everything else, so an evening is warm on a car
+  tunnel: 1.6,                                       // times the tunnels' own light, which was set for the film curve this look leaves out
+  inTunnel: 2.2,                                     // and what those lamps count for on a car
   mirrorPx: 1.5,                                     // CSS px to a pixel in the rear-view mirror
 });
 
-const SNOW = { day: "#eef4ff", dusk: "#c8a8d0", night: "#7c90d8" }, GREYS = { day: "#a8b4c8", dusk: "#8a6a90", night: "#2c3468" }, OVER = { rain: 0.5, heavy: 0.65, snow: 0.45, fog: 0.75 };
+const WHITE = { day: "#f4f9ff", dusk: "#ffdcdc", night: "#b4c6ff" };   // new snow in the hour's light, on a road as on the land
+const SNOW = { day: "#e4ecfa", dusk: "#c8a8d0", night: "#7484c8" }, GREYS = { day: "#a8b4c8", dusk: "#8a6a90", night: "#2c3468" }, OVER = { rain: 0.5, heavy: 0.65, snow: 0.45, fog: 0.75 };
 const got = new Map();
 /* The look for a time ("day", "dusk", "night") or a key "time|season|weather" (conditions.js lookKey). */
 export function sixteenLook(key) {
   let L = got.get(key); if (L) return L;
   const t = baseTime(key), B = SIXTEEN[t], [, season, weather] = String(key).split("|"), o = OVER[weather] ?? 0, g = GREYS[t], grey = (c, k = o) => (c ? mix(c, g, k) : null);
-  L = { ...B, time: t, specks: null, landLights: 0, trails: false, markReach: 0 };
+  L = { ...B, time: t, snow: WHITE[t], specks: null, landLights: 0, trails: false, markReach: 0 };
   if (season === "winter") L.land = SNOW[t]; else if (season === "fall") L.land = mix(B.land, LAND.fall[t], 0.7); else if (season === "spring") L.land = mix(B.land, "#8ad848", 0.25);
   if (o) Object.assign(L, { sky: B.sky.map((c) => grey(c)), haze: grey(B.haze), disc: null, star: null, cloud: B.cloud.map((c) => grey(c, o * 0.8)), far: B.far.map((c) => grey(c)), near: B.near.map((c) => grey(c)), skylineFar: grey(B.skylineFar), skyline: grey(B.skyline, o * 0.7) });
   if (isWet(weather)) L.asphalt = mix(B.asphalt, "#101838", 0.35);

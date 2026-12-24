@@ -11,6 +11,7 @@ import { PLOW_PAINT } from "../sideroads.js";
 import { newFleet } from "./fleet.js";
 import { HOT_PAINT } from "../hothead.js";
 import * as THREE from "three";
+import { ADD_LIGHT } from "./kit.js";
 import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
 import * as TX from "./textures.js";
@@ -45,12 +46,12 @@ const TAIL_RUN = new THREE.MeshStandardMaterial({ color: 0x8a1210, emissive: 0xf
 export const LAMP = { head: 1.0, tailRun: 0.7, tailBrake: 1.5, blink: 1.2, pulse: 0.15, poolLen: 4.2, poolWid: 3.0, opacity: { head: 0.85, tailRun: 0.7, tailBrake: 1.0, blink: 1.0, pool: 0.4 } };
 const BLINK_BOX = [0.14, 0.2, 0.34];   // m: the indicator lamp, from the old 0.07 by 0.12 by 0.2
 export const CUE_SIZE = 1.6, CUE_LIFT = 0.9;   // m: the horn cue's sprite, and its height over the roof
-const spriteMat = (color, opacity) => new THREE.SpriteMaterial({ color, map: TX.glow?.() ?? null, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+const spriteMat = (color, opacity) => new THREE.SpriteMaterial({ color, map: TX.glow?.() ?? null, transparent: true, opacity, ...ADD_LIGHT, depthWrite: false, fog: false });
 const cueMat = (name, map, flat, rotation = 0) => { const m = new THREE.SpriteMaterial({ map, color: map ? 0xffffff : flat, transparent: true, depthWrite: false, depthTest: false, fog: false, rotation }); m.userData.cue = name; return m; };
 let SPR = null;
 const sprites = () => (SPR ??= {
   head: spriteMat(0xfff1cf, LAMP.opacity.head), tailRun: spriteMat(0xff2a1a, LAMP.opacity.tailRun), tailBrake: spriteMat(0xff3a2a, LAMP.opacity.tailBrake), blink: spriteMat(0xffb020, LAMP.opacity.blink),
-  pool: new THREE.MeshBasicMaterial({ color: 0xff2a1a, map: TX.glow?.() ?? null, transparent: true, opacity: LAMP.opacity.pool, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+  pool: new THREE.MeshBasicMaterial({ color: 0xff2a1a, map: TX.glow?.() ?? null, transparent: true, opacity: LAMP.opacity.pool, ...ADD_LIGHT, depthWrite: false, fog: false }),
   notice: cueMat("notice", TX.cueBadge?.() ?? null, 0xf4f4f4), arrow: cueMat("arrow", TX.cueArrow?.() ?? null, 0xffb020), arrowBack: cueMat("arrowBack", TX.cueArrow?.() ?? null, 0xffb020, Math.PI),
 });
 const POOL_GEO = new THREE.PlaneGeometry(LAMP.poolLen, LAMP.poolWid); POOL_GEO.rotateX(-Math.PI / 2);
