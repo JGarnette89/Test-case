@@ -1,0 +1,99 @@
+/* =====================================================================
+   THE 16-BIT LOOK (src/game/sixteen/; Jay, 24 December: "something the evokes 1990s Japanese games, something out of the SNES era", and of three pictures, "16-bit sprites"). Headless, no WebGL: what can be held without a
+   GPU is held here; the GitHub drives compile and draw it (browser-play.mjs), and how it LOOKS is for Jay's phone.
+     1. READABLE at every hour, in every season and weather: the lane lines stand out from the road, the road from the land and from the ink line round a car.
+     2. WHAT A PIXEL IS: each kind of ground writes an alpha of its own, far enough from the next to be told apart in eight bits, and in the order the shader cuts them; to Night Raster they are what they were. Light laid
+        over the ground (beams, pools, glows) leaves that alpha alone.
+     3. THE LIGHT of the hour is divided out: level ground comes out at the palette's own brightness whatever the hour, and white paint on it is not cut off at the small picture's eight bits.
+     4. THE SKY covers its strip, on a tall phone's and a wide one's, stays inside it, and is the same each time.
+     5. THE DISPLAY: the skin has every colour the HUD asks for; its windows stay in their place; the throttle's words stand clear of the road's icons.
+     6. THE WIRING (source text): one of the two small-picture looks at a time, no light trails, the mirror drawn by the look, the choice remembered.
+   SABOTAGE (24 December), each put back after: the night's asphalt made #a8b4d8: section 1 failed 20 times. laidAlpha 0.99: section 2 failed once. lit.dusk 0.7, as it first was (white paint cut off, green in a low sun):
+     section 3 failed once. The sky's first band left out: section 4 failed. wordsFrom without the icons' height: section 5 failed twice.
+   Usage: node tools/verify-sixteen.mjs
+   ===================================================================== */
+import { readFileSync } from "node:fs";
+import { SIXTEEN, PICTURE, sixteenLook } from "../src/game/sixteen/palette.js";
+import { paintSky } from "../src/game/sixteen/sky.js";
+import { lightOn, lumOf } from "../src/game/sixteen/pass.js";
+import { SIXTEEN_SKIN } from "../src/game/sixteen/skin.js";
+import { NIGHT_SKIN } from "../src/game/nightraster/hud.js";
+import { RASTER } from "../src/game/nightraster/palette.js";
+import { internalSize, skyWidth } from "../src/game/nightraster/dither.js";
+import { LIT, COL } from "../src/game/three/stage.js";
+import { ADD_LIGHT } from "../src/game/three/kit.js";
+import { iconRects, wordsFrom } from "../src/game/roadicons.js";
+import * as THREE from "three";
+
+let fails = 0, passes = 0;
+const check = (ok, what) => { if (ok) passes++; else { fails++; console.log("  FAIL", what); } };
+const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), lin = (c) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const Y = (h) => { const [r, g, b] = rgb(h).map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }, contrast = (a, b) => { const [x, y] = [Y(a), Y(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const apart = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+
+console.log("1. readable");
+const KEYS = Object.keys(SIXTEEN).flatMap((t) => ["spring", "summer", "fall", "winter"].flatMap((s) => ["clear", "rain", "heavy", "snow", "fog"].map((w) => `${t}|${s}|${w}`)));
+for (const k of KEYS) {
+  const L = sixteenLook(k);
+  check(contrast(L.line, L.asphalt) >= 3.5 && contrast(L.yellow, L.asphalt) >= 2.8, `${k}: lane lines on the road, white ${contrast(L.line, L.asphalt).toFixed(1)} to 1 (3.5), yellow ${contrast(L.yellow, L.asphalt).toFixed(1)} (2.8)`);
+  check(apart(L.land, L.asphalt) >= 40 && contrast(L.outline, L.asphalt) >= 1.6, `${k}: the road from the land (${apart(L.land, L.asphalt).toFixed(0)} of 255) and from a car's ink line`);
+}
+
+console.log("2. what a pixel is");
+{
+  const marks = ["markAlpha", "spriteAlpha", "roadAlpha", "lineAlpha", "landAlpha", "leafAlpha", "tunnelAlpha", "laidAlpha"].map((k) => RASTER[k]).concat(1), step = Math.min(...marks.slice(1).map((v, i) => Math.round(v * 255) - Math.round(marks[i] * 255)));
+  check(marks.every((v, i) => !i || v > marks[i - 1]) && step >= 4, `the marks rise and are ${step} of 255 apart at the least (4)`);
+  const nrLeaf = (a) => a >= (RASTER.spriteAlpha + RASTER.leafAlpha) / 2 && a < (RASTER.leafAlpha + RASTER.tunnelAlpha) / 2;
+  check([RASTER.roadAlpha, RASTER.lineAlpha, RASTER.landAlpha].every(nrLeaf), "to Night Raster the road, its lines and the land are the ground they were");
+  check(Math.round(RASTER.laidAlpha * 255) / 255 >= (RASTER.tunnelAlpha + 1) / 2, "and what is laid on them a thing like any other");
+  check(ADD_LIGHT.blending === THREE.CustomBlending && ADD_LIGHT.blendSrc === THREE.SrcAlphaFactor && ADD_LIGHT.blendDst === THREE.OneFactor && ADD_LIGHT.blendSrcAlpha === THREE.ZeroFactor && ADD_LIGHT.blendDstAlpha === THREE.OneFactor, "light laid over the ground is added to its colour and leaves its alpha");
+  for (const f of ["actors", "beams", "lamps", "fleet"]) check(!src(`../src/game/three/${f}.js`).includes("AdditiveBlending") && src(`../src/game/three/${f}.js`).includes("...ADD_LIGHT"), `${f}.js lays its light that way`);
+}
+
+console.log("3. the light");
+for (const t of ["day", "dusk", "night"]) {
+  const E = lightOn(COL[t]).map((e) => e * LIT[t]), l = lumOf(E), day = lumOf(lightOn(COL.day)), k = PICTURE.outOf.ground, out = E.map((e) => e / (e ** k * l ** (1 - k)));
+  check(Math.abs(l / day - PICTURE.lit[t]) < 1e-9, `${t}: level ground is lit ${PICTURE.lit[t]} of the day`);
+  check(out.every((v) => v > 0.8 && v < 1.25), `${t}: with the light divided out a grey road is ${out.map((v) => v.toFixed(2)).join(", ")} of its own colour (0.8 to 1.25)`);
+  check(Math.max(...E) <= 1.35, `${t}: the strongest channel of the light on level ground is ${Math.max(...E).toFixed(2)} (1.35, so paint of 0.74 and under keeps its colour in eight bits)`);
+}
+
+console.log("4. the sky");
+for (const [w, h, n] of [[412, 915, "upright"], [915, 412, "sideways"]]) for (const t of ["day", "dusk", "night"]) {
+  const { nw, nh } = internalSize(w, h, 2, PICTURE.shortSide), W = skyWidth(nw, nh, 60), H = Math.max(8, Math.round(nh * RASTER.skyShare)), paint = () => {
+    const at = new Array(W * H).fill(null); let out = 0, calls = 0;
+    const g = { fillStyle: "", fillRect(x, y, a, b) { calls++; if (![x, y, a, b].every(Number.isInteger)) out++; for (let j = Math.max(0, y); j < Math.min(H, y + b); j++) for (let i = Math.max(0, x); i < Math.min(W, x + a); i++) at[j * W + i] = this.fillStyle; } };
+    paintSky(g, W, H, sixteenLook(t)); return { at, out, calls };
+  }, a = paint(), b = paint();
+  check(a.at.every((c) => /^#[0-9a-f]{6}$/i.test(c ?? "")), `${n}, ${t}: every one of ${W} by ${H} pixels is painted a colour`);
+  check(a.out === 0, `${n}, ${t}: on whole pixels (${a.out} off them)`);
+  check(a.at.every((c, i) => c === b.at[i]), `${n}, ${t}: the same twice`);
+  check(new Set(a.at).size >= 12, `${n}, ${t}: ${new Set(a.at).size} colours`);
+}
+
+console.log("5. the display");
+{
+  const need = Object.keys(NIGHT_SKIN.H).filter((k) => !(k in SIXTEEN_SKIN.H));
+  check(!need.length, `the skin has every colour Night Raster's has (${need.join(", ") || "all"})`);
+  const rects = [], g = { fillStyle: "", fillRect: (x, y, w, h) => rects.push([x, y, w, h]) };
+  SIXTEEN_SKIN.box(g, 10, 20, 90, 40, SIXTEEN_SKIN.H.panel, SIXTEEN_SKIN.H.border);
+  check(rects.length > 6 && rects.every(([x, y, w, h]) => x >= 8 && y >= 18 && x + w <= 102 && y + h <= 62 && w > 0 && h > 0), "a window stays within 2 px of its place");
+  for (const size of [{ w: 412, h: 915 }, { w: 360, h: 640 }]) { const foot = Math.max(...iconRects(size).map((r) => r.y + r.h)); check(wordsFrom(size) >= foot + 2, `on ${size.w} by ${size.h} the throttle's words start at ${wordsFrom(size)}, under the road's icons, which end at ${foot}`); }
+  check(contrast(SIXTEEN_SKIN.H.ink, "#3a58d8") >= 4.5, "white letters on the top of a window's blue");
+}
+
+console.log("6. the wiring");
+{
+  const stage = src("../src/game/three/stage.js"), run = src("../src/game/HighwayRun.js"), game = src("../src/game/Game.jsx"), pass = src("../src/game/sixteen/pass.js"), mirror = src("../src/game/three/mirror.js");
+  check(/if \(nr && raster && six !== sixteen\) \{ raster\.dispose\(\); raster = null;/.test(stage) && /raster = six \? newSixteen\(renderer\) : newRaster\(renderer\)/.test(stage), "the stage holds one of the two looks and lets the other go");
+  check(/trails\.mesh\.visible = far\.points\.visible && !six/.test(stage), "with no light trails");
+  check(/if \(sixteen\) raster = true;/.test(run) && /sixteen: sixOn/.test(run), "the run draws it as a small-picture look and tells the stage which");
+  check(/six && raster\.ok \? \{ glass: raster\.glass \}/.test(stage) && /m\.glass/.test(mirror), "the rear-view mirror is drawn by the look");
+  check(/const SIXTEEN_KEY = "yourturn\.sixteen"/.test(game) && /sixteen: useLow && sixteen && !raster/.test(game) && /writeJSON\(SIXTEEN_KEY, v\)/.test(game), "the choice is remembered, and Night Raster wins over it");
+  check(/onShaderError = \(gl, program, vs, fs\) => \{ ok = false;/.test(pass) && /get ok\(\) \{ return ok; \}/.test(pass), "a device that cannot compile the pass draws the smooth look");
+  check(!/ACES|dither\(/.test(pass), "no film curve and no dither in the pass");
+}
+
+console.log(`${passes} passed, ${fails} failed`);
+process.exit(fails ? 1 : 0);

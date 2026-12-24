@@ -46,7 +46,7 @@ const LESS = 0.85;              // of the base's triangles [instrument: with eve
 const UPRIGHT = { width: 412, height: 915 }, SIDEWAYS = { width: 915, height: 412 };
 
 /* THE DRIVES. Each look has its own shaders and its own light, so each is driven; `keys` are the player's stored choices (Game.jsx's storage keys). */
-const NIGHT = { "yourturn.raster": true, "yourturn.dashcam": false }, SMOOTH = { "yourturn.raster": false, "yourturn.dashcam": false }, DASH = { "yourturn.raster": false, "yourturn.dashcam": true };
+const NIGHT = { "yourturn.raster": true, "yourturn.dashcam": false }, SMOOTH = { "yourturn.raster": false, "yourturn.dashcam": false }, DASH = { "yourturn.raster": false, "yourturn.dashcam": true }, SIXTEEN = { ...SMOOTH, "yourturn.sixteen": true };
 /* whichever car it is, on summer tires, so the road's icons (game/roadicons.js) show the wrong tires too */
 const SUMMERS = { [PARTS_KEY]: { owned: CAR_IDS.map((_, i) => ({ uid: i + 1, part: "summer-tires" })), fitted: Object.fromEntries(CAR_IDS.map((id, i) => [id, { tires: i + 1 }])), next: CAR_IDS.length + 1 } };
 const keysOf = (t) => t.split(" ").map((w) => { const [, at, k, n] = /^(\d+)([ULRD])(\d+)$/.exec(w); return [+at, { U: "ArrowUp", L: "ArrowLeft", R: "ArrowRight", D: "ArrowDown" }[k], +n]; });
@@ -83,6 +83,10 @@ const DRIVES = [
     press: keysOf("12U6 18U6 24U6 126R1 132L2 132R2 162R1 168L1 168R1 198L1 198R1 210L1 210R1 216L1 216R1 222L2 222R2 228L2 228R2 234L3 234R3 240L4 240R4 264L1 270L2 270R2 312L1 312R1 342L1 342R1 366L1 366R1 390L1 390R1 408L1 408R1 432L2 432R2 456L3 456R3 540R1 540D6 546D6 552R1 552D6 558U3 564U3 576U4 582D6 588D6 648U6 654U5 666U3 684D3 690D5 696U6 702U6 708U4 726D3 744D4 774R1 774U4 792R1 798R1 798D4 810R1 822R2 822D6 828R2 828D3 846R1 912R2 912D6 918R1 924R1 936L1 936R1 942R2 942U5 948R1 984R1 984U4 990R1 990D3 996R1 1002L1 1002R1 1014R1 1014U3 1020L1 1020R1 1032L1 1032R1 1038L1 1038R1 1050L1 1050R1 1056L1 1056R1 1062L1 1062R1 1068L1 1068R1 1074U3 1080L3 1080R3 1092D3 1116U3 1134D3 1170U3 1182D3 1200L1 1206L1 1206R1 1218L1 1242L1 1242D3 1248L1 1272L1 1308R3 1308U6 1314L2 1314U6 1320L1 1338L1 1362L1 1398L1 1398U3 1404L2"),
     see: [[15, "1-start", "the start"], [560, "2-card", "the exits told of"], [960, "3-swimmer", "a driver who swims ahead, on the side road"], [1080, "4-near", "nearer"], [1140, "5-race", "the race is on"], [1200, "6-level", "the swimmer level"], [1290, "7-mirror", "the swimmer in the mirror"], [1395, "8-along", "farther along"]] },
   /* A TUNNEL (game/places.js), by night, a few seconds into this seed's run */
+  /* THE 16-BIT LOOK (game/sixteen/): short drives, for the look and not for the road. A branch without it draws the smooth look in them. */
+  { name: "sixteen-sideways", size: SIDEWAYS, keys: SIXTEEN, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
+    press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way into the tunnel"], [250, "3-inside", "farther along"], [370, "4-out", "farther still"]] },
+  { name: "sixteen-upright", size: UPRIGHT, keys: { ...SIXTEEN, ...SUMMERS }, road: { seed: 7, time: "day", season: "winter", weather: "snow" }, press: keysOf("15U12"), see: [[15, "1-start", "the start"], [150, "2-driving", "in snow"], [480, "3-later", "farther along it"]] },
   { name: "tunnel-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
     press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way in"], [250, "3-inside", "inside"], [370, "4-out", "the way out"], [560, "5-after", "after it"]] },
 ];

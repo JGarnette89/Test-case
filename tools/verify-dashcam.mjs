@@ -135,11 +135,11 @@ console.log("6. the stamp");
 
 console.log("7. the look button");
 {
-  let s = { raster: true, dash: false }; const seen = [];
-  for (let i = 0; i < 3; i++) { s = nextLook(lookOf(s.raster, s.dash)); seen.push(lookOf(s.raster, s.dash)); }
-  check(seen.join(",") === "smooth,dashcam,raster", `three presses walk smooth 3D, Dashcam and back to Night Raster (${seen.join(", ")})`);
-  check(lookOf(true, true) === "raster", "Night Raster wins over a stored dashcam");
-  check(Object.keys(LOOK_LABEL).length === 3 && LOOK_LABEL.dashcam === "Dashcam", "each look has its label");
+  let s = { raster: true, sixteen: false, dash: false }; const seen = [], now = (q) => lookOf(q.raster, q.dash, q.sixteen);
+  for (let i = 0; i < 4; i++) { s = nextLook(now(s)); seen.push(now(s)); }
+  check(seen.join(",") === "sixteen,smooth,dashcam,raster", `four presses walk 16-bit, smooth 3D, Dashcam and back to Night Raster (${seen.join(", ")})`);
+  check(lookOf(true, true) === "raster" && lookOf(true, true, true) === "raster" && lookOf(false, true, true) === "sixteen", "Night Raster wins over a stored dashcam and a stored 16-bit, and 16-bit over the dashcam");
+  check(Object.keys(LOOK_LABEL).length === 4 && LOOK_LABEL.sixteen === "16-bit" && LOOK_LABEL.dashcam === "Dashcam", "each look has its label");
 }
 
 console.log("8. the wiring");

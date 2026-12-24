@@ -203,7 +203,7 @@ console.log("9. the wiring");
   check(/scene\.fog\.near = nr && raster\.ok \? 1e6 : low\.fogNear/.test(stage), "three's fog stands aside only while the pass draws");
   check(/const nrOn = lowOn && !!raster;/.test(run) && /const time = cond \? cond\.time : timeOf\(def\.seed\), strength/.test(run), "with the look a round is still day, dusk or night from its seed, as every screen (Jay, 14 December); Endless takes the run's conditions (Jay, 17 December)");
   check(/dressGroup\?\.userData\.time !== key/.test(stage) && /undress\(world, dressGroup\)/.test(stage), "the stage dresses the world again when the time of day, season or weather changes, taking the old dressing away");
-  check(/far\.update\(p\.actors, lowCamera, key\)/.test(stage) && /far = newFarCars\(scene\)/.test(stage), "the far cars' stand-ins are drawn with the look, told the time of day, season and weather");
+  check(/far\.update\(p\.actors, lowCamera, key\)/.test(stage) && /far \?\?= newFarCars\(scene\)/.test(stage), "the far cars' stand-ins are drawn with the look, told the time of day, season and weather");
   check(/trails\.update\(p\.actors, p\.t, lowCamera, key\)/.test(stage) && /raster\.render\([^)]*time: key[^)]*\}\)/.test(stage), "the trails and the pass are told the time of day, season and weather");
   check(/raster: useLow && raster/.test(game), "the game asks for it only with the low camera");
 }

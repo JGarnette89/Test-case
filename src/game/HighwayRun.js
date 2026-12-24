@@ -28,7 +28,7 @@ import { controls } from "../iso/controls.js";
 import { signalRects, hornRect, steerGaugeRect } from "./signalbuttons.js";
 import { throttleTrack, speedSpot, hudRows, hudSides, counterShown, wantsFullscreen } from "./layout.js";
 import { MIRROR, mirrorShown, mirrorRect, mirrorView } from "./mirror.js";
-import { settleIcons, shownIcons, drawRoadIcons } from "./roadicons.js";
+import { wordsFrom, settleIcons, shownIcons, drawRoadIcons } from "./roadicons.js";
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
@@ -406,7 +406,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (watchAt == null) {
     drawSlider(ctx, size, ctl.state.slider, car ? hudSpeed(car, me.v) : me.v, me.grade ?? 0, ahead.stop, follow, throttleTrack(size), sixOn ? sayAt(skin, size) : null);   // the maintain band is drawn against the old car's T_MAX: a car's own speed is shown as the one that costs the same share
     const sg = steerGaugeRect(size);
-    if (sg) drawSteerGauge(ctx, sg, ctl.state.steer, nrOn ? skin : null); else drawWheelBar(ctx, size, ctl.state.steer);   // upright the gauge stands where the signals stood (signalbuttons.js); sideways the wheel bar at the foot
+    if (sg) drawSteerGauge(ctx, sg, ctl.state.steer, nrOn ? skin : null); else drawWheelBar(ctx, size, ctl.state.steer, sixOn ? sayAt(skin, size) : null);   // upright the gauge stands where the signals stood (signalbuttons.js); sideways the wheel bar at the foot
     }
     const blink = Math.floor(now / 400) % 2 === 0;
     /* THE WATCH (watch.js): AGAIN and SCORE in the signals' row, faint until they take a tap; the signals, the horn, the pedal and the wheel are not drawn. */
@@ -550,10 +550,10 @@ function drawSideCard(ctx, r, card) {
 
 /* THE THROTTLE'S WORDS in the 16-bit look (iso/hud.js drawSlider `say`): in its letters, solid, standing just under their mark and never up among the score and the wave's sign, which are as bright. */
 const sayAt = (skin, size) => (ctx, words, x, y, colour, align, base) => {
-  const on = align === "center" && base === "middle", said = words.toUpperCase(), px = 1.25, low = hudSides(size) ? 0 : hudRows(size).top + 60;   // clear of the road's icons (roadicons.js)
+  const on = align === "center" && base === "middle", said = words.toUpperCase(), px = 1.25, low = wordsFrom(size);
   if (on) { skin.text(ctx, said, x, y - 4, { px, colour: skin.H.ink, align }); return; }
   const ty = align === "right" ? Math.max(low, y + 5) : base === "bottom" ? y - 9 : y;
-  skin.text(ctx, said, align === "right" ? x - 1 : Math.min(x, size.w - 4 - pixelWidth(said, px) / 2), ty, { px, colour: /190,140,255/.test(colour) ? "#e0b8ff" : /111,182,255/.test(colour) ? "#9adcff" : colour[0] === "#" ? colour : "#ffb27a", align, rim: true });
+  skin.text(ctx, said, align === "right" ? x - 1 : align === "center" ? Math.min(x, size.w - 4 - pixelWidth(said, px) / 2) : x, ty, { px, colour: /190,140,255/.test(colour) ? "#e0b8ff" : /111,182,255/.test(colour) ? "#9adcff" : colour[0] === "#" ? colour : "#ffb27a", align, rim: true });
 };
 
 /* THE RIVAL RACE ON SCREEN (race.js): `rs` the race state, `view` raceView's answer (null when no race is on), `t` the world clock. The moment a challenger comes past and the result are a

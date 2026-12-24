@@ -41,14 +41,15 @@ export const PICTURE = Object.freeze({
   under: 0.14,                                       // of the sky strip's height: how far below the horizon what stands on it is still seen
   snow: 0.84,                                        // how bright a white ground is drawn, of the light on it
   bandM: 9,                                          // m of road and land to a band
-  lit: { day: 0.36, dusk: 0.2, night: 0.42 },        // how strong the light on level ground is, as a share of the smooth look's day: the pass divides it out again, so this says what a lamp's light counts for against it. No higher by
-                                                     // day and at dusk, or white paint in a low sun is cut off at the small picture's eight bits and turns green
-  glow: { day: 0.4, dusk: 0.12, night: 0.28 },        // the lamps' soft glows, as a share of their own
-  beam: { day: 0.4, dusk: 0.35, night: 1.3 },         // and the headlights' light on the road
+  lit: { day: 0.36, dusk: 0.2, night: 0.27 },        // how strong the light on level ground is, as a share of the smooth look's day: the pass divides it out again, so this says what a lamp's light counts for against it. No higher
+                                                     // than this, or white paint is cut off at the small picture's eight bits and changes colour: in a low sun it turned green
+  glow: { day: 0.4, dusk: 0.12, night: 0.14 },        // the lamps' soft glows, as a share of their own
+  beam: { day: 0.4, dusk: 0.35, night: 0.85 },         // and the headlights' light on the road
   beamTint: [1.1, 1, 0.72],                          // as it is seen, once the hour's colour is divided out
   outOf: { ground: 0.88, rest: 0.3 },                 // how much of the hour's own colour is divided out: most of it from the ground, so the palette's colour stands; less from everything else, so an evening is warm on a car
   tunnel: 1.6,                                       // times the tunnels' own light, which was set for the film curve this look leaves out
-  inTunnel: 2.2,                                     // and what those lamps count for on a car
+  inTunnel: 5.5,                                     // and what those lamps count for on a car
+  glowIn: 0.35,                                      // and of a glow in there, how much is left: nothing in a tunnel has the hour's light divided out
   mirrorPx: 1.5,                                     // CSS px to a pixel in the rear-view mirror
 });
 

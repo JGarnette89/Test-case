@@ -126,8 +126,13 @@ export function drawCorner(ctx, size, y, kmh, cornerSpeed, last, age) {
 
 /* The wheel: a bar along the bottom left that fills left or right of
    centre. */
-export function drawWheelBar(ctx, size, steer) {
+export function drawWheelBar(ctx, size, steer, say = null) {
   const wx = 24, wy = size.h - 22, ww = Math.min(180, size.w * 0.4);
+  if (say) {   // a look with letters of its own (as drawSlider's `say`): solid, square, in its edge
+    const at = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }, m = wx + ww / 2, d = (steer * ww) / 2;
+    at("#0a0c28", wx - 2, wy - 5, ww + 4, 10); at("#5868c0", wx, wy - 3, ww, 6); at("#ffd83c", Math.min(m, m + d) - 1, wy - 3, Math.abs(d) + 2, 6); at("#ffffff", m - 1, wy - 5, 2, 10);
+    say(ctx, "steer: drag here", wx, wy - 9, "#ffffff", "left", "bottom"); return;
+  }
   ctx.lineCap = "round";
   ctx.strokeStyle = "rgba(255,255,255,0.14)"; ctx.lineWidth = 8;
   ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + ww, wy); ctx.stroke();

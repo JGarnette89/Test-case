@@ -60,8 +60,8 @@ const veilOf = (o) => Math.min(1, o * 1.25);
 const SHADOW_REACH = 70;   // m about the point the camera looks at [instrument: the frame is a few tens of metres across at the game's zoom]
 
 /* THE 16-BIT LOOK'S LIGHT (sixteen/palette.js PICTURE.lit): the hour's own colours and directions, but so strong that level ground is lit that share of the day. */
-const COL = Object.fromEntries(Object.entries(LOOKS).map(([k, L]) => [k, { sky: new THREE.Color(L.hemiSky), sun: new THREE.Color(L.sun), hemi: L.hemi, sunI: L.sunI, up: L.at.y }]));
-const LIT = Object.fromEntries(Object.keys(LOOKS).map((k) => [k, (PICTURE.lit[k] * lumOf(lightOn(COL.day))) / lumOf(lightOn(COL[k]))]));
+export const COL = Object.fromEntries(Object.entries(LOOKS).map(([k, L]) => [k, { sky: new THREE.Color(L.hemiSky), sun: new THREE.Color(L.sun), hemi: L.hemi, sunI: L.sunI, up: L.at.y }]));
+export const LIT = Object.fromEntries(Object.keys(LOOKS).map((k) => [k, (PICTURE.lit[k] * lumOf(lightOn(COL.day))) / lumOf(lightOn(COL[k]))]));
 const BEAM_TINT = Object.fromEntries(Object.keys(LOOKS).map((k) => { const E = lightOn(COL[k]), l = lumOf(E); return [k, E.map((e, i) => (e / l) ** PICTURE.outOf.ground * PICTURE.beamTint[i])]; }));
 /* The road wet `wet` of the way (0 dry, as built; 1 WET_ROAD), its own colour and roughness kept the first time. */
 const WET_C = new THREE.Color(WET_ROAD.color);
@@ -190,7 +190,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (dc && !dash) dash = newDashcam(renderer);
       const six = nr && !!low.sixteen;
       if (nr && raster && six !== sixteen) { raster.dispose(); raster = null; if (dressGroup) undress(world, dressGroup); dressGroup = dressed = null; }   // a stage that changes its look
-      sixteen = six; bright = six ? LIT[time] : 1; setGlow(six ? PICTURE.glow[time] : 1); tintBeams(six ? BEAM_TINT[time] : null);
+      sixteen = six; bright = six ? LIT[time] : 1; if (!six) setGlow(1); tintBeams(six ? BEAM_TINT[time] : null);
       if (nr && !raster) { raster = six ? newSixteen(renderer) : newRaster(renderer); trails ??= newTrails(scene); far ??= newFarCars(scene); }
       if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, six ? sixteenLook : undefined); dressed = world; points = null; }   // dressed again for another time of day
       if (trails) { far.points.visible = nr && raster.ok; trails.mesh.visible = far.points.visible && !six; }
@@ -220,6 +220,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
         const L = LOOKS[time], k = place?.lit ?? 0;
         if (k > 0 || hemi.userData.in) { hemi.intensity = L.hemi + (0.75 + 1.1 * (place?.lamp ?? 0) - L.hemi) * k; hemi.color.set(L.hemiSky).lerp(LAMPLIGHT, k); hemi.groundColor.set(L.hemiGround).lerp(LAMPLIGHT, k * 0.5); sun.intensity = time === "day" ? sunI : sunI * (1 - k); hemi.userData.in = k > 0; }
         if (bright !== 1 || hemi.userData.lit) { if (!(k > 0)) hemi.intensity = L.hemi; hemi.intensity *= 1 + (bright - 1) * (1 - k); sun.intensity = sunI * bright * (time === "day" ? 1 : 1 - k); hemi.userData.lit = bright !== 1; }
+        if (six) setGlow(PICTURE.glow[time] * (1 + (PICTURE.glowIn - 1) * k));
         if (six && k > 0) hemi.intensity *= 1 + (PICTURE.inTunnel * PICTURE.lit[time] - 1) * k;   // its lamps light a car as far as the hour would, whatever the hour is: the pass divides the hour out
       }
       actors.fleet?.begin(eyes, c.x, c.z ?? 0, c.y, SHADOW_REACH / Math.max(0.2, sunAt.y) + 10, redraw ? mirror.camera : null);

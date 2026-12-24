@@ -81,6 +81,8 @@ const SHAPES = {
 };
 
 /* Drawn over the picture: each on a small dark chip, ringed in its own colour for a moment when it comes on. `raster`: Night Raster's. */
+/* How high the throttle's own words may stand in the 16-bit look (HighwayRun.js sayAt), px: upright, clear of the icons under them. */
+export const wordsFrom = (size) => (sideways(size) ? 0 : ICON.y + ICON.size + 3);
 export function drawRoadIcons(ctx, size, icons, raster = false, H = NR.hud) {   // `H`: the raster look's colours, the 16-bit look's own where it is that (sixteen/skin.js)
   if (!icons.length) return;
   const at = iconRects(size, icons.length);

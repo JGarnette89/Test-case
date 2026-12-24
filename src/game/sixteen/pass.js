@@ -24,7 +24,7 @@ uniform sampler2D tColor;
 uniform highp sampler2D tDepth;   // highp: see nightraster/post.js
 uniform sampler2D tSky, tFarA, tFarB;
 uniform vec2 res, fwd;
-uniform vec3 eye, hazeCol, edgeCol, lineCol, snowCol, gainG, gainO;
+uniform vec3 eye, hazeCol, edgeCol, lineCol, snowCol, nearCol, gainG, gainO;
 uniform mat4 inv;
 uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, farA, farB, odo, band, tunnelGate;
 varying vec2 vUv;
@@ -46,9 +46,7 @@ void main() {
     float v = (uv.y - horizon) * res.y / skyH;
     float su = fract(skyU0 + (floor(vUv.x * res.x) - res.x * 0.5) / skyW);
     if (v < 0.0) {   // looked down on, from a crest: what stands on the horizon goes on down to the land, into the haze in steps
-      vec4 qa = texture2D(tFarA, vec2(su, 0.02)), qb = texture2D(tFarB, vec2(su, 0.02)), sk = texture2D(tSky, vec2(su, 0.004));
-      col = farA >= farB ? (farA > 0.01 && qa.a > 0.5 ? qa.rgb : sk.rgb) : (qb.a > 0.5 ? qb.rgb : sk.rgb);
-      col = mix(col, hazeCol, clamp(floor(-v / ${F(PICTURE.under)} * 5.0 + 1.0) / 5.0, 0.0, 1.0));
+      col = mix(nearCol, hazeCol, clamp(floor(-v / ${F(PICTURE.under)} * 5.0 + 1.0) / 5.0, 0.0, 1.0));
     } else {
       col = texture2D(tSky, vec2(su, min(v, 0.995))).rgb;
       if (farA > 0.01 && v < farA) { vec4 q = texture2D(tFarA, vec2(su, v / farA)); if (q.a > 0.5) col = q.rgb; }
@@ -94,7 +92,7 @@ export const lightOn = ({ sky, sun, hemi, sunI, up }) => ["r", "g", "b"].map((c)
 export const lumOf = ([r, g, b]) => 0.3 * r + 0.55 * g + 0.15 * b;
 
 export function newSixteen(renderer) {
-  const v = (x) => ({ value: x }), U = { tColor: v(null), tDepth: v(null), tSky: v(null), tFarA: v(null), tFarB: v(null), res: v(new THREE.Vector2(1, 1)), fwd: v(new THREE.Vector2(1, 0)), eye: v(new THREE.Vector3()), hazeCol: v(new THREE.Color()), edgeCol: v(new THREE.Color()), lineCol: v(new THREE.Color()), snowCol: v(new THREE.Color()), gainG: v(new THREE.Vector3(1, 1, 1)), gainO: v(new THREE.Vector3(1, 1, 1)), inv: v(new THREE.Matrix4()) };
+  const v = (x) => ({ value: x }), U = { tColor: v(null), tDepth: v(null), tSky: v(null), tFarA: v(null), tFarB: v(null), res: v(new THREE.Vector2(1, 1)), fwd: v(new THREE.Vector2(1, 0)), eye: v(new THREE.Vector3()), hazeCol: v(new THREE.Color()), edgeCol: v(new THREE.Color()), lineCol: v(new THREE.Color()), snowCol: v(new THREE.Color()), nearCol: v(new THREE.Color()), gainG: v(new THREE.Vector3(1, 1, 1)), gainO: v(new THREE.Vector3(1, 1, 1)), inv: v(new THREE.Matrix4()) };
   for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "skyH", "skyW", "skyU0", "farA", "farB", "odo", "band", "tunnelGate"]) U[k] = v(0);
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const upU = { tSmall: v(null), res: v(new THREE.Vector2(1, 1)), flip: v(0) }, up = new THREE.ShaderMaterial({ uniforms: upU, vertexShader: VERT, fragmentShader: COPY, depthTest: false, depthWrite: false, toneMapped: false });
@@ -140,7 +138,7 @@ export function newSixteen(renderer) {
       target(main, nw, nh);
       if (k !== key) {
         key = k; L = sixteenLook(time); for (const t of strips.values()) t?.dispose(); strips = new Map(); sz = [sw, sh]; sky?.dispose(); sky = paper((g) => paintSky(g, sw, sh, L));
-        U.tSky.value = sky; U.hazeCol.value.copy(raw(L.haze)); U.edgeCol.value.copy(raw(L.outline)); U.lineCol.value.copy(raw(L.line)); U.snowCol.value.set(L.snow); U.band.value = L.band;
+        U.tSky.value = sky; U.hazeCol.value.copy(raw(L.haze)); U.edgeCol.value.copy(raw(L.outline)); U.lineCol.value.copy(raw(L.line)); U.snowCol.value.set(L.snow); U.nearCol.value.copy(raw(L.skyline)); U.band.value = L.band;
       }
       const E = lightOn(light), l = lumOf(E);
       const out = (k, of) => E.map((e) => k / (e ** of * l ** (1 - of)));

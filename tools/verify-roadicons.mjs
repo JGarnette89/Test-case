@@ -103,7 +103,7 @@ if (on(5)) {
   check(N.flat().every((n) => n > 3 && n < 60), `the most any one asks of the canvas is ${Math.max(...N.flat())} calls a frame`);
   calls = 0; drawRoadIcons(ctx, { w: 412, h: 915 }, []); check(calls === 0, "none shown, none asked");
   const src = readFileSync("src/game/HighwayRun.js", "utf8");
-  check(/if \(endless && watchAt == null && !hs\.end\) \{ icons = settleIcons\(icons, roadUnder\(hs\), world\.t\); drawRoadIcons\(ctx, size, shownIcons\(icons\), nrOn\); \}/.test(src), "the run draws them while it is on, and not in the watch");
+  check(/if \(endless && watchAt == null && !hs\.end\) \{ icons = settleIcons\(icons, roadUnder\(hs\), world\.t\); drawRoadIcons\(ctx, size, shownIcons\(icons\), nrOn, SH\); \}/.test(src), "the run draws them while it is on, and not in the watch");
   check(wantIcons(null).road === null && SLOTS.length === 3, "and with nothing to read, nothing is wanted");
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
