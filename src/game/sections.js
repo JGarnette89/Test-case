@@ -20,7 +20,7 @@
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
 import { placesFor, windsFor, windAt, windSlope, tunnelsFor, fillSpots, fillTunnels, woodsIn, FILL } from "./places.js";
-import { KINDS, PAIR_KINDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, planOf, buildSide, nameSides } from "./sideroads.js";
+import { KINDS, PAIR_KINDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, planOf, buildSide, nameSides, plowSides } from "./sideroads.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
 export const STRAIGHT = 7000, BEND_R = 600;   // a lap of 17.8 km, the old loop's 10.4
@@ -764,6 +764,7 @@ function draftSides(rand, seed, want) {   // `want`: what the seed asks for whil
     const side = { ...s, length: S, leaves: p.X, follow, ...(line ? { climbs: line } : {}) }, zs = plan.map((q) => sideZ(side, q, S, (u) => heightAt(u, lay), climbZ));
     return { ...side, steep: Math.max(...zs.slice(6).map((z, k) => Math.abs(z - zs[k]) / (plan[k + 6].s - plan[k].s))) };
   });
+  lay.sides = plowSides(lay.sides, rng((roadSeedOf(seed) ^ 0x3b9ac9f1) >>> 0));   // the plows, from a stream of their own
   lay.sides = nameSides(lay.sides, rand);   // last, so the names take nothing from the road's own draws
   return lay;
 }

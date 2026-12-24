@@ -191,7 +191,9 @@ export const VEHICLES = {
   /* A city bus (sim/buses.js): a 12 m low-floor, as long as two cars and a
      half, pulling away no harder than a truck -- and braking gently, for
      the people standing in it. */
-  bus: { length: 12.2, width: 2.6, height: 3.2, accel: 1.0, brake: 1.8, most: 6.0, cap: 1.0, lateral: 0.6 },
+  bus: { length: 12.2, width: 2.6, height: 3.2, accel: 1.0, brake: 1.8, most: 6.0, cap: 1.0, lateral: 0.6, stays: true },
+  /* A SNOW PLOW (game/plow.js), as wide as its blade (sim/tracks.js BLADE). `stays`, like the bus: it never leaves its lane to get past anybody. */
+  plow: { length: 9.4, width: 3.0, height: 3.3, accel: 1.0, brake: 2.0, most: 6.0, cap: 1.0, lateral: 0.6, stays: true },
 };
 /* `dims` (slice 34, sim/rig.js): the player's own body as data -- the rig's tractor, or the trailer's stand-in -- read before the kind, so the traffic sees their size. Never set on the traffic's own arrivals (a reckless driver, game/hothead.js, is a car given one later); absent, the old expression. */
 export const vehicleOf = (a) => a?.dims ?? VEHICLES[a?.kind] ?? VEHICLES.car;
@@ -233,7 +235,8 @@ export const wantedOnHighway = (roadSpeed, caution, lax = 0) => {
 const laxOf = (a) => deficitOf(a?.ratings, "compliance").deficit;
 /* A RECKLESS DRIVER (game/hothead.js; Endless only, Jay, 16 December: cars that "drive like assholes amongst regular traffic (high speed)") wants the speed they chose, `a.hot.v`, whatever the road says:
    the one place a driver's wanted speed is made, so a change of road never puts them back on the limit. No other driver carries `hot`, so every other world is unchanged. */
-export const wantedFor = (a, roadSpeed, caution, kind = null) => a?.hot?.v ?? Math.min(kind === "highway" ? wantedOnHighway(roadSpeed, caution, laxOf(a)) : wantedSpeed(roadSpeed, caution), roadSpeed * vehicleOf(a).cap);
+/* A PLOW (game/plow.js) likewise drives at the speed it works at. */
+export const wantedFor = (a, roadSpeed, caution, kind = null) => a?.hot?.v ?? a?.plow?.v ?? Math.min(kind === "highway" ? wantedOnHighway(roadSpeed, caution, laxOf(a)) : wantedSpeed(roadSpeed, caution), roadSpeed * vehicleOf(a).cap);
 
 /* =====================================================================
    Setting up

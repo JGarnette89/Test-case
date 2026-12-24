@@ -39,6 +39,7 @@ export const CURVATURE_CHORD_HALF = 9;
 export const BODY = {
   car: { slope: 4.0, roll: 3.5, pitch: 2.0, rollHz: 2.0, pitchHz: 2.2, rollZeta: 0.45, pitchZeta: 0.5, maxRoll: 14, maxPitch: 10, pivot: 0.35 },
   truck: { slope: 3.0, roll: 5.0, pitch: 1.6, rollHz: 1.2, pitchHz: 1.4, rollZeta: 0.35, pitchZeta: 0.35, maxRoll: 16, maxPitch: 8, pivot: 0.7 },
+  plow: { slope: 3.0, roll: 5.0, pitch: 1.6, rollHz: 1.2, pitchHz: 1.4, rollZeta: 0.35, pitchZeta: 0.35, maxRoll: 16, maxPitch: 8, pivot: 0.7 },
   bus: { slope: 3.0, roll: 5.5, pitch: 2.0, rollHz: 1.0, pitchHz: 1.2, rollZeta: 0.3, pitchZeta: 0.3, maxRoll: 16, maxPitch: 9, pivot: 0.6 },
 };
 /* RELIEF SHADING (iso/relief.js, DECISIONS 10.87), in this table because Jay dials it with the rest: a SIGNAL, NOT PHYSICS. `gain` multiplies the surface's

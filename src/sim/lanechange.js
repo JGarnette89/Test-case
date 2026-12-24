@@ -471,7 +471,7 @@ export function laneStep(world, me, out, view) {
 
   /* THE PLAYER'S HORN (courtesy.js hornWanted, opt-in on world.hornYield): a courteous driver who has noticed it wants out of the player's lane, to the right if there is a lane there, else the left, and
      changes only through `attempt`: the same gap, looks and caution as any change. A mid-change driver never reaches here; none with no lane to go to stays. */
-  if (out.hornWant && !settling && out.kind !== "bus") {
+  if (out.hornWant && !settling && !vehicleOf(out).stays) {
     for (const dir of [1, -1]) {
       const toLeg = beside(layout, leg, dir);
       if (!toLeg || !layout.legs[toLeg] || layout.legs[toLeg].bay) continue;
@@ -507,11 +507,11 @@ export function laneStep(world, me, out, view) {
       out = moved;
     }
   }
-  /* A BUS KEEPS TO THE CURB LANE: back toward it, as above, and for a turn
+  /* A BUS (and a snow plow: traffic.js `stays`) KEEPS TO THE CURB LANE: back toward it, as above, and for a turn
      its route needs -- never out of it to pass. One that changed lanes with
      a stop ahead pulled "into the bay" from the middle lane, across the
      curb lane, and a car in that lane met it (verify-editor, 1 October). */
-  if (out.kind === "bus") return out;
+  if (vehicleOf(out).stays) return out;
 
   /* A driver settles in a lane before choosing to leave it again. (A
      change they NEED is not held back by this: the car crossing two
@@ -949,7 +949,7 @@ function exitStep(world, out, layout, path, view) {
   const t = world.t;
   const outLeg = layout.legs[path.to];
   if (outLeg?.accel) return mergeStep(world, out, layout, path, outLeg);
-  if (!outLeg || (outLeg.across ?? outLeg.lanes ?? 1) < 2 || !layout.legAt || out.kind === "bus") return out;
+  if (!outLeg || (outLeg.across ?? outLeg.lanes ?? 1) < 2 || !layout.legAt || vehicleOf(out).stays) return out;
   const T0 = LC_TIME / Math.sqrt(vehicleOf(out).lateral ?? 1);
   const ownT = T0 * (1 + 0.5 * (deficitOf(out.ratings ?? {}, "steering").deficit ?? 0));
   const rem = path.length - out.s;

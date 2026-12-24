@@ -57,6 +57,14 @@ export const weatherOn = (s) => (isSnowy(s) ? "snow" : s?.extra === "rain" || s?
 /* Under snow, deep or not. */
 export const TEMPO = Object.freeze({ pace: 1.2, gap: 0.8 });   // [invented, for Jay]
 export const isSnowy = (s) => s?.extra === "snow" || s?.extra === "deep";
+/* AND A PLOW (plow.js; Jay, 23 and 24 December: "Snow plows making the road better is good", "Add plows"): on some of the snow roads, deep or not, one clears the right lane ahead of the player. It holds better there, so the road
+   pays a little less. At least one a lap where there is snow, and never both of a pair. Drawn from a stream of its own, so a road code has the roads it always had. */
+export const PLOWED = Object.freeze({ chance: 0.5, pay: -0.25, say: "a plow ahead" });   // [invented, for Jay]
+export function plowSides(sides, rand) {
+  const can = sides.map((s, i) => (isSnowy(s) ? i : -1)).filter((i) => i >= 0), draws = can.map(() => rand()), sure = can.length ? can[draws.indexOf(Math.min(...draws))] : -1, on = new Set();
+  can.forEach((i, k) => { if ((i === sure || draws[k] < PLOWED.chance) && !(sides[i - 1]?.exits === 2 && on.has(i - 1)) && !(sides[i].exits === 2 && i + 1 === sure)) on.add(i); });
+  return sides.map((s, i) => (on.has(i) ? { ...s, plow: true } : s));
+}
 export const EXTRA_CHANCE = 0.7;   // of a side road having one
 /* TAKING THE SAME KIND AGAIN (Jay, the same message: "pushing the user to specialize even?"): each time in a run you take a kind of road you have taken before, it pays AGAIN more than the last time, up to AGAIN_MOST more. */
 export const AGAIN = 0.25, AGAIN_MOST = 1;
@@ -70,7 +78,7 @@ export const isSide = (sec) => sec != null && sec >= SIDE_BASE;
 export const sideOf = (sec, lay) => (isSide(sec) ? lay?.sides?.[sec - SIDE_BASE] ?? null : null);
 export const kindOf = (sec, lay) => { const s = sideOf(sec, lay); return s ? KINDS[s.kind] : null; };
 /* What a metre is worth on a side road, its own pay, its drivers', its extra's and for having taken its kind before (`taken`: how often, { kind: n }, not counting this time); and in section `sec`: that, or 1. */
-export const sidePay = (s, taken = null) => KINDS[s.kind].pay + (DRIVERS[s.drivers]?.pay ?? 0) + (EXTRAS[s.extra]?.pay ?? 0) + againOf(s.kind, taken);
+export const sidePay = (s, taken = null) => KINDS[s.kind].pay + (DRIVERS[s.drivers]?.pay ?? 0) + (EXTRAS[s.extra]?.pay ?? 0) + (s.plow ? PLOWED.pay : 0) + againOf(s.kind, taken);
 export const payOf = (sec, lay, taken = null) => { const s = sideOf(sec, lay); return s ? sidePay(s, taken) : 1; };
 /* What the signs say of it: "2 lanes, bends, bad drivers". */
 /* ITS OWN NAME, MADE FROM WHAT IS ON IT (Jay, 23 December, having driven it: "the signs should just match the exits the player is going to take. The names should be generated and descriptive of the parameters you'll face on
@@ -79,12 +87,12 @@ export const payOf = (sec, lay, taken = null) => { const s = sideOf(sec, lay); r
    Short enough to read at speed: NAME_MOST letters. [invented, for Jay: the words] */
 export const NAME_MOST = 21, STEEP = 0.075, ROLLING = 0.055;
 export const WORDS = Object.freeze({
-  snow: ["Blizzard", "Whiteout", "Frozen", "Icy"], deep: ["Deep Snow", "Snowdrift", "Buried", "Snowed In"], rain: ["Rainy", "Wet", "Drizzle"], heavy: ["Downpour", "Stormy", "Flooded"], racers: ["Racer", "Rival", "Outlaw", "Showdown"],
+  snow: ["Blizzard", "Whiteout", "Frozen", "Icy"], deep: ["Deep Snow", "Snowdrift", "Buried", "Snowed In"], rain: ["Rainy", "Wet", "Drizzle"], plowed: ["Plowed", "Cleared", "Snowplow"], dug: ["Dug Out", "Carved Out"], heavy: ["Downpour", "Stormy", "Flooded"], racers: ["Racer", "Rival", "Outlaw", "Showdown"],
   steep: ["Steep", "Sheer", "Towering"], winding: ["Winding", "Twisty", "Crooked"], rolling: ["Rolling", "Hilly"], laden: ["Heavy", "Loaded", "Big Rig"], fast: ["Fast", "Open", "Full Speed"],
   ridge: ["Ridge", "Summit", "Peak"], trucks: ["Truck", "Freight", "Cargo"], express: ["Express", "Freeway"], wide: ["Speedway", "Strip"], hurried: ["Rushing", "Flying", "Hurried"],
   bad: ["Chaos", "Gamble", "Mayhem", "Scramble"], good: ["Drive", "Cruise", "Stroll"],
 });
-export const standsOut = (s) => { const g = s.steep ?? 0; return s.extra === "fast" ? "hurried" : s.extra ?? (s.kind === "ridge" ? (g >= STEEP ? "steep" : "winding") : g >= ROLLING ? "rolling" : s.kind === "trucks" ? "laden" : "fast"); };
+export const standsOut = (s) => { const g = s.steep ?? 0; return s.extra === "fast" ? "hurried" : s.plow ? (s.extra === "deep" ? "dug" : "plowed") : s.extra ?? (s.kind === "ridge" ? (g >= STEEP ? "steep" : "winding") : g >= ROLLING ? "rolling" : s.kind === "trucks" ? "laden" : "fast"); };
 export function nameSides(sides, rand) {
   const used = new Set();
   return sides.map((s) => {
@@ -105,7 +113,7 @@ export function exitsAhead(lay, u, lap) {
   const S = lay?.sides ?? [], one = (s, side) => ({ name: nameOf(s), say: saysOf(s), pay: sidePay(s), side });
   return S.flatMap((s, i) => (s.exits ? [{ d: (((s.fork - u) % lap) + lap) % lap, roads: s.exits === 2 ? [one(S[i + 1], "left"), one(s, "right")] : [one(s, null)] }] : [])).sort((a, b) => a.d - b.d);
 }
-export const saysOf = (s, tires = null) => `${tires && fitOf(tires) ? KINDS[s.kind].say.replace(/^\d lanes, /, "") : KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${EXTRAS[s.extra].say}` : ""}`;
+export const saysOf = (s, tires = null) => `${tires && fitOf(tires) ? KINDS[s.kind].say.replace(/^\d lanes, /, "") : KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${EXTRAS[s.extra].say}` : ""}${s.plow ? `, ${PLOWED.say}` : ""}`;
 
 export const SIGNS = Object.freeze([1000, 450]);   // m before the fork the big signs stand; a third is at the fork
 /* How far before side road `i`'s fork it may be told of: SIGNS[0] m, or from the last join before it, for the right lanes are not the exit's until the road before has given them back. For the inner of a pair, from the outer's fork. */

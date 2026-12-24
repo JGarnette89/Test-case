@@ -23,6 +23,9 @@
    NOBODY DRIVES INTO ANYBODY ON PURPOSE. A driver does not move across where a car beside them is, or into the path of one coming up that could
    not slow for them. The room they leave is their own: a sound driver keeps clear and gives way sideways, a poor one shaves it.
 
+   AND BEHIND A PLOW (tracks.js; game/plow.js): the ones who read the road make for the strip it has scraped, from the next lane over too, and queue there; the ones who don't see it, and the bold once somebody slower is in it, go by in the
+   loose snow. The plow itself keeps to the middle of its lane.
+
    At each end of the road, over EDGE to FULL m, all of it fades out, so a car joins and leaves in a lane.
 
    Pure. No React, no DOM.
@@ -31,7 +34,7 @@ import { widthOf, lenOf, vehicleOf, wantedGap, DT } from "./traffic.js";
 import { exitAlong, approachAlong, exitSAt, approachSAt, exitRouteInto } from "./graph.js";
 import { deficitOf } from "../core/driver.js";
 import { LANE } from "../map/format.js";
-import { TRACKS, bestLine, packedUnder, holdOf, easeHold } from "./tracks.js";
+import { TRACKS, bestLine, packedUnder, holdOf, easeHold, stripFor } from "./tracks.js";
 
 export const BARE = Object.freeze({
   LOST: 3.4,      // m: how far out the worst reader of the road is about where the lane is, at most; held to half a lane, astride the line, so the worst are there a good part of the time [invented, for Jay]
@@ -56,6 +59,7 @@ export const BARE = Object.freeze({
   FILE: 300,      // m before the road ends from which two cars filed under one lane fall in one behind the other, as they will have to be, and nobody squeezes past any more [invented]
   FIRM: 1, SOONER: 4,     // m/s^2 a driver sheds without thinking of the grip; and how much sooner, for each whole dry road's grip they are short, they ask for the rest
   ROOM: 1.6,              // ...and how much more gap they keep for it [M, both, tools/scratch: of the cars made to brake at 4 m/s^2 for 7 s in the thick of a snow road's traffic 9 in 104 are run into, 4 in 107 with a dry road's braking and gaps, and twice as many with neither of these]
+  CLEAR: 4,       // s ahead of them a scraped strip must be free of anybody slower for a driver to make for it [invented]
   EDGE: 20, FULL: 120,   // m from either end of the road: none of it before the first, all of it from the second [invented]
 });
 
@@ -155,6 +159,7 @@ export function bareStep(world, out, latOf) {
     const { bare: _, ...rest } = out;
     return rest;
   }
+  if (out.plow) return out;
   const share = shareAt(at.u, at.end), lost = lostOf(out), line = at.pos * LANE, half = widthOf(out) / 2 + weaveOf(out, at), y0 = was?.y ?? 0, lat = latOf(out);
   const list = bareList(world, at.road, latOf), mine = { lo: line + y0 + Math.min(0, lat) - half, hi: line + y0 + Math.max(0, lat) + half };
   /* THE ROOM THERE IS, for the middle of this car's place: the paved lanes, and nobody's part of them. */
@@ -180,7 +185,10 @@ export function bareStep(world, out, latOf) {
   let want = line + Math.max(-LANE / 2, Math.min(LANE / 2, guessAt(out, at.u)));
   /* AND TO THE BEST TRACK in the snow near there (tracks.js), the more the better they read the road: a car length or two on. */
   const edge = LANE / 2;
-  if (share > 0) want += TRACKS.PULL * (1 - lost) * (bestLine(world, out, at, at.u + 5 + v / 2, want + edge, line + y0 + edge) - edge - want);
+  const strip = share > 0 ? stripFor(world, at, at.u + 5 + v / 2, line + y0 + edge) : null, half0 = widthOf(out) / 2;
+  const free = strip != null && !list.some((e) => e.a.id !== out.id && e.at.u > at.u && e.at.u - at.u < BARE.CLEAR * Math.max(v, 5) + 10 && e.span.lo + edge < strip + half0 && e.span.hi + edge > strip - half0 && (out.v0 ?? v) - (e.a.v ?? 0) > BARE.SLOWER);
+  if (free) want += TRACKS.PULL * (1 - lost) * (strip - edge - want);
+  else if (share > 0) want += TRACKS.PULL * (1 - lost) * (bestLine(world, out, at, at.u + 5 + v / 2, want + edge, line + y0 + edge) - edge - want);
   if (ahead && ahead.at.u - at.u < BARE.FOLLOW_S * Math.max(v, 5) + 10) want += BARE.FOLLOW * lost * ((ahead.span.lo + ahead.span.hi) / 2 - want);
   /* THROUGH WHATEVER GAP THERE IS: a bold driver held up looks for room beside the car in front, on either side, for their body and the side they leave, and heads for the nearer. */
   if (ahead && !out.lc && share === 1 && at.end - at.u > BARE.FILE && (out.caution ?? 1) <= BARE.SQUEEZE && (out.v0 ?? v) - (ahead.a.v ?? 0) > BARE.SLOWER && ahead.at.u - at.u < BARE.LOOK) {
