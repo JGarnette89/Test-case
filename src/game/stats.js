@@ -58,15 +58,9 @@ export const sheetRect = (size, menu) => { const h = 6 * 16 + 14, last = menu[me
 
 const toneOf = (fps) => (fps == null ? 0 : fps >= GOOD ? 1 : fps >= POOR ? 2 : 3);
 const SMOOTH = ["#ffffff", "#8fd694", "#ffcc33", "#ff8a7a"];
-<<<<<<< HEAD
 export function drawStats(ctx, size, st, { raster = false, font = "sans-serif", H = NR.hud, text = drawPixelText, box = null } = {}) {   // `H`, `text`, `box`: a small-picture look's own (nightraster/hud.js skins)
-  const r = statsRect(size), [a, b] = driveLines(st), one = r.h < 30, bx = one ? 68 : 6, by = one ? 5 : 20, tones = raster ? [H.ink, H.green, H.amber, "#ff8a7a"] : SMOOTH;
-  if (box) box(ctx, r.x, r.y, r.w, r.h, H.panel, H.border); else { ctx.fillStyle = raster ? H.panel : "rgba(20,22,26,0.72)"; ctx.fillRect(r.x, r.y, r.w, r.h); }
-=======
-export function drawStats(ctx, size, st, { raster = false, font = "sans-serif", H = NR.hud, text = drawPixelText } = {}) {
   const r = statsRect(size), [a, b] = driveLines(st), one = r.h < 30, bx = one ? 76 : 6, by = one ? 5 : 20, tones = raster ? [H.ink, H.green, H.amber, "#ff8a7a"] : SMOOTH;
-  ctx.fillStyle = raster ? H.panel : "rgba(20,22,26,0.72)"; ctx.fillRect(r.x, r.y, r.w, r.h);
->>>>>>> show-stats
+  if (box) box(ctx, r.x, r.y, r.w, r.h, H.panel, H.border); else { ctx.fillStyle = raster ? H.panel : "rgba(20,22,26,0.72)"; ctx.fillRect(r.x, r.y, r.w, r.h); }
   if (raster) { text(ctx, a, r.x + 6, r.y + 5, { px: 1.5, colour: tones[toneOf(st.fps)] }); text(ctx, b, r.x + bx, r.y + by, { px: 1.5, colour: tones[toneOf(st.low)] }); return; }
   ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.font = `700 12px ${font}`;
   ctx.fillStyle = tones[toneOf(st.fps)]; ctx.fillText(a, r.x + 8, r.y + (one ? 3 : 4)); ctx.fillStyle = tones[toneOf(st.low)]; ctx.fillText(b, r.x + bx + 2, r.y + by - 1 - (one ? 1 : 0));
