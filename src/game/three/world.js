@@ -290,7 +290,7 @@ export function buildWorld(sc, opts = {}) {
   /* THE PLACES (game/places.js; Jay, 23 December: "fill in the surrounding area with varying environment"): only where the screen gives the lap (`sc.lay`, the low camera's) and it has them */
   const site = sc.lay?.places?.length ? newSite(sc.tall ? { ...sc.lay, tunnels: [] } : sc.lay, roads, junctions) : null;
   const land = landOf(sc, [...roads, ...beds], { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN }, site?.shape);
-  world.groundAt = land ? (site ? (x, y) => site.surface(x, y, land.at) : land.at) : () => zLow; world.held = site && land ? site.held : null; world.land = !!land; world.standAt = land ? standOn(roads, site ? (x, y) => site.surface(x, y, land.drawn) : land.drawn) : null;
+  world.groundAt = land ? (site ? (x, y) => site.surface(x, y, land.at) : land.at) : () => zLow; world.held = site && land ? site.held : null; world.land = !!land; world.landAt = land?.drawn ?? null; world.standAt = land ? standOn(roads, site ? (x, y) => site.surface(x, y, land.drawn) : land.drawn) : null;
   if (land) {
     /* THE LAND FOLLOWS THE ROAD (the hills, Jay 18 December): a ground mesh with a corner on every node of landOf's grid, LAND_DROP under its height so the road stays on top */
     const { nx, ny, cell, h } = land, W = (nx - 1) * cell, D = (ny - 1) * cell, g = new THREE.PlaneGeometry(W, D, nx - 1, ny - 1); g.rotateX(-Math.PI / 2);

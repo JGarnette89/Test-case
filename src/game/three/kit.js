@@ -144,7 +144,7 @@ export const THIN_FAR = 75, QUIET = RASTER.leafAlpha.toFixed(2), THIN = RASTER.s
 /* THE TUNNEL'S LIGHT (tunnel.js), shared by its lining and the road through it: `gate`, m from the eye to the nearer mouth (0 inside), as far as the haze reaches into a tunnel; `sky`, the daylight at a mouth now. */
 export const TUN = { gate: { value: 1e6 }, sky: { value: new THREE.Color(1, 1, 1) } };
 export const TUN_GLSL = "uniform vec3 uTunSky;\nuniform float uTunGate;\nvec3 tunLight(vec3 t) { float a = t.x / 10.0, q = abs(fract(a) - 0.5) * 2.0, far = smoothstep(0.12, 0.45, fwidth(a)); return vec3(1.0, 0.80, 0.54) * (0.34 + 0.62 * mix(1.0 - smoothstep(0.0, 1.0, q), 0.5, far)) + uTunSky * t.y * t.y; }";
-export const tunFog = (src, inside) => src.replace("#include <fog_fragment>", `#ifdef USE_FOG\n{ float fd = (${inside}) ? min(vFogDepth, uTunGate) : vFogDepth; gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, fd)); }\n#endif`);
+export const tunFog = (src, inside) => src.replace("#include <fog_fragment>", `#ifdef USE_FOG\n{ float fd = (${inside}) ? min(vFogDepth, uTunGate) : vFogDepth; gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, airOf(fd)); }\n#endif`);
 /* A material of the ground's own, told to the raster pass as such, and lit by the lamps inside a tunnel (`tun`, tunnel.js shadeRoads; a mesh without it is outside). */
 export const quiet = (m, inTunnel = 0x6b6b6e) => {   // `inTunnel`: its colour under a tunnel's lamps, the same by day and by night, wet or snowy out
   const road = { value: new THREE.Color(inTunnel) };

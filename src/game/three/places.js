@@ -7,7 +7,8 @@
    arm lamps 30 ft tall, and towers close on both sides. Every size here [invented, from those].
 
    HOW IT IS CHEAP: everything built is poured into one mesh a CHUNK m of road (kit.js: one material for all of it), so three or four draws are in view; the trees are packed as the camera moves (woods.js); the oncoming cars and the
-   turbines' blades are one draw each. Nothing far off is drawn: past the haze stands a painted strip (horizon.js).
+   turbines' blades are one draw each. WHAT IS SEEN FROM FAR OFF (Jay, 24 December: "can we show what's coming up next?") is poured apart, into bigger pieces of BIG m (`large`: towers, slabs, barns, overpasses, a tunnel's hill), which are drawn out to
+   where the air hides them (farland.js SIGHT); everything smaller only near the camera, as before.
    ===================================================================== */
 import * as THREE from "three";
 import { LAP } from "../sections.js";
@@ -19,12 +20,12 @@ import { newWoods } from "./woods.js";
 import { buildTunnels } from "./tunnel.js";
 import * as TX from "./textures.js";
 
-export const CHUNK = 160, WIRE_FAR = 130;
+export const CHUNK = 160, BIG = 800, BOARD_FAR = 900, BORE_FAR = 1400, WIRE_FAR = 130;   // BOARD_FAR: m a sign, and the inside of a tunnel, are drawn out to
 const stream = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const CONC = 0xb9b5ab, CONC_D = 0x9c988e, STEEL = 0xaab0b5;
 
 /* THE LAND'S COLOUR in each place, as shares of the grass's own (so the seasons and both looks keep theirs), and under snow [invented] */
-const TINT = { city: [[1.05, 0.56, 2.2], [0.5, 0.5, 0.52]], metro: [[1.02, 0.9, 1.05], [0.92, 0.92, 0.93]], country: [[1.15, 1, 0.9], [1, 1, 1]], rural: [[1.1, 1.02, 0.85], [1, 1, 1]], forest: [[0.5, 0.5, 0.62], [0.72, 0.76, 0.8]] };
+export const TINT = { city: [[1.05, 0.56, 2.2], [0.5, 0.5, 0.52]], metro: [[1.02, 0.9, 1.05], [0.92, 0.92, 0.93]], country: [[1.15, 1, 0.9], [1, 1, 1]], rural: [[1.1, 1.02, 0.85], [1, 1, 1]], forest: [[0.5, 0.5, 0.62], [0.72, 0.76, 0.8]] };
 export function tintLand(site, land, ground) {
   const { nx, ny, x0, y0, cell } = land, n = nx * ny, grass = new Float32Array(n * 3), snow = new Float32Array(n * 3);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -41,6 +42,7 @@ export function tintLand(site, land, ground) {
 export function buildPlaces(sc, ctx) {
   const { site, Buf, mat, add, ground, S_ASPH } = ctx, R = stream(((sc.lay.seed ?? 1) * 2654435761 + 17) >>> 0), range = (a, b) => a + R() * (b - a), pick = (a) => a[Math.floor(R() * a.length)];
   const chunks = new Map(), of = (u) => { const k = Math.floor(wrap(u) / CHUNK); let c = chunks.get(k); if (!c) chunks.set(k, c = new Pour()); return c; };
+  const larges = new Map(), large = (u) => { const k = Math.floor(wrap(u) / BIG); let c = larges.get(k); if (!c) larges.set(k, c = new Pour()); return c; };   // the big things there, seen from far off
   const trees = [], lamps = [], turbines = [], stats = { towers: 0, barns: 0, fields: 0, overpasses: 0, gantries: 0, rocks: 0, trees: 0, walls: 0, turbines: 0, signs: 0 };
   const share = site.share, group = new THREE.Group(); group.userData.kind = "places";
   const Z = site.roadZ, spot = site.spot;
@@ -140,7 +142,7 @@ export function buildPlaces(sc, ctx) {
   /* ---- 4. OVER THE ROAD: bridges and sign gantries ---- */
   const levelOver = (u, half) => { let z = -Infinity; for (let d = -half; d <= half; d += 4) z = Math.max(z, Z(u + d)); return z; };
   const overpass = (u, wide, town) => {
-    const zb = levelOver(u, wide / 2 + 2) + 5.3, deck = 1.45, r = site.solid(u) + 9, l = -(site.left(u) + 9), P = of(u), hex = town ? CONC : 0xb0aca1;
+    const zb = levelOver(u, wide / 2 + 2) + 5.3, deck = 1.45, r = site.solid(u) + 9, l = -(site.left(u) + 9), P = large(u), hex = town ? CONC : 0xb0aca1;
     const f = frame(...(({ x, y, h }) => [x, y, zb, h])(spot(u, 0)));   // x along our road, z across it
     box(P, f, 0, 0.25, (r + l) / 2, wide, deck - 0.25, r - l, hex, { skin: "concrete", roof: 0x55585e });
     for (let k = 0; k < 5; k++) box(P, f, -wide / 2 + 1.2 + (k * (wide - 2.4)) / 4, -0.55, (r + l) / 2, 0.45, 0.82, r - l - 1, town ? 0x6f7f74 : 0x8b8f8c, { roof: null });   // its girders
@@ -159,7 +161,7 @@ export function buildPlaces(sc, ctx) {
   const board = (x, y, z, h, w, t, lines, kind) => {   // a sign's face, facing the traffic
     const key = kind + lines.join("|"); let m = texts.get(key);
     if (!m) { const tx = TX.roadBoard(lines, w / t, kind); m = tx ? new THREE.MeshBasicMaterial({ map: tx }) : new THREE.MeshStandardMaterial({ color: kind === "blue" ? 0x1d4f91 : 0x0b6b3a }); m.userData.board = true; texts.set(key, m); }
-    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, t), m); o.position.set(x, z, y); o.rotation.y = Math.atan2(-Math.cos(h), -Math.sin(h)); o.userData = { kind: "board" }; group.add(o); stats.signs++;
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, t), m); o.position.set(x, z, y); o.rotation.y = Math.atan2(-Math.cos(h), -Math.sin(h)); o.userData = { kind: "board", far: BOARD_FAR }; group.add(o); stats.signs++;
   };
   /* WHAT THE SIGNS SAY IS TRUE (Jay, 23 December: the real towns came in no real order, and "the names should be generated and descriptive of the parameters you'll face on that route"): the next two kinds of road ahead, the nearer
      first, each with how far it is to where it begins, to the half kilometre. The side roads' own names are the road choice's, and go here when the two are joined. */
@@ -214,7 +216,7 @@ export function buildPlaces(sc, ctx) {
     /* the inside of a bend, or a wind, can bring its corner back over the road */
     const f = { ...stand(u, side, d + l / 2) }, corners = [[-w / 2, -l / 2], [w / 2, -l / 2]].map(([a, b]) => { const p = pointIn(f, a, 0, b), k = site.unroll(p[0], p[2]); return k.off > 0 ? k.off - site.solid(k.u) : -k.off - site.left(k.u); }); if (Math.min(...corners) < 4) return;
     taken.push([q.x, q.y, rad]);
-    const [g0] = lowest(f, w / 2, l / 2), P = of(u), base = g0 - 1.5 - f.z, top = Z(u) + h - f.z, kind = R(), shift = Math.floor(R() * 8) / 8, hexG = pick(GLASS), hexS = pick(STONE);
+    const [g0] = lowest(f, w / 2, l / 2), P = large(u), base = g0 - 1.5 - f.z, top = Z(u) + h - f.z, kind = R(), shift = Math.floor(R() * 8) / 8, hexG = pick(GLASS), hexS = pick(STONE);
     const pod = Math.min(top, base + range(14, 24)), podSkin = kind < 0.5 ? "stone" : "office";
     if (!big || top - pod < 18) { box(P, f, 0, base, 0, w, top - base, l, kind < 0.4 ? pick([0xc58d72, 0xb0735a, 0xd3b48f]) : hexS, { skin: kind < 0.4 ? "brick" : "stone", roof: 0x5d5f62, shift }); box(P, f, w * 0.15, top, 0, w * 0.3, 3, l * 0.35, 0x8b8d8f); stats.towers++; return; }
     box(P, f, 0, base, 0, w, pod - base, l, hexS, { skin: podSkin, roof: 0x6a6c6e, shift });
@@ -241,14 +243,14 @@ export function buildPlaces(sc, ctx) {
 
   /* ---- 6. THE SUBURBS: apartment slabs, houses' roofs over the noise wall, warehouses ---- */
   for (const side of [1, -1]) {
-    for (let u = R() * 60; u < LAP; u += range(70, 190)) { const m = share("metro", u); if (m < 0.35 || R() > m) continue; const h = range(28, 62) * (0.6 + 0.4 * m), w = range(38, 66), d = range(34, 95), l = 17, q = beside(u, side, d + l / 2); if (site.away(q.x, q.y) < 42 || !free(q.x, q.y, 34)) continue; taken.push([q.x, q.y, 34]); const f = stand(u, side, d + l / 2, undefined, R() < 0.35 ? Math.PI / 2 : 0), [g0, g1] = lowest(f, w / 2, l / 2); box(of(u), f, 0, g0 - 1 - f.z, 0, w, h + g1 - g0, l, pick([0xffffff, 0xe8d8c4, 0xd9c2a8, 0xf0e8dc]), { skin: "slab", roof: 0x6b6d70, shift: Math.floor(R() * 8) / 8 }); box(of(u), f, 0, h + g1 - 1 - f.z, 0, 9, 4, 7, 0xa59f95); stats.towers++; }
+    for (let u = R() * 60; u < LAP; u += range(70, 190)) { const m = share("metro", u); if (m < 0.35 || R() > m) continue; const h = range(28, 62) * (0.6 + 0.4 * m), w = range(38, 66), d = range(34, 95), l = 17, q = beside(u, side, d + l / 2); if (site.away(q.x, q.y) < 42 || !free(q.x, q.y, 34)) continue; taken.push([q.x, q.y, 34]); const f = stand(u, side, d + l / 2, undefined, R() < 0.35 ? Math.PI / 2 : 0), [g0, g1] = lowest(f, w / 2, l / 2); box(large(u), f, 0, g0 - 1 - f.z, 0, w, h + g1 - g0, l, pick([0xffffff, 0xe8d8c4, 0xd9c2a8, 0xf0e8dc]), { skin: "slab", roof: 0x6b6d70, shift: Math.floor(R() * 8) / 8 }); box(large(u), f, 0, h + g1 - 1 - f.z, 0, 9, 4, 7, 0xa59f95); stats.towers++; }
     for (let u = R() * 30; u < LAP; u += range(15, 21)) {   // houses, a street of them behind the wall
       const m = Math.max(share("metro", u), 0.5 * smooth(share("rural", u) * 4) * smooth((1 - share("rural", u)) * 3)); if (m < 0.2 || R() > m * (wave(u, site.seed + side) > -0.35 ? 1 : 0.1)) continue;
       const f = stand(u, side, 17 + R() * 2), q = f.q; if (site.away(q.x, q.y) < 16 || !free(q.x, q.y, 7.5)) continue; taken.push([q.x, q.y, 7.5]);
       const [g0, g1] = lowest(f, 6, 5), y = g1 - f.z, hex = pick([0xb98a72, 0xd8cfc0, 0xa9806b, 0xc9c0b0, 0x9fa6a8]);
-      box(of(u), f, 0, g0 - f.z - 0.6, 0, 11, y - (g0 - f.z) + 6, 9, hex, { skin: "brick", roof: null }); gable(of(u), f, 0, y + 5.4, 0, 11.8, 10, 2.8, pick([0x4a4744, 0x5b4a40, 0x3f444a]), { skin: "plain", end: hex, endSkin: "plain" });
+      box(large(u), f, 0, g0 - f.z - 0.6, 0, 11, y - (g0 - f.z) + 6, 9, hex, { skin: "brick", roof: null }); gable(large(u), f, 0, y + 5.4, 0, 11.8, 10, 2.8, pick([0x4a4744, 0x5b4a40, 0x3f444a]), { skin: "plain", end: hex, endSkin: "plain" });
     }
-    for (let u = R() * 100; u < LAP; u += range(120, 260)) { const m = share("metro", u); if (m < 0.6 || noiseOn(u, side)) continue; const w = range(60, 100), l = range(30, 44), d = range(12, 20), f = stand(u, side, d + l / 2), q = f.q; if (site.away(q.x, q.y) < 60 || !free(q.x, q.y, 46)) continue; taken.push([q.x, q.y, 46]); const [g0, g1] = lowest(f, w / 2, l / 2), y0 = g0 - f.z - 0.6, h = g1 - g0 + range(9, 13); box(of(u), f, 0, y0, 0, w, h, l, pick([0xe9ebec, 0xb9c7d1, 0xd6d0c3, 0x9fb0bb]), { skin: "steel", roof: 0x8f9396 }); const trim = pick([0xb23a2e, 0x1f4a7a, 0x2f6b3c]); box(of(u), f, 0, y0 + h - 1.8, -l / 2 - 0.06, w, 1.2, 0.1, trim, { roof: null, sides: 1 }); for (let x = -w / 2 + 6; x < w / 2 - 4; x += 7) box(of(u), f, x, y0 + g1 - g0 + 0.8, -l / 2 - 0.08, 3.4, 3.9, 0.12, 0xdadcdc, { roof: null, sides: 1 }); }
+    for (let u = R() * 100; u < LAP; u += range(120, 260)) { const m = share("metro", u); if (m < 0.6 || noiseOn(u, side)) continue; const w = range(60, 100), l = range(30, 44), d = range(12, 20), f = stand(u, side, d + l / 2), q = f.q; if (site.away(q.x, q.y) < 60 || !free(q.x, q.y, 46)) continue; taken.push([q.x, q.y, 46]); const [g0, g1] = lowest(f, w / 2, l / 2), y0 = g0 - f.z - 0.6, h = g1 - g0 + range(9, 13); box(large(u), f, 0, y0, 0, w, h, l, pick([0xe9ebec, 0xb9c7d1, 0xd6d0c3, 0x9fb0bb]), { skin: "steel", roof: 0x8f9396 }); const trim = pick([0xb23a2e, 0x1f4a7a, 0x2f6b3c]); box(of(u), f, 0, y0 + h - 1.8, -l / 2 - 0.06, w, 1.2, 0.1, trim, { roof: null, sides: 1 }); for (let x = -w / 2 + 6; x < w / 2 - 4; x += 7) box(of(u), f, x, y0 + g1 - g0 + 0.8, -l / 2 - 0.08, 3.4, 3.9, 0.12, 0xdadcdc, { roof: null, sides: 1 }); }
     for (let u = R() * 12; u < LAP; u += range(8, 22)) { const m = share("metro", u); if (m < 0.2 || R() > m * 0.8) continue; const q = beside(u, side, range(7, 13)); plant(q.x, q.y, range(6, 11), "maple"); }
   }
 
@@ -258,7 +260,7 @@ export function buildPlaces(sc, ctx) {
   const barnyard = (u, side, d) => {
     const end = R() < 0.5, f = stand(u, side, d + 16, undefined, end ? Math.PI / 2 : 0), q = f.q;   // `end`: its end to the road, its silos away from it
      if (site.away(q.x, q.y) < 50) return false;
-    const P = of(u), [g0, g1] = lowest(f, 14, 9), y = g1 - f.z + 0.2, red = pick([0x8f3228, 0x8f3228, 0x9a9890, 0x6f6a62, 0xe6e2d8]), w = range(20, 30), l = range(11, 14), h = range(5, 6.4), roof = pick([0x9aa0a4, 0x6f757a, 0x7a3b2e]);
+    const P = large(u), [g0, g1] = lowest(f, 14, 9), y = g1 - f.z + 0.2, red = pick([0x8f3228, 0x8f3228, 0x9a9890, 0x6f6a62, 0xe6e2d8]), w = range(20, 30), l = range(11, 14), h = range(5, 6.4), roof = pick([0x9aa0a4, 0x6f757a, 0x7a3b2e]);
     box(P, f, 0, g0 - f.z - 0.8, 0, w + 0.3, y - (g0 - f.z) + 1.5, l + 0.3, 0x9b968c, { skin: "concrete", roof: null }); box(P, f, 0, y, 0, w, h, l, red, { skin: "boards", roof: null }); gable(P, f, 0, y + h, 0, w + 1, l + 1, l * 0.52, roof, { gambrel: true, end: red });
     box(P, f, -w * 0.2, y, -l / 2 - 0.05, 4, 4.2, 0.1, 0xe9e5da, { roof: null, sides: 1 }); box(P, f, 0, y, l / 2 + 0.05, 4, 4.2, 0.1, 0xe9e5da, { roof: null, sides: 4 });
     const n = 1 + Math.floor(R() * 3); for (let i = 0; i < n; i++) { const x = w / 2 + 4 + i * 6.4, r = 2.6, sh = range(13, 20); drum(P, f, x, g0 - f.z - 0.8, 1, r, r, sh, i % 2 ? 0x4f6f92 : 0xc9c6bd, { n: 10, skin: "concrete", cap: null }); drum(P, f, x, g0 - f.z - 0.8 + sh, 1, r, r * 0.35, 1.8, 0xdadde0, { n: 10 }); }
@@ -273,8 +275,8 @@ export function buildPlaces(sc, ctx) {
       if (sc.lay.sides) for (let d = d0 + 30; d < d1; d += 20) { const m = beside(u0 + ((u1 - u0) * (i + 0.5)) / nu, side, d); if (site.away(m.x, m.y) < 24) return; } }   // and a side road through its middle
     const T = LAYER.rows, S = LAYER.stalks, u = (i) => (u0 + ((u1 - u0) * i) / nu) / 6, w = (j) => (d0 + ((d1 - d0) * j) / nd) / 12;
     const G = Array.from({ length: nu + 1 }, (_, i) => Array.from({ length: nd + 1 }, (_, j) => pt(i, j, 0))), up = ([x, z, y]) => [x, z + c.h, y], dn = ([x, z, y]) => [x, z - 0.4, y];
-    for (let i = 0; i < nu; i++) { const P = of(u0 + ((u1 - u0) * (i + 0.5)) / nu); for (let j = 0; j < nd; j++) P.quad(up(G[i][j]), up(G[i + 1][j]), up(G[i + 1][j + 1]), up(G[i][j + 1]), c.top, T, u(i), w(j), u(i + 1), w(j + 1), null, c.h, c.h); P.quad(dn(G[i][0]), dn(G[i + 1][0]), up(G[i + 1][0]), up(G[i][0]), mixHex(c.side, 0x3f3a24, 0.35), S, u(i) * 1.2, 0, u(i + 1) * 1.2, c.h / 2.6, c.side, c.h); }
-    for (const i of [0, nu]) { const P = of(i ? u1 - 1 : u0); for (let j = 0; j < nd; j++) P.quad(dn(G[i][j]), dn(G[i][j + 1]), up(G[i][j + 1]), up(G[i][j]), mixHex(c.side, 0x3f3a24, 0.35), S, w(j) * 2.4, 0, w(j + 1) * 2.4, c.h / 2.6, c.side, c.h); }
+    for (let i = 0; i < nu; i++) { const P = large(u0 + ((u1 - u0) * (i + 0.5)) / nu); for (let j = 0; j < nd; j++) P.quad(up(G[i][j]), up(G[i + 1][j]), up(G[i + 1][j + 1]), up(G[i][j + 1]), c.top, T, u(i), w(j), u(i + 1), w(j + 1), null, c.h, c.h); P.quad(dn(G[i][0]), dn(G[i + 1][0]), up(G[i + 1][0]), up(G[i][0]), mixHex(c.side, 0x3f3a24, 0.35), S, u(i) * 1.2, 0, u(i + 1) * 1.2, c.h / 2.6, c.side, c.h); }
+    for (const i of [0, nu]) { const P = large(i ? u1 - 1 : u0); for (let j = 0; j < nd; j++) P.quad(dn(G[i][j]), dn(G[i][j + 1]), up(G[i][j + 1]), up(G[i][j]), mixHex(c.side, 0x3f3a24, 0.35), S, w(j) * 2.4, 0, w(j + 1) * 2.4, c.h / 2.6, c.side, c.h); }
     stats.fields++;
   };
   for (const side of [1, -1]) for (let u = R() * 60; u < LAP - 260;) {
@@ -299,7 +301,7 @@ export function buildPlaces(sc, ctx) {
     }
   }
   for (let u = 100; u < LAP; u += 9) for (const side of [1, -1]) if (share("rural", u) > 0.6 && wave(u * 2.3, side) > 0) { const a = beside(u, side, 3.6), b = beside(u + 9, side, 3.6); if (site.ramp(a.x, a.y) < 4 || site.ramp(b.x, b.y) < 4) continue; const P = of(u); box(P, frame(a.x, a.y, a.land, a.h), 0, -0.3, 0, 0.12, 1.55, 0.12, 0x8a7a63, { roof: null }); for (const y of [0.55, 1.05]) bar(P, V(a, a.land + y), V(b, b.land + y), 0.09, 0xa89f8c, true); }
-  for (let u = 80; u < LAP; u += range(260, 420)) if (share("country", u) > 0.7) { const side = R() < 0.5 ? 1 : -1, d = range(75, 170), q = beside(u, side, d); if (site.away(q.x, q.y) < 60) continue; const P = of(u), f = frame(q.x, q.y, q.land, q.h), H = 84; drum(P, f, 0, -2, 0, 2.3, 1.35, H + 2, 0xeceeee, { n: 8, cap: null }); box(P, f, 1.2, H - 0.6, 0, 8, 3.2, 3.2, 0xeceeee); box(P, f, 3.6, H + 2.8, 0, 0.7, 0.7, 0.7, 0xff2a1a, { skin: "lamp" }); turbines.push({ x: q.x - Math.cos(q.h) * 3.4, y: q.y - Math.sin(q.h) * 3.4, z: q.land + H + 1, h: q.h, a: R() * 6.28, u }); stats.turbines++; }
+  for (let u = 80; u < LAP; u += range(260, 420)) if (share("country", u) > 0.7) { const side = R() < 0.5 ? 1 : -1, d = range(75, 170), q = beside(u, side, d); if (site.away(q.x, q.y) < 60) continue; const P = large(u), f = frame(q.x, q.y, q.land, q.h), H = 84; drum(P, f, 0, -2, 0, 2.3, 1.35, H + 2, 0xeceeee, { n: 8, cap: null }); box(P, f, 1.2, H - 0.6, 0, 8, 3.2, 3.2, 0xeceeee); box(P, f, 3.6, H + 2.8, 0, 0.7, 0.7, 0.7, 0xff2a1a, { skin: "lamp" }); turbines.push({ x: q.x - Math.cos(q.h) * 3.4, y: q.y - Math.sin(q.h) * 3.4, z: q.land + H + 1, h: q.h, a: R() * 6.28, u }); stats.turbines++; }
 
   /* ---- 8. THE FOREST: trees up both sides from the ditch to the skyline, rock cuts, bends signed ---- */
   const cuts = [];
@@ -319,6 +321,12 @@ export function buildPlaces(sc, ctx) {
     const q = beside(u, side, d); if (Math.abs(q.off) > 420) continue;
     plant(q.x, q.y, range(h0, h1) * (0.7 + 0.3 * f), R() < 0.74 ? "spruce" : "maple", R() < 0.3 ? 1.25 : 0.95);
   }
+  /* and on up the hillsides, fewer and bigger, where the road is seen from far off (farland.js): a stream of their own, so that everything else stands where it did */
+  { const R2 = stream(((sc.lay.seed ?? 1) * 40503 + 91) >>> 0), r2 = (a, b) => a + R2() * (b - a);
+    for (const side of [1, -1]) for (const [d0, d1, gap] of [[160, 205, 15], [205, 265, 20], [265, 340, 26], [340, 440, 34]]) for (let u = R2() * gap; u < LAP; u += gap * r2(0.6, 1.4)) {
+      const f = share("forest", u), k = R2(), q = beside(u, side, r2(d0, d1)), t = [r2(17, 25), R2() < 0.8 ? "spruce" : "maple", r2(1.2, 1.7), R2(), R2() * 6.28]; if (f < 0.3 || k > f || (side > 0 && q.off > 590) || site.ramp(q.x, q.y) < 12) continue;
+      trees.push({ x: q.x, y: q.y, z: q.land - 0.5, h: t[0], kind: t[1], wide: t[2], tint: t[3], turn: t[4] }); stats.trees++;
+    } }
   /* chevrons round the outside of each swing */
   for (const w of sc.lay.winds ?? []) for (let d = 60; d < w.length - 40; d += 26) {
     const u = w.at + d, bend = site.spot(u + 40, 0).h - site.spot(u - 40, 0).h, side = bend > 0 ? -1 : 1; if (Math.abs(bend) < 0.085 || site.bore(u).m > -8) continue;
@@ -327,8 +335,8 @@ export function buildPlaces(sc, ctx) {
   }
 
   /* the tunnels, and a sign half a kilometre before each */
-  const bores = buildTunnels({ site, of, ground, seed: (sc.lay.seed ?? 1) * 31 + 7, plantTop: (u, off, h, kind) => { const p = spot(u, off); trees.push({ x: p.x, y: p.y, z: site.top(u, off) - 0.6, h, kind, wide: 1.1, tint: R(), turn: R() * 6.28 }); } });
-  for (const o of bores) group.add(o);
+  const bores = buildTunnels({ site, of: large, ground, seed: (sc.lay.seed ?? 1) * 31 + 7, plantTop: (u, off, h, kind) => { const p = spot(u, off); trees.push({ x: p.x, y: p.y, z: site.top(u, off) - 0.6, h, kind, wide: 1.1, tint: R(), turn: R() * 6.28 }); } });
+  for (const o of bores) { o.userData.far = BORE_FAR; group.add(o); }
   for (const t of site.lay.tunnels ?? []) for (const back of [500, 460, 540, 420, 580, 380, 320, 280]) {
     const u = wrap(t.at - back), q = stand(u, 1, 3.2, Math.max(Z(u) - 0.4, beside(u, 1, 3.2).land)); if (site.ramp(q.x, q.y) < 14 || cuts.some(([a, b, s]) => s === 1 && u > a - 30 && u < b + 5) || [-60, -40, -20, 0, 15].some((d) => share("metro", wrap(u + d)) > 0.4 && noiseOn(u + d, 1))) continue;   // nor behind a noise wall
     for (const x of [-1.7, 1.7]) box(of(u), { ...q, c: Math.cos(q.q.h + Math.PI / 2), s: Math.sin(q.q.h + Math.PI / 2) }, x, -1, 0, 0.16, 4.6, 0.16, 0x8a7a63, { roof: null });
@@ -363,12 +371,12 @@ export function buildPlaces(sc, ctx) {
 
   /* ---- pour each chunk, the wires, and the packed things ---- */
   const kit = kitMaterial(), kids = [];
-  for (const [k, P] of chunks) { if (!P.count) continue; const o = new THREE.Mesh(P.geometry(), kit); o.castShadow = true; o.receiveShadow = true; o.userData = { kind: "place-chunk", k }; group.add(o); kids.push(o); }
+  for (const [all, far] of [[chunks, 0], [larges, Infinity]]) for (const [k, P] of all) { if (!P.count) continue; const o = new THREE.Mesh(P.geometry(), kit); o.castShadow = true; o.receiveShadow = true; o.userData = { kind: "place-chunk", k, ...(far ? { far } : {}) }; group.add(o); kids.push(o); }   // `far`: m it is drawn out to (scenery.js), here as far as anything
   if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(wires, 3)); g.setAttribute("mid", new THREE.Float32BufferAttribute(mids, 2));
     const wm = new THREE.LineBasicMaterial({ color: 0x2c2d2f });   // a span goes whole past WIRE_FAR: farther off its wires run together into dots
     wm.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 mid;").replace("#include <project_vertex>", `#include <project_vertex>\nif (distance(cameraPosition.xz, mid) > ${WIRE_FAR}.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`); s.fragmentShader = s.fragmentShader.replace("#include <fog_fragment>", `#include <fog_fragment>\ngl_FragColor.a = ${THIN};`); };
     const w = new THREE.LineSegments(g, wm); w.frustumCulled = false; w.userData = { kind: "wires" }; group.add(w); }
   const woods = newWoods(trees); stats.trees = trees.length; group.add(woods.group);
   stats.triangles = kids.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0);
-  return { group, site, ground: mat.ground, woods, trees, told, lamps, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
+  return { group, site, ground: mat.ground, roads: (sc.roads ?? []).map((r) => r.road ?? r), woods, trees, told, lamps, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
 }

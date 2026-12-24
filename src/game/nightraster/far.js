@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import { RASTER, timeLook, baseTime } from "./palette.js";
 import { paintOf } from "../three/actors.js";
+import { CAR_HAZE, GONE } from "../three/farland.js";
 
 const MAX = 120;              // vehicles drawn at most [instrument: the busiest wave is 60 cars]
 const HEAD = "#fff1c8";       // a car coming towards the camera shows its head lamps [invented]
@@ -40,7 +41,8 @@ const VERT = /* glsl */ `
 attribute vec3 aCol;
 attribute vec3 aLamp;
 attribute vec2 aSize;
-uniform float resY, below, nMin, nMax;
+uniform float resY, below, nMin, nMax, gone;
+uniform vec2 uCar;
 varying vec3 vCol;
 varying vec3 vLamp;
 varying float vN;
@@ -51,6 +53,8 @@ void main() {
   vec4 clip = projectionMatrix * mv;
   float wpx = aSize.x * projectionMatrix[1][1] * resY * 0.5 / max(clip.w, 1e-6);
   vN = wpx >= below ? 0.0 : clamp(ceil(wpx) + 1.0, nMin, nMax);
+  float q = clamp((clip.w - uCar.x) / (uCar.y - uCar.x), 0.0, 1.0);   // where the land shows past the traffic's haze (farland.js), a car grows from a dot; elsewhere the haze hides it, and q is 0
+  if (vN > 0.0) vN = q >= 1.0 ? 0.0 : max(1.0, floor(vN * (1.0 - smoothstep(gone, 1.0, q)) + 0.5));
   gl_PointSize = vN;
   gl_Position = vN > 0.0 ? clip : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -62,6 +66,7 @@ varying vec3 vLamp;
 varying float vN;
 void main() {
   vec2 c = floor(gl_PointCoord * vN);
+  if (vN < 3.5) { gl_FragColor = vec4(c.y > vN - 1.5 && vN > 1.5 ? vCol * 0.45 : vCol, spriteAlpha); return; }
   float r = c.y - 1.0, rows = vN - 1.0;
   bool edge = c.x < 0.5 || c.x > vN - 1.5;
   if (r < 0.0 || (r < 0.5 && edge)) discard;
@@ -77,7 +82,7 @@ export function newFarCars(scene) {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       resY: { value: 240 }, below: { value: RASTER.farBelow }, nMin: { value: RASTER.farMin }, nMax: { value: RASTER.farMax },
-      spriteAlpha: { value: RASTER.spriteAlpha }, markAlpha: { value: RASTER.markAlpha },
+      spriteAlpha: { value: RASTER.spriteAlpha }, markAlpha: { value: RASTER.markAlpha }, uCar: CAR_HAZE.uCar, gone: { value: GONE },
     },
     vertexShader: VERT, fragmentShader: FRAG, blending: THREE.NoBlending, toneMapped: false, fog: false,
   });
