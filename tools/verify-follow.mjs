@@ -52,8 +52,8 @@ const isClose = (f, v, gap) => !!f && f.clear < 1.4 * soundGap(v, gap) && Math.a
 const run = (seed, keep) => withLowCam(newEndless(seed, { car: "gt", sections: true, vary: true, sides: true, reckless: true, pace: true, keep }));
 
 /* the recorded drives: the chain given on the first tick close behind somebody */
-/* REVISED 23 December (rain and the wide road redrew the laps): seed 2 for 3, whose follow now meets its next link at 24 s. */
-const drives = [1, 2, 5].map((seed) => {
+/* REVISED 23 December (rain and the wide road redrew the laps): seed 2 for 3, whose follow now meets its next link at 24 s. With the drivers who swim (swim.js), seed 6 for 5, where a car goes by at 20 s and is the next link. */
+const drives = [1, 2, 6].map((seed) => {
   const go = (keep) => {
     let es = run(seed, keep), from = null; const pol = thumb(seed), rows = [];
     for (let i = 0; i < 75 / DT && !es.end; i++) {

@@ -8,6 +8,7 @@
         less than the player's speed (no brake check).
      4. EVERY ROAD: they keep company on roads of two lanes, and on a road under snow (sim/bare.js), where a reckless driver never is.
      5. THE CAR IS DRAWN AS SAID: three/actors.js draws `drives`, and MapRoad.jsx's actorsOf hands it on.
+     6. THE CHAIN HOLDS BEHIND THEM (chain.js followStep), a driver who swims or a challenger alike: close and steady behind one in the player's lane, as behind anybody.
    Sabotaged once each (23 December): swimSpeed without its lane rule failed 3's last; swimTick ignoring `narrow` for the lunge failed 3's constructed one; swimTick told a two-lane road has room for none failed 4.
    Usage: node tools/verify-swim.mjs
    ===================================================================== */
@@ -19,6 +20,7 @@ import { newEndless, enTick } from "../src/game/endless.js";
 import { layoutOf } from "../src/game/sections.js";
 import { DT } from "../src/sim/crossing.js";
 import { CARS, DEFAULT_CAR, BODY_IDS } from "../src/game/cars.js";
+import { frontOf, followStep, newFollow, soundGap, CHAIN } from "../src/game/chain.js";
 import { swimmer, runEndless } from "./lib/endless-drive.mjs";
 import { OPTS, atFork } from "./lib/side-start.mjs";
 
@@ -96,6 +98,17 @@ console.log("5. THE CAR IS DRAWN AS SAID");
 {
   const { carModelIdOf } = await import("../src/game/three/actors.js"), mr = readFileSync(new URL("../src/apps/MapRoad.jsx", import.meta.url), "utf8");
   check(SWIM_CARS.every((id) => BODY_IDS.includes(id) && carModelIdOf({ id: "car-5", hot: true, drives: id }) === id) && /a\.drives \? \{ drives: a\.drives \}/.test(mr), "in the body it says it drives");
+}
+
+console.log("6. THE CHAIN HOLDS BEHIND THEM");
+{
+  const pl = me(keep), a0 = keep.world.actors.find((a) => a.swim), v = keep.me.v ?? 0, gap = soundGap(v, 1);
+  for (const [who, over] of [["a driver who swims", {}], ["a challenger", { swim: undefined, race: true }]]) {
+    const at = (m, dv) => ({ ...a0, ...over, lc: null, k: keep.me.k, route: keep.me.route, s: keep.me.s + m, v: v + dv }), ahead = (m, dv = 0) => frontOf({ ...keep.world, bare: undefined, actors: [pl, at(m, dv)] }, { ...keep.me, off: 0 });
+    let f = newFollow(), g = newFollow(); const near = ahead(gap + 4.5), fast = ahead(gap + 4.5, 12);
+    for (let t = 0; t < CHAIN.AFTER + 0.2; t += DT) { f = followStep(f, near, v, 1, DT); g = followStep(g, fast, v, 1, DT); }
+    check(!!near && f.held && !g.held, `${who}, ${near?.clear.toFixed(0)} m ahead: held; one pulling away at 12 m/s: not`);
+  }
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall held");

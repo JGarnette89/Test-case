@@ -11,10 +11,12 @@ import { swimmer } from "../lib/endless-drive.mjs";
 import { CARS, DEFAULT_CAR } from "../../src/game/cars.js";
 
 const [mode = "racers", nSeeds = "12", kmh = "140", secs = "180"] = process.argv.slice(2);
-const NEAR = 80, BACK = 40, CAR = process.env.CAR ?? "wingedhatch";
+const NEAR = 80, BACK = 40, CAR = process.env.CAR ?? "wingedhatch", TIRES = process.env.TIRES ?? null;
+import { tunedCar } from "../../src/game/upgrades.js";
 import { OPTS as GAME, atFork as start } from "../lib/side-start.mjs";
-export const OPTS = { ...GAME, car: CAR }, atFork = (seed, i, o = {}) => start(seed, i, { car: CAR, ...o });
-export const bot = () => swimmer({ car: { ...CARS[CAR], top: Number(kmh) / 3.6 }, aimOfTop: 1 });
+const SPEC = TIRES ? { spec: tunedCar(CAR, { tires: TIRES }) } : {};   // on another set of tires (tires.js): TIRES=summer or winter
+export const OPTS = { ...GAME, car: CAR, ...SPEC }, atFork = (seed, i, o = {}) => start(seed, i, { car: CAR, ...SPEC, ...o });
+export const bot = () => swimmer({ car: { ...(SPEC.spec ?? CARS[CAR]), top: Number(kmh) / 3.6 }, aimOfTop: 1 });
 const pct = (x, n) => `${Math.round((100 * x) / Math.max(1, n))}%`;
 if (mode === "racers") {
   let n = 0, made = 0, met = 0, came = 0, share = 0, onT = 0, crashed = 0; const when = [];
