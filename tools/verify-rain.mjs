@@ -38,7 +38,7 @@ if (on(2)) {
   const drive = thumbOn(roadLike(SEEDS, (q) => q.extra === "snow" && q.kind === "express")), kinds = ["clear", "rain", "heavy", "loose"], R = Object.fromEntries(kinds.map((k) => [k, drive(k, 100)])), T = Object.fromEntries(TIRE_IDS.map((t) => [t, drive("heavy", 100, true, t)]));
   console.log(`     case arose: at 100 km/h, one move across by the same thumb: ${kinds.map((k) => `${k} ${R[k].past.toFixed(1)} m past, then within ${R[k].rms.toFixed(2)}`).join("; ")}; in heavy rain ${TIRE_IDS.map((t) => `${TIRES[t].short} ${T[t].past.toFixed(1)}`).join(", ")}`);
   check(R.rain.past > R.clear.past + 0.12 && R.heavy.past > R.rain.past + 0.2 && R.loose.past > R.heavy.past, "you can tell rain from a dry road, heavy rain from rain, and none of it is as bad as snow");
-  check(T.summer.past < T.all.past && T.all.past < T.winter.past, "and there summers hold best and winters least");
+  check(T.all.past < T.summer.past && T.all.past < T.winter.past, "and there all-seasons hold best (REVISED 23 December, with Jay's numbers for the tires: summers did)");
   check(Object.values(R).every((r) => !r.end), "no road is left over it");
 }
 if (on(3)) {

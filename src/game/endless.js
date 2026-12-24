@@ -368,7 +368,7 @@ export const SNOW = Object.freeze({
   TRAIL: Object.freeze([0.12, 0.7]),    // s, in a worn track and in loose snow
   BITE: 0.85, MOST: 0.35,               // of the grip there; radians of slip at most
   DEEP: Object.freeze({ HELP: 0.25, MORE: 1.3, PUSH: 0.6, FROM: 0.8 }),   // FROM: the share of the grip from which it is pushed; all of it 2 grips further on
-  EASY: Object.freeze([50, 110]),       // km/h: whatever makes a road or a set of tires slide more than the all-seasons in ordinary snow does nothing up to the first, all of it from the second
+  EASY: Object.freeze([50, 110]),       // km/h: whatever makes a road or a set of tires slide more than the all-seasons in ordinary snow does nothing up to the first, all of it from the second (easedIn; REVISED 23 December: on a highway in snow too, for summers' slide there)
   TUG: 0.16, WAVES: Object.freeze([61, 37]),   // of a full drag; m, the lengths of the tugs
 });
 /* AND IN THE RAIN (Jay, 23 December: "Same idea, we should have rain and heavy rain as well from time to time ... In heavy rain we could even have some quickly fading tire tracks, similar to snow that improve grip slightly").
@@ -394,9 +394,11 @@ export function clearedBy(world) {
 }
 /* ...its grip and braking, in the weather's place. */
 export const onCleared = (W, clear) => (clear > 0 ? { ...W, grip: Math.min(1, W.grip + WATER.GRIP * W.water * clear), brake: Math.min(1, W.brake + WATER.GRIP * W.water * clear) } : W);
+/* SLOW DOWN AND IT COMES BACK: `more` times the slide, a road's or a set of tires', comes on with the speed (SNOW.EASY); less than 1 is there at any speed. */
+const easedIn = (more, v) => (more > 1 ? 1 + (more - 1) * Math.max(0, Math.min(1, (v * 3.6 - SNOW.EASY[0]) / (SNOW.EASY[1] - SNOW.EASY[0]))) : more);
 /* Off the packed snow of a side road: how far the way it goes trails, s, how much of that is the tyres floating, and the tug. */
 function wetOf(W, car, v, clear, u) {
-  const [a, b] = WATER.FLOAT, float = W.water * (1 - clear) * Math.max(0, Math.min(1, (v * 3.6 - a) / (b - a))), soft = slideOf(car.tires, W);
+  const [a, b] = WATER.FLOAT, float = W.water * (1 - clear) * Math.max(0, Math.min(1, (v * 3.6 - a) / (b - a))), soft = easedIn(slideOf(car.tires, W), v);
   return { trail: soft * (W.trail + WATER.MORE * float), float, tug: soft * WATER.TUG * float * Math.sin((2 * Math.PI * u) / SNOW.WAVES[1]) };
 }
 const looseAt = (p) => { const x = Math.max(0, Math.min(1, (p - SNOW.WORN[0]) / (SNOW.WORN[1] - SNOW.WORN[0]))); return 1 - x * x * (3 - 2 * x); };
@@ -411,7 +413,7 @@ export function snowSteer(es, car, held, wet = null) {
   const { me } = es, v = me.v ?? 0, at = held.at, x = me.off + at.pos * LANE + LANE / 2, loose = 1 - (1 - looseAt(held.p)) * (at.deep ? SNOW.DEEP.HELP : 1);
   const nose = car.grip + (carIn(es.spec ?? CARS[es.car]).grip - car.grip) * held.share, turn = yawRateFor((me.steer ?? 0) + (me.assist ?? 0) + (es.tug ?? 0), v, nose), was = es.slip ?? 0;
   const D = SNOW.DEEP, pushed = at.deep ? Math.max(0, Math.min(1, ((Math.abs(turn) * v) / car.grip - D.FROM) / 2)) : 0;
-  const k = Math.max(0, Math.min(1, (v * 3.6 - SNOW.EASY[0]) / (SNOW.EASY[1] - SNOW.EASY[0]))), more = slideOf(car.tires) * (at.deep ? D.MORE * (1 + D.PUSH * pushed) : 1), soft = more > 1 ? 1 + (more - 1) * k : more;
+  const soft = easedIn(slideOf(car.tires) * (at.deep ? D.MORE * (1 + D.PUSH * pushed) : 1), v);
   const tau = held.share * soft * (SNOW.TRAIL[0] + (SNOW.TRAIL[1] - SNOW.TRAIL[0]) * loose) + (1 - held.share) * (wet?.trail ?? 0);
   let slip = 0;
   if (tau > 1e-3 && v > 1) {
@@ -517,7 +519,7 @@ export function sideCard(es) {
   const at = driverPose(me, world.course), leg = L.legs[me.s > p.clearAt ? p.to : p.from], u = uOf(at.x, at.y);
   /* the side road whose exit lanes the car is in: the highway's right lanes, the next fork's outermost (sideroads.js exitOf) */
   const lane = isSide(es.sec) || leg?.lane == null ? null : exitOf(es.lay, u, LAP, leg.lanes - 1 - leg.lane);
-  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, lane, taken: es.taken, tires: es.spec?.tires, wx: es.cond?.weather === "snow", since: es.turnedAt != null ? world.t - es.turnedAt : null });
+  return cardOf({ lay: es.lay, sec: es.sec, u, lap: LAP, lane, taken: es.taken, tires: es.spec?.tires, wx: es.wx ?? es.cond?.weather ?? null, since: es.turnedAt != null ? world.t - es.turnedAt : null });
 }
 
 /* The score: km to one decimal. */

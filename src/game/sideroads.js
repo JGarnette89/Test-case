@@ -104,7 +104,7 @@ export function exitsAhead(lay, u, lap) {
   const S = lay?.sides ?? [], one = (s, side) => ({ name: nameOf(s), say: saysOf(s), pay: sidePay(s), side });
   return S.flatMap((s, i) => (s.exits ? [{ d: (((s.fork - u) % lap) + lap) % lap, roads: s.exits === 2 ? [one(S[i + 1], "left"), one(s, "right")] : [one(s, null)] }] : [])).sort((a, b) => a.d - b.d);
 }
-export const saysOf = (s, tires = null) => `${tires && fitOf(tires, false) ? KINDS[s.kind].say.replace(/^\d lanes, /, "") : KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${EXTRAS[s.extra].say}` : ""}`;
+export const saysOf = (s, tires = null) => `${tires && fitOf(tires) ? KINDS[s.kind].say.replace(/^\d lanes, /, "") : KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${EXTRAS[s.extra].say}` : ""}`;
 
 export const SIGNS = Object.freeze([1000, 450]);   // m before the fork the big signs stand; a third is at the fork
 /* How far before side road `i`'s fork it may be told of: SIGNS[0] m, or from the last join before it, for the right lanes are not the exit's until the road before has given them back. For the inner of a pair, from the outer's fork. */
@@ -259,11 +259,11 @@ export function buildSide(m, i, side, ends, zAt) {
    (againOf), `since`: s since the player drove on to a side road or off one, or null.
    { head, lit, rows: [{ name, say, pay, lit }] } (rows: one or two), or null. */
 export const CARD_S = 3.5, JOIN_CARD = 350;
-/* HOW YOUR TIRES SUIT IT (tires.js fitOf; Jay, 23 December: "tire options that would let a player specialize towards a certain road type"), said first on the card, in place of how many lanes there are; nothing on all-seasons, which are in between
-   everywhere. `wx`: it is snowing on the highway, and so on every road off it with no weather of its own. */
-const suits = (s, tires, wx) => { const f = fitOf(tires, weatherOn(s) ? isSnowy(s) : wx); return f > 0 ? "Right tires: " : f < 0 ? "Wrong tires: " : ""; };
+/* HOW YOUR TIRES SUIT IT (tires.js fitOf; Jay, 23 December: "tire options that would let a player specialize towards a certain road type"), said first on the card, in place of how many lanes there are; nothing on all-seasons, which are never the
+   wrong ones. `wx`: the highway's weather (conditions.js weatherOf), and so that of every road off it with none of its own. */
+const suits = (s, tires, wx) => { const f = fitOf(tires, weatherOn(s) ?? wx); return f > 0 ? "Right tires: " : f < 0 ? "Wrong tires: " : ""; };
 const nth = (n) => (n === 1 ? "2nd" : n === 2 ? "3rd" : `${n + 1}th`);
-export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = null, tires = null, wx = false }) {
+export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = null, tires = null, wx = null }) {
   if (!lay?.sides) return null;
   const on = sideOf(sec, lay);
   if (on) {
