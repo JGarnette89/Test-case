@@ -142,7 +142,7 @@ console.log("7. SHOWN AND ASKED FOR");
   const h = hudOf({ links: 5, mult: 1.5, quiet: 0.4, ...heldNow(es, 13), pop: { word: "HELD", age: 0.2 } }), h0 = hudOf({ links: 5, mult: 1.5, quiet: 0.4 });
   check(h.held && !h.pays && h.pop.kept && !h.pop.near && !h0.held && h0.pays, "the Night Raster HUD is told, and draws the chain as before without it");
   const read = (f) => readFileSync(new URL(`../src/game/${f}`, import.meta.url), "utf8"), hr = read("HighwayRun.js"), game = read("Game.jsx");
-  check(/popS: CHAIN\.POP_S, \.\.\.heldNow\(hs, world\.t\) \}\)/.test(hr) && /hold\.held \? KEPT : AMBER/.test(hr) && /hold\.pays \? AMBER : KEPT/.test(hr) && /s\.held \? KEPT : H\.amber/.test(read("nightraster/hud.js")) && KEPT !== "#ffcc33", "both HUDs draw the held bar and the waiting multiplier in ice blue");
+  check(/popS: CHAIN\.POP_S, \.\.\.heldNow\(hs, world\.t\) \}, skin\)/.test(hr) && /hold\.held \? KEPT : AMBER/.test(hr) && /hold\.pays \? AMBER : KEPT/.test(hr) && /s\.held \? KEPT : H\.amber/.test(read("nightraster/hud.js")) && KEPT !== "#ffcc33", "both HUDs draw the held bar and the waiting multiplier in ice blue");
   check((game.match(/newEndless\(endSeed, \{[^}]*keep: true/g) ?? []).length === 3 && (game.match(/newEndless\(endSeed/g) ?? []).length === 3, "Game.jsx asks every Endless run for keep");
 }
 
