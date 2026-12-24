@@ -36,7 +36,7 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 const FRAG = /* glsl */ `
 uniform sampler2D tColor;
-uniform highp sampler2D tDepth;   // `highp`: a sampler is lowp unless it says so, and a phone then hands the depth over in steps so coarse that the edges below found one every few rows of any level ground, a black line across it (Jay, 24 December: "lots of black horizontal lines", on snow)
+uniform highp sampler2D tDepth;   // highp: a sampler is lowp unless it says so, and a phone then hands the depth over in steps so coarse that the edges below found one every few rows of any level ground, a black line across it (Jay, 24 December: "lots of black horizontal lines", on snow)
 uniform sampler2D tSky;
 uniform vec2 res;
 uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze, leafCut, tunnelCut, tunnelGate;
