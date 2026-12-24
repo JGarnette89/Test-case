@@ -19,7 +19,7 @@ import { swimmer, runEndless } from "./lib/endless-drive.mjs";
 import { GHOST, GHOST_LOOK, GAP_LEVEL, racesGhost, newTape, dueAt, recordAt, packTape, unpackGhost, ghostAt, ghostAlpha, gapOf, ghostRect, ghostKeyOf } from "../src/game/runghost.js";
 import { soundRect } from "../src/game/sound.js";
 import { pauseMenuRects, pauseRect } from "../src/game/pause.js";
-import { RIG_ID, DEFAULT_CAR } from "../src/game/cars.js";
+import { RIG_ID, DEFAULT_CAR, scoreKeyOf } from "../src/game/cars.js";
 
 let fails = 0;
 const ok = (c, msg) => { console.log(`${c ? "PASS" : "FAIL"}  ${msg}`); if (!c) fails++; };
@@ -104,6 +104,7 @@ const runs = [];
   ok(unpackGhost(good, CAR_ID) !== null, "5. (the case arose: a good store reads)");
   ok(unpackGhost(good, "hatch") === null, "5. another car's ghost is not this car's");
   ok(unpackGhost({ ...good, v: 0 }, CAR_ID) === null, "5. another version's is not read");
+  ok(good.v === 2 && unpackGhost({ ...good, v: 1 }, CAR_ID) === null && scoreKeyOf(CAR_ID) !== ghostKeyOf(CAR_ID), "5. a ghost from the laps before side roads is not read, and the best score, stored apart, is not touched");
   ok(unpackGhost({ ...good, x: good.x.slice(1) }, CAR_ID) === null && unpackGhost({ ...good, y: good.y.map((v, i) => (i === 3 ? "a" : v)) }, CAR_ID) === null && unpackGhost(null, CAR_ID) === null, "5. a broken or empty store is not read");
   const reg = newEndless(1, { car: CAR_ID, sections: true }), test = newEndless(1, { car: CAR_ID, sections: true, limit: 90 }), rig = newEndless(1, { car: RIG_ID, sections: true });
   ok(racesGhost(reg), "5. (the case arose: a regular run races its ghost)");

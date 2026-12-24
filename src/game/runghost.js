@@ -15,8 +15,9 @@ import { soundRect } from "./sound.js";
 import { isRig } from "./cars.js";
 
 /* A sample every `every` s of driving [invented: a lane change takes about 2 s, so 8 samples; on the loop's bends a straight line between samples is within 0.2 m of the arc at 300 km/h,
-   D: chord sagitta (v*every)^2 / 8R, R about 300 m]. `maxS`: a run longer than this keeps its first maxS s [invented: 15 minutes, about 30 KB stored]. */
-export const GHOST = Object.freeze({ every: 0.25, maxS: 900, version: 1 });
+   D: chord sagitta (v*every)^2 / 8R, R about 300 m]. `maxS`: a run longer than this keeps its first maxS s [invented: 15 minutes, about 30 KB stored].
+   `version` 2 (24 December): driven on a lap with side roads, which starts some 400 m farther round and winds elsewhere. A ghost from before (1) would drive where there is no road now, so it is not read; its best score is stored apart (cars.js scoreKeyOf) and stays. */
+export const GHOST = Object.freeze({ every: 0.25, maxS: 900, version: 2 });
 /* Each car's ghost, and whether the ghost is shown at all (on unless the player turned it off), through src/storage.js. */
 export const ghostKeyOf = (id) => `yourturn.endless.ghost.${id}`;
 export const GHOST_ON_KEY = "yourturn.endless.ghostOn";
