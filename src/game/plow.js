@@ -20,7 +20,7 @@ import { scrape, buried } from "../sim/tracks.js";
 import { LANE } from "../map/format.js";
 import { waysOnto } from "./putcar.js";
 import { usable } from "./hothead.js";
-import { SIDE_BASE } from "./sideroads.js";
+import { SIDE_BASE, PLOW_PAINT } from "./sideroads.js";
 
 export const PLOW = Object.freeze({
   KMH: 50, AWAY: 85,          // [invented, for Jay]
@@ -29,7 +29,6 @@ export const PLOW = Object.freeze({
   /* Who drives it: sees everything, sure, and by the book. */
   RATINGS: Object.freeze({ observation: 1, confidence: 0.6, steering: 1, braking: 1, knowledge: 1, compliance: 1 }),
 });
-export const PLOW_PAINT = "#e8641b";
 const roadIs = (i) => `lanes-${SIDE_BASE + i}-0`;
 
 /* The way on to the right lane of road `road`. */
@@ -92,7 +91,7 @@ function put(world, cfg) {
   if (!world.actors.some((a) => a.plow)) return world;
   return { ...world, actors: world.actors.map((a) => {
     if (!a.plow || a.crash) return a;
-    const v = (placeOn(world, a) ? cfg.KMH : cfg.AWAY) / 3.6;
+    const v = (placeOn(world, a) ? cfg.KMH / (world.weather?.pace ?? 1) : cfg.AWAY) / 3.6;   // its own pace, whatever the snow makes of everybody else's
     return a.plow.v === v ? a : { ...a, plow: { v }, v0: v };
   }) };
 }

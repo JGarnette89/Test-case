@@ -1,5 +1,5 @@
 /* THE SAME THUMB ON ONE ROAD, for the checks that compare what is under the car (verify-sideroads.mjs 17 and 18, verify-tires.mjs): the player's car alone on side road `i` of lap `sd` at a held speed. The road can be `clear`, `worn` (tracks all over it),
-   `loose` (none), `deep-worn` or `deep`, or with its lanes in sight under `rain`, `heavy` rain or the `slush` of snow on a highway, and the car on a set of `tires`. */
+   `loose` (none), `plowed` to the road, `deep-worn`, `deep` or `deep-plowed`, or with its lanes in sight under `rain`, `heavy` rain or the `slush` of snow on a highway, and the car on a set of `tires`. */
 import { newEndless, enTick } from "../../src/game/endless.js";
 import { CARS, DEFAULT_CAR } from "../../src/game/cars.js";
 import { onTires } from "../../src/game/tires.js";
@@ -17,7 +17,7 @@ export function thumbOn({ sd, i }) {
   const rows = (p) => Array.from({ length: 40 }, () => Array.from({ length: 32 }, () => Float32Array.from({ length: 160 }, (_, c) => (c % 2 ? 1e9 : p))));
   /* a thumb that sees 0.2 s late and moves a quarter of the way a tick at most: from 1.6 m left of the lane's middle to 1.6 m right of it, and there; or off the screen. The same hand on every road and every set of tires */
   const drive = (kind, kmh, thumb = true, tires = null, { id = DEFAULT_CAR, slider = 0, hands = null } = {}) => {   // `id` another car, `hands(t)` a set steer in the thumb's place
-    const car = CARS[id], V = kmh / 3.6, tracks = { [road]: rows(kind.endsWith("worn") ? 0.8 : 0) }, q = [];
+    const car = CARS[id], V = kmh / 3.6, tracks = { [road]: rows(kind.endsWith("plowed") ? 2 : kind.endsWith("worn") ? 0.8 : 0) }, q = [];
     const only = (e) => ({ ...e, world: { ...e.world, target: 0, bare: DRY[kind] ? undefined : e.world.bare, deep: kind.startsWith("deep") ? [road] : undefined, tracks, actors: e.world.actors.filter((a) => a.player) }, ...(DRY[kind] ? { wx: weatherOf(DRY[kind]), sky: null } : {}) });
     let es = newEndless(sd, { sections: true, vary: true, sides: true, car: id, ...(tires ? { spec: onTires(car, tires) } : {}), cond: { time: "day", season: "winter", weather: "clear" } }); const f = wayIn(es.world.course, road), start = thumb ? -1.6 : 0;
     es = only({ ...es, me: { ...es.me, k: f.k, route: f.route, s: f.p.clearAt + 150 } });

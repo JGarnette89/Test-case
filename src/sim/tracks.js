@@ -83,7 +83,7 @@ export const holdOf = (p, deep = false) => { const [fresh, packed] = deep ? TRAC
 /* ONE TICK: the snow after every car has driven from where it is in `was` to where it is in `now`. `placeOf(world, a)`: bare.js placeOn; `middleOf(world, a, at)`: how far right of the road's left edge its middle is. */
 export function trackStep(was, now, placeOf, middleOf) {
   if (!now.bare) return now;
-  let tracks = was.tracks ?? {}, own = null, strips = now.strips;
+  let tracks = now.tracks ?? was.tracks ?? {}, own = null, strips = now.strips;
   const before = new Map(), fresh = new Set(), t = now.t ?? 0;
   for (const a of now.actors) {
     if (a.crash || a.shadow || !(a.v > 0)) continue;

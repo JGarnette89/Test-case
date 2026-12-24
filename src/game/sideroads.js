@@ -59,7 +59,8 @@ export const TEMPO = Object.freeze({ pace: 1.2, gap: 0.8 });   // [invented, for
 export const isSnowy = (s) => s?.extra === "snow" || s?.extra === "deep";
 /* AND A PLOW (plow.js; Jay, 23 and 24 December: "Snow plows making the road better is good", "Add plows"): on some of the snow roads, deep or not, one clears the right lane ahead of the player. It holds better there, so the road
    pays a little less. At least one a lap where there is snow, and never both of a pair. Drawn from a stream of its own, so a road code has the roads it always had. */
-export const PLOWED = Object.freeze({ chance: 0.5, pay: -0.25, say: "a plow ahead" });   // [invented, for Jay]
+export const PLOWED = Object.freeze({ chance: 0.5, pay: -0.25, say: "plowed" });   // [invented, for Jay]
+export const PLOW_PAINT = "#e8641b";   // highway orange [invented, for Jay]
 export function plowSides(sides, rand) {
   const can = sides.map((s, i) => (isSnowy(s) ? i : -1)).filter((i) => i >= 0), draws = can.map(() => rand()), sure = can.length ? can[draws.indexOf(Math.min(...draws))] : -1, on = new Set();
   can.forEach((i, k) => { if ((i === sure || draws[k] < PLOWED.chance) && !(sides[i - 1]?.exits === 2 && on.has(i - 1)) && !(sides[i].exits === 2 && i + 1 === sure)) on.add(i); });
@@ -113,7 +114,7 @@ export function exitsAhead(lay, u, lap) {
   const S = lay?.sides ?? [], one = (s, side) => ({ name: nameOf(s), say: saysOf(s), pay: sidePay(s), side });
   return S.flatMap((s, i) => (s.exits ? [{ d: (((s.fork - u) % lap) + lap) % lap, roads: s.exits === 2 ? [one(S[i + 1], "left"), one(s, "right")] : [one(s, null)] }] : [])).sort((a, b) => a.d - b.d);
 }
-export const saysOf = (s, tires = null) => `${tires && fitOf(tires) ? KINDS[s.kind].say.replace(/^\d lanes, /, "") : KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${EXTRAS[s.extra].say}` : ""}${s.plow ? `, ${PLOWED.say}` : ""}`;
+export const saysOf = (s, tires = null) => `${tires && fitOf(tires) ? KINDS[s.kind].say.replace(/^\d lanes, /, "") : KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${s.plow && s.extra === "snow" ? "snow" : EXTRAS[s.extra].say}` : ""}${s.plow ? `, ${PLOWED.say}` : ""}`;
 
 export const SIGNS = Object.freeze([1000, 450]);   // m before the fork the big signs stand; a third is at the fork
 /* How far before side road `i`'s fork it may be told of: SIGNS[0] m, or from the last join before it, for the right lanes are not the exit's until the road before has given them back. For the inner of a pair, from the outer's fork. */

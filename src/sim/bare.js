@@ -59,6 +59,7 @@ export const BARE = Object.freeze({
   FILE: 300,      // m before the road ends from which two cars filed under one lane fall in one behind the other, as they will have to be, and nobody squeezes past any more [invented]
   FIRM: 1, SOONER: 4,     // m/s^2 a driver sheds without thinking of the grip; and how much sooner, for each whole dry road's grip they are short, they ask for the rest
   ROOM: 1.6,              // ...and how much more gap they keep for it [M, both, tools/scratch: of the cars made to brake at 4 m/s^2 for 7 s in the thick of a snow road's traffic 9 in 104 are run into, 4 in 107 with a dry road's braking and gaps, and twice as many with neither of these]
+  PATIENT: 5,     // m/s: ...and by how much for a driver who isn't bold to pass up a scraped strip for it [invented]
   CLEAR: 4,       // s ahead of them a scraped strip must be free of anybody slower for a driver to make for it [invented]
   EDGE: 20, FULL: 120,   // m from either end of the road: none of it before the first, all of it from the second [invented]
 });
@@ -186,7 +187,7 @@ export function bareStep(world, out, latOf) {
   /* AND TO THE BEST TRACK in the snow near there (tracks.js), the more the better they read the road: a car length or two on. */
   const edge = LANE / 2;
   const strip = share > 0 ? stripFor(world, at, at.u + 5 + v / 2, line + y0 + edge) : null, half0 = widthOf(out) / 2;
-  const free = strip != null && !list.some((e) => e.a.id !== out.id && e.at.u > at.u && e.at.u - at.u < BARE.CLEAR * Math.max(v, 5) + 10 && e.span.lo + edge < strip + half0 && e.span.hi + edge > strip - half0 && (out.v0 ?? v) - (e.a.v ?? 0) > BARE.SLOWER);
+  const free = strip != null && !list.some((e) => e.a.id !== out.id && e.at.u > at.u && e.at.u - at.u < BARE.CLEAR * Math.max(v, 5) + 10 && e.span.lo + edge < strip + half0 && e.span.hi + edge > strip - half0 && (out.v0 ?? v) * (world.weather?.pace ?? 1) - (e.a.v ?? 0) > ((out.caution ?? 1) <= BARE.SQUEEZE ? BARE.SLOWER : BARE.PATIENT));
   if (free) want += TRACKS.PULL * (1 - lost) * (strip - edge - want);
   else if (share > 0) want += TRACKS.PULL * (1 - lost) * (bestLine(world, out, at, at.u + 5 + v / 2, want + edge, line + y0 + edge) - edge - want);
   if (ahead && ahead.at.u - at.u < BARE.FOLLOW_S * Math.max(v, 5) + 10) want += BARE.FOLLOW * lost * ((ahead.span.lo + ahead.span.hi) / 2 - want);

@@ -192,8 +192,8 @@ export const VEHICLES = {
      half, pulling away no harder than a truck -- and braking gently, for
      the people standing in it. */
   bus: { length: 12.2, width: 2.6, height: 3.2, accel: 1.0, brake: 1.8, most: 6.0, cap: 1.0, lateral: 0.6, stays: true },
-  /* A SNOW PLOW (game/plow.js), as wide as its blade (sim/tracks.js BLADE). `stays`, like the bus: it never leaves its lane to get past anybody. */
-  plow: { length: 9.4, width: 3.0, height: 3.3, accel: 1.0, brake: 2.0, most: 6.0, cap: 1.0, lateral: 0.6, stays: true },
+  /* A SNOW PLOW (game/plow.js), as wide as its blade, a hand less than the strip it leaves (sim/tracks.js BLADE), and no wider than a narrow shoulder (map/shoulder.js). `stays`, like the bus: it never leaves its lane to get past anybody. */
+  plow: { length: 9.4, width: 2.8, height: 3.3, accel: 1.0, brake: 2.0, most: 6.0, cap: 1.0, lateral: 0.6, stays: true },
 };
 /* `dims` (slice 34, sim/rig.js): the player's own body as data -- the rig's tractor, or the trailer's stand-in -- read before the kind, so the traffic sees their size. Never set on the traffic's own arrivals (a reckless driver, game/hothead.js, is a car given one later); absent, the old expression. */
 export const vehicleOf = (a) => a?.dims ?? VEHICLES[a?.kind] ?? VEHICLES.car;

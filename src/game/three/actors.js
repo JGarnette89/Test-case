@@ -7,6 +7,7 @@
    by three every frame and kept in `byId`, so memory and frame time grew through a run). The parts are shared geometries and materials, so dropping a group
    frees nothing that another car uses; a car that comes back after it was dropped is simply built again.
    ===================================================================== */
+import { PLOW_PAINT } from "../sideroads.js";
 import { newFleet } from "./fleet.js";
 import { HOT_PAINT } from "../hothead.js";
 import * as THREE from "three";
@@ -66,7 +67,7 @@ export const PLAYER_PAINT = "#f4f4f2";
 const idHash = (a) => { const s = String(a.id ?? a.n ?? 0); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
 /* The player keeps theirs and a wreck keeps its hazard flash (both carry meaning); every other car is painted from the palette. A rival's own colour (sim/rivals.js; Brenda's is a pale pink) is not used: the game strips rivals' names, so the colour would be an anonymous pale car beside the player. */
 /* A reckless driver (game/hothead.js) is painted HOT_PAINT, so it can be told from the traffic it weaves through, and a challenger (game/race.js) their own colour (sim/rivals.js); a wreck still flashes first. */
-export const paintOf = (a) => (a.player || a.crashed ? a.colour ?? PLAYER_PAINT : a.hot ? a.colour ?? HOT_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
+export const paintOf = (a) => (a.kind === "plow" && !a.crashed ? PLOW_PAINT : a.player || a.crashed ? a.colour ?? PLAYER_PAINT : a.hot ? a.colour ?? HOT_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
 
 /* THE BLENDER RIG (Jay, 14 December: "Model the truck"). The rig's tractor ("rigcab") and trailer can be drawn from a model made in Blender (tools/blender/build_rig.py ->
    src/game/three/models/rig.glb, loaded in the browser by rigmodel.js) in place of the boxes below. The model is built to rig.js RIG's own sizes, its origin at the centre on the
@@ -374,7 +375,7 @@ function buildVehicle(a) {
   } else if (kind === "plow") {
     /* THE SNOW PLOW (game/plow.js; Jay, 24 December: "Add plows") [invented, for Jay]: a tandem-axle dump truck in highway orange, narrower than its blade. The blade stands across the front, turned to throw to the right and leaning back,
        with the snow it is rolling in front of it; the box behind is full of salt, over a spreader; and what a driver behind sees is its striped tailgate and the amber lamps on the box and the cab, flashing in turn (updateVehicle). */
-    const w = 2.45, front = L / 2 - 1.15, back = -L / 2, turned = (m, y, z = 0) => { m.rotation.set(0, y, z); return m; };
+    const w = 2.45, front = L / 2 - 1.5, back = -L / 2, turned = (m, y, z = 0) => { m.rotation.set(0, y, z); return m; };
     const both = (mat, sx, sy, sz, x, y, z, ry, rz) => { const m = part(GEO.box, mat, sx, sy, sz, x, y, z, false); body.add(turned(m, ry, rz)); root.add(turned(part(GEO.box, SHADOW_ONLY, sx, sy, sz, x, y, z, true), ry, rz)); };
     const steel = matOf(0x7d848c, { metalness: 0.45, roughness: 0.5 }), blade = matOf(0xe2b51c, { metalness: 0.15, roughness: 0.55 }), salt = matOf(0xb9b3a6, { metalness: 0, roughness: 1 }), snow = matOf(0xf1f5f9, { metalness: 0, roughness: 0.95 }), white = matOf(0xf4f4f0, { metalness: 0 }), red = matOf(0xc8281e, { metalness: 0 });
     bp(GEO.box, DARK, front - back - 0.3, 0.35, 1.1, (front + back) / 2, 0.75, 0);
@@ -393,10 +394,10 @@ function buildVehicle(a) {
     bp(GEO.box, steel, 0.5, 0.3, 0.8, back + 0.25, 0.62, 0);
     bp(GEO.box, DARK, 0.06, 0.5, 0.6, b0 + 0.3, 0.55, -w / 2 + 0.35); bp(GEO.box, DARK, 0.06, 0.5, 0.6, b0 + 0.3, 0.55, w / 2 - 0.35);
     /* the blade, its edge and its arms; its left end leads, so the snow goes off to the right */
-    const ang = -0.42, wide = (W - 0.1) / Math.cos(ang), x0 = L / 2 - 0.72;
-    both(DARK, 1.0, 0.18, 0.9, x0 - 0.55, 0.55, 0, 0, 0);
+    const ang = -0.42, wide = (W - 0.1) / Math.cos(ang), x0 = L / 2 - 0.95;
+    both(DARK, 1.3, 0.18, 0.9, x0 - 0.6, 0.55, 0, 0, 0);
     both(blade, 0.1, 0.55, wide, x0, 0.4, 0, ang, -0.12); both(blade, 0.1, 0.5, wide, x0 + 0.03, 0.88, 0, ang, 0.2); both(DARK, 0.14, 0.14, wide, x0 + 0.02, 0.12, 0, ang, 0);
-    for (let i = 0; i < 6; i++) { const f = (i + 0.5) / 6, z = (f - 0.5) * (W - 0.2), r = 0.34 + 0.55 * f; both(snow, r, r * 0.75, 0.62, x0 + 0.3 + Math.tan(ang) * z * 1.0, 0.1 + r * 0.32, z, ang + i * 0.4, 0.5 * i); }
+    for (let i = 0; i < 6; i++) { const f = (i + 0.5) / 6, z = (f - 0.5) * (W - 0.55), r = 0.34 + 0.55 * f; both(snow, r, r * 0.75, 0.62, x0 + 0.3 + Math.tan(ang) * z * 1.0, 0.1 + r * 0.32, z, ang + i * 0.4, 0.5 * i); }
     /* the wheels, inside the body's own width */
     for (const x of [front - 0.75, b0 + 0.85, b0 + 2.1]) for (const s of [-1, 1]) root.add(part(GEO.wheel, TIRE, 1.45, 1.45, 1.4, x, 0.49, (s * (w - 0.3)) / 2));
     /* the beacons: one each side on the cab's roof and on the box's back corners */
@@ -439,7 +440,7 @@ function buildVehicle(a) {
   const ly = kind === "car" ? 0.62 : 1.0;
   /* a Blender car's lamps are its own; the glows and indicators go where it says they are */
   const lyH = carTpl?.userData.head?.[1] ?? ly, lyT = carTpl?.userData.tail?.[1] ?? ly;
-  const xH = kind === "plow" ? L / 2 - 1.13 : L / 2, xT = kind === "plow" ? -L / 2 + 0.3 : -L / 2, yB = kind === "plow" ? 1.8 : null;   // a plow's stand on its hood, over the blade, and on its box
+  const xH = kind === "plow" ? L / 2 - 1.48 : L / 2, xT = kind === "plow" ? -L / 2 + 0.3 : -L / 2, yB = kind === "plow" ? 1.8 : null;   // a plow's stand on its hood, over the blade, and on its box
   const zH = carTpl?.userData.head?.[2] ?? (W - 0.7) / 2, zT = carTpl?.userData.tail?.[2] ?? (W - 0.7) / 2;
   for (const s of [-1, 1]) {
     if (kind !== "trailer" && !carTpl) body.add(part(GEO.box, HEAD, 0.08, 0.16, 0.34, xH - 0.02, yB ?? ly, (s * (yB ? 1.5 : W - 0.7)) / 2, false));   // a trailer has no head lamps (slice 34)
