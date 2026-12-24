@@ -49,7 +49,7 @@ export function fullLines(st, what = {}) {
 }
 
 /* WHERE: upright on one line at the left, between the chain's word (which ends at 140 px) and the pace word (from 164), in the sky; sideways one over the other beside the LOOK toggle, left of the mirror. */
-export const statsRect = (size) => (sideways(size) ? { x: 96, y: 8, w: 78, h: 34 } : { x: 12, y: 143, w: 134, h: 18 });
+export const statsRect = (size) => (sideways(size) ? { x: 96, y: 8, w: 78, h: 34 } : { x: 12, y: 143, w: 146, h: 18 });
 /* The switch on the pause screen, under the ghost's (runghost.js). */
 export const statsButton = (size) => { const g = ghostRect(size); return { kind: "stats", x: g.x, y: g.y + g.h + 8, w: g.w, h: g.h }; };
 export const statsLabel = (on) => (on ? "STATS ON" : "STATS OFF");
@@ -59,7 +59,7 @@ export const sheetRect = (size, menu) => { const h = 6 * 16 + 14, last = menu[me
 const toneOf = (fps) => (fps == null ? 0 : fps >= GOOD ? 1 : fps >= POOR ? 2 : 3);
 const SMOOTH = ["#ffffff", "#8fd694", "#ffcc33", "#ff8a7a"];
 export function drawStats(ctx, size, st, { raster = false, font = "sans-serif", H = NR.hud, text = drawPixelText } = {}) {
-  const r = statsRect(size), [a, b] = driveLines(st), one = r.h < 30, bx = one ? 68 : 6, by = one ? 5 : 20, tones = raster ? [H.ink, H.green, H.amber, "#ff8a7a"] : SMOOTH;
+  const r = statsRect(size), [a, b] = driveLines(st), one = r.h < 30, bx = one ? 76 : 6, by = one ? 5 : 20, tones = raster ? [H.ink, H.green, H.amber, "#ff8a7a"] : SMOOTH;
   ctx.fillStyle = raster ? H.panel : "rgba(20,22,26,0.72)"; ctx.fillRect(r.x, r.y, r.w, r.h);
   if (raster) { text(ctx, a, r.x + 6, r.y + 5, { px: 1.5, colour: tones[toneOf(st.fps)] }); text(ctx, b, r.x + bx, r.y + by, { px: 1.5, colour: tones[toneOf(st.low)] }); return; }
   ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.font = `700 12px ${font}`;
