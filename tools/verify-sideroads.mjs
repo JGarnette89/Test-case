@@ -60,7 +60,7 @@ const want = process.argv.slice(2).filter((a) => /^\d+$/.test(a)).map(Number);
 const on = (n) => want.length === 0 || want.includes(n);
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);   // [instrument]
-const PAY = { ridge: 2, trucks: 1.5, express: 1.5, wide: 1.5 }, EXTRA = { snow: 0.5, racers: 0.5, deep: 1, rain: 0.25, heavy: 0.5, fast: 0.5 }, AGAIN = 0.25, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay + (EXTRA[s.extra] ?? 0), LANES = { ridge: 2, trucks: 3, express: 2, wide: 4 };   // [restated: sideroads.js KINDS, DRIVERS]
+const PAY = { ridge: 2, trucks: 1.5, express: 1.5, wide: 1.5 }, EXTRA = { snow: 0.5, racers: 0.5, deep: 1, rain: 0.25, heavy: 0.5, fast: 0.5 }, AGAIN = 0.25, DRIVERS = { good: { pay: -0.25, skill: 0.8 }, bad: { pay: 0.5, skill: -0.8 } }, payFor = (s) => PAY[s.kind] + DRIVERS[s.drivers].pay + (EXTRA[s.extra] ?? 0) - (s.plow ? 0.25 : 0), LANES = { ridge: 2, trucks: 3, express: 2, wide: 4 };   // [restated: sideroads.js KINDS, DRIVERS]
 const EARLY = 1000, APART = [1900, 4000];   // m: how soon a run meets its first fork, and how far apart the points where roads leave are, all the way round [Jay, 23 December: "They should be recurring throughout the run, whether the user takes the ramp or not"; the coordinator's target, every 2 to 3 km and none over about 4]
 const isSideRoad = (id) => /^lanes-1\d\d-/.test(String(id));
 const roadUnder = (w, a) => { const L = w.course.at[a.k ?? 0]?.layout, p = L?.paths?.[a.route]; return p ? String(L.legs[a.s > p.clearAt ? p.to : p.from]?.road) : ""; };
