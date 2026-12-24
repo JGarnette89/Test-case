@@ -25,7 +25,7 @@
    kept, as the plan's first line of defence.
    Usage: node tools/verify-race.mjs
    ===================================================================== */
-import { atFork } from "./lib/side-start.mjs";
+import { atFork, toSide } from "./lib/side-start.mjs";
 import { DT } from "../src/sim/crossing.js";
 import { layoutOf } from "../src/game/sections.js";
 import { DEFAULT_CAR, BODY_IDS } from "../src/game/cars.js";
@@ -148,12 +148,12 @@ console.log("5. ON SCREEN");
 
 console.log("6. WAITING ON A SIDE ROAD");
 {
-  const roads = SEEDS.flatMap((seed) => layoutOf(seed, { sides: true }).sides.flatMap((s, i) => (s.extra === "racers" ? [[seed, i]] : []))), got = [];
+  const roads = [3, 4, 5, 14, 17, 19, 20, 21].flatMap((seed) => layoutOf(seed, { sides: true }).sides.flatMap((s, i) => (s.extra === "racers" ? [[seed, i]] : []))), got = [];
   let start = null;
   for (const [seed, i] of roads) {
     if (got.length === 4) break;
     let es = atFork(seed, i, { car: DEFAULT_CAR, race: true, reckless: true }), r = { seed, i, put: 0, seen: 0, on: null, len: 0, near: 0, was: new Set() };
-    const pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: 130 / 3.6 }, aimOfTop: 1 });
+    const pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: 130 / 3.6 }, aimOfTop: 1, dir: toSide(i) });
     for (let t = 0; t < 110 && !es.end; t += DT) {
       const before = es;
       es = enTick(es, pol(es));

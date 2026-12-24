@@ -145,6 +145,14 @@ How they look is `three/surroundings.js` section 3, by `roadLooks` ({ kind, snow
 
 [invented, for Jay]: the three roads and their names, every number above, taking a road by its lane and not by a button, that every road comes back, and that the highway's own right lanes lead off, so it is narrow beside them and wide between. NOT BUILT: plows on the snow roads. The old exits, which end the run, are not on a lap with side roads. A road code draws a different road than it did before side roads. Checked by `tools/verify-sideroads.mjs`.
 
+## Street racers and drivers who swim (Jay, 23 December; a TEST BUILD, not on main)
+
+"There's a street racer modifier but I'm not sure what it does, I never see anyone trying to swim with me. NPCs driving like you are and occasionally making accidents would add a good amount of spice to driving along."
+
+- **A road that says "street racer"** has one waiting on it (`race.js` `raceWait`): put past the fork, out of sight, as the player comes to it in its lane, rolling slowly until the player is up with them; then "A CHALLENGER APPEARS" and the 2 km race. `EXTRAS.racers.racers` is how many, up to three raced together.
+- **Drivers who swim** (`swim.js`): one to three cars of the traffic, by the wave, in lime green sports cars, want the player's speed and weave for it, trade places with the player for 20 to 40 s, then leave. Most of them overdo it as they go and hit somebody, far enough ahead to stop or steer, never on a road of two lanes. They judge the player's own car truly, and never slow down in front of the player in the player's lane. On every road, two lanes and snow included. A road can ask for more of them (`swimmers` on its extra).
+- Checked by `tools/verify-swim.mjs` and `verify-race.mjs` section 6; `tools/measure/swim-met.mjs` says how often they are met. Every number is [invented, for Jay].
+
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
 - **Jay: "Noted that cars dont ever swerve... Look into adding this at an opportune time, would add some good visual flare and maybe even cause some pileups from a poor merge."**

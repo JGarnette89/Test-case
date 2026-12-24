@@ -15,7 +15,7 @@
 
    WAITING FOR YOU, on a side road that has a street racer (sideroads.js EXTRAS; Jay, 23 December: "There's a street racer modifier but I'm not sure what it does, I never see anyone trying to swim with me").
    Until then such a road only made the next challenger due at once, picked from the cars 90 to 220 m behind as the player drove on: those cars were still on the highway and stayed on it, or there was none, and on
-   16 of 19 such roads nobody ever came near the player [M, tools/measure/swim-met.mjs racers, 140 km/h]. Now they are put on the side road itself, past the fork and out of sight, as the player comes to it in its
+   37 of 55 such roads nobody ever came near the player; now somebody does on 57 of 57, from about 11 s in, for three quarters of the road [M, tools/measure/swim-met.mjs racers, seeds 1-34 at 110, 140 and 170 km/h]. Now they are put on the side road itself, past the fork and out of sight, as the player comes to it in its
    lane (endless.js calls raceWait); they roll slowly until the player is up with them, and the race is on. `pack` of them: as many as RACE.WHO has names, raced together, the one farthest ahead the one to beat.
    ===================================================================== */
 import { RIVALS } from "../sim/rivals.js";
@@ -41,9 +41,9 @@ export const RACE = Object.freeze({
   COME: 40 / 3.6,
   /* A win: BONUS points times the multiplier, and LINKS links on the chain [invented, for Jay: the plan's "about 1,500 points times your multiplier plus 5 chain links"]. */
   BONUS: 1500, LINKS: 5,
-  /* WAITING on a side road: put there once the player is WAIT_AT m from the fork, WAIT_PAST m past it or more, at PUT_V m/s, PACK_GAP m between two of a pack; they go up to WAIT_SLOW m/s slower than the player from afar, never under
-     WAIT_LEAST, and pick up as the player comes; the race is on once the player is START m behind them, or they are WAIT_S s on the road without it. */
-  WAIT_AT: 420, WAIT_PAST: 90, PUT_V: 20, PACK_GAP: 22, WAIT_SLOW: 30, WAIT_LEAST: 12, START: 60, WAIT_S: 60,
+  /* WAITING on a side road: put there once the player is WAIT_AT s from the fork, WAIT_PAST m past it or more, at PUT_V m/s, PACK_GAP m between two of a pack; they go up to WAIT_SLOW m/s slower than the player from afar, never under
+     WAIT_LEAST or WAIT_SHARE of the player's speed, and pick up as the player comes: a car that crawls for long gathers a queue, and the queue a pileup [M, seed 14, 23 December]; the race is on once the player is START m behind them, or they are WAIT_S s on the road without it. */
+  WAIT_AT: 13, WAIT_PAST: 90, PUT_V: 20, PACK_GAP: 22, WAIT_SLOW: 30, WAIT_LEAST: 13, WAIT_SHARE: 0.38, START: 60, WAIT_S: 60,
   /* The words on screen: the moment held APPEAR_S s, the result END_S s [invented]. */
   APPEAR_S: 3, END_S: 3.5,
   /* Who races, in turn: the bold and the expert (sim/rivals.js); Brenda, the timid one, does not race [invented, for Jay]. */
@@ -60,7 +60,7 @@ export function rivalCarOf(car) {
 /* The speed a challenger wants: `phase` "coming", "on" or "done", `along` m ahead of the player (negative behind), `vMe` the player's speed, `top` their car's top (m/s). */
 export function raceSpeed(phase, along, vMe, top, cfg = RACE) {
   if (phase === "done") return cfg.SHARE * top;
-  if (phase === "wait") return along < 0 ? Math.min(top, vMe + cfg.COME) : Math.min(top, Math.max(cfg.WAIT_LEAST, vMe - Math.min(cfg.WAIT_SLOW, 3 + Math.max(0, along - 0.6 * cfg.START) / 4)));
+  if (phase === "wait") return along < 0 ? Math.min(top, vMe + cfg.COME) : Math.min(top, Math.max(Math.min(cfg.WAIT_LEAST, Math.max(cfg.WAIT_LEAST / 2, cfg.WAIT_SHARE * vMe)), vMe - Math.min(cfg.WAIT_SLOW, 3 + Math.max(0, along - 0.6 * cfg.START) / 4)));
   if (phase === "coming") return Math.min(top, Math.max(cfg.SHARE * top, vMe + cfg.COME));
   if (along > cfg.HOLD) return Math.min(top, vMe);
   if (along >= 0) return cfg.SHARE * top;

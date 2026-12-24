@@ -45,7 +45,7 @@ const UPRIGHT = { width: 412, height: 915 }, SIDEWAYS = { width: 915, height: 41
 
 /* THE DRIVES. Each look has its own shaders and its own light, so each is driven; `keys` are the player's stored choices (Game.jsx's storage keys). */
 const NIGHT = { "yourturn.raster": true, "yourturn.dashcam": false }, SMOOTH = { "yourturn.raster": false, "yourturn.dashcam": false }, DASH = { "yourturn.raster": false, "yourturn.dashcam": true };
-const keysOf = (t) => t.split(" ").map((w) => { const [, at, k, n] = /^(\d+)([ULR])(\d+)$/.exec(w); return [+at, { U: "ArrowUp", L: "ArrowLeft", R: "ArrowRight" }[k], +n]; });
+const keysOf = (t) => t.split(" ").map((w) => { const [, at, k, n] = /^(\d+)([ULRD])(\d+)$/.exec(w); return [+at, { U: "ArrowUp", L: "ArrowLeft", R: "ArrowRight", D: "ArrowDown" }[k], +n]; });
 const DRIVES = [
   { name: "night-raster-upright", size: UPRIGHT, keys: NIGHT, road: { seed: 7, time: "night", season: "summer", weather: "clear" }, menus: true },
   { name: "night-raster-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 21, time: "dusk", season: "fall", weather: "rain" } },
@@ -61,6 +61,10 @@ const DRIVES = [
   { name: "deep-snow-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 50, time: "day", season: "winter", weather: "clear" },
     press: keysOf("15U5 66R2 84L1 102L1 144R1 156L1 198R1 210L1 240R1 246L1 258R2 264L1 288L1 324L1 330R1 336L1 342R1 348L1 354R1 366L1 372R1 378L1 384R1 402L1 408R1 834R2 852L1 870L1 876L2 894R1 930R1 1164R1 1224L1 1236R1 1266R1 1314L1 1320R1 1326L1 1368R1 1380L1 1392R1 1404L1 1428L1 1440R1 1470R1 1482L1 1494R1 1500L1 1512L1 1560R1 1572L1"),
     see: [[15, "1-start", "the start"], [400, "2-card", "the two exits told of"], [1130, "3-exit", "where the roads part"], [1290, "4-on", "on the deep snow"], [1500, "5-along", "farther along it"], [1700, "6-far", "farther still"]] },
+  /* A STREET RACER AND DRIVERS WHO SWIM (game/race.js raceWait, game/swim.js): the left one of this road's first two exits, recorded by tools/measure/record-drive.mjs 67 1 1900 135 */
+  { name: "racer-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 67, time: "day", season: "summer", weather: "clear" },
+    press: keysOf("12U6 18U6 24U6 126R1 132L2 132R2 162R1 168L1 168R1 198L1 198R1 210L1 210R1 216L1 216R1 222L2 222R2 228L2 228R2 234L3 234R3 240L4 240R4 264L1 270L2 270R2 312L1 312R1 342L1 342R1 366L1 366R1 396L2 396R2 408L2 408R2 432L3 432R3 672D6 678D6 690D3 702U3 720D6 726D3 732R1 732U6 750R1 750U3 762R1 768R1 768D4 774R1 780R1 780U3 792R2 792D6 798R1 804R2 804U4 816R2 816U4 822R1 828R1 828D3 834R1 852R2 852D6 858R2 870L1 870R1 882R1 894R2 894U6 900R3 900U6 906R3 906U6 912R2 912U4 918R1 930R2 930D6 936R3 936D6 942R2 942D6 948R2 948D6 954R1 960L1 960R1 972R1 972U6 978R1 978U6 984R1 984U6 990R1 990U6 1026L4 1026R4 1032L2 1032R2 1146L1 1170L1 1182L1 1206L1 1224L2 1224D5 1230L3 1230D6 1236L3 1236D4 1248D6 1254L2 1254D3 1260L1 1266L1 1266R1 1272L1 1332L1 1332R1 1338L3 1338U6 1344L3 1344D5 1350L1 1380R1 1386L1 1392R1 1398L1 1404R1"),
+    see: [[15, "1-start", "the start"], [560, "2-card", "the exits told of"], [960, "3-waiting", "on the road, the racer ahead"], [1080, "4-race", "the race is on"], [1140, "5-beside", "a driver who swims comes back past"], [1200, "6-mirror", "in the mirror"], [1260, "7-racer", "the racer just ahead"], [1400, "8-along", "farther along"]] },
   /* A TUNNEL (game/places.js), by night, a few seconds into this seed's run */
   { name: "tunnel-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
     press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way in"], [250, "3-inside", "inside"], [370, "4-out", "the way out"], [560, "5-after", "after it"]] },

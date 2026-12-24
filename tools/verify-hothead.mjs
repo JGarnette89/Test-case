@@ -38,6 +38,7 @@
    Sabotaged 20 December: hotBehind holding a warning past HOLD failed 6 ("gone after").
    Sabotaged once each (17 December): WIDE off failed 8 (0 of 42); stuck counted mid lane change failed 9's first; planSkirt never
    planning and skirtYields never yielding failed 9's jams and its yield check; the player's PLAYER_S dropped failed 9's last.
+   On runs without the drivers who swim (swim.js, 23 December), which are weaving cars too: they have verify-swim.mjs.
    Usage: node tools/verify-hothead.mjs
    ===================================================================== */
 import { HOT, HOT_PAINT, hotMax, hotTick, hotBehind, relOf, asHot, hotSpeed } from "../src/game/hothead.js";
@@ -64,7 +65,7 @@ const SEEDS = [1, 2, 3, 4, 5, 6];
 
 /* One 90 s run with the swimmer, watching every tick. */
 function run(seed, wave, reckless) {
-  const es0 = newEndless(seed, { wave, sections: true, reckless });
+  const es0 = newEndless(seed, { wave, sections: true, reckless, swim: false });
   const r = { early: 0, last: 0, hot: new Set(), maxLive: 0, badPaint: 0, badWant: 0, keys: 0, lunges: 0, onPlayer: 0, inZone: 0, hotWrecks: 0, smoked: 0, smokedLinks: 0, dodged: 0, slow: 0 };
   const seen = new Set(), lunging = new Set();
   let lastLog = 0;
@@ -74,7 +75,7 @@ function run(seed, wave, reckless) {
     let live = 0;
     r.last = w.t - es0.t0;
     for (const a of w.actors) {
-      if (!a.hot || a.swim) continue;   // those who swim (swim.js) are verify-swim.mjs's
+      if (!a.hot) continue;
       if (!a.crash) live++;
       if (!r.hot.has(a.id)) { r.hot.add(a.id); if (es.wave < HOT.FROM_WAVE) r.early++; if (!(a.hot.v >= (limitAt(w.course, a) ?? 27.8) * HIGHWAY_TOP + HOT.OVER - 1e-9)) r.slow++; }
       if (a.colour !== HOT_PAINT) r.badPaint++;
@@ -111,9 +112,9 @@ console.log("1. NONE UNASKED");
   let w1 = 0, later = 0;
   for (const seed of [1, 2]) { const r = run(seed, 1, true); w1 += r.early; later += r.hot.size - r.early; }
   check(hotMax(1) === 0 && w1 === 0, `reckless on, from wave 1, seeds 1-2: hotMax(1) ${hotMax(1)}, ${w1} made at wave 1 (${later} later, once the run reached wave ${HOT.FROM_WAVE})`);
-  const es = newEndless(3, { wave: 6, sections: true, reckless: true });
+  const es = newEndless(3, { wave: 6, sections: true, reckless: true, swim: false });
   let world = es.world, hotAt = 0, hotN = 0, made = 0;
-  for (let i = 0; i < 400; i++) { ({ world, hotAt, hotN } = hotTick({ ...es, hotAt, hotN }, { ...world, t: world.t + i * 0.1 }, 6, true)); made += world.actors.filter((a) => a.hot && !a.swim).length; }
+  for (let i = 0; i < 400; i++) { ({ world, hotAt, hotN } = hotTick({ ...es, hotAt, hotN }, { ...world, t: world.t + i * 0.1 }, 6, true)); made += world.actors.filter((a) => a.hot).length; }
   check(made === 0, `hotTick told the section is narrow makes none (${made} over 40 s of asking)`);
 }
 
@@ -136,7 +137,7 @@ console.log("5. THE LINKS");
 {
   /* a real pass, from seed 2 at wave 6 with reckless drivers */
   const pol = swimmer({});
-  let es = newEndless(2, { wave: 6, sections: true, reckless: true }), got = null;
+  let es = newEndless(2, { wave: 6, sections: true, reckless: true, swim: false }), got = null;
   for (let i = 0; i < 90 / DT && !es.end && !got; i++) {
     const inp = pol(es), next = enTick(es, inp);
     const pass = (next.chainLog ?? []).slice((es.chainLog ?? []).length).find((e) => e.kind === "pass" && !e.smoked);
@@ -168,13 +169,13 @@ const FAST = 0.95;   // of the car's top: a player near flat out, as Jay drives 
   let behindBad = 0, aheadBad = 0, behindN = 0, aheadN = 0, warned = 0, passed = 0, held = null;
   const notes = [];
   for (const seed of SEEDS) {
-    const es0 = newEndless(seed, { wave: 3, sections: true, reckless: true });
+    const es0 = newEndless(seed, { wave: 3, sections: true, reckless: true, swim: false });
     const H = {};
     let prev = null;
     runEndless(es0, swimmer({ car: CARS[es0.car], aimOfTop: FAST }), { maxS: 90, hook: (es) => {
       const w = es.world, pl = w.actors.find((a) => a.player);
       for (const a of w.actors) {
-        if (!a.hot || a.crash || a.swim) continue;
+        if (!a.hot || a.crash) continue;
         const along = relOf(w, pl, a).along;
         if (along < 0) { behindN++; if (a.hot.v < pl.v + HOT.CHASE - 1e-9) behindBad++; }
         else { aheadN++; if (a.hot.v !== a.hot.base) aheadBad++; }
@@ -221,7 +222,7 @@ console.log("7. THE WARNING CAN BE SEEN, AND COMES IN WAVE 2");
   let warnedBy3 = 0;
   const notes = [];
   for (const seed of [1, 2, 3, 4]) {
-    const es0 = newEndless(seed, { car: "hatch", sections: true, reckless: true });
+    const es0 = newEndless(seed, { car: "hatch", sections: true, reckless: true, swim: false });
     let prev = null, at = null, w3 = false;
     runEndless(es0, swimmer({ car: CARS.hatch, aimOfTop: 120 / 3.6 / CARS.hatch.top }), { maxS: 150, hook: (es) => {
       if (es.wave >= 3) w3 = true;
@@ -243,9 +244,9 @@ console.log("8. WIDE MOVES, PLAIN CARS NEVER");
   let hotWide = 0, plainWide = 0, hotLc = 0;
   const seen = new Set();
   for (const seed of SEEDS) {
-    runEndless(newEndless(seed, { wave: 3, sections: true, reckless: true }), swimmer({}), { maxS: 90, hook: (es) => {
+    runEndless(newEndless(seed, { wave: 3, sections: true, reckless: true, swim: false }), swimmer({}), { maxS: 90, hook: (es) => {
       for (const a of es.world.actors) {
-        if (!a.lc || a.player || a.swim) continue;
+        if (!a.lc || a.player) continue;
         const k = `${seed}|${a.id}|${a.lc.t0}`; if (seen.has(k)) continue; seen.add(k);
         const wide = Math.abs(a.lc.L0 ?? 0) > 1.5 * LANE;
         if (a.hot) { hotLc++; if (wide) hotWide++; } else if (wide) plainWide++;
@@ -260,7 +261,7 @@ console.log("9. THE SHOULDER");
 {
   /* Jay, 17 December: they "should even be willing to skirt the shoulder if they get really stuck".
      The rule, on hotTick's own code: stuck counts only while slow and not changing lane, and the shoulder is open to them only after STUCK_S. */
-  const es = newEndless(3, { wave: 6, sections: true, reckless: true });
+  const es = newEndless(3, { wave: 6, sections: true, reckless: true, swim: false });
   const pl = es.world.actors.find((a) => a.player);
   const lane = es.world.actors.find((a) => !a.player && a.route && relOf(es.world, pl, a).along > 60);
   const hot0 = asHot(es.world, lane, 40);

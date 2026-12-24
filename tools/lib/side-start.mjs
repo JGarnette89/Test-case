@@ -2,7 +2,9 @@
 import { newEndless, withLowCam } from "../../src/game/endless.js";
 import { step, DT } from "../../src/sim/crossing.js";
 import { pacerStep } from "../../src/sim/scene.js";
-import { withDriver, placePlayer } from "../../src/sim/drive.js";
+import { uOf, LAP } from "../../src/game/sections.js";
+import { exitOf } from "../../src/game/sideroads.js";
+import { withDriver, placePlayer, driverPose } from "../../src/sim/drive.js";
 
 /* What Game.jsx asks of an Endless run, on a clear summer day. */
 export const OPTS = Object.freeze({ sections: true, vary: true, sides: true, reckless: true, race: true, pace: true, cond: { time: "day", season: "summer", weather: "clear" } });
@@ -23,3 +25,13 @@ export function atFork(seed, i, o = {}, back = 520) {
   world = { ...placePlayer(world, me), shapeSight: sight };
   return withLowCam({ ...es, me, world, t0: world.t });
 }
+/* Which way a hand that means to take side road `side` wants to go (endless-drive.mjs swimmer's `dir`): toward its exit's lanes from 1000 m before the fork until in one of them, then on along the lane. */
+export const toSide = (side) => (e) => {
+  if (e.sec >= 100) return 0;
+  const L = e.world.course.at[e.me.k ?? 0]?.layout, p = L?.paths?.[e.me.route], leg = p && L.legs[e.me.s > p.clearAt ? p.to : p.from];
+  if (leg?.lane == null) return 0;
+  const at = driverPose(e.me, e.world.course), u = uOf(at.x, at.y), S = e.lay.sides, to = (((S[side].fork - u) % LAP) + LAP) % LAP;
+  if (to > 1000) return 0;
+  for (let k = 0; k < leg.lanes; k++) { const l = leg.lanes - 1 - ((leg.lanes - 1 - leg.lane) + (k % 2 ? 1 : -1) * Math.ceil(k / 2)), now = exitOf(e.lay, u, LAP, leg.lanes - 1 - l); if (l >= 0 && l < leg.lanes && now === side) return Math.sign(l - leg.lane); }
+  return 0;
+};
