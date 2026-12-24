@@ -54,12 +54,14 @@ import { skyAt, weatherOf } from "./conditions.js";
 import { poseOn, layoutNamed, uOf, offLoop, sideSigns, CLASSIC, LAP } from "./sections.js";
 import { boreAt } from "./places.js";
 import { CARD, cardRect, roadLooks, buryLines, payText, payOf } from "./sideroads.js";
+import { newStats, noteFrame, fullLines, drawStats, drawSheet, statsButton, statsLabel, sheetRect } from "./stats.js";
+import { BUILD } from "../iso/perf.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
 import { joltOf } from "./potholes.js";
 import { DASH_SEES } from "./drivetrain.js";
-import { dashLensFor, dashBand, insideBody, shakeAt, stampLines, recOn, cockpitFor, cockpitShown } from "./dashcam.js";
+import { lookOf, LOOK_LABEL, dashLensFor, dashBand, insideBody, shakeAt, stampLines, recOn, cockpitFor, cockpitShown } from "./dashcam.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -100,13 +102,18 @@ export function exitSigns(world, ex) {
 /* THE GHOST OF YOUR BEST RUN (runghost.js): `ghost` is this car's best run (unpacked), drawn while `ghostOn`; the switch on the pause screen and G flip it and onGhostOn keeps it. Every regular Endless run records its own path,
    handed to onEnd as `ghost` (packed), and Game.jsx keeps it when the run is the car's new best. */
 /* THE DASHCAM (dashcam.js): with `dash` as well as the low camera (and not Night Raster, which wins), the low camera is on the windshield, fixed to the car, the stage draws dashpost.js's picture, and the stamp is drawn at the top. */
-export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   const small = !!(low && endless && car && (raster || dash));   // Night Raster and the dashcam draw the scene into a target of their own and lay it over the screen, so the screen itself needs no smoothed edges (they had none in the picture, and the phone paid for them)
   const stage = gl ? makeStage(gl, { smooth: !small }) : null, over = overlayContext(ctx);
   const cond = endless ? hs0.cond ?? null : null, wx = cond ? cond.weather : null;   // THE RUN'S CONDITIONS (conditions.js, endless.js newEndless): the real clock's and date's, or the player's lock; absent, the seed's own time as before
   const lowOn = !!(low && stage && endless && car), frames = [];   // `frames`: the last 90 frame times in ms (the counter)
   let counter = "";
+  /* THE STATS (stats.js; Jay, 24 December), with the low camera: measured whether shown or not, so turning them on tells of the run so far; the end card is given them where they are shown. */
+  let statsShown = !!statsOn; const stats = newStats();
+  const flipStats = () => { statsShown = !statsShown; onStatsOn?.(statsShown); };
+  const sheet = (size = { w: canvas.clientWidth, h: canvas.clientHeight }) => fullLines(stats, { look: LOOK_LABEL[lookOf(nrOn, dashOn)], time: cond?.time, weather: cond?.weather, car: car?.name, w: Math.round(size.w), h: Math.round(size.h), scale: Math.round(((gl?.width ?? canvas.width) / size.w) * 100) / 100, build: BUILD });
+  if (lowOn) { const tell = onEnd; onEnd = (v, run) => tell(statsShown ? { ...v, stats: sheet() } : v, run); }
   const nrOn = lowOn && !!raster;
   const dashOn = lowOn && !!dash && !nrOn;
   const bandOf = (size) => (dashOn ? dashBand(size.w, size.h) : null);   // upright, the dashcam's picture is a band across the middle (dashcam.js)
@@ -152,7 +159,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stopped) return;
     const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight };
     /* PAUSED (pause.js): the menu takes the tap; nothing else does. */
-    if (paused) { btnIds.add(q.id); if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; } if (taping && inRect(ghostRect(size), q.x, q.y)) { flipGhost(); return; } const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
+    if (paused) { btnIds.add(q.id); if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; } if (taping && inRect(ghostRect(size), q.x, q.y)) { flipGhost(); return; } if (lowOn && inRect(statsButton(size), q.x, q.y)) { flipStats(); return; } const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
     /* THE WATCH (watch.js): AGAIN and SCORE take a tap once armed; anywhere else a finger turns the camera (freelook.js); the look buttons and their toggle are not there. */
     if (watchAt != null) {
       const w = watchRects(size).find((r) => inRect(r, q.x, q.y));
@@ -204,6 +211,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const tick = (now) => {
     if (stopped) return;
     const size = fit(); size.mirror = mirrorShown(lowOn, watchAt != null);   // THE REAR-VIEW MIRROR (mirror.js): read by layout.js hudRows sideways
+    const w0 = performance.now();
     const dt = paused ? 0 : lastAt ? Math.min(0.25, Math.max(0, (now - lastAt) / 1000)) : 0;
     const raw = lastAt ? now - lastAt : 0;
     lastAt = now;
@@ -338,7 +346,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     /* THE HUD, on the canvas. */
     if (size.mirror) { const mr = mirrorRect(size); ctx.strokeStyle = nrOn ? NR.hud.border : "rgba(20,22,26,0.9)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(mr.x - 2, mr.y - 2, mr.w + 4, mr.h + 4, 8); ctx.stroke(); ctx.fillStyle = ctx.strokeStyle; ctx.fillRect(mr.x + mr.w / 2 - 3, 0, 6, mr.y - 2); }   // the mirror's frame and its stem (mirror.js); the glass is the 3D canvas under this one
-    if (lowOn && counter && counterShown(size, paused)) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
+    if (lowOn && statsShown && !paused && watchAt == null) drawStats(ctx, size, stats, { raster: nrOn, font: FONT });
+    if (lowOn && counter && !statsShown && counterShown(size, paused)) { ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top"; const cw = ctx.measureText(counter).width + 12; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.fillRect(8, 54, cw, 20); ctx.fillStyle = "rgba(230,232,236,0.9)"; ctx.fillText(counter, 14, 58); }   // under the look toggle (glance.js)
     ctx.textAlign = "center"; ctx.textBaseline = "top";
     /* ENDLESS draws its SCORE here, on the canvas (slice 31): points with a thousands separator, the km beneath it, smaller; the wave on the right; and on the left, with a chain live, the multiplier with a thin bar that drains over the
        quiet stretch, and the word of the last link for a second. Nothing is React state. Without a chain nothing is drawn at the left. */
@@ -507,6 +516,16 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
           ctx.fillStyle = "#ffffff"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
         }
       }
+      if (lowOn) {   // THE STATS' SWITCH (stats.js), under the ghost's, and all of them while they are on
+        const r = statsButton(size), label = statsLabel(statsShown);
+        if (nrOn) drawRasterButton(ctx, r, label, statsShown ? "armed" : "off");
+        else {
+          ctx.fillStyle = statsShown ? "rgba(242,184,75,0.4)" : "rgba(20,22,26,0.85)"; ctx.strokeStyle = statsShown ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#ffffff"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
+        }
+        if (statsShown) drawSheet(ctx, sheetRect(size, ms), sheet(size), FONT);
+      }
       if (sound) {   // THE SOUND BUTTON (sound.js), where PAUSE stood
         const r = soundRect(size), label = soundLabel(sound.muted);
         if (nrOn) drawRasterButton(ctx, r, label, sound.muted ? "off" : "armed");
@@ -517,6 +536,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
         }
       }
     }
+    if (lowOn && !paused) noteFrame(stats, raw, performance.now() - w0);
     handle = schedule(tick);
   };
   handle = schedule(tick);
