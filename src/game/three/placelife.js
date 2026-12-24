@@ -32,7 +32,7 @@ function carShape(truck) {
   return P.geometry();
 }
 
-const AHEAD = 2600, STRIP = { city: "city", metro: "metro", forest: "forest", country: "plain", rural: "plain" }, STANDS = { city: 0.8, metro: 0.8, forest: 0.55, plain: 1 };   // how much of its height each strip stands up: the real hills and towers are before it now
+const AHEAD = 2600, STRIP = { city: "city", metro: "metro", forest: "forest", country: "plain", rural: "plain" }, STANDS = { city: 0.45, metro: 0.5, forest: 0.55, plain: 1 };   // how much of its height each strip stands up: the real hills and towers are before it now
 export const AIRY = { day: 0.55, dusk: 0.35, night: 0.15 };   // how much of the strip the air takes, behind land that is itself hazed; Night Raster's day has a darker skyline to begin with [invented]
 export const AIRY_RASTER = { ...AIRY, day: 0.68 };
 export function newPlaceLife(scene, places) {

@@ -227,9 +227,10 @@ export function newFarLand(scene, world) {
   function pack(e, from, to) {
     const n = [0, 0], put = (t, wide) => {
       const k = t.kind === "maple" ? 1 : 0, m = sets[k], i = n[k]; if (i >= MOST) return; n[k]++;
-      const M = m.instanceMatrix.array, K = m.instanceColor.array, o = i * 16, s = t.h * (1 + (wide - 1) * 0.15), w = t.h * (t.wide ?? 1) * wide * (k && bare ? 0.7 : 1), c = Math.cos(t.turn) * w, q = Math.sin(t.turn) * w, p = pals[k][Math.floor(t.tint * pals[k].length) % pals[k].length], b = 0.86 + 0.28 * ((t.tint * 7.3) % 1);
+      const M = m.instanceMatrix.array, K = m.instanceColor.array, o = i * 16, s = t.h * (1 + (wide - 1) * 0.15), w = t.h * (t.wide ?? 1) * wide * (k && bare ? 0.55 : 1), c = Math.cos(t.turn) * w, q = Math.sin(t.turn) * w, p = pals[k][Math.floor(t.tint * pals[k].length) % pals[k].length], b = 0.86 + 0.28 * ((t.tint * 7.3) % 1);
       M[o] = c; M[o + 1] = 0; M[o + 2] = -q; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = q; M[o + 9] = 0; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = t.x; M[o + 13] = t.z; M[o + 14] = t.y; M[o + 15] = 1;
-      K[i * 3] = p[0] * b; K[i * 3 + 1] = p[1] * b; K[i * 3 + 2] = p[2] * b;
+      const w0 = k && bare ? 0.35 : 0, q0 = 0.62 * w0;   // a bare tree is mostly what is behind it, snow or sky
+      K[i * 3] = p[0] * b * (1 - w0) + q0; K[i * 3 + 1] = p[1] * b * (1 - w0) + q0 * 1.05; K[i * 3 + 2] = p[2] * b * (1 - w0) + q0 * 1.15;
     };
     for (const c of all) {
       const vx = c.x - e.x, vy = c.y - e.y, d = Math.hypot(vx, vy); if (d > to + CELL || d < from - CELL || (vx * e.dx + vy * e.dy) / d < e.spread - CELL / d) continue;
