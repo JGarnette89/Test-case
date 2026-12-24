@@ -39,6 +39,7 @@ uniform sampler2D tColor;
 uniform highp sampler2D tDepth;   // highp: a sampler is lowp unless it says so, and a phone then hands the depth over in steps so coarse that the edges below found one every few rows of any level ground, a black line across it (Jay, 24 December: "lots of black horizontal lines", on snow)
 uniform sampler2D tSky;
 uniform vec2 res;
+vec4 coarseZ(vec2 q) { vec4 v = texture2D(tDepth, q); if (gl_FragCoord.x < res.x * 0.5) v = floor(v * 2048.0) / 2048.0; return v; }
 uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze, leafCut, tunnelCut, tunnelGate;
 uniform vec3 hazeCol, edgeCol;
 uniform sampler2D tFarA, tFarB;   // the horizon of the place and of the next one (three/horizon.js), each sunk by its share
@@ -54,7 +55,7 @@ void main() {
   vec2 p = floor(vUv * res);
   vec2 uv = (p + 0.5) / res;
   float t = bayer4(p) + 1.0 / 32.0;
-  float d = texture2D(tDepth, uv).x;
+  float d = coarseZ( uv).x;
   vec3 col;
   if (d >= 0.99999) {
     float v = (uv.y - horizon) * res.y / skyH;
@@ -77,7 +78,7 @@ void main() {
     if (sprite) f *= 1.0 - spriteHaze;
     col = mix(col, hazeCol, f);
     vec2 px1 = 1.0 / res;
-    vec4 near4 = vec4(texture2D(tDepth, uv - vec2(px1.x, 0.0)).x, texture2D(tDepth, uv + vec2(px1.x, 0.0)).x, texture2D(tDepth, uv - vec2(0.0, px1.y)).x, texture2D(tDepth, uv + vec2(0.0, px1.y)).x);
+    vec4 near4 = vec4(coarseZ( uv - vec2(px1.x, 0.0)).x, coarseZ( uv + vec2(px1.x, 0.0)).x, coarseZ( uv - vec2(0.0, px1.y)).x, coarseZ( uv + vec2(0.0, px1.y)).x);
     float dn = dot(near4, vec4(0.25)), top4 = max(max(near4.x, near4.y), max(near4.z, near4.w));
     bool leaf = !lamp && !sprite && src.a < leafCut;   // a tree (three/woods.js) or the ground (three/kit.js) writes RASTER.leafAlpha: outlined against the sky and nothing else, or every leaf and verge is drawn round, in dots that crawl as the car moves
     if (!lamp && !sprite && (leaf ? top4 >= 0.99999 : dn - d > edgeK * (1.0 - d))) col = mix(col, edgeCol, edgeMix * (1.0 - edgeHaze * f));
