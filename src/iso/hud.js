@@ -21,11 +21,13 @@ const FONT = "600 10px system-ui, sans-serif";
    that holds the car ahead's speed (drive.js followTarget): a second,
    violet marker the thumb is steered onto to match them, which comes to
    lie inside the hold band as the speeds converge. */
-export function drawSlider(ctx, size, slider, v = null, grade = 0, stop = null, follow = null, track = sliderTrack(size)) {
+export function drawSlider(ctx, size, slider, v = null, grade = 0, stop = null, follow = null, track = sliderTrack(size), say = null) {   // `say(ctx, words, x, y, colour, align, baseline)`: a look that writes the words itself (sixteen/skin.js); the track is then solid
   const x = size.w - SLIDER_W / 2, { top, bottom } = track, mid = (top + bottom) / 2;   // `track`: iso/controls.js sliderTrack, the ends the pointer reads
   const yOf = (u) => mid - (u * (bottom - top)) / 2;
+  const tell = say ?? ((c, words, tx, ty, colour, align, base) => { c.fillStyle = colour; c.font = FONT; c.textAlign = align; c.textBaseline = base; c.fillText(words, tx, ty); });
   ctx.lineCap = "round";
-  ctx.strokeStyle = "rgba(255,255,255,0.14)"; ctx.lineWidth = 10;
+  if (say) { ctx.strokeStyle = "#0a0c28"; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); }
+  ctx.strokeStyle = say ? "#5a6cc8" : "rgba(255,255,255,0.14)"; ctx.lineWidth = 10;
   ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
   ctx.strokeStyle = "rgba(255,255,255,0.35)";
   ctx.beginPath(); ctx.moveTo(x, yOf(NEUTRAL)); ctx.lineTo(x, yOf(-NEUTRAL)); ctx.stroke();
@@ -45,27 +47,23 @@ export function drawSlider(ctx, size, slider, v = null, grade = 0, stop = null, 
     ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, Math.max(y0 + 2, y1)); ctx.stroke();
     ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(x - 16, yOf(stop.at)); ctx.lineTo(x + 16, yOf(stop.at)); ctx.stroke();
-    ctx.fillStyle = `rgba(${hue},1)`; ctx.font = FONT; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-    ctx.fillText(stop.kind === "corner" ? `corner ${Math.round(stop.vc * 3.6)}` : stop.line ? "stop at line" : "stop behind", x - 22, yOf(stop.at));
+    tell(ctx, stop.kind === "corner" ? `corner ${Math.round(stop.vc * 3.6)}` : stop.line ? "stop at line" : "stop behind", x - 22, yOf(stop.at), `rgba(${hue},1)`, "right", "middle");
     if (!stop.can) {
-      ctx.fillStyle = "#e0574f"; ctx.textAlign = "center"; ctx.textBaseline = "top";
-      ctx.fillText(stop.kind === "corner" ? "too fast" : "can't stop", x, bottom + 4);
+      tell(ctx, stop.kind === "corner" ? "too fast" : "can't stop", x, bottom + 4, "#e0574f", "center", "top");
     }
   } else if (v != null) {
     const band = holdBand(v, grade);
     holding = slider >= band.lo && slider <= band.hi;
     if (band.lo > 1) {
       /* The hill costs more than the engine has: the band is off the top. */
-      ctx.fillStyle = "#f2b84b"; ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-      ctx.fillText("can't hold", x, top - 4);
+      tell(ctx, "can't hold", x, top - 4, "#f2b84b", "center", "bottom");
     } else {
       const y0 = yOf(Math.min(1, band.hi)), y1 = yOf(Math.max(-1, band.lo));
       ctx.strokeStyle = holding ? "rgba(111,182,255,0.9)" : "rgba(111,182,255,0.55)"; ctx.lineWidth = 10;
       ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, Math.max(y0 + 1, y1)); ctx.stroke();
       ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x - 14, yOf(band.at)); ctx.lineTo(x + 14, yOf(band.at)); ctx.stroke();
-      ctx.fillStyle = "rgba(111,182,255,0.9)"; ctx.font = FONT; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-      ctx.fillText("hold", x - 20, yOf(band.at));
+      tell(ctx, "hold", x - 20, yOf(band.at), "rgba(111,182,255,0.9)", "right", "middle");
     }
     /* THE FOLLOW TARGET, drawn over the hold band. Matched -- the two
        overlap -- it says so where "hold" is. */
@@ -77,15 +75,13 @@ export function drawSlider(ctx, size, slider, v = null, grade = 0, stop = null, 
       ctx.beginPath(); ctx.moveTo(x, f0); ctx.lineTo(x, Math.max(f0 + 1, f1)); ctx.stroke();
       ctx.strokeStyle = "rgba(190,140,255,0.95)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x - 14, yOf(follow.at)); ctx.lineTo(x + 14, yOf(follow.at)); ctx.stroke();
-      ctx.fillStyle = "rgba(190,140,255,0.95)"; ctx.font = FONT; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-      ctx.fillText(matched ? "matched" : follow.can ? "follow" : "too close", x - 20, yOf(follow.at) + (matched ? 12 : 0));
+      tell(ctx, matched ? "matched" : follow.can ? "follow" : "too close", x - 20, yOf(follow.at) + (matched ? 12 : 0), "rgba(190,140,255,0.95)", "right", "middle");
     }
   }
   const y = yOf(slider);
   ctx.fillStyle = stopping ? (stop.kind === "corner" ? "#4cd0be" : "#ff8a4c") : holding ? "#6fb6ff" : following ? "#be8cff" : slider > NEUTRAL ? "#6cc070" : slider < -NEUTRAL ? "#e0574f" : "#cfd3da";
   ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(stopping ? (stop.kind === "corner" ? "SLOW" : "STOP") : holding ? "HOLD" : following ? "FLW" : slider > NEUTRAL ? "GO" : slider < -NEUTRAL ? "BRK" : "--", x, y);
+  tell(ctx, stopping ? (stop.kind === "corner" ? "SLOW" : "STOP") : holding ? "HOLD" : following ? "FLW" : slider > NEUTRAL ? "GO" : slider < -NEUTRAL ? "BRK" : "--", x, y, "rgba(0,0,0,0.6)", "center", "middle");
 }
 
 /* THE TIME TO THE CAR AHEAD (drive.js headwayOf), top right above the

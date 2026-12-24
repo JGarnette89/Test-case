@@ -71,6 +71,7 @@ const LEVEL_NAMES = { easy: "EASY", medium: "MEDIUM", hard: "HARD" };
 const LOWCAM_KEY = "yourturn.lowcam";   // slice 30: the low chase camera in Endless, true or false, through src/storage.js; ON by default since slice 32 (Jay, 9 December: "Low cam as default"), a stored false (the player turned it off) kept
 const COND_KEY = "yourturn.conditions";   // THE CONDITIONS LOCK (conditions.js; Jay, 17 December): { time, season, weather }, each "real" or a value, through src/storage.js; all "real" by default
 const RASTER_KEY = "yourturn.raster";   // Night Raster (nightraster/; Jay's pick, 12 December): the low camera's look in Endless, true or false, through src/storage.js; ON by default, a stored false (the player turned it off) kept
+const SIXTEEN_KEY = "yourturn.sixteen";   // THE 16-BIT LOOK (sixteen/; Jay's pick of 24 December): the low camera's look after Night Raster in Endless, true or false, through src/storage.js; OFF by default. Night Raster wins when both are stored true.
 const DASHCAM_KEY = "yourturn.dashcam";   // THE DASHCAM (dashcam.js; Jay, 20 December): the low camera's third look in Endless, true or false, through src/storage.js; OFF by default. Night Raster wins when both are stored true.
 const CAR_MODEL_KEY = "yourturn.carModels";   // the cars' look in 3D (Jay, 15 December: "Truck's good, start cars"): true draws the Blender cars, player and traffic (three/carmodels.js), false the code-built boxes; ON by default, a stored false kept
 const TRUCK_MODEL_KEY = "yourturn.truckModel";   // the truck's look in 3D (Jay, 14 December: "Model the truck"): true draws the Blender model (three/rigmodel.js), false the code-built boxes; ON by default, a stored false kept
@@ -616,7 +617,7 @@ const CarShape = () => (
 /* THE CAR CHOICE IS A GARAGE (Jay, 22 December: "I want the player to choose a region, and then see all the cars from that region"; cars bought with credits, garage.js). With no `region`
    it asks for one (America, Europe, Asia, each with how many of its cars are owned, and the truck below); with one it shows all that region's cars, cheapest first: an owned car as it is
    fitted, its numbers, bars and best, which opens it in the garage (Showcase); a locked one as a black silhouette with its price and a Buy button, on only when the purse can pay. */
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, region = null, onRegion = () => {}, owned = null, all = false, onBuyCar = null, onShop = null, open = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, dash = false, onDash = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, region = null, onRegion = () => {}, owned = null, all = false, onBuyCar = null, onShop = null, open = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, sixteen = false, onSixteen = null, dash = false, onDash = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
   const has = (id) => (isRig(id) ? (open ? open(id) : true) : owns(owned ?? FREE_IDS, id, all));
   const cardOf = (id) => {
     const ups = upsOf(upgrades, id), tuned = !isStock(ups), c = tuned ? tunedCar(id, ups) : CARS[id], b = bests[id] ?? 0, bars = tuned ? tunedBars(c) : barsOf(c);
@@ -662,7 +663,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, regi
       })}
       {shop}
       {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
-      {onLowCam && lowCam && onRaster && onDash && (() => { const lk = lookOf(raster, dash); return <button style={lk !== "smooth" ? S.btn : S.btnGhost} onClick={() => { const n = nextLook(lk); onRaster(n.raster); onDash(n.dash); }}>Look: {LOOK_LABEL[lk]}</button>; })()}
+      {onLowCam && lowCam && onRaster && onDash && (() => { const lk = lookOf(raster, dash, sixteen); return <button style={lk !== "smooth" ? S.btn : S.btnGhost} onClick={() => { const n = nextLook(lk); onRaster(n.raster); onSixteen?.(n.sixteen); onDash(n.dash); }}>Look: {LOOK_LABEL[lk]}</button>; })()}
       {onCond && <ConditionsPicker lock={cond} onLock={onCond} open={condOpen} onOpen={onCondOpen} />}
       {onRoad && <RoadPicker road={road} onRoad={onRoad} />}
       {/* SLICE 34: the truck's own row, "Truck: 53-ft rig", on the same bars' scales (cars.js barsOf, BAR_FLOOR) and with its own best (scoreKeyOf("rig")). It is not bought: a Hard Learn to drive set opens it. */}
@@ -947,7 +948,10 @@ export default function Game() {
   };
   useEffect(() => { let off = false; readJSON(RASTER_KEY, true).then((v) => { if (!off && v === false) setRaster(false); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickRaster = (v) => { setRaster(v); writeJSON(RASTER_KEY, v).catch(() => {}); };
-  /* THE DASHCAM (dashcam.js): the Look button's third choice after Night Raster and smooth 3D, remembered; off by default. */
+  const [sixteen, setSixteen] = useState(false);
+  useEffect(() => { let off = false; readJSON(SIXTEEN_KEY, false).then((v) => { if (!off && v === true) setSixteen(true); }).catch(() => {}); return () => { off = true; }; }, []);
+  const pickSixteen = (v) => { setSixteen(v); writeJSON(SIXTEEN_KEY, v).catch(() => {}); };
+  /* THE DASHCAM (dashcam.js): the Look button's last choice after Night Raster, 16-bit and smooth 3D, remembered; off by default. */
   const [dash, setDash] = useState(false);
   useEffect(() => { let off = false; readJSON(DASHCAM_KEY, false).then((v) => { if (!off && v === true) setDash(true); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickDash = (v) => { setDash(v); writeJSON(DASHCAM_KEY, v).catch(() => {}); };
@@ -1121,7 +1125,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
-      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, onEnd: (v, run) => {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, sixteen: useLow && sixteen && !raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, onEnd: (v, run) => {
         /* THE RUN'S CREDITS (upgrades.js): every run's score earns them, a test drive's too. */
         const earned = creditsFor(v.score);
         bank(v.score);
@@ -1234,7 +1238,7 @@ export default function Game() {
       {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} onBack={() => { setRegion(CARS[car]?.region ?? null); setPhase("carchoice"); }} gl={glOk === true} carLook={carModels} />}
       {phase === "shop" && <PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} onBuy={buyOn} onBack={() => setPhase(shopBack)} />}
 
-      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} dash={dash} onDash={glOk === true ? pickDash : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} road={road} onRoad={setRoad} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
+      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} sixteen={sixteen} onSixteen={glOk === true ? pickSixteen : null} dash={dash} onDash={glOk === true ? pickDash : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} road={road} onRoad={setRoad} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>

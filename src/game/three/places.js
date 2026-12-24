@@ -10,6 +10,7 @@
    turbines' blades are one draw each. Nothing far off is drawn: past the haze stands a painted strip (horizon.js).
    ===================================================================== */
 import * as THREE from "three";
+import { RASTER } from "../nightraster/palette.js";
 import { LAP } from "../sections.js";
 import { placeAt } from "../places.js";
 import { exitsAhead } from "../sideroads.js";
@@ -47,7 +48,7 @@ export function buildPlaces(sc, ctx) {
   /* a place beside the road: `d` m past the solid line on that side (1 right, -1 left) */
   const offOf = (u, side, d) => (side > 0 ? site.solid(u) + d : -(site.left(u) + d));
   const beside = (u, side, d) => { const off = offOf(u, side, d), p = spot(u, off); return { ...p, off, land: ground(p.x, p.y) }; };
-  for (const [k, c] of [["asphalt", 0x67676b], ["ground", 0x67676b], ["white", 0xf2efe6], ["yellow", 0xe0a92c]]) quiet(mat[k], c);   // the pavement and the land: no black line in Night Raster where one is a hand's breadth under the other
+  for (const [k, c, mark] of [["asphalt", 0x67676b, RASTER.roadAlpha], ["ground", 0x67676b, RASTER.landAlpha], ["white", 0xf2efe6, RASTER.lineAlpha], ["yellow", 0xe0a92c, RASTER.lineAlpha]]) quiet(mat[k], c, mark);   // the pavement and the land: no black line in Night Raster where one is a hand's breadth under the other
   const V = (p, z) => [p.x, z, p.y];   // three's own order
   /* a standing thing's frame there, its x along the road and its z away from it */
   const stand = (u, side, d, z, turn = 0) => { const q = beside(u, side, d); return { ...frame(q.x, q.y, z ?? q.land, q.h + (side > 0 ? 0 : Math.PI) + turn), q }; };

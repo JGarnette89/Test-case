@@ -140,22 +140,23 @@ function skinSheet() {
    `snow.value` 0 to 1, how much snow lies on whatever faces up; `crop.value` = (how far the crops are cut down, how far they have turned) and `ripe.value` the colour they turn to. A crop's own height rides in its skin's
    layer number (LIFT, below), so a field can be cut to stubble without being built again. */
 export const LIFT = 0.1;
-export const THIN_FAR = 75, QUIET = RASTER.leafAlpha.toFixed(2), THIN = RASTER.spriteAlpha.toFixed(2);   // m past which a rail is not drawn: under a pixel thick, it only flickers
+export const THIN_FAR = 75, QUIET = RASTER.leafAlpha.toFixed(2), THIN = RASTER.spriteAlpha.toFixed(2), LAND = RASTER.landAlpha.toFixed(2);   // m past which a rail is not drawn: under a pixel thick, it only flickers
 /* THE TUNNEL'S LIGHT (tunnel.js), shared by its lining and the road through it: `gate`, m from the eye to the nearer mouth (0 inside), as far as the haze reaches into a tunnel; `sky`, the daylight at a mouth now. */
 export const TUN = { gate: { value: 1e6 }, sky: { value: new THREE.Color(1, 1, 1) } };
 export const TUN_GLSL = "uniform vec3 uTunSky;\nuniform float uTunGate;\nvec3 tunLight(vec3 t) { float a = t.x / 10.0, q = abs(fract(a) - 0.5) * 2.0, far = smoothstep(0.12, 0.45, fwidth(a)); return vec3(1.0, 0.80, 0.54) * (0.34 + 0.62 * mix(1.0 - smoothstep(0.0, 1.0, q), 0.5, far)) + uTunSky * t.y * t.y; }";
 export const tunFog = (src, inside) => src.replace("#include <fog_fragment>", `#ifdef USE_FOG\n{ float fd = (${inside}) ? min(vFogDepth, uTunGate) : vFogDepth; gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, fd)); }\n#endif`);
 /* A material of the ground's own, told to the raster pass as such, and lit by the lamps inside a tunnel (`tun`, tunnel.js shadeRoads; a mesh without it is outside). */
-export const quiet = (m, inTunnel = 0x6b6b6e) => {   // `inTunnel`: its colour under a tunnel's lamps, the same by day and by night, wet or snowy out
+export const quiet = (m, inTunnel = 0x6b6b6e, mark = RASTER.leafAlpha) => {   // `mark`: the alpha it writes, which says what it is
+    // `inTunnel`: its colour under a tunnel's lamps, the same by day and by night, wet or snowy out
   const road = { value: new THREE.Color(inTunnel) };
   m.onBeforeCompile = (s) => {
     s.uniforms.uTunSky = TUN.sky; s.uniforms.uTunGate = TUN.gate; s.uniforms.uTunRoad = road;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 tun;\nvarying vec3 vTun;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvTun = tun;");
     s.fragmentShader = tunFog(s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vTun;\nuniform vec3 uTunRoad;\n${TUN_GLSL}`)
       .replace("#include <opaque_fragment>", "float tm = vTun.y - 1000.0, tin = smoothstep(-3.0, 0.0, tm);\noutgoingLight += uTunRoad * vec3(1.0, 0.80, 0.54) * 0.5 * exp(min(tm, 0.0) / 7.0);\nif (tin > 0.001) outgoingLight = mix(outgoingLight, uTunRoad * tunLight(vec3(vTun.x, exp(-max(tm, 0.0) / 16.0), 1.0)), tin);\n#include <opaque_fragment>")
-      .replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = vTun.y > 999.0 ? ${RASTER.tunnelAlpha.toFixed(2)} : ${QUIET};`), "vTun.y > 999.0");
+      .replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = vTun.y > 999.0 ? ${RASTER.tunnelAlpha.toFixed(2)} : ${mark.toFixed(2)};`), "vTun.y > 999.0");
   };
-  m.customProgramCacheKey = () => "quiet"; return m;
+  m.customProgramCacheKey = () => `quiet${mark}`; return m;
 };
 export function kitMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, flatShading: true }), tex = skinSheet(), lit = { value: 0 };
@@ -178,7 +179,8 @@ export function kitMaterial() {
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 { float k = floor(vSkin.z + 0.5);
   if (k == ${LAYER.thin}.0) gl_FragColor.a = ${THIN};
-  else if (k == ${LAYER.turf}.0 || k == ${LAYER.gravel}.0 || k == ${LAYER.apron}.0 || k == ${LAYER.ring}.0 || k == ${LAYER.rows}.0) gl_FragColor.a = ${QUIET}; }`)
+  else if (k == ${LAYER.turf}.0) gl_FragColor.a = ${LAND};
+  else if (k == ${LAYER.gravel}.0 || k == ${LAYER.apron}.0 || k == ${LAYER.ring}.0 || k == ${LAYER.rows}.0) gl_FragColor.a = ${QUIET}; }`)
         .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vec3(1.0, 0.72, 0.40) * vColor * (uLit * skinT.a * skinT.a * 1.5) * (floor(vSkin.z + 0.5) == %P%.0 ? pow(skinT.rgb, vec3(2.2)) * vec3(0.9, 1.2, 2.1) : vec3(1.0));".replace("%P%", LAYER.poster));
     };
     m.customProgramCacheKey = () => "kit-skins";

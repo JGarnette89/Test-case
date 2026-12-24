@@ -21,7 +21,7 @@ import { NR } from "./nightraster/palette.js";
 
 export const ICON = Object.freeze({ size: 24, gap: 4, y: 113, edge: 24, pause: 12, new: 1.5 });   // px: a chip, between two, the row's top upright, from the throttle's column (whose "hold" and "follow" reach 20 px out of it), from PAUSE sideways; s a new one is ringed for
 /* The colours by what it does to you: `some` and `lot` take grip, `help` gives some back, `bad` is yours to change. */
-const INK = Object.freeze({ some: "#ffffff", lot: "#f2b84b", help: "#8fd694", bad: "#ff6b5e" }), RASTER_INK = Object.freeze({ some: NR.hud.ink, lot: NR.hud.amber, help: NR.hud.green, bad: "#ff6b5e" });
+const INK = Object.freeze({ some: "#ffffff", lot: "#f2b84b", help: "#8fd694", bad: "#ff6b5e" });
 export const ICONS = Object.freeze({
   rain: { ink: "some", dots: ["....#....", "....#....", "...###...", "..#####..", ".#######.", ".#######.", ".#######.", "..#####..", "...###..."] },
   heavy: { ink: "lot", dots: [".#.....#.", ".#.....#.", "###...###", "###.#.###", ".#..#..#.", "...###...", "..#####..", "..#####..", "...###..."] },
@@ -81,15 +81,15 @@ const SHAPES = {
 };
 
 /* Drawn over the picture: each on a small dark chip, ringed in its own colour for a moment when it comes on. `raster`: Night Raster's. */
-export function drawRoadIcons(ctx, size, icons, raster = false) {
+export function drawRoadIcons(ctx, size, icons, raster = false, H = NR.hud) {   // `H`: the raster look's colours, the 16-bit look's own where it is that (sixteen/skin.js)
   if (!icons.length) return;
   const at = iconRects(size, icons.length);
   ctx.save();
   icons.forEach(({ id, fresh }, i) => {
-    const r = at[i], ink = (raster ? RASTER_INK : INK)[ICONS[id].ink];
+    const r = at[i], ink = raster ? { some: H.ink, lot: H.amber, help: H.green, bad: "#ff6b5e" }[ICONS[id].ink] : INK[ICONS[id].ink];
     if (raster) {
-      ctx.fillStyle = fresh ? ink : NR.hud.border; ctx.fillRect(Math.round(r.x), Math.round(r.y), r.w, r.h);
-      ctx.fillStyle = NR.hud.dark; ctx.fillRect(Math.round(r.x) + 1, Math.round(r.y) + 1, r.w - 2, r.h - 2);
+      ctx.fillStyle = fresh ? ink : H.border; ctx.fillRect(Math.round(r.x), Math.round(r.y), r.w, r.h);
+      ctx.fillStyle = H.dark; ctx.fillRect(Math.round(r.x) + 1, Math.round(r.y) + 1, r.w - 2, r.h - 2);
       ctx.fillStyle = ink;
       ICONS[id].dots.forEach((row, y) => { for (const m of row.matchAll(/#+/g)) ctx.fillRect(Math.round(r.x) + 3 + 2 * m.index, Math.round(r.y) + 3 + 2 * y, 2 * m[0].length, 2); });
       return;

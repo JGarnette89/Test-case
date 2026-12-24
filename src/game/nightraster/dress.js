@@ -14,7 +14,7 @@ function rasterAsphalt(L) {
   if (typeof document === "undefined") return null;
   const c = Object.assign(document.createElement("canvas"), { width: 128, height: 128 }), g = c.getContext("2d"), r = stream(21);
   g.fillStyle = L.asphalt; g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? L.specks[0] : L.specks[1]; g.fillRect(Math.floor(r() * 128), Math.floor(r() * 128), 1, 1); }
+  if (L.specks) for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? L.specks[0] : L.specks[1]; g.fillRect(Math.floor(r() * 128), Math.floor(r() * 128), 1, 1); }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
@@ -54,8 +54,8 @@ function dots(points, colours, size, y, reach = 1e9) {
 /* Dress `world` (three/world.js buildWorld's answer, its group already in the scene) from the scene `sc` it was built from, for `time` (day, dusk or night: palette.js TIMES). Answers the group
    added; `undress(world, group)` takes it away again, so the stage can dress the same world for another time. The cat's eyes and reflectors show out to the time's markReach (none by day, when they catch no
    light; Jay, 14 December: far off they ran into the cars); the land's lights show by their share (none by day). */
-export function dressWorld(world, sc, time = "night") {
-  const M = world.materials ?? {}, L = timeLook(time);
+export function dressWorld(world, sc, time = "night", lookOf = timeLook) {   // `lookOf`: whose colours, the 16-bit look's when it asks (sixteen/palette.js sixteenLook)
+  const M = world.materials ?? {}, L = lookOf(time);
   const asph = rasterAsphalt(L);
   if (M.asphalt) { M.asphalt.map?.dispose?.(); M.asphalt.map = asph; M.asphalt.color.set(asph ? 0xffffff : L.asphalt); M.asphalt.needsUpdate = true; }
   if (M.white) M.white.color.set(L.line);

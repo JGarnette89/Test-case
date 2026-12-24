@@ -54,6 +54,9 @@ const sprites = () => (SPR ??= {
   notice: cueMat("notice", TX.cueBadge?.() ?? null, 0xf4f4f4), arrow: cueMat("arrow", TX.cueArrow?.() ?? null, 0xffb020), arrowBack: cueMat("arrowBack", TX.cueArrow?.() ?? null, 0xffb020, Math.PI),
 });
 const POOL_GEO = new THREE.PlaneGeometry(LAMP.poolLen, LAMP.poolWid); POOL_GEO.rotateX(-Math.PI / 2);
+/* HOW STRONG the glows and the brake pools are drawn, 1 as made: the 16-bit look asks for less (three/stage.js), since on its flat colours a full one is a blot. The materials are shared by every stage, so each frame says. */
+let glowK = 1;
+export function setGlow(k) { if (k === glowK) return; const S = sprites(); for (const n of ["head", "tailRun", "tailBrake", "pool"]) S[n].opacity = LAMP.opacity[n] * k; glowK = k; }
 const glowAt = (mat, size, x, y, z) => { const sp = new THREE.Sprite(mat); sp.scale.set(size, size, 1); sp.position.set(x, y, z); sp.visible = false; sp.renderOrder = 3; return sp; };
 const SKIN = matOf(0xf1c8a0, { roughness: 0.8, metalness: 0 }), TROUSER = matOf(0x262a36, { roughness: 0.9, metalness: 0 });
 const WRECK = ["#ff8a1e", "#5a2a08"];
