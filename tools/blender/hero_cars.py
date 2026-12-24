@@ -771,11 +771,14 @@ def fascia(M, c, drop):
             zz = z - drop
             xf = L + out - inset - lean * (z1 - z) / max(1.0, z1 - z0)          # the foot set back: the face looks down and holds a shadow
             xb = L - wrap
-            hb, hf = body_hw(c, xb, zz, drop) + (-0.3 - inset * 0.8 if sink else 0.35), body_hw(c, L - 1.5, zz, drop) + 0.35 - inset * 0.6
+            def off_(x_):                                              # how far this row lies under the side's rocker or over its belt at x_: there the body
+                zs_ = [q[1] for q in section(c, x_, drop)[0][2:8]]   # tucks in, so the bumper's back end tucks in with it (left out, it showed as a chip)
+                return 1.3 * max(0.0, min(zs_) - zz, zz - max(zs_))
+            hb, hf = body_hw(c, xb, zz, drop) + (-0.8 - inset * 0.8 if sink else 0.6) - off_(xb), body_hw(c, L - 1.5, zz, drop) + 0.35 - inset * 0.6
             # a body-colour bumper's back end sinks into the fender, so it blends with no edge to stand off; a lamp unit or a black bumper keeps its edge, standing proud
             # the side follows the body's own width between the wrap's end and the corner, so the fender never pokes through it (a straight side let it, in jagged patches)
             xc_ = min(xf - cx, L - 1.5)
-            mids = [(xb + (xc_ - xb) * t_, body_hw(c, xb + (xc_ - xb) * t_, zz, drop) + o_) for t_, o_ in ((0.4, 0.1 if sink else 0.4), (0.75, 0.45), (0.93, 0.5))] if xc_ - xb > 6 else []
+            mids = [(xb + (xc_ - xb) * t_, body_hw(c, xb + (xc_ - xb) * t_, zz, drop) + o_ - off_(xb + (xc_ - xb) * t_) * (1 - t_)) for t_, o_ in ((0.4, 0.1 if sink else 0.6), (0.75, 0.5), (0.93, 0.5))] if xc_ - xb > 6 else []
             # dense near the corner, where the nose rounds in fastest: with the last point well back, the side's chord ran inside the fender and the bumper's
             # side showed as a lone tab, fender, then its face
             if y_in is None:
@@ -788,9 +791,10 @@ def fascia(M, c, drop):
     b = F.get("bumper")
     if b:
         m = b.get("mat", "Paint")
-        wr_ = b.get("wrap", 22) if m != "Paint" else min(b.get("wrap", 22), b.get("cx", 6) + 5 + b.get("out", 4))   # a body-colour bumper turns the corner and stops:
+        sk_ = b.get("sink", m == "Paint")
+        wr_ = b.get("wrap", 22) if not sk_ else min(b.get("wrap", 22), b.get("cx", 6) + 1.5 + b.get("out", 4))   # a body-colour bumper turns the corner and stops:
         # carried back along the fender it read as a pale slab standing off it; a black or chrome one wraps on to the arch, as on its reference
-        zl = piece(b["z"][0], b["z"][1], b.get("out", 4), wr_, b.get("cx", 6), b.get("cy", 4), b.get("bevel", 1.5), lean=b.get("lean", 0), sink=(m == "Paint"))
+        zl = piece(b["z"][0], b["z"][1], b.get("out", 4), wr_, b.get("cx", 6), b.get("cy", 4), b.get("bevel", 1.5), lean=b.get("lean", 0), sink=sk_)
         zloft(M, zl, lambda e, j: m)
         if b.get("lip"):
             zlip = piece(b["z"][0] - 2.5, b["z"][0], b.get("out", 4) + 1.5, 10, 8, 6, 0.0)
@@ -827,7 +831,8 @@ def fascia(M, c, drop):
     if lp:
         # a lamp unit in each corner: a clear lens over the front and round the corner onto the fender, a dark housing behind it, the lamp's reflectors inside
         for s_ in (1, -1):
-            rows = piece(lp["z"][0], lp["z"][1], lp.get("out", 1.5), lp.get("wrap", 12), lp.get("cx", 6), lp.get("cy", 3), lp.get("bevel", 0.8), y_in=lp["y_in"])
+            rows = piece(lp["z"][0], lp["z"][1], lp.get("out", 1.5), lp.get("wrap", 12), lp.get("cx", 6), lp.get("cy", 3), lp.get("bevel", 0.8), y_in=lp["y_in"], sink=True)
+            # the unit's back end sinks into the fender: standing proud, its dark back wall showed as a broken line on the fender
             rows = [(z, [(x, s_ * y) for x, y in pts]) for z, pts in rows]
             zloft(M, rows, lambda e, j: (lp.get("face", "Head") if e == 1 and 0 < j < len(rows) - 2 else lp.get("lens", "LampGlass")) if e in (1, 2, 3) else lp.get("housing", "Satin"))   # the lit face between the bevels
             zc = (lp["z"][0] + lp["z"][1]) / 2 - drop

@@ -160,7 +160,8 @@ def spluga(c):
 def albula(c):
     # 190E 2.5-16 Evolution II: wide rectangular lamps, a small chrome-framed grille, a deep front spoiler with big intakes
     c["dlo"] = "Satin"
-    c["fascia"] = dict(heads=True, bumper=_b((24, 52), out=4.0, cx=7, cy=5, lean=3, lip="Satin", plate=False, intake=(0, 30, 30, 40, 1), slots=((40, 56, 32, 40),)),
+    # the bumper wraps back over the grey lower cladding and stands on it as a panel of its own (sunk into the body, its edge against the grey went ragged)
+    c["fascia"] = dict(heads=True, bumper=_b((24, 52), out=4.0, cx=7, cy=5, lean=3, lip="Satin", plate=False, intake=(0, 30, 30, 40, 1), slots=((40, 56, 32, 40),), sink=False),
                        pieces=[_p((72, 75), out=1.3)])
 
 
