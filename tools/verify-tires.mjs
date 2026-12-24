@@ -28,11 +28,15 @@ const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1), car = CARS[DEFAULT_CA
 
 if (on(1)) {
   console.log("1. the grip");
-  check(WEATHERS.every((w) => of("all", w) === carIn(car, w) || JSON.stringify(of("all", w)) === JSON.stringify(carIn(car, w))) && of("all", "clear") === car && slideOf("all") === 1, "on all-seasons the car is exactly the car it was, in every weather, and slides as it did");
+  check(WEATHERS.every((w) => JSON.stringify(of("all", w)) === JSON.stringify(carIn(car, w))) && of("all", "clear") === car, "the all-seasons are what a car is on when nothing else is fitted, and on a dry road that is the car itself");
   const g = (t, w) => of(t, w).grip / car.grip, b = (t, w) => of(t, w).brake / car.brake, row = (w) => TIRE_IDS.map((t) => `${TIRES[t].short} ${g(t, w).toFixed(2)}`).join(", ");
   console.log(`     case arose: of a dry road's grip on all-seasons: ${WEATHERS.map((w) => `${w}: ${row(w)}`).join("; ")}`);
-  check(["clear", "rain", "fog"].every((w) => g("summer", w) > g("all", w) && g("all", w) > g("winter", w) && b("summer", w) > b("all", w) && b("all", w) > b("winter", w)), "summers turn and stop hardest wherever there is no snow, winters least");
+  check(["clear", "rain", "fog"].every((w) => g("summer", w) > g("all", w) && g("all", w) > g("winter", w) && b("summer", w) > b("all", w) && b("all", w) > b("winter", w)), "summers turn and stop hardest on dry roads and in rain, winters least");
   check(g("winter", "snow") > 1.3 * g("all", "snow") && g("summer", "snow") < g("all", "snow") && b("winter", "snow") > b("all", "snow") && b("summer", "snow") < b("all", "snow"), "in snow it is the other way about, and the winters' lead there is a large one");
+  /* REVISED 23 December (Jay: "For summer I want more like +25% to dry grip and -30% on very poor roads. All season should benefit slightly from bad weather and provide no benefit to good weather."): the all-seasons were the car as it was in every weather, and summers had 1.15 and 0.85 */
+  const of1 = (t, w) => tireOn(t, w), poor = ["rain", "heavy", "snow"], good = ["clear", "fog"];
+  check(good.every((w) => of1("summer", w) === 1.25 && of1("all", w) === 1) && of1("summer", "snow") === 0.7 && ["rain", "heavy"].every((w) => of1("summer", w) < 1.25 && of1("summer", w) > 0.7) && of1("summer", "heavy") < of1("summer", "rain"), "Jay's numbers: summers 25% up on a dry road, 30% down in snow, rain and then heavy rain in between");
+  check(poor.every((w) => of1("all", w) > 1 && of1("all", w) <= 1.08) && slideOf("all") > 0.88 && slideOf("all") < 1, `all-seasons gain a little in bad weather only (${poor.map((w) => `${w} ${of1("all", w)}`).join(", ")}), so the snow Jay drove slides ${slideOf("all").toFixed(2)} of what it did`);
   const gain = g("winter", "snow") / g("all", "snow"), give = g("all", "clear") / g("winter", "clear");
   check(gain - 1 > 2 * (give - 1), `winters gain ${(100 * (gain - 1)).toFixed(0)}% in snow for ${(100 * (1 - 1 / give)).toFixed(0)}% on a clear road`);
   let over = 0, n = 0; for (const t of TIRE_IDS) for (let h = 0.3; h <= 1.0001; h += 0.05) for (let f = 0; f <= 1.0001; f += 0.1) { const W = mixWeather("clear", "snow", f), T = onTracks(W, { hold: h, share: f }), c = of(t, T); n++; if (c.grip > of(t, "clear").grip + 1e-9 || c.brake > of(t, "clear").brake + 1e-9) over++; }
@@ -42,7 +46,7 @@ if (on(1)) {
 if (on(2)) {
   console.log("2. one place");
   const ups = { engine: 3, brakes: 2, handling: 3 };
-  check(CAR_IDS.every((id) => [null, ups].every((u) => { const c = U.tunedCar(id, u), w = U.tunedCar(id, { ...(u ?? {}), tires: "winter" }); return Math.abs(carIn(w, "snow").grip / carIn(c, "snow").grip - WEATHER.snow.winter) < 1e-9 && Math.abs(carIn(w, "clear").brake / c.brake - WEATHER.clear.winter) < 1e-9 && w.topKmh === c.topKmh && w.A0 === c.A0; })), `every one of the ${CAR_IDS.length} cars, stock and fully built, gets the same share, and only its grip and brakes change`);
+  check(CAR_IDS.every((id) => [null, ups].every((u) => { const c = U.tunedCar(id, u), w = U.tunedCar(id, { ...(u ?? {}), tires: "winter" }); return Math.abs(carIn(w, "snow").grip / carIn(c, "snow").grip - WEATHER.snow.winter / WEATHER.snow.all) < 1e-9 && Math.abs(carIn(w, "clear").brake / c.brake - WEATHER.clear.winter) < 1e-9 && w.topKmh === c.topKmh && w.A0 === c.A0; })), `every one of the ${CAR_IDS.length} cars, stock and fully built, gets the same share, and only its grip and brakes change`);
   check(U.tunedCar(DEFAULT_CAR, null) === car && U.tunedCar(DEFAULT_CAR, { tires: "all" }) === car && tiresOf(U.tunedCar(RIG_ID, { tires: "winter" })) === "all", "a stock car on its own tires is still the car itself, and the truck has no sets");
   const src = CAR_IDS.concat(RIG_ID).every((id) => CARS[id].summer == null && CARS[id].winter == null) && !/WEATHER|summer|winter/.test(readFileSync("src/game/cars.js", "utf8").slice(0, 9000).split("const SPEC")[1] ?? "");
   check(src, "no car has numbers of its own for it");
@@ -76,17 +80,19 @@ if (on(4)) {
   const kept = P.cleanParts(JSON.parse(JSON.stringify(moved))), bad = P.cleanParts({ owned: [{ uid: 1, part: "turbo" }], fitted: { wagon: { tires: 1 } }, next: 2 });
   check(JSON.stringify(kept) === JSON.stringify(moved) && !bad.fitted.wagon, "a saved set is read back as it was, and nothing else can sit where the tires go");
   const src = readFileSync("src/game/Game.jsx", "utf8");
+  const roads = [...src.matchAll(/\["(Snow|Rain)", roadOf\(\{ seed: (\d+)/g)].filter((m) => src.lastIndexOf("TIRE_ROADS", m.index) > src.lastIndexOf("COMPARE_ROADS", m.index)).map((m) => [m[1], layoutOf(+m[2], { sides: true }).sides.slice(0, 2).map((q) => q.extra).sort().join()]);
+  check(roads.length === 2 && roads[0][1] === "deep,snow" && roads[1][1] === "heavy,rain", `the comparison's roads have the exits it says (${roads.map((r) => r.join(": ")).join("; ")})`);
   check(/<TireRack id=\{id\}/.test(src) && /PART_SLOTS\.map\(\(slot\)/.test(src), "the garage shows the three sets, and the shop sells the two");
 }
 if (on(5)) {
   console.log("5. the exits");
   let right = 0, wrong = 0, none = 0, bad = "";
   for (const sd of SEEDS.slice(0, 12)) { const lay = layoutOf(sd, { sides: true });
-    for (const wx of [false, true]) for (const t of TIRE_IDS) lay.sides.forEach((s, i) => { if (!s.exits) return; const c = cardOf({ lay, sec: 0, u: (s.fork - 300 + LAP) % LAP, lap: LAP, tires: t, wx });
-      const roads = s.exits === 2 ? [lay.sides[i + 1], s] : [s]; c.rows.forEach((q, n) => { const snow = wx || ["snow", "deep"].includes(roads[n].extra), want = t === "all" ? null : (t === "winter") === snow ? "Right tires: " : "Wrong tires: ", has = /^(Right|Wrong) tires: /.exec(q.say)?.[0] ?? null; if (has !== want || q.say.length > 56) bad ||= `${t}: ${q.say}`; if (!has) none++; else if (/Right/.test(has)) right++; else wrong++; }); }); }
-  console.log(`     case arose: ${right} roads right for the tires, ${wrong} wrong, ${none} told on all-seasons, which are in between`);
+    for (const wx of [null, "clear", "rain", "heavy", "snow"]) for (const t of TIRE_IDS) lay.sides.forEach((s, i) => { if (!s.exits) return; const c = cardOf({ lay, sec: 0, u: (s.fork - 300 + LAP) % LAP, lap: LAP, tires: t, wx });
+      const roads = s.exits === 2 ? [lay.sides[i + 1], s] : [s]; c.rows.forEach((q, n) => { const x = roads[n].extra, w = x === "deep" ? "snow" : ["rain", "heavy", "snow"].includes(x) ? x : wx ?? "clear", want = t === "all" ? null : (t === "winter" ? w === "snow" : w === "clear" || w === "rain") ? "Right tires: " : "Wrong tires: ", has = /^(Right|Wrong) tires: /.exec(q.say)?.[0] ?? null; if (has !== want || q.say.length > 56) bad ||= `${t}: ${q.say}`; if (!has) none++; else if (/Right/.test(has)) right++; else wrong++; }); }); }
+  console.log(`     case arose: ${right} roads right for the tires, ${wrong} wrong, ${none} told on all-seasons, which are never the wrong ones`);
   check(right > 50 && wrong > 50 && none > 50 && !bad, `each exit's card says whether the road suits the tires, and says nothing on all-seasons${bad ? ` (${bad})` : ""}`);
-  check(fitOf("winter", true) === 1 && fitOf("summer", true) === -1 && fitOf("summer", false) === 1 && fitOf("all", true) === 0 && onRoad("all", 0.6, "snow") === 0.6 && tireOn("nonsense", "snow") === 1 && weatherOf("snow").winter > 1, "winters suit snow, summers everything else");
+  check(fitOf("winter", "snow") === 1 && fitOf("summer", "snow") === -1 && fitOf("summer") === 1 && fitOf("winter") === -1 && fitOf("summer", "heavy") === -1 && fitOf("winter", "heavy") === -1 && TIRE_IDS.length === 3 && WEATHERS.every((w) => fitOf("all", w) === 0) && Math.abs(onRoad("all", 0.6, "snow") - 0.63) < 1e-9 && tireOn("nonsense", "snow") === tireOn("all", "snow") && weatherOf("snow").winter > 1, "winters suit snow, summers dry roads and rain, and in heavy rain neither beats the all-seasons");
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

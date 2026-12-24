@@ -211,7 +211,7 @@ def merlin(c):
     c["glass"] = (84, 128, 246, 298)
     c["deck_gap"] = 80
     c["dlo"] = "Satin"
-    c["fascia"] = dict(heads=True, bumper=_b((26, 58), out=4.0, cx=6, cy=4, lean=2, lip="Satin", plate=False, intake=(0, 34, 34, 50, 2), fogs=((52, 40, 4.0),)),
+    c["fascia"] = dict(heads=True, bumper=_b((26, 58), out=4.0, cx=6, cy=4, lean=2, lip="Satin", plate=False, intake=(0, 34, 34, 50, 1), fogs=((52, 40, 4.0),), fog_seg=6),
                        pieces=[_p((71, 74), out=1.3)])
 
 
@@ -260,7 +260,7 @@ def barbary(c):
     # Supra (A80): lamp units in the corners, three round lamps under a clear cover each side, a wide mouth, round fog lamps low
     c["dlo"] = "Satin"
     c["fascia"] = dict(bumper=_b((24, 50), out=3.0, cx=12, cy=8, lean=4, plate=False, intake=(0, 30, 28, 40, 0), fogs=((50, 34, 3.2),)),
-                       lamps=dict(z=(51, 59), y_in=0.48, out=1.5, wrap=16, cx=9, cy=5, pods=((0.6, 2.6), (0.72, 2.6), (0.84, 2.4))))
+                       lamps=dict(z=(51, 59), y_in=0.48, out=1.5, wrap=11, cx=9, cy=5, pods=((0.6, 2.6), (0.72, 2.6), (0.84, 2.4))))
 
 
 def gyrfalcon(c):

@@ -16,28 +16,37 @@ import { rng } from "../core/rng.js";
 
 export const TIMES_OF_DAY = ["day", "dusk", "night"];
 export const SEASONS = ["winter", "spring", "summer", "fall"];
-export const WEATHERS = ["clear", "rain", "snow", "fog"];
+/* `heavy`: heavy rain (Jay, 23 December: "we should have rain and heavy rain as well from time to time ... In heavy rain we could even have some quickly fading tire tracks, similar to snow that improve grip slightly"). New ones go at the
+   end: a road's code holds a weather's place in this list (seedrace.js). */
+export const WEATHERS = ["clear", "rain", "snow", "fog", "heavy"];
+export const WEATHER_NAMES = Object.freeze({ heavy: "heavy rain" });   // what a player reads, where it is not the word itself
+export const isWet = (w) => w === "rain" || w === "heavy";
 
 /* WHAT EACH WEATHER DOES [invented, for Jay: the plan's numbers, 17 December].
      grip, brake: the player's car's cornering grip and braking, as shares of its own (cars.js carIn);
      haze: the low camera's haze length, as a share of lowcam.js HAZE_LEN (the haze still starts where the car, braking as the weather lets it, can stop: lowcam.js hazeFor);
      pace: the traffic's wanted speed, as a share of its own; gap: the time gap the traffic keeps, as a multiple of its own (sim/traffic.js inWeather);
-     summer, winter: what those tires (tires.js) make of the car's grip and braking there, as a multiple of the all-season tires' [invented, for Jay]. */
+     trail: s, how far the way your car goes trails the way it points, everywhere but on the packed snow of a side road, which has its own (endless.js wetSteer): rain a little, the slush of a highway in snow a little more, heavy rain twice as much;
+     water: how much of it stands on the road, 0 to 1, for the tires to plane on and the cars in front to clear (endless.js clearedBy);
+     summer, all, winter: what each set of tires (tires.js) makes of the car's grip and braking there, as a multiple of the two numbers above. Jay, 23 December: "For summer I want more like +25% to dry grip and -30% on very poor roads. All season should
+     benefit slightly from bad weather and provide no benefit to good weather." So [Jay] summers 1.25 dry and 0.7 in snow, all-seasons 1 dry; [invented, for Jay] summers' rain and heavy rain, in between, the all-seasons' slight gain, and the winters.
+     REVISED the same day: the all-seasons had no numbers (they were the car as it was in every weather) and the summers had 1.15 dry, 1.12 in both rains and 0.85 in snow. */
 export const WEATHER = Object.freeze({
-  clear: Object.freeze({ grip: 1, brake: 1, haze: 1, pace: 1, gap: 1, summer: 1.15, winter: 0.88 }),
-  rain: Object.freeze({ grip: 0.85, brake: 0.8, haze: 0.8, pace: 0.85, gap: 1.3, summer: 1.1, winter: 0.94 }),
-  snow: Object.freeze({ grip: 0.6, brake: 0.6, haze: 0.6, pace: 0.85, gap: 1.5, summer: 0.85, winter: 1.45 }),
-  fog: Object.freeze({ grip: 1, brake: 1, haze: 0.33, pace: 1, gap: 1, summer: 1.15, winter: 0.88 }),
+  clear: Object.freeze({ grip: 1, brake: 1, haze: 1, pace: 1, gap: 1, trail: 0, water: 0, summer: 1.25, all: 1, winter: 0.88 }),
+  rain: Object.freeze({ grip: 0.85, brake: 0.8, haze: 0.8, pace: 0.85, gap: 1.3, trail: 0.15, water: 0, summer: 1.12, all: 1.05, winter: 0.92 }),
+  snow: Object.freeze({ grip: 0.6, brake: 0.6, haze: 0.6, pace: 0.85, gap: 1.5, trail: 0.2, water: 0, summer: 0.7, all: 1.05, winter: 1.45 }),
+  fog: Object.freeze({ grip: 1, brake: 1, haze: 0.33, pace: 1, gap: 1, trail: 0, water: 0, summer: 1.25, all: 1, winter: 0.88 }),
+  heavy: Object.freeze({ grip: 0.72, brake: 0.66, haze: 0.55, pace: 0.8, gap: 1.5, trail: 0.3, water: 1, summer: 0.95, all: 1.05, winter: 0.92 }),
 });
 /* A weather's name gives its row; a row itself (mixWeather, below: a change of weather part way through) is given back as it is. */
 export const weatherOf = (w) => (w && typeof w === "object" ? w : WEATHER[w] ?? WEATHER.clear);
 
 /* THE ODDS OF EACH WEATHER IN EACH SEASON, the rest clear [invented, for Jay: the plan's, 17 December]. */
 export const ODDS = Object.freeze({
-  winter: Object.freeze({ snow: 0.4, fog: 0.1 }),
-  spring: Object.freeze({ rain: 0.35, fog: 0.15 }),
-  summer: Object.freeze({ rain: 0.2 }),
-  fall: Object.freeze({ rain: 0.3, fog: 0.2 }),
+  winter: Object.freeze({ snow: 0.4, fog: 0.1, rain: 0.07, heavy: 0.03 }),   // a little rain in winter too (23 December)
+  spring: Object.freeze({ rain: 0.25, fog: 0.15, heavy: 0.1 }),
+  summer: Object.freeze({ rain: 0.12, heavy: 0.08 }),
+  fall: Object.freeze({ rain: 0.2, fog: 0.2, heavy: 0.1 }),
 });
 
 /* DUSK: this many minutes either side of sunrise and of sunset [invented, for Jay: the plan's 40]. The game has no dawn look, so the morning's twilight is drawn as dusk. */

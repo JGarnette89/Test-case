@@ -48,7 +48,7 @@ export const marked = (u, end) => inAt(u, end) > 0.7;   // ...and well on to it 
 /* ...held on the road, `w` m of lanes wide: the middle of the track, m right of the road's left edge. */
 export const oldLine = (i, u, end, w) => Math.max(1.3, Math.min(w - 1.3, (i + 0.5) * LANE + oldTrack(i, u, end)));
 
-const print = (d) => { const x = Math.abs(d); return x <= TRACKS.HALF ? 1 : x >= TRACKS.EDGE ? 0 : (TRACKS.EDGE - x) / (TRACKS.EDGE - TRACKS.HALF); };
+export const print = (d) => { const x = Math.abs(d); return x <= TRACKS.HALF ? 1 : x >= TRACKS.EDGE ? 0 : (TRACKS.EDGE - x) / (TRACKS.EDGE - TRACKS.HALF); };
 function oldAt(x, u, at) {
   if (!buried(u, at.end)) return 0;
   let p = 0;

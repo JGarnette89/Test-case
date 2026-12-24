@@ -379,7 +379,8 @@ def side_y(c, x, z, drop):
     for (ya, za), (yb, zb) in zip(pts, pts[1:]):
         if min(za, zb) <= z <= max(za, zb) and zb != za:
             return ya + (yb - ya) * (z - za) / (zb - za)
-    return max(y for y, _ in pts)
+    lo = min(pts, key=lambda q: q[1])
+    return lo[0] if z < lo[1] else max(y for y, _ in pts)          # under the side (an arch's edge, where the side starts at the opening): the rocker's, not the widest point's
 
 
 def surf_z(c, x, y, drop):
@@ -522,10 +523,10 @@ def arches(c, drop):
                 if nx * dx + nz * hh < 0:
                     nx, nz = -nx, -nz
                 x = xw + dx
-                p, _ = section(c, x, drop)
-                wl = p[3][0] + 0.6
+                wl = side_y(c, x, zc + hh, drop) + 0.4                   # the lip hugs the side at its own height (set from the sill line, it stood off the fender in a pale slab)
                 outer.append(M.v(x + lip * nx, s * wl, zc + hh + lip * nz))
-                inner.append(M.v(x - 0.2 * nx, s * (wl + 0.6), zc + hh - 0.2 * nz))
+                inner.append(M.v(x - 0.2 * nx, s * (wl + 0.6 * abs(nz)), zc + hh - 0.2 * nz))   # proud along the top; down the arch's front and back ends it lies flush,
+                # since a lip standing out there faced forward and caught the light as a pale tab ahead of the wheel
                 back.append(M.v(x - 0.2 * nx, s * (wl - 4), zc + hh - 0.2 * nz))
             for k in range(len(outer) - 1):
                 M.bm.faces.new([outer[k], outer[k + 1], inner[k + 1], inner[k]]).material_index = M.mi(c.get("arch_mat", "Paint"))
@@ -735,12 +736,25 @@ def zloft(M, rows, mat_of):
     M.bm.faces.new(vs[-1]).material_index = M.mi(mat_of(None, -1))
 
 
+_ST = {}
+
+
 def body_hw(c, x, z, drop):
-    """The body's half width at length x and height z (cm), clamped to the side between the rocker and the belt."""
-    p, _ = section(c, x, drop)
-    zs = [q[1] for q in p[2:8]]
-    z = max(min(zs), min(max(zs), z))
-    return side_y(c, x, z, drop)
+    """The body's half width at length x and height z (cm), clamped to the side between the rocker and the belt, as the mesh has it: straight between its sections
+    (the smooth curve stood up to 2.5 cm off the mesh between two far-apart sections at the nose, and a bumper laid on it showed as a slab ahead of the wheel)."""
+    def at(x_):
+        p, _ = section(c, x_, drop)
+        zs = [q[1] for q in p[2:8]]
+        return side_y(c, x_, max(min(zs), min(max(zs), z)), drop)
+    key = (c["id"], L)
+    if key not in _ST:
+        _ST[key] = sorted(stations(c)[0])
+    xs = _ST[key]
+    for xa, xb in zip(xs, xs[1:]):
+        if xa <= x <= xb and xb - xa > 1e-6:
+            t = (x - xa) / (xb - xa)
+            return at(xa) * (1 - t) + at(xb) * t
+    return at(x)
 
 
 def fascia(M, c, drop):
@@ -748,19 +762,22 @@ def fascia(M, c, drop):
     proud of the nose and wrapping round the corners, lamp units set into the corners that turn round onto the fenders, and between them the grille and the lower
     intake, which so read as openings set back behind the pieces round them. Every piece is lofted from outlines that follow the body's own width at each height."""
     F = c["fascia"]
-    def piece(z0, z1, out, wrap, cx, cy, bev, y_in=None, mats=None, lean=0.0):
+    def piece(z0, z1, out, wrap, cx, cy, bev, y_in=None, mats=None, lean=0.0, sink=False):
         mats = mats or {}
         rows = []
         zs = [(z0, bev), (z0 + bev, 0.0), (z1 - bev, 0.0), (z1, bev)] if bev else [(z0, 0.0), (z1, 0.0)]
-        wrap = min(wrap, L - (c["wheels"][1] + arch_ext(c) + 9))     # the wrap stops short of the wheel arch and its lip: run into it, it broke through the arch's lip
+        wrap = min(wrap, L - (c["wheels"][1] + arch_ext(c) + 14))    # the wrap stops well short of the wheel arch and its lip: run into it, it broke through the arch's lip
         for z, inset in zs:
             zz = z - drop
             xf = L + out - inset - lean * (z1 - z) / max(1.0, z1 - z0)          # the foot set back: the face looks down and holds a shadow
             xb = L - wrap
-            hb, hf = body_hw(c, xb, zz, drop) + 0.35, body_hw(c, L - 1.5, zz, drop) + 0.35 - inset * 0.6
+            hb, hf = body_hw(c, xb, zz, drop) + (-0.3 - inset * 0.8 if sink else 0.35), body_hw(c, L - 1.5, zz, drop) + 0.35 - inset * 0.6
+            # a body-colour bumper's back end sinks into the fender, so it blends with no edge to stand off; a lamp unit or a black bumper keeps its edge, standing proud
             # the side follows the body's own width between the wrap's end and the corner, so the fender never pokes through it (a straight side let it, in jagged patches)
             xc_ = min(xf - cx, L - 1.5)
-            mids = [(xb + (xc_ - xb) * t_, body_hw(c, xb + (xc_ - xb) * t_, zz, drop) + 0.35) for t_ in (0.35, 0.7)] if xc_ - xb > 6 else []
+            mids = [(xb + (xc_ - xb) * t_, body_hw(c, xb + (xc_ - xb) * t_, zz, drop) + o_) for t_, o_ in ((0.4, 0.1 if sink else 0.4), (0.75, 0.45), (0.93, 0.5))] if xc_ - xb > 6 else []
+            # dense near the corner, where the nose rounds in fastest: with the last point well back, the side's chord ran inside the fender and the bumper's
+            # side showed as a lone tab, fender, then its face
             if y_in is None:
                 pts = [(xb, -hb)] + [(x_, -h_) for x_, h_ in mids] + [(xf - cx, -hf), (xf, -(hf - cy)), (xf, hf - cy), (xf - cx, hf)] + [(x_, h_) for x_, h_ in reversed(mids)] + [(xb, hb)]
             else:
@@ -770,8 +787,10 @@ def fascia(M, c, drop):
         return rows
     b = F.get("bumper")
     if b:
-        zl = piece(b["z"][0], b["z"][1], b.get("out", 4), b.get("wrap", 22), b.get("cx", 6), b.get("cy", 4), b.get("bevel", 1.5), lean=b.get("lean", 0))
         m = b.get("mat", "Paint")
+        wr_ = b.get("wrap", 22) if m != "Paint" else min(b.get("wrap", 22), b.get("cx", 6) + 5 + b.get("out", 4))   # a body-colour bumper turns the corner and stops:
+        # carried back along the fender it read as a pale slab standing off it; a black or chrome one wraps on to the arch, as on its reference
+        zl = piece(b["z"][0], b["z"][1], b.get("out", 4), wr_, b.get("cx", 6), b.get("cy", 4), b.get("bevel", 1.5), lean=b.get("lean", 0), sink=(m == "Paint"))
         zloft(M, zl, lambda e, j: m)
         if b.get("lip"):
             zlip = piece(b["z"][0] - 2.5, b["z"][0], b.get("out", 4) + 1.5, 10, 8, 6, 0.0)
@@ -793,8 +812,9 @@ def fascia(M, c, drop):
         for fy, fz, fr in b.get("fogs", ()):
             xf = L + b.get("out", 4) - b.get("lean", 0) * (b["z"][1] - fz) / max(1.0, b["z"][1] - b["z"][0])
             for s_ in (1, -1):
-                tube_x(M, "Satin", xf - 0.5, xf + 0.6, s_ * fy, fz - drop, fr + 1.0, seg=8, cap0=False, cap1=False)
-                tube_x(M, "Lens", xf - 0.3, xf + 0.4, s_ * fy, fz - drop, fr, seg=8, cap0=False, cap1=True)
+                fs_ = b.get("fog_seg", 8)
+                tube_x(M, "Satin", xf - 0.5, xf + 0.6, s_ * fy, fz - drop, fr + 1.0, seg=fs_, cap0=False, cap1=False)
+                tube_x(M, "Lens", xf - 0.3, xf + 0.4, s_ * fy, fz - drop, fr, seg=fs_, cap0=False, cap1=True)
         for ty, tz, th, tw_ in b.get("turns", ()):
             xf = L + b.get("out", 4) - b.get("lean", 0) * (b["z"][1] - tz) / max(1.0, b["z"][1] - b["z"][0])
             for s_ in (1, -1):

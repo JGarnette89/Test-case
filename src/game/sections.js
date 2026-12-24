@@ -20,7 +20,7 @@
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
 import { placesFor, windsFor, windAt, windSlope, tunnelsFor, fillSpots, fillTunnels, woodsIn, FILL } from "./places.js";
-import { KINDS, KIND_IDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, planOf, buildSide, nameSides } from "./sideroads.js";
+import { KINDS, PAIR_KINDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, planOf, buildSide, nameSides } from "./sideroads.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
 export const STRAIGHT = 7000, BEND_R = 600;   // a lap of 17.8 km, the old loop's 10.4
@@ -678,16 +678,19 @@ export const SIDES = Object.freeze({
   before: 600, beside: 320, after: 500,   // no other change this near before a fork, after it, and after a join
   end: 330,                 // from the last join to the bend
   lanes: [5, 7],            // the highway's, where a run starts
+  wide: 0.2,                // the chance of each single exit but one being the wide road
   change: 0.6, sections: [8, 22], tries: 1500, orders: 300,
 });
-function wantOf(key) { const r = rng((roadSeedOf(key) ^ 0x2545f491) >>> 0), n = Math.floor(r() * KIND_IDS.length); return { kinds: [...KIND_IDS.filter((_, i) => i !== n), KIND_IDS[n]], second: r() < 0.6 ? ["pair", "pair"] : r() < 0.5 ? ["pair", "single"] : ["single", "pair"] }; }   // the kind the first pair leaves out, each as likely
+function wantOf(key) { const r = rng((roadSeedOf(key) ^ 0x2545f491) >>> 0), n = Math.floor(r() * PAIR_KINDS.length); return { kinds: [...PAIR_KINDS.filter((_, i) => i !== n), PAIR_KINDS[n]], second: r() < 0.6 ? ["pair", "pair"] : r() < 0.5 ? ["pair", "single"] : ["single", "pair"] }; }   // the kind the first pair leaves out, each as likely
 /* The lap's points in the order a run meets them: it starts just past the first join of the first straight, meets that straight's other two, the second straight's three, and round the bend the one it started past (`r` 2: the first straight again, a lap on). */
 function draftSides(rand, seed, want) {   // `want`: what the seed asks for while it can be had: the first pair's kinds and the one left, and what the second straight's first two points are; else any
-  const bag = () => { const l = KIND_IDS.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; },   // shuffled by hand: a sort with a random comparison asks it a different number of times in different browsers, and a road's code gave another road in each
+  const bag = () => { const l = PAIR_KINDS.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; },   // shuffled by hand: a sort with a random comparison asks it a different number of times in different browsers, and a road's code gave another road in each
     first = want?.kinds ?? bag(), sides = [], points = [], spans = [...STRAIGHTS, STRAIGHTS[0].map((u) => u + LAP)];
   const second = want?.second ?? [rand() < 0.6 ? "pair" : "single", rand() < 0.6 ? "pair" : "single"];
   const head = Math.round(between(rand, ...SIDES.first)), headRun = Math.round(between(rand, ...SIDES.short)), startAt = head + headRun + OPEN_RUN;   // the point a run starts past
-  for (const [r, whats] of [[0, ["pair", "short"]], [1, [...second, "short"]], [2, ["head"]]]) {
+  /* THE WIDE ROAD (sideroads.js KINDS.wide) takes four of the highway's lanes, so it leaves alone: one of the lap's single exits always is one, and each other one now and then */
+  const plan = [[0, ["pair", "short"]], [1, [...second, "short"]], [2, ["head"]]], singles = plan.flatMap(([, w]) => w).filter((w) => w !== "pair").length, sure = Math.floor(rand() * singles); let single = -1;
+  for (const [r, whats] of plan) {
     const [a, b] = spans[r], end = b - SIDES.end;
     let f = r === 0 ? Math.round(startAt + between(rand, ...SIDES.start)) : r === 1 ? Math.round(a + between(rand, ...SIDES.first)) : a + head;
     for (let n = 0; n < whats.length; n++) {
@@ -704,7 +707,8 @@ function draftSides(rand, seed, want) {   // `want`: what the seed asks for whil
       } else {
         const j = whats[n] === "head" ? f + run : Math.round(f + run);
         if (j > end) return null;
-        sides.push({ ...drawSide(rand, kinds[0], f, j), exits: 1 });
+        single++;
+        sides.push({ ...drawSide(rand, single === sure || rand() < SIDES.wide ? "wide" : kinds[0], f, j), exits: 1 });
         points.push({ r, from: f, to: f, all: [at], joins: [at] });
       }
       f = Math.round(sides[at].join + between(rand, ...SIDES.between));

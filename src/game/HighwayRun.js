@@ -49,7 +49,7 @@ import { drawRasterHud, drawRasterButton, drawRasterPips, drawRasterCard } from 
 import { drawPixelText, pixelWidth } from "./nightraster/pixelfont.js";
 import { NR, RASTER } from "./nightraster/palette.js";
 import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
-import { skyAt } from "./conditions.js";
+import { skyAt, weatherOf } from "./conditions.js";
 import { poseOn, layoutNamed, uOf, offLoop, sideSigns, CLASSIC, LAP } from "./sections.js";
 import { boreAt } from "./places.js";
 import { CARD, cardRect, roadLooks, buryLines, payText, payOf } from "./sideroads.js";
@@ -239,7 +239,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
        of this same road it keeps the height it drove at */
     const gAt = gAt0 && hs.sections && offLoop(gAt0.x, gAt0.y, bestLay) <= GHOST_OFF ? poseOn(gAt0, bestLay, hs.lay ?? CLASSIC) : gAt0;
     const ghostA = gAt ? { id: "best-ghost", kind: "car", x: gAt.x, y: gAt.y, z: gAt.z, heading: gAt.heading, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(mineA?.length ? { length: mineA.length, width: mineA.width } : {}), runGhost: { alpha: ghostAlpha(Math.hypot(gAt.x - p.x, gAt.y - p.y)) } } : null;
-    const byId = new Map(world.actors.map((a) => [a.id, a])), tracks = endless && world.bare ? { poses: all, under: (q) => trackUnder(world, byId.get(q.id)) } : null;   // whose wheels leave marks in the snow, and how packed it is under them (three/snowtracks.js)
+    const byId = new Map(world.actors.map((a) => [a.id, a])), water = endless ? weatherOf(hs.wx ?? hs.cond?.weather ?? null).water : 0, tracks = endless && (world.bare || water > 0) ? { poses: all, under: (q) => trackUnder(world, byId.get(q.id), water) } : null;   // whose wheels leave marks in the snow, and how packed it is under them (three/snowtracks.js)
     const vs = lowOn ? { live: all, poly: null, ghosts: [], mem } : viewStep(mem, eyeAt(p, me), all, t, (id) => { const a = byId.get(id); return a && a.route != null ? { k: a.k ?? 0, route: a.route, s: a.s, v: a.v ?? 0 } : null; });
     mem = vs.mem;
     const shown = vs.live, shownC = withCues(shown, world, byId, cueDone), allC = withCues(all, world, byId, cueDone);   // slice 35: the horn's answer on the poses that have one (hornCue.js)

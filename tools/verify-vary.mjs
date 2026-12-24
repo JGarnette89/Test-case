@@ -46,7 +46,7 @@ const MAX_GRADE = 0.085;          // the classic lap's steepest is about 8.3% [M
 const STRAIGHT = 7000;            // m [restated: sections.js STRAIGHT]
 const LAP_CLIMB = 600, MEAN_CLIMB = 700;   // m climbed and fallen round a lap, at least on every lap and on average [Jay, 23 December: "much more elevation changes"; the classic lap's is 388 (M, this check's own sum), the varied laps' before the climbs 264 on average (M)]
 const NARROW = 3, WIDE = 6;       // [Jay, 16 December: "both wider and narrow sections"; restated]
-const SEASON_HAS = { winter: ["clear", "snow", "fog"], spring: ["clear", "rain", "fog"], summer: ["clear", "rain"], fall: ["clear", "rain", "fog"] };   // [restated: conditions.js ODDS]
+const SEASON_HAS = { winter: ["clear", "snow", "fog", "rain", "heavy"], spring: ["clear", "rain", "fog", "heavy"], summer: ["clear", "rain", "heavy"], fall: ["clear", "rain", "fog", "heavy"] };   // [restated: conditions.js ODDS]
 
 /* ---------------------------------------------------------------- 1. DIFFERENT ROADS */
 if (on(1)) {

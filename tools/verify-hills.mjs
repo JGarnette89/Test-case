@@ -59,7 +59,7 @@ const EARLY_M = 5000;           // m: what a run covers in its first three minut
 const EARLY_N = 3;              // hills a run meets in that stretch, at least [invented, for Jay: "a few minutes of play"]
 const LOW_UP = 3, LOW_BACK = 9; // the low camera [restated: lowcam.js LOW_CAM]
 const OBJECT = 1.0;             // m: the height of a stopped car that must show [restated: sections.js SIGHT_OBJECT]
-const WEATHERS = [null, "rain", "snow", "fog"];   // [restated: conditions.js]
+const WEATHERS = [null, "rain", "snow", "fog", "heavy"];   // [restated: conditions.js]
 const LAND_UNDER = 0.3;         // m the land must stay under the road surface, at least [instrument: rendered, at 8 cm the grass showed through the road in a dip 100 to 200 m ahead]
 const YARD_STEP = 0.08;         // m a yard may stand off the drawn land [instrument: at 15 cm its edge was outlined in dots; the land's triangles and the yard's 5 m squares part by a few cm]
 const PITCH_TOL = 0.004;
