@@ -207,7 +207,7 @@ export const multText = (mult) => `x${mult.toFixed(1)}`;
 export const newChainState = () => ({ chain: newChain(), score: 0, track: { lane: newLaneTrack(), pass: newPassTrack(), dodge: newDodgeTrack() }, pop: null, chainLog: [] });
 
 const live = (a) => !a.player && !a.shadow && !a.shadowOf && !a.parked && !a.offLane;
-const bodyOf = (world, a) => { const p = poseOf(world, a); return { id: a.id, x: p.x, y: p.y, rot: p.rot, length: p.length, width: p.width, v: a.v ?? 0, crashT: a.crash?.t ?? null, hot: !!a.hot }; };
+const bodyOf = (world, a) => { const p = poseOf(world, a); return { id: a.id, x: p.x, y: p.y, rot: p.rot, length: p.length, width: p.width, v: a.v ?? 0, crashT: a.crash?.t ?? null, hot: !!a.hot && !a.swim }; };   // one who swims with the player (swim.js) lets them by: a pass, not a reckless driver SMOKED
 
 /* ONE TICK of the chain, from the state the sim has just produced: `me` and `world` after the step, `inp` what was sent, `t0` the clock before it, `end` whether this tick ended the run (a tick of contact adds no link), `dm` the metres to score (the metres driven, or with pace, pace.js, those scaled). Reads
    and writes nothing but what it returns: { chain, score, track, pop, chainLog, moved } and, in a run made with `keep`, { follow }; `moved` is not state, enTick reads it and drops it. */

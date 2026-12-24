@@ -30,7 +30,7 @@ export function trafficSpeed(world, me) {
 
 /* `flatOut`: the pedal held down and no lane changed (a player who never lifts: the constructed contact); `bias`: a steady push on the wheel after BIAS_AT s (the constructed leaving of the road). */
 export const BIAS_AT = 8;
-export function swimmer({ flatOut = false, bias = 0, car = null, aimOfTop = 0.9, follow = true } = {}) {   // `car` (slice 25): the swimmer drives that car, aiming at `aimOfTop` of its top; `follow` false holds that speed whatever is ahead (the speed-held measurement: lane changes still by the sim's own gap test, contact ends the run)
+export function swimmer({ flatOut = false, bias = 0, car = null, aimOfTop = 0.9, follow = true, dir = null } = {}) {   // `car` (slice 25): the swimmer drives that car, aiming at `aimOfTop` of its top; `follow` false holds that speed whatever is ahead (the speed-held measurement: lane changes still by the sim's own gap test, contact ends the run)
   let plan = null, ei = 0;
   const closeCalls = [];   // { t, gap } of every lane change completed: the smaller headway, in s, to a car in the lane entered
   const policy = (es) => {
@@ -40,6 +40,7 @@ export function swimmer({ flatOut = false, bias = 0, car = null, aimOfTop = 0.9,
        "holds over the traffic" line read 9.1 km/h against 10.9 in today's car; with the Sedan's vmax omitted, 10.1 [M, same ten seeds, 4 December]. Section 11's runs (`car` passed) keep their own pacing. */
     let want = 0;
     if (flatOut) want = 0;
+    else if (dir) want = dir(es) ?? 0;   // a caller that knows which way it wants to go: -1, 0 or 1, as soon as the gap is there
     else if (lane.accel) want = -1;
     else {
       const own = adjacent(world, me, 0);

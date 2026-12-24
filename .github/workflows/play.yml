@@ -22,7 +22,8 @@ jobs:
   browser:
     name: Played in a browser
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # A branch that changes the drives plays main with them first: both together took 71 minutes on 24 December, with 13 drives.
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
         with:

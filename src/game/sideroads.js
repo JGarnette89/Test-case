@@ -40,11 +40,12 @@ export const DRIVERS = Object.freeze({
   bad: Object.freeze({ id: "bad", say: "bad drivers", skill: -0.8, pay: 0.5 }),
 });
 /* THE EXTRAS (Jay, 23 December, having driven the first build: "We should have a lot more exits, combining more variables to let players take control of their run ... Maybe a chance for rivals/street racers for example, or
-   bad weather"): some side roads have one more thing, for more pay. `snow`: it snows there, whatever the weather on the highway (endless.js roadSky). `racers`: a street racer comes for you there (race.js raceSoon).
+   bad weather"): some side roads have one more thing, for more pay. `snow`: it snows there, whatever the weather on the highway (endless.js roadSky). `racers`: that many street racers wait for you
+   there (race.js raceWait; up to three, raced together).
    `deep`: deep snow (sim/tracks.js DEEP; Jay, the same day, having driven the snow: "I think an extra deep snow road type is needed"), which pays more than snow and has words of its own in the names, so it is known before the exit. */
 export const EXTRAS = Object.freeze({
   snow: Object.freeze({ id: "snow", say: "lanes under snow", pay: 0.5 }),
-  racers: Object.freeze({ id: "racers", say: "street racer", pay: 0.5, not: Object.freeze(["ridge"]) }),
+  racers: Object.freeze({ id: "racers", say: "street racer", racers: 1, pay: 0.5, not: Object.freeze(["ridge"]) }),
   deep: Object.freeze({ id: "deep", say: "deep snow", pay: 1 }),
   /* `fast`: on the wide road, drivers in a hurry (Jay: "a high speed drivers modifier"): the traffic there wants TEMPO.pace times its speed and keeps TEMPO.gap of its room */
   fast: Object.freeze({ id: "fast", say: "fast drivers", pay: 0.5, only: Object.freeze(["wide"]) }),
