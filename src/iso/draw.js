@@ -1032,6 +1032,14 @@ export function drawFrame(ctx, canvas, scene, { audit = false, batchMarkings = t
       items.push({ layer: 1, key: carKey(at), tag: audit && { kind: "car", id: a.id ?? a.n, at }, paint: () => { paintShadow(ctx, view, at, deg, L, W); paintBox(ctx, view, body, a.crashed ? colour : C.bus, EDGE_VEHICLE); if (!flat) paintBox(ctx, view, glass, "#2a3340"); if (!a.crashed) paintLamps(ctx, view, a, at, deg, L, W, H, H, k, scene.t ?? 0, bmx); } });
       return;
     }
+    if (a.kind === "plow") {   // a snow plow (game/plow.js): an orange cab and box, the yellow blade across the front, wider than either
+      const L = a.length ?? 9.4, W = a.width ?? 3, H = a.height ?? 3.3, w = 2.45;
+      const boxes = [[{ l: L - 4.4, w, h: H * 0.75, back: 2 }, 0, colour], [{ l: 3.2, w: w - 0.1, h: H * 0.85, back: -(L / 2 - 2.7) }, 0, colour], [{ l: 0.5, w: W, h: 1.1, back: -(L / 2 - 0.4) }, 0, "#e2b51c"]];
+      const rad = (deg * Math.PI) / 180, bmx = a.body ? { ...a.body, drop: dropFor(at, deg, 0, a.body, boxes.map(([b]) => [b, 0])) } : null;
+      const parts = boxes.map(([b, z, col]) => [boxCorners(at, deg, 0, b, z, bmx), col, depthOf(at.x - Math.cos(rad) * b.back, at.y - Math.sin(rad) * b.back, at.z)]).sort((p, q) => p[2] - q[2]);
+      items.push({ layer: 1, key: carKey(at), tag: audit && { kind: "car", id: a.id ?? a.n, at }, paint: () => { paintShadow(ctx, view, at, deg, L, W); for (const [c, col] of parts) paintBox(ctx, view, c, col, EDGE_VEHICLE); if (!a.crashed) paintLamps(ctx, view, a, at, deg, L - 1, w, H, H * 0.8, k, scene.t ?? 0, bmx); } });
+      return;
+    }
     if (a.kind === "truck") {
       const L = a.length ?? 9, W = a.width ?? 2.55, H = a.height ?? 3.4;
       const cabL = 2.2, boxL = L - cabL - 0.2;

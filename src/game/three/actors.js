@@ -371,6 +371,39 @@ function buildVehicle(a) {
     paintParts.push(bp(GEO.box, paint, cabL, H * 0.8 - 0.4, W - 0.1, L / 2 - cabL / 2, 0.4 + (H * 0.8 - 0.4) / 2, 0));
     bp(GEO.box, GLASS, 0.1, H * 0.28, W - 0.35, L / 2 - 0.05, H * 0.55, 0);
     wheelsAt([L / 2 - 0.9, -L / 2 + 1.2, -L / 2 + 2.6]);
+  } else if (kind === "plow") {
+    /* THE SNOW PLOW (game/plow.js; Jay, 24 December: "Add plows") [invented, for Jay]: a tandem-axle dump truck in highway orange, narrower than its blade. The blade stands across the front, turned to throw to the right and leaning back,
+       with the snow it is rolling in front of it; the box behind is full of salt, over a spreader; and what a driver behind sees is its striped tailgate and the amber lamps on the box and the cab, flashing in turn (updateVehicle). */
+    const w = 2.45, front = L / 2 - 1.15, back = -L / 2, turned = (m, y, z = 0) => { m.rotation.set(0, y, z); return m; };
+    const both = (mat, sx, sy, sz, x, y, z, ry, rz) => { const m = part(GEO.box, mat, sx, sy, sz, x, y, z, false); body.add(turned(m, ry, rz)); root.add(turned(part(GEO.box, SHADOW_ONLY, sx, sy, sz, x, y, z, true), ry, rz)); };
+    const steel = matOf(0x7d848c, { metalness: 0.45, roughness: 0.5 }), blade = matOf(0xe2b51c, { metalness: 0.15, roughness: 0.55 }), salt = matOf(0xb9b3a6, { metalness: 0, roughness: 1 }), snow = matOf(0xf1f5f9, { metalness: 0, roughness: 0.95 }), white = matOf(0xf4f4f0, { metalness: 0 }), red = matOf(0xc8281e, { metalness: 0 });
+    bp(GEO.box, DARK, front - back - 0.3, 0.35, 1.1, (front + back) / 2, 0.75, 0);
+    /* the hood, the cab and its glass */
+    paintParts.push(bp(GEO.box, paint, 1.25, 1.05, 1.9, front - 0.65, 1.42, 0), bp(GEO.box, paint, 1.75, 1.85, w - 0.1, front - 2.1, 1.85, 0));
+    bp(GEO.box, DARK, 0.06, 0.7, 1.35, front - 0.01, 1.4, 0);
+    bp(GEO.box, GLASS, 0.08, 0.75, w - 0.4, front - 1.24, 2.3, 0);
+    bp(GEO.box, GLASS, 1.1, 0.65, w - 0.06, front - 2.0, 2.35, 0);
+    /* the box: steel ribs on painted sides, salt heaped over the top, the tailgate */
+    const b0 = back + 0.35, b1 = front - 3.1, bl = b1 - b0, bx = (b0 + b1) / 2;
+    paintParts.push(bp(GEO.box, paint, bl, 1.25, w, bx, 1.75, 0));
+    for (let i = 0; i <= 4; i++) bp(GEO.box, steel, 0.12, 1.3, w + 0.08, b0 + 0.1 + (i * (bl - 0.2)) / 4, 1.75, 0);
+    bp(GEO.box, steel, bl + 0.1, 0.12, w + 0.12, bx, 2.42, 0);
+    bp(GEO.box, salt, bl - 0.5, 0.3, w - 0.5, bx, 2.55, 0); bp(GEO.box, salt, bl - 1.6, 0.3, w - 1.2, bx, 2.8, 0);
+    for (let i = 0; i < 6; i++) bp(GEO.box, i % 2 ? white : red, 0.05, 0.34, w / 6, b0 - 0.04, 1.32, -w / 2 + (i + 0.5) * (w / 6));
+    bp(GEO.box, steel, 0.5, 0.3, 0.8, back + 0.25, 0.62, 0);
+    bp(GEO.box, DARK, 0.06, 0.5, 0.6, b0 + 0.3, 0.55, -w / 2 + 0.35); bp(GEO.box, DARK, 0.06, 0.5, 0.6, b0 + 0.3, 0.55, w / 2 - 0.35);
+    /* the blade, its edge and its arms; its left end leads, so the snow goes off to the right */
+    const ang = -0.42, wide = (W - 0.1) / Math.cos(ang), x0 = L / 2 - 0.72;
+    both(DARK, 1.0, 0.18, 0.9, x0 - 0.55, 0.55, 0, 0, 0);
+    both(blade, 0.1, 0.55, wide, x0, 0.4, 0, ang, -0.12); both(blade, 0.1, 0.5, wide, x0 + 0.03, 0.88, 0, ang, 0.2); both(DARK, 0.14, 0.14, wide, x0 + 0.02, 0.12, 0, ang, 0);
+    for (let i = 0; i < 6; i++) { const f = (i + 0.5) / 6, z = (f - 0.5) * (W - 0.2), r = 0.34 + 0.55 * f; both(snow, r, r * 0.75, 0.62, x0 + 0.3 + Math.tan(ang) * z * 1.0, 0.1 + r * 0.32, z, ang + i * 0.4, 0.5 * i); }
+    /* the wheels, inside the body's own width */
+    for (const x of [front - 0.75, b0 + 0.85, b0 + 2.1]) for (const s of [-1, 1]) root.add(part(GEO.wheel, TIRE, 1.45, 1.45, 1.4, x, 0.49, (s * (w - 0.3)) / 2));
+    /* the beacons: one each side on the cab's roof and on the box's back corners */
+    for (const s of [-1, 1]) for (const [x, y] of [[front - 2.3, 2.86], [b0 + 0.05, 2.62]]) {
+      const b = part(GEO.box, AMBER_OFF, 0.24, 0.2, 0.34, x, y, s * (w / 2 - 0.25), false); b.userData.side = s; body.add(b); lamps.blink.push(b);
+      const g = glowAt(sprites().blink, LAMP.blink, x + (x > 0 ? 0 : -0.15), y, s * (w / 2 - 0.25)); g.userData.side = s; body.add(g); lamps.blinkGlow.push(g);
+    }
   } else if (kind === "bus") {
     bp(GEO.box, matOf(new THREE.Color(a.colour && a.crashed ? a.colour : "#e8b32a").getHex(), { metalness: 0.05 }), L, H - 0.35, W, 0, 0.35 + (H - 0.35) / 2, 0);
     bp(GEO.box, GLASS, L - 0.6, 0.9, W + 0.04, 0, H - 0.75, 0);
@@ -406,14 +439,15 @@ function buildVehicle(a) {
   const ly = kind === "car" ? 0.62 : 1.0;
   /* a Blender car's lamps are its own; the glows and indicators go where it says they are */
   const lyH = carTpl?.userData.head?.[1] ?? ly, lyT = carTpl?.userData.tail?.[1] ?? ly;
+  const xH = kind === "plow" ? L / 2 - 1.13 : L / 2, xT = kind === "plow" ? -L / 2 + 0.3 : -L / 2, yB = kind === "plow" ? 1.8 : null;   // a plow's stand on its hood, over the blade, and on its box
   const zH = carTpl?.userData.head?.[2] ?? (W - 0.7) / 2, zT = carTpl?.userData.tail?.[2] ?? (W - 0.7) / 2;
   for (const s of [-1, 1]) {
-    if (kind !== "trailer" && !carTpl) body.add(part(GEO.box, HEAD, 0.08, 0.16, 0.34, L / 2 - 0.02, ly, (s * (W - 0.7)) / 2, false));   // a trailer has no head lamps (slice 34)
-    if (!carTpl) { const tail = part(GEO.box, TAIL_OFF, 0.08, 0.16, 0.38, -L / 2 + 0.02, ly, (s * (W - 0.7)) / 2, false); body.add(tail); lamps.tail.push(tail); }
-    const hg = glowAt(sprites().head, LAMP.head, L / 2 + 0.08, lyH, s * zH), tg = glowAt(sprites().tailRun, LAMP.tailRun, -L / 2 - 0.08, lyT, s * zT);
+    if (kind !== "trailer" && !carTpl) body.add(part(GEO.box, HEAD, 0.08, 0.16, 0.34, xH - 0.02, yB ?? ly, (s * (yB ? 1.5 : W - 0.7)) / 2, false));   // a trailer has no head lamps (slice 34)
+    if (!carTpl) { const tail = part(GEO.box, TAIL_OFF, 0.08, 0.16, 0.38, xT + 0.02, ly, (s * (W - 0.7)) / 2, false); body.add(tail); lamps.tail.push(tail); }
+    const hg = glowAt(sprites().head, LAMP.head, xH + 0.08, yB ?? lyH, s * (yB ? 0.75 : zH)), tg = glowAt(sprites().tailRun, LAMP.tailRun, xT - 0.08, lyT, s * zT);
     if (kind !== "trailer") { body.add(hg); lamps.headGlow.push(hg); }
     body.add(tg); lamps.tailGlow.push(tg);
-    for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) {
+    if (kind !== "plow") for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) {   // a plow's are its beacons
       const by = (x > 0 ? lyH : lyT) - 0.02;
       /* a Blender car has its own amber lamps in its corners, so its blinker box sits inside the body, out of sight (at the bounding box's corner it stood out of the
          rounded corners as a dark block); the glow still shows the blink. The boxes have none of their own, so theirs stays on the corner, flush with the end. */
@@ -563,7 +597,7 @@ function poseOfVehicle(e, a, t, A) {
   for (const g of L.tailGlow) { g.visible = lit; g.material = tg; g.scale.set(ts, ts, 1); }
   for (const g of L.headGlow) g.visible = lit;
   if (L.pool) L.pool.visible = lit && braking;
-  const x = (t + ((a.n ?? 0) % 7) * 0.09) * 3, on = !!a.blinker && Math.floor(x) % 2 === 0, side = a.blinker === "right" ? 1 : -1;
+  const x = (t + ((a.n ?? 0) % 7) * 0.09) * 3, plow = e.kind === "plow", on = plow || (!!a.blinker && Math.floor(x) % 2 === 0), side = (plow ? Math.floor(x) % 2 === 0 : a.blinker === "right") ? 1 : -1;   // a plow's beacons flash left and right in turn, all the time
   for (const b of L.blink) b.material = on && b.userData.side === side ? AMBER_ON : AMBER_OFF;
   const pulse = LAMP.blink * (1 - LAMP.pulse + 2 * LAMP.pulse * Math.sin(Math.PI * (x - Math.floor(x))));
   for (const g of L.blinkGlow) { const lit1 = on && g.userData.side === side; g.visible = lit1; if (lit1) g.scale.set(pulse, pulse, 1); }

@@ -108,7 +108,7 @@ export function trackStep(was, now, placeOf, middleOf) {
       if (a.plow) {
         for (let c = 0; c < n; c++) if (Math.abs((c + 0.5) * TRACKS.CELL - x1) < TRACKS.BLADE / 2) { row[2 * c] = 2; row[2 * c + 1] = t; }
         const s = strips?.[at.road];
-        if (!s || u > s.to) strips = { ...strips, [at.road]: { x: x1, from: s?.from ?? u, to: u } };
+        if (!s || u > s.to) strips = { ...strips, [at.road]: { ...(s ?? { x: x1, from: u, n: 1 }), to: u } };
         continue;
       }
       for (const w of [x1 - g, x1 + g]) for (let c = Math.max(0, Math.floor((w - TRACKS.EDGE) / TRACKS.CELL)); c <= Math.min(n - 1, Math.floor((w + TRACKS.EDGE) / TRACKS.CELL)); c++) {
@@ -121,8 +121,8 @@ export function trackStep(was, now, placeOf, middleOf) {
   }
   return tracks === now.tracks ? now : { ...now, tracks, ...(strips ? { strips } : {}) };
 }
-/* A STRIP SCRAPED BEFORE ANYBODY LOOKED: road `at` ({ road, across, end }), `x` m from its left edge, from `from` to `to` m along it, at `when(u)`: the plow was there then. */
-export function scrape(world, at, x, from, to, when) {
+/* A STRIP SCRAPED BEFORE ANYBODY LOOKED: road `at` ({ road, across, end }), `x` m from its left edge, from `from` to `to` m along it, at `when(u)`: the plow was there then. `again`: a new strip, in place of any it scraped there before; `n` counts them. */
+export function scrape(world, at, x, from, to, when, again = false) {
   const n = Math.ceil((at.across * LANE) / TRACKS.CELL), road = [...(world.tracks?.[at.road] ?? [])], own = new Set(), was = world.strips?.[at.road];
   for (let r = Math.max(0, Math.floor(from / TRACKS.ROW)); r <= Math.floor(to / TRACKS.ROW); r++) {
     const u = (r + 0.5) * TRACKS.ROW, k = Math.floor(r / LUMP), j = r % LUMP;
@@ -131,8 +131,11 @@ export function scrape(world, at, x, from, to, when) {
     for (let c = 0; c < n; c++) if (Math.abs((c + 0.5) * TRACKS.CELL - x) < TRACKS.BLADE / 2) { row[2 * c] = 2; row[2 * c + 1] = when(u); }
     road[k][j] = row;
   }
-  return { ...world, tracks: { ...world.tracks, [at.road]: road }, strips: { ...world.strips, [at.road]: { x, from: Math.min(from, was?.from ?? from), to: Math.max(to, was?.to ?? to) } } };
+  const on = !again && was && was.x === x && from <= was.to + 2 * TRACKS.ROW;   // on from where it had got to
+  return { ...world, tracks: { ...world.tracks, [at.road]: road }, strips: { ...world.strips, [at.road]: on ? { ...was, to: Math.max(to, was.to) } : { x, from, to, n: (was?.n ?? 0) + 1 } } };
 }
+/* When `x`, `u` on a road was last scraped or packed, s, or null. */
+export const laidAt = (world, road, u, x) => { const row = rowAt(world.tracks?.[road], Math.floor(u / TRACKS.ROW)), c = Math.floor(x / TRACKS.CELL); return row && 2 * c + 1 < row.length ? row[2 * c + 1] : null; };
 /* The middle of the scraped strip beside a driver at `here`, `u` along the road, or null: none there, too far across, or snowed in again. */
 export function stripFor(world, at, u, here) {
   const s = world.strips?.[at.road];
