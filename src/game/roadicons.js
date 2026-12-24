@@ -19,7 +19,7 @@ import { pauseRect } from "./pause.js";
 import { SLIDER_W } from "../iso/controls.js";
 import { NR } from "./nightraster/palette.js";
 
-export const ICON = Object.freeze({ size: 24, gap: 4, y: 113, edge: 12, pause: 12, new: 1.5 });   // px: a chip, between two, the row's top upright, from the throttle's column, from PAUSE sideways; s a new one is ringed for
+export const ICON = Object.freeze({ size: 24, gap: 4, y: 113, edge: 24, pause: 12, new: 1.5 });   // px: a chip, between two, the row's top upright, from the throttle's column (whose "hold" and "follow" reach 20 px out of it), from PAUSE sideways; s a new one is ringed for
 /* The colours by what it does to you: `some` and `lot` take grip, `help` gives some back, `bad` is yours to change. */
 const INK = Object.freeze({ some: "#ffffff", lot: "#f2b84b", help: "#8fd694", bad: "#ff6b5e" }), RASTER_INK = Object.freeze({ some: NR.hud.ink, lot: NR.hud.amber, help: NR.hud.green, bad: "#ff6b5e" });
 export const ICONS = Object.freeze({
