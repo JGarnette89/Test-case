@@ -881,12 +881,12 @@ export function DriveCompare({ onDrive }) {
   );
 }
 
-/* THE COMPARISON OF THE TIRES (tires.js, ?compare=tires): the same car and roads on each set, dry to begin with, their first exits the two snows or the two rains. For testing only. */
+/* THE COMPARISON OF THE TIRES (tires.js, ?compare=tires): the same car and roads on each set, dry to begin with, their first exits the two snows, one with a plow, or the two rains. For testing only. */
 export const TIRE_ROADS = [["Snow", roadOf({ seed: 107, time: "day", season: "winter", weather: "clear" })], ["Rain", roadOf({ seed: 89, time: "day", season: "summer", weather: "clear" })]];   // tools/verify-tires.mjs holds them to it
 export function TireCompare({ car, onDrive }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={S.sub}>Compare the tires on your {CARS[car].name}. Both roads start dry. The first exits are snow and deep snow on one, rain and heavy rain on the other.</div>
+      <div style={S.sub}>Compare the tires on your {CARS[car].name}. Both roads start dry. The first exits are snow with a plow (left) and deep snow (right) on one, rain and heavy rain on the other.</div>
       {TIRE_IDS.map((t) => (
         <div key={t} data-compare={t} style={{ display: "flex", alignItems: "center", gap: 6, textAlign: "left" }}>
           <span style={{ flex: 1, fontSize: 15, fontWeight: 700, color: TEXT }}>{TIRES[t].name}</span>
