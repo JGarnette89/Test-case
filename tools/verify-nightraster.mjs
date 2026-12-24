@@ -142,6 +142,11 @@ console.log("6c. the edges round cars");
   const zRow = (r) => 1 / (0.002 + 0.0005 * r);   // a flat road: 1/z linear in screen rows
   const flat = [1, 2, 3, 40, 80].every((r) => !edgeOf(D(zRow(r)), D(zRow(r)), D(zRow(r - 1)), D(zRow(r + 1)), D(zRow(r))));
   check(flat, "a flat road is never an edge, near or far");
+  /* THE DEPTH AS A PHONE HANDS IT OVER (Jay, 24 December: "lots of black horizontal lines", in the watch after a crash on snow): through a sampler that doesn't ask for `highp`, a half float, steps of 1/2048 near 1. The same level ground from the
+     watch's height, 12 m up, was then an edge every few rows [M: his picture has one every 3.9]; whole, never. */
+  const half = (d) => Math.floor(d * 2048) / 2048, tall = (r) => D((12 * 445) / 1.4 / r), lines = (f) => { const out = []; for (let r = 12; r < 90; r++) if (edgeOf(f(tall(r)), f(tall(r)), f(tall(r - 1)), f(tall(r + 1)), f(tall(r)))) out.push(r); return out; }, coarse = lines(half);
+  console.log(`     case arose: level ground from 12 m up, read coarsely: ${coarse.length} lines, one every ${((coarse.at(-1) - coarse[0]) / (coarse.length - 1)).toFixed(1)} rows; read whole: ${lines((d) => d).length}`);
+  check(coarse.length > 5 && !lines((d) => d).length && /uniform highp sampler2D tDepth;/.test(readFileSync(new URL("../src/game/nightraster/post.js", import.meta.url), "utf8")), "level ground has no line across it, and the pass asks for the depth whole");
   check(edgeOf(D(110), D(100), D(100), D(100), D(100)), "a car at 100 m beside the next car of a bunch at 110 m is an edge (10%)");
   check(edgeOf(D(200), D(100), D(100), D(100), D(100)), "a car's roof against the road far behind it is an edge");
   check(!edgeOf(D(102), D(100), D(100), D(100), D(100)), "a 2% step (a kerb, a crease) is not");

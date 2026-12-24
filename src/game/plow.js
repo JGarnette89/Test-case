@@ -26,6 +26,7 @@ export const PLOW = Object.freeze({
   KMH: 50, AWAY: 85,          // [invented, for Jay]
   LAY: 900, HEAD: 470,        // m [invented: the first over the farthest sight, the second between that and the traffic's window (endless.js WINDOW_AHEAD)]
   WINDOW: 490, WAIT: 1.5,     // m ahead of the player it is put at most, inside the traffic's window; s it waits for a gap in its lane there [invented]
+  REACH: 3.5,                 // m from its middle to its blade (three/actors.js): the snow is gone from there back (Jay, 24 December: "can it remove the snow closer to the front")
   /* Who drives it: sees everything, sure, and by the book. */
   RATINGS: Object.freeze({ observation: 1, confidence: 0.6, steering: 1, braking: 1, knowledge: 1, compliance: 1 }),
 });
@@ -80,7 +81,7 @@ export function plowTick(st, world, near, sight, cfg = PLOW) {
     if (!a && st.since == null) st = { ...st, since: world.t };
     if (a) {
       const at = placeOn(world, a), x = middleOf(a, at);
-      world = scrape({ ...world, spawned: (world.spawned ?? 0) + 1, actors: [...world.actors, a] }, at, x, cfg.HEAD, at.u, () => world.t);
+      world = scrape({ ...world, spawned: (world.spawned ?? 0) + 1, actors: [...world.actors, a] }, at, x, cfg.HEAD, at.u + cfg.REACH, () => world.t);
       st = { side: st.side, laid: true, id: a.id };
     }
   }
@@ -92,7 +93,7 @@ function put(world, cfg) {
   return { ...world, actors: world.actors.map((a) => {
     if (!a.plow || a.crash) return a;
     const v = (placeOn(world, a) ? cfg.KMH / (world.weather?.pace ?? 1) : cfg.AWAY) / 3.6;   // its own pace, whatever the snow makes of everybody else's
-    return a.plow.v === v ? a : { ...a, plow: { v }, v0: v };
+    return a.plow.v === v ? a : { ...a, plow: { ...a.plow, v }, v0: v };
   }) };
 }
 function plowAt(world, w, from, to, cfg) {
@@ -102,7 +103,7 @@ function plowAt(world, w, from, to, cfg) {
     if (s == null || s < w.p.clearAt + 5 || s > w.p.length - 5) continue;
     const a = { ...carFor(world, world.spawned ?? 0, w.k, w.route, null, "truck"), s, v, placed: world.t }, who = driver(driverRoad(world, a), world.seed, a.n, cfg.RATINGS, null, "truck", 0);
     for (const k of PERSONAL) a[k] = who[k];
-    const plow = { ...a, kind: "plow", v0: v, plow: { v }, plan: [], want: null, weave: 0, colour: PLOW_PAINT };
+    const plow = { ...a, kind: "plow", v0: v, plow: { v, reach: cfg.REACH }, plan: [], want: null, weave: 0, colour: PLOW_PAINT };
     if (admissible(world, plow, { poseOf, all: false }).ok) return plow;
   }
   return null;

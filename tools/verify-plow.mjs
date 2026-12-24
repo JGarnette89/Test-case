@@ -18,7 +18,7 @@ import { TRACKS, holdOf, packedUnder, packedAt, scrape, scrapedOf } from "../src
 import { placeOn, middleOf } from "../src/sim/bare.js";
 import { lateralOf } from "../src/sim/lanechange.js";
 import { VEHICLES } from "../src/sim/traffic.js";
-import { DT } from "../src/sim/crossing.js";
+import { DT, poseOf } from "../src/sim/crossing.js";
 import { deficitOf } from "../src/core/driver.js";
 import { LANE } from "../src/map/format.js";
 import { relOf } from "../src/game/hothead.js";
@@ -113,12 +113,16 @@ if (on(4)) {
 
 if (on(5)) {
   console.log("5. drawn");
-  const [{ es: es0, i, go }] = [...drives(roads(1, (s) => s.kind === "ridge" && s.drivers === "good"))], scene = new THREE.Scene(), strip = newPlowStrip(scene); let es = es0, most = 0;
-  for (let n = 0; n < 45 / DT && !es.end; n++) { es = go(es); strip.update(es.world, es.world.t); if (n > 60 / DT) break; most = Math.max(most, strip.spent.pieces); }
+  const [{ es: es0, i, go }] = [...drives(roads(1, (s) => s.kind === "ridge" && s.drivers === "good"))], scene = new THREE.Scene(), strip = newPlowStrip(scene); let es = es0, most = 0; const tips = [];
+  for (let n = 0; n < 45 / DT && !es.end; n++) { es = go(es); const pw = es.world.actors.find((a) => a.plow), q0 = pw && placeOn(es.world, pw) ? poseOf(es.world, pw) : null, lag = 0.4 * ((n % 3) / 2), h0 = q0 ? ((q0.rot ?? q0.heading ?? 0) * Math.PI) / 180 : 0, pose = q0 && { id: pw.id, x: q0.x - lag * Math.cos(h0), y: q0.y - lag * Math.sin(h0) };
+    strip.update(es.world, es.world.t, pose ? [pose] : []);
+    if (pose && strip.spent.tip) { const A5 = strip.mesh.geometry.attributes.position.array, k = strip.laid % 1024, v = A5.length / 3 / 1024, R5 = v / 2, m = [0, 1].map((j) => (A5[(k * v + R5 + 1) * 3 + (j ? 2 : 0)] + A5[(k * v + R5 + 2) * 3 + (j ? 2 : 0)]) / 2), ahead = (m[0] - pose.x) * Math.cos(h0) + (m[1] - pose.y) * Math.sin(h0); tips.push(ahead); } if (n > 60 / DT) break; most = Math.max(most, strip.spent.pieces); }
   const [road, s] = Object.entries(es.world.strips)[0], P = strip.mesh.geometry.attributes.position.array, V = P.length / 3 / 1024, R = V / 2, q = (k, j) => new THREE.Vector3(...P.subarray((k * V + j) * 3, (k * V + j) * 3 + 3));
   let gap = 0, off = 0, wide = [Infinity, 0]; for (let k = 0; k < strip.laid; k++) { if (k) for (let j = 0; j < R; j++) gap = Math.max(gap, q(k - 1, R + j).distanceTo(q(k, j))); wide = [Math.min(wide[0], q(k, 1).distanceTo(q(k, 2))), Math.max(wide[1], q(k, 1).distanceTo(q(k, 2)))]; const m = q(k, 1).add(q(k, 2)).multiplyScalar(0.5), at = stripAt(es.world.course, road, s.from + k * 4); off = Math.max(off, Math.hypot(m.x - at.x, m.z - at.y)); }
   console.log(`     case arose: a strip from ${s.from} to ${s.to} m drawn in ${strip.laid} pieces, ${most} at most in a frame; ${wide.map((x) => x.toFixed(2)).join(" to ")} m of road across`);
-  check(strip.laid > 100 && Math.abs(strip.laid * 4 - (s.to - s.from)) < 8 && gap < 1e-3 && off < 0.25, `it lies where the sim has it, with no gap (${gap.toFixed(3)} m, ${off.toFixed(2)} m off its middle)`);
+  console.log(`     case arose: it ends ${Math.min(...tips).toFixed(2)} to ${Math.max(...tips).toFixed(2)} m ahead of the plow's middle in ${tips.length} frames; its blade is ${PLOW.REACH} m ahead, its tail ${VEHICLES.plow.length / 2} m behind`);
+  check(tips.length > 200 && Math.min(...tips) > PLOW.REACH - 0.15 && Math.max(...tips) < PLOW.REACH + 0.15, "the snow is gone from the blade back, in every frame, and not ahead of it");
+  check(strip.laid > 100 && Math.abs(strip.laid * 4 - (s.to - s.from)) < 12 && gap < 1e-3 && off < 0.25, `it lies where the sim has it, with no gap (${gap.toFixed(3)} m, ${off.toFixed(2)} m off its middle)`);
   check(wide[0] > TRACKS.BLADE - 0.7 && wide[1] < TRACKS.BLADE + 0.4, "and it is as wide as the blade");
   const K = VEHICLES.plow, A = newActors(new THREE.Scene()), pose = { id: 1, n: 0, ups: null, kind: "plow", x: 0, y: 0, z: 0, heading: 0, length: K.length, width: K.width, height: K.height }, lit = new Set(); let box = null;
   for (let t = 0; t < 2; t += 0.1) { updateActors(A, [pose], t); const e = A.byId.get(1); e.root.updateMatrixWorld(true); if (!box) { box = new THREE.Box3(); e.body.traverse((o) => { if (o.isMesh) box.expandByObject(o); }); } lit.add(e.lamps.blinkGlow.filter((g) => g.visible).map((g) => g.userData.side).join()); }

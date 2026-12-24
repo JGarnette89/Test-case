@@ -92,7 +92,7 @@ export function trackStep(was, now, placeOf, middleOf) {
     if (!before.size) for (const b of was.actors) before.set(b.id, b);
     const b = before.get(a.id), at0 = b && placeOf(was, b);
     if (at0?.road !== at.road) continue;
-    const r0 = Math.floor(at0.u / TRACKS.ROW), r1 = Math.floor(at.u / TRACKS.ROW);
+    const lead = a.plow?.reach ?? 0, r0 = Math.floor((at0.u + lead) / TRACKS.ROW), r1 = Math.floor((at.u + lead) / TRACKS.ROW);   // a plow clears at its blade, `reach` m ahead of its middle, and not under its wheels
     if (r1 <= r0 || r1 - r0 > 4) continue;
     const x1 = middleOf(now, a, at), g = gaugeOf(a), n = Math.ceil((at.across * LANE) / TRACKS.CELL);
     for (let r = r0 + 1; r <= r1; r++) {

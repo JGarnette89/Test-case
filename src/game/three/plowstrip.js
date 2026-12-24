@@ -1,5 +1,6 @@
 /* =====================================================================
    THE STRIP BEHIND A SNOW PLOW, DRAWN (Jay, 24 December 2026: "Add plows"; game/plow.js). The road itself, dark and wet, BLADE m wide down the plow's lane, with ragged edges where the snow has crumbled back and a low bank thrown up along its right.
+   It starts at the plow's blade (Jay, 24 December, having driven it: "the snow disappears right at the back of the plow though which is very visible"): its last piece is laid afresh every frame, up to the blade of the plow as drawn.
    It is read from the sim's own strip (sim/tracks.js `world.strips`, laidAt), so it is where the grip is, and it goes back to snow as the sim fills it (PLOW_FILL).
 
    ONE STRIP OF PIECES, ONE SIZE, as the tracks are (snowtracks.js): PIECES pieces of STEP m, laid as the plow drives, the oldest used again; one draw a frame, and only what was laid since the last frame is sent. It lies over the tracks, for
@@ -8,13 +9,17 @@
 import * as THREE from "three";
 import { TRACKS, SNOW_ROAD, DEEP_ROAD, SCRAPED, laidAt } from "../../sim/tracks.js";
 import { stripAt } from "../plow.js";
+import { placeOn } from "../../sim/bare.js";
 
 export const PIECES = 1024, STEP = 4;   // about three roads of it; m
+const BACK = 2;   // m the pieces that stay end short of the blade in the sim, which can be a tick ahead of the picture [instrument]
 const UP = 0.06, H = TRACKS.BLADE / 2;   // m above the road: over the tracks (snowtracks.js UP)
 /* Across it, m from its middle: how high, m, how much of it is road (1) or snow (0), and the way it faces. */
 const ROW = [[-H - 0.12, 0, 0, 0], [-H + 0.12, 0, 1, 0], [H - 0.12, 0, 1, 0], [H + 0.02, 0.02, 0, -0.5], [H + 0.28, 0.3, 0, 0], [H + 0.75, 0, 0, 0.6]].map(([x, up, road, tilt]) => ({ x, up, road, tilt }));
 const V = ROW.length * 2, QUADS = ROW.length - 1;
 const rag = (u, k) => 0.09 * Math.sin(u * 0.83 + k * 2.1) + 0.06 * Math.sin(u * 2.17 + k);
+
+const rowOf = (p, u, t) => { const h = ((p.rot ?? 0) * Math.PI) / 180; return { x: p.x, y: p.y, z: p.z ?? 0, cs: Math.cos(h), sn: Math.sin(h), u, t }; };
 
 export function newPlowStrip(scene) {
   const pos = new Float32Array(PIECES * V * 3), col = new Float32Array(PIECES * V * 3), nor = new Float32Array(PIECES * V * 3), born = new Float32Array(PIECES * V), idx = new Uint16Array(PIECES * QUADS * 6);
@@ -34,7 +39,7 @@ export function newPlowStrip(scene) {
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -0.5;   // after the tracks, before the lamps' glows and beams
   mesh.userData.kind = "plow-strip";
   scene.add(mesh);   // there from the start with nothing in it, so its shader is ready before the first plow
-  const at = new Map(), spent = { pieces: 0 };   // each road's strip as drawn: { n, u, from: the last row }
+  const at = new Map(), spent = { pieces: 0, tip: 0 };   // each road's strip as drawn: { n, u, from: the last row }
   let next = 0, laid = 0;
 
   const put = (a, b) => {
@@ -51,32 +56,38 @@ export function newPlowStrip(scene) {
   return {
     mesh, spent,
     get laid() { return laid; },
-    /* One frame: `world` the sim's, or null off the snow. */
-    update(world, t) {
+    /* One frame: `world` the sim's, or null off the snow; `poses`, every vehicle as drawn. */
+    update(world, t, poses = []) {
       now.value = t;
-      const from = next; let n = 0;
+      const from = next, plow = world?.actors.find((a) => a.plow && !a.crash), on = plow && placeOn(world, plow), pose = on && poses.find((q) => q.id === plow.id); let n = 0, tip = 0;
       for (const [id, s] of Object.entries(world?.strips ?? {})) {
         let d = at.get(id);
         if (!d || d.n !== s.n) at.set(id, (d = { n: s.n, u: s.from, row: null }));
-        if (d.row && s.to - d.u < STEP) continue;
+        const work = pose && on.road === id, end = work ? s.to - BACK : s.to;
         snow.setHex(world.deep?.includes(id) ? DEEP_ROAD : SNOW_ROAD);
-        for (; d.u <= s.to && n < PIECES; d.u += STEP) {
+        for (; d.u <= end && n < PIECES - 1; d.u += STEP) {
           const p = stripAt(world.course, id, d.u);
           if (!p) continue;
-          const h = ((p.rot ?? 0) * Math.PI) / 180, row = { x: p.x, y: p.y, z: p.z ?? 0, cs: Math.cos(h), sn: Math.sin(h), u: d.u, t: laidAt(world, id, d.u, s.x) || t };
+          const row = rowOf(p, d.u, laidAt(world, id, d.u, s.x) || t);
           if (d.row) { put(d.row, row); n++; }
           d.row = row;
         }
+        /* the last few metres, up to the blade where the plow is drawn: written over the next piece's place, which is not used up */
+        const mid = work && d.row ? stripAt(world.course, id, on.u) : null;
+        if (mid) {
+          const h = ((mid.rot ?? 0) * Math.PI) / 180, u = on.u + plow.plow.reach + (pose.x - mid.x) * Math.cos(h) + (pose.y - mid.y) * Math.sin(h), p = u > d.row.u + 0.05 ? stripAt(world.course, id, u) : null;
+          if (p) { const was = [next, laid]; put(d.row, rowOf(p, u, t)); [next, laid] = was; tip = 1; }
+        }
       }
-      spent.pieces = n;
-      if (!n) return;
+      if (!n && !tip) { if (spent.tip) geo.setDrawRange(0, laid * QUADS * 6); spent.pieces = spent.tip = 0; return; }
+      spent.pieces = n; spent.tip = tip; const all = n + tip;
       for (const a of Object.values(A)) {
         const size = a.itemSize * V;
         a.clearUpdateRanges();
-        if (from + n <= PIECES) a.addUpdateRange(from * size, n * size); else { a.addUpdateRange(from * size, (PIECES - from) * size); a.addUpdateRange(0, (from + n - PIECES) * size); }
+        if (from + all <= PIECES) a.addUpdateRange(from * size, all * size); else { a.addUpdateRange(from * size, (PIECES - from) * size); a.addUpdateRange(0, (from + all - PIECES) * size); }
         a.needsUpdate = true;
       }
-      geo.setDrawRange(0, laid * QUADS * 6);
+      geo.setDrawRange(0, Math.min(PIECES, laid + tip) * QUADS * 6);
     },
     dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
   };
