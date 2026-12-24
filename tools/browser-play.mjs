@@ -31,6 +31,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { roadOf } from "../src/game/seedrace.js";
 import { pauseMenuRects } from "../src/game/pause.js";
+import { PARTS_KEY } from "../src/game/parts.js";
+import { DEFAULT_CAR } from "../src/game/cars.js";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : argv[i + 1]; };
@@ -45,12 +47,14 @@ const UPRIGHT = { width: 412, height: 915 }, SIDEWAYS = { width: 915, height: 41
 
 /* THE DRIVES. Each look has its own shaders and its own light, so each is driven; `keys` are the player's stored choices (Game.jsx's storage keys). */
 const NIGHT = { "yourturn.raster": true, "yourturn.dashcam": false }, SMOOTH = { "yourturn.raster": false, "yourturn.dashcam": false }, DASH = { "yourturn.raster": false, "yourturn.dashcam": true };
+/* on summer tires, so the road's icons (game/roadicons.js) show the wrong tires too */
+const SUMMERS = { [PARTS_KEY]: { owned: [{ uid: 1, part: "summer-tires" }], fitted: { [DEFAULT_CAR]: { tires: 1 } }, next: 2 } };
 const keysOf = (t) => t.split(" ").map((w) => { const [, at, k, n] = /^(\d+)([ULR])(\d+)$/.exec(w); return [+at, { U: "ArrowUp", L: "ArrowLeft", R: "ArrowRight" }[k], +n]; });
 const DRIVES = [
   { name: "night-raster-upright", size: UPRIGHT, keys: NIGHT, road: { seed: 7, time: "night", season: "summer", weather: "clear" }, menus: true },
   { name: "night-raster-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 21, time: "dusk", season: "fall", weather: "rain" } },
   { name: "smooth-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
-  { name: "smooth-sideways", size: SIDEWAYS, keys: SMOOTH, road: { seed: 33, time: "day", season: "winter", weather: "snow" } },
+  { name: "smooth-sideways", size: SIDEWAYS, keys: { ...SMOOTH, ...SUMMERS }, road: { seed: 33, time: "day", season: "winter", weather: "snow" } },
   { name: "dashcam-sideways", size: SIDEWAYS, keys: DASH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
   /* AN EXIT TAKEN (game/sideroads.js), so a side road is seen too, `press`, the keys as frame, arrow (U, L, R) and frames held, from driving the same seed in Node with a hand that keeps the lane (a key turns the wheel, both arrows together let it come back); and
      `see`, the pictures' frames. Where the road the seed draws or the traffic on it changes, the car may end up elsewhere: it is still a drive, and the pictures say so. */
@@ -66,7 +70,8 @@ const DRIVES = [
     press: keysOf("15U9 66R2 84L1 102L1 144R1 150L1 186R1 192L1 228R1 240L1 252R2 258L1 282L1 318L1 324R1 330L1 336R1 342L1 348R1 354L1 360R1 372L1 378R1 396L1 402R1 618R2 636L1 648L3 660R1 690R1 810R1 816L1 828R1 894R1 918R1 948L1 966R1 990R1 1014L1 1050R1 1068L1 1092L1 1116L1 1164L1 1212L1 1254R1 1284L1 1320L1 1350L1 1374L1 1386R1 1404L1 1452L1 1458R1 1470L1 1482R1 1494L1 1500R1 1506R1 1518R1 1524R1 1530L1 1542L2 1548L1"),
     see: [[15, "1-start", "the start"], [400, "2-card", "the two exits told of"], [1000, "3-on", "the rain coming in"], [1200, "4-along", "in heavy rain"], [1400, "5-far", "farther along it"], [1600, "6-farther", "farther still"]] },
   { name: "heavy-rain-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 7, time: "day", season: "fall", weather: "heavy" } },
-  { name: "heavy-rain-raster", size: UPRIGHT, keys: NIGHT, road: { seed: 7, time: "night", season: "fall", weather: "heavy" } },
+  { name: "heavy-rain-raster", size: UPRIGHT, keys: { ...NIGHT, ...SUMMERS }, road: { seed: 7, time: "night", season: "fall", weather: "heavy" } },
+  { name: "dashcam-upright", size: UPRIGHT, keys: { ...DASH, ...SUMMERS }, road: { seed: 7, time: "day", season: "fall", weather: "heavy" }, press: keysOf("15U12"), see: [[15, "1-start", "the start"], [150, "2-driving", "in heavy rain"]] },
   /* A TUNNEL (game/places.js), by night, a few seconds into this seed's run */
   { name: "tunnel-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
     press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way in"], [250, "3-inside", "inside"], [370, "4-out", "the way out"], [560, "5-after", "after it"]] },

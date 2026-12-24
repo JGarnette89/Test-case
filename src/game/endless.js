@@ -32,7 +32,7 @@ import { zoomFor, LEAD_MAX } from "../iso/chase.js";
 import { groundAt, CENTRE_Y } from "../iso/freecam.js";
 import { CARS, DEFAULT_CAR, inputsOf, driveAt, scoreKeyOf, isRig, carIn } from "./cars.js";
 import { weatherOf, skyAt, mixWeather, roadSky, backSky } from "./conditions.js";
-import { slideOf } from "./tires.js";
+import { slideOf, fitOf } from "./tires.js";
 import { newHandling, stepHandling } from "./drivetrain.js";
 import { throttleOf } from "./sound.js";
 import { withRig } from "../sim/rig.js";
@@ -512,6 +512,15 @@ export function enTick(es, inp) {
 }
 
 /* WHAT THE PLAYER IS TOLD ABOUT THE SIDE ROADS NOW (sideroads.js cardOf), read off the run: where round the loop the car is, whether it is in an exit lane, and how long since it changed road. */
+/* WHAT THE ROAD UNDER THE CAR DOES TO IT (roadicons.js; Jay, 23 December: "small indicator icons that show the road conditions. So the player always knows what's affecting their driving"), read from what the tick reads:
+   `road`: "rain", "heavy", "snow" or "deep", whichever has most of it, or null; `help`: 0 to 1, how packed the track under the wheels is on ordinary snow, or how clear of water in heavy rain (deep snow's tracks barely hold, so never there);
+   `wrong`: the car's tires hold worse here than the all-seasons (tires.js fitOf). Writes nothing. */
+export function roadUnder(es) {
+  if (!es.car || es.end) return { road: null, help: 0, wrong: false };
+  const held = snowHold(es), on = held && held.share > 0.5, sky = es.sky ? skyAt(es.sky, es.world.t - es.t0).now : es.cond?.weather ?? null, w = on ? "snow" : sky, W = weatherOf(es.wx ?? es.cond?.weather ?? null);
+  return { road: on && held.at.deep ? "deep" : ["rain", "heavy", "snow"].includes(w) ? w : null, help: on ? (held.at.deep ? 0 : held.p) : w === "heavy" && W.water > 0 ? clearedBy(es.world) : 0, wrong: fitOf((es.spec ?? CARS[es.car]).tires, w) < 0 };
+}
+
 export function sideCard(es) {
   if (!es.lay?.sides || es.end) return null;
   const { world, me } = es, L = world.course.at[me.k ?? 0]?.layout, p = L?.paths?.[me.route];
