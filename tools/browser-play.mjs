@@ -86,7 +86,7 @@ const DRIVES = [
   /* THE 16-BIT LOOK (game/sixteen/): short drives, for the look and not for the road. A branch without it draws the smooth look in them. */
   { name: "sixteen-sideways", size: SIDEWAYS, keys: SIXTEEN, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
     press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way into the tunnel"], [250, "3-inside", "farther along"], [370, "4-out", "farther still"]] },
-  { name: "sixteen-upright", size: UPRIGHT, keys: { ...SIXTEEN, ...SUMMERS }, road: { seed: 7, time: "day", season: "winter", weather: "snow" }, press: keysOf("15U12"), see: [[15, "1-start", "the start"], [150, "2-driving", "in snow"], [480, "3-later", "farther along it"]] },
+  { name: "sixteen-upright", size: UPRIGHT, keys: { ...SIXTEEN, ...SUMMERS, "yourturn.stats": true }, road: { seed: 7, time: "day", season: "winter", weather: "snow" }, press: keysOf("15U12"), see: [[15, "1-start", "the start"], [150, "2-driving", "in snow"], [480, "3-later", "farther along it"]] },
   { name: "tunnel-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
     press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way in"], [250, "3-inside", "inside"], [370, "4-out", "the way out"], [560, "5-after", "after it"]] },
 ];
