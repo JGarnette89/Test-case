@@ -36,7 +36,7 @@ import { CAR_IDS } from "../src/game/cars.js";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : argv[i + 1]; };
-const DIST = resolve(ROOT, opt("dist", "dist")), OUT = resolve(ROOT, opt("out", "tools/scratch/browser")), BASE = opt("base", null), only = opt("only", null)?.split(",");
+const DIST = resolve(ROOT, opt("dist", "dist")), OUT = resolve(ROOT, opt("out", "tools/scratch/browser")), BASE = opt("base", null), only = opt("only", "snow-tracks-upright,rain-tracks-raster")?.split(",");   // THIS COMMIT ONLY, not for main: just the two drives that take the car into tracks, for their pictures
 mkdirSync(OUT, { recursive: true });
 
 const FPS = 30;                 // frames a second of the page's own clock [instrument: half a phone's, for half the drawing]
