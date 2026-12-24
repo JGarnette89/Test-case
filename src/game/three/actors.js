@@ -414,7 +414,12 @@ function buildVehicle(a) {
     body.add(tg); lamps.tailGlow.push(tg);
     for (const x of [L / 2 - 0.03, -L / 2 + 0.03]) {
       const by = (x > 0 ? lyH : lyT) - 0.02;
-      const b = part(GEO.box, AMBER_OFF, BLINK_BOX[0], BLINK_BOX[1], BLINK_BOX[2], x, by, (s * (W - BLINK_BOX[2])) / 2, false); b.userData.side = s; body.add(b); lamps.blink.push(b);
+      /* a Blender car has its own amber lamps in its corners, so its blinker box sits inside the body, out of sight (at the bounding box's corner it stood out of the
+         rounded corners as a dark block); the glow still shows the blink. The boxes have none of their own, so theirs stays on the corner, flush with the end. */
+      const b = carTpl
+        ? part(GEO.box, AMBER_OFF, 0.06, 0.1, 0.12, x - Math.sign(x) * 0.3, by, s * Math.min(zH, (W - 0.5) / 2), false)
+        : part(GEO.box, AMBER_OFF, BLINK_BOX[0], BLINK_BOX[1], BLINK_BOX[2], x - Math.sign(x) * (BLINK_BOX[0] / 2 - 0.03), by, (s * (W - BLINK_BOX[2])) / 2, false);
+      b.userData.side = s; body.add(b); lamps.blink.push(b);
       const g = glowAt(sprites().blink, LAMP.blink, x + (x > 0 ? 0.1 : -0.1), by, (s * (W - BLINK_BOX[2])) / 2); g.userData.side = s; body.add(g); lamps.blinkGlow.push(g);
     }
   }
