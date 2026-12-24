@@ -63,7 +63,7 @@ ok(summerSnow === 0, "a locked summer in December draws summer's weather (no sno
 console.log("6. the car");
 const car = CARS[DEFAULT_CAR], snowCar = carIn(car, "snow");
 ok(carIn(car, "clear") === car && carIn(car, null) === car && carIn(car, "fog") === car, "clear, none and fog: the car itself");
-ok(Math.abs(snowCar.grip - car.grip * WEATHER.snow.grip) < 1e-9 && Math.abs(snowCar.brake - car.brake * WEATHER.snow.brake) < 1e-9, `snow: grip ${car.grip} -> ${snowCar.grip.toFixed(2)}, brake ${car.brake} -> ${snowCar.brake.toFixed(2)}`);
+ok(Math.abs(snowCar.grip - car.grip * WEATHER.snow.grip * WEATHER.snow.all) < 1e-9 && Math.abs(snowCar.brake - car.brake * WEATHER.snow.brake * WEATHER.snow.all) < 1e-9, `snow, on the all-seasons it comes on: grip ${car.grip} -> ${snowCar.grip.toFixed(2)}, brake ${car.brake} -> ${snowCar.brake.toFixed(2)}`);
 ok(inputsOf(snowCar, 30).brake < inputsOf(car, 30).brake && inputsOf(snowCar, 30).grip < inputsOf(car, 30).grip, "the sim is sent less brake and less grip in snow");
 
 console.log("7. the haze");
