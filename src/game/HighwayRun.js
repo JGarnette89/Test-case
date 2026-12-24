@@ -550,10 +550,10 @@ function drawSideCard(ctx, r, card) {
 
 /* THE THROTTLE'S WORDS in the 16-bit look (iso/hud.js drawSlider `say`): in its letters, solid, standing just under their mark and never up among the score and the wave's sign, which are as bright. */
 const sayAt = (skin, size) => (ctx, words, x, y, colour, align, base) => {
-  const on = align === "center" && base === "middle", said = words.toUpperCase(), px = 1.25, low = wordsFrom(size);
+  const on = align === "center" && base === "middle", said = words.toUpperCase(), px = on ? 1.25 : 1.5, low = wordsFrom(size);
   if (on) { skin.text(ctx, said, x, y - 4, { px, colour: skin.H.ink, align }); return; }
   const ty = align === "right" ? Math.max(low, y + 5) : base === "bottom" ? y - 9 : y;
-  skin.text(ctx, said, align === "right" ? x - 1 : align === "center" ? Math.min(x, size.w - 4 - pixelWidth(said, px) / 2) : x, ty, { px, colour: /190,140,255/.test(colour) ? "#e0b8ff" : /111,182,255/.test(colour) ? "#9adcff" : colour[0] === "#" ? colour : "#ffb27a", align, rim: true });
+  skin.text(ctx, said, align === "right" ? x - 1 : align === "center" ? Math.min(x, size.w - 4 - pixelWidth(said, px) / 2) : x, ty, { px, colour: /190,140,255/.test(colour) ? "#ffd0ff" : /111,182,255/.test(colour) ? "#d4f2ff" : colour[0] === "#" ? colour : "#ffb27a", align, rim: true });
 };
 
 /* THE RIVAL RACE ON SCREEN (race.js): `rs` the race state, `view` raceView's answer (null when no race is on), `t` the world clock. The moment a challenger comes past and the result are a
