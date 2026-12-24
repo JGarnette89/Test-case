@@ -61,6 +61,8 @@ export function hazed(m, key) {
   m.customProgramCacheKey = () => key;
   return m;
 }
+/* How much of a car shows `d` m deep in the haze from `near` to `far`, 0 to 1: the shader's sum above, for the check. Pure. */
+export const carShown = (d, near, far) => { const q = Math.min(1, Math.max(0, (d - near) / (far - near))); return 1 - smooth((q - GONE) / (1 - GONE)); };
 export const AFTER = 0.5;   // the renderOrder of whatever is `hazed`
 
 /* ---- the land ---- */

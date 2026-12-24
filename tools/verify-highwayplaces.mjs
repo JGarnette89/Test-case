@@ -25,6 +25,7 @@ import { packTape, unpackGhost, newTape, recordAt } from "../src/game/runghost.j
 import { DEFAULT_CAR } from "../src/game/cars.js";
 import { loadMap, groundFor } from "../src/map/load.js";
 import { buildWorld as buildFrom } from "../src/game/three/world.js";
+import { BIG } from "../src/game/three/places.js";
 import { roadLooks } from "../src/game/sideroads.js";
 import { graphOf, junctionsOf } from "../src/sim/graph.js";
 import { spawnSync } from "node:child_process";
@@ -157,9 +158,9 @@ if (on(4) || on(5) || on(6)) {
     }
     if (on(6)) {
       if (s === 7) console.log("6. IT IS CHEAP");
-      const C = W.places.chunks, mats = new Set(C.map((o) => o.material)), T = C.map((o) => (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3), most = Math.max(...T), sum = T.reduce((a, b) => a + b, 0);
-      check(C.length <= Math.ceil(LAP / 160) && mats.size === 1, `seed ${s}: ${C.length} meshes round the lap, of one material`);
-      check(most <= 6000 && sum <= 180000, `seed ${s}: the fullest 160 m has ${most} triangles, the lap ${sum}`);
+      const C = W.places.chunks.filter((o) => !o.userData.far), mats = new Set(W.places.chunks.map((o) => o.material)), T = W.places.chunks.map((o) => (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3), most = Math.max(...T), sum = T.reduce((a, b) => a + b, 0), big = W.places.chunks.length - C.length;   // the big things, seen from far off, are poured apart in pieces of BIG m (places.js)
+      check(C.length <= Math.ceil(LAP / 160) && big > 0 && big <= Math.ceil(LAP / BIG) && mats.size === 1, `seed ${s}: ${C.length} meshes round the lap and ${big} of big things, of one material`);
+      check(most <= 6000 && sum <= 180000, `seed ${s}: the fullest piece has ${most} triangles, the lap ${sum}`);
     }
   }
 }
