@@ -22,7 +22,8 @@ jobs:
   browser:
     name: Played in a browser
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # A branch that changes the drives plays main with them first: both together were cut off at 45 on 24 December.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
