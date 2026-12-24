@@ -69,6 +69,12 @@ const DRIVES = [
   { name: "heavy-rain-exit", size: UPRIGHT, keys: SMOOTH, road: { seed: 89, time: "day", season: "summer", weather: "clear" },
     press: keysOf("15U9 66R2 84L1 102L1 144R1 150L1 186R1 192L1 228R1 240L1 252R2 258L1 282L1 318L1 324R1 330L1 336R1 342L1 348R1 354L1 360R1 372L1 378R1 396L1 402R1 618R2 636L1 648L3 660R1 690R1 810R1 816L1 828R1 894R1 918R1 948L1 966R1 990R1 1014L1 1050R1 1068L1 1092L1 1116L1 1164L1 1212L1 1254R1 1284L1 1320L1 1350L1 1374L1 1386R1 1404L1 1452L1 1458R1 1470L1 1482R1 1494L1 1500R1 1506R1 1518R1 1524R1 1530L1 1542L2 1548L1"),
     see: [[15, "1-start", "the start"], [400, "2-card", "the two exits told of"], [1000, "3-on", "the rain coming in"], [1200, "4-along", "in heavy rain"], [1400, "5-far", "farther along it"], [1600, "6-farther", "farther still"]] },
+  /* PACKED SNOW: an exit on to a snow road, into the tracks of those who went before, for the green tracks icon (game/roadicons.js); and in a line just cleared of heavy rain */
+  { name: "snow-tracks-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 107, time: "day", season: "winter", weather: "clear" },
+    press: keysOf("15U12 66R2 84L1 102L1 144R1 150L1 186R1 192L1 228R1 240R1 246L1 270L1 306L1 318R1 324L1 330R1 336L1 342R1 354L1 360R1 378L1 384R1 402L1 408R1 630R2 648L1 660L3 672R1 708R1 804R1 810L1 816R1 846R1 858L1 870R1 876R1 888L1 894L1 900R1 906R1 918L1 936R1 960R1 972L1 978L1 990R1 1014L1 1020R1 1032L1 1068L1 1122L1"),
+    see: [[15, "1-start", "the start"], [885, "2-on", "on the snow, the icons just come on"], [960, "3-tracks", "in the tracks"], [1080, "4-along", "farther along them"]] },
+  { name: "rain-tracks-raster", size: SIDEWAYS, keys: NIGHT, road: { seed: 5, time: "night", season: "fall", weather: "heavy" }, press: keysOf("15U12 66R2 96L1 120L1 144L1 180R2 186L1 234L1 294R1"),
+    see: [[15, "1-start", "the start"], [545, "2-tracks", "in a cleared line"], [610, "3-along", "farther along it"]] },
   { name: "heavy-rain-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 7, time: "day", season: "fall", weather: "heavy" } },
   { name: "heavy-rain-raster", size: UPRIGHT, keys: { ...NIGHT, ...SUMMERS }, road: { seed: 7, time: "night", season: "fall", weather: "heavy" } },
   { name: "dashcam-upright", size: UPRIGHT, keys: { ...DASH, ...SUMMERS }, road: { seed: 7, time: "day", season: "fall", weather: "heavy" }, press: keysOf("15U12"), see: [[15, "1-start", "the start"], [150, "2-driving", "in heavy rain"], [480, "3-later", "farther along it"]] },
