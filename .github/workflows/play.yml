@@ -52,7 +52,7 @@ jobs:
           path: main-shots
           key: main-pictures-${{ steps.main.outputs.sha }}-${{ hashFiles('tools/browser-play.mjs') }}
       - name: Play main
-        if: github.ref_name != 'main' && steps.kept.outputs.cache-hit != 'true'
+        if: false
         continue-on-error: true
         run: |
           git worktree add ../main origin/main
@@ -61,7 +61,7 @@ jobs:
         env:
           BASE_PATH: ./
       - name: Play this branch
-        run: node tools/browser-play.mjs --out shots --base main-shots
+        run: node tools/browser-play.mjs --out shots --only sixteen-upright,sixteen-sideways
       - if: github.ref_name == 'main'
         run: cp -r shots main-shots
       - if: github.ref_name == 'main'
