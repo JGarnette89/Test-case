@@ -47,7 +47,7 @@ import { withCues, drawHornCues } from "./hornCue.js";
 import { DRAW_M } from "./three/beams.js";
 import { timeOf, BEAM_STRENGTH, HAZE } from "./daynight.js";
 import { drawRasterHud, drawRasterButton, drawRasterPips, drawRasterCard, NIGHT_SKIN } from "./nightraster/hud.js";
-import { SIXTEEN_SKIN } from "./sixteen/skin.js";
+import { sixteenSkin } from "./sixteen/skin.js";
 import { pixelWidth } from "./nightraster/pixelfont.js";
 import { RASTER } from "./nightraster/palette.js";
 import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
@@ -118,7 +118,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const sheet = (size = { w: canvas.clientWidth, h: canvas.clientHeight }) => fullLines(stats, { look: LOOK_LABEL[lookOf(nrOn && !sixOn, dashOn, sixOn)], time: cond?.time, weather: cond?.weather, car: car?.name, w: Math.round(size.w), h: Math.round(size.h), scale: Math.round(((gl?.width ?? canvas.width) / size.w) * 100) / 100, build: BUILD });
   if (lowOn) { const tell = onEnd; onEnd = (v, run) => tell(statsShown ? { ...v, stats: sheet() } : v, run); }
   const nrOn = lowOn && !!raster;
-  const sixOn = nrOn && !!sixteen, skin = sixOn ? SIXTEEN_SKIN : NIGHT_SKIN, SH = skin.H;   // the raster looks' colours, boxes and letters
+  const sixOn = nrOn && !!sixteen, skin = sixOn ? sixteenSkin(car) : NIGHT_SKIN, SH = skin.H;   // the raster looks' colours, boxes and letters; the 16-bit look has a dashboard for each region's cars
   const dashOn = lowOn && !!dash && !nrOn;
   const bandOf = (size) => (dashOn ? dashBand(size.w, size.h) : null);   // upright, the dashcam's picture is a band across the middle (dashcam.js)
   const lensOf = (size) => (dashOn ? dashLensFor(hs0.car, size.w, bandOf(size)?.h ?? size.h) : lowCamFor(hs0.car));   // the dashcam's fov follows the picture's shape
@@ -569,12 +569,12 @@ function drawSideCard(ctx, r, card) {
 }
 
 /* THE THROTTLE'S WORDS in the 16-bit look (iso/hud.js drawSlider `say`): in its letters, solid, standing just under their mark and never up among the score and the wave's sign, which are as bright. */
-const sayAt = (skin, size) => (ctx, words, x, y, colour, align, base) => {
+const sayAt = (skin, size) => Object.assign((ctx, words, x, y, colour, align, base) => {
   const on = align === "center" && base === "middle", said = words.toUpperCase(), px = on ? 1.25 : 1.5, low = wordsFrom(size);
   if (on) { skin.text(ctx, said, x, y - 4, { px, colour: skin.H.ink, align }); return; }
   const ty = align === "right" ? Math.max(low, y + 5) : base === "bottom" ? y - 9 : y;
   skin.text(ctx, said, align === "right" ? x - 1 : align === "center" ? Math.min(x, size.w - 4 - pixelWidth(said, px) / 2) : x, ty, { px, colour: /190,140,255/.test(colour) ? "#ffd0ff" : /111,182,255/.test(colour) ? "#d4f2ff" : colour[0] === "#" ? colour : "#ffb27a", align, rim: true });
-};
+}, { track: skin.track });
 
 /* THE RIVAL RACE ON SCREEN (race.js): `rs` the race state, `view` raceView's answer (null when no race is on), `t` the world clock. The moment a challenger comes past and the result are a
    banner in the middle of the screen; the race itself a line under the score at layout.js hudRows' race, with a dot in the challenger's own colour. */
@@ -582,7 +582,7 @@ const sayAt = (skin, size) => (ctx, words, x, y, colour, align, base) => {
    the centre to the wheel's deflection, -1 full left to +1 full right (iso/controls.js), ending in a knob. Night Raster's square panel and colours with the raster look, the rounded one without. */
 function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, null for the smooth one
   const s = Math.max(-1, Math.min(1, steer || 0)), pad = 18, cx = r.x + r.w / 2, half = r.w / 2 - pad, cy = r.y + r.h / 2 + 6, fill = skin ? skin.H.amber : AMBER;
-  if (skin) skin.box(ctx, r.x, r.y, r.w, r.h, skin.H.panel, skin.H.border);
+  if (skin) skin.box(ctx, r.x, r.y, r.w, r.h, skin.H.panel, skin.H.border, true);
   else { ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke(); }
   if (skin) skin.text(ctx, "STEER", cx, r.y + 7, { px: 1.5, colour: skin.H.ink, align: "center" });
   else { ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.font = `600 10px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText("STEER", cx, r.y + 6); }

@@ -16,13 +16,14 @@ import { readFileSync } from "node:fs";
 import { SIXTEEN, PICTURE, sixteenLook } from "../src/game/sixteen/palette.js";
 import { paintSky } from "../src/game/sixteen/sky.js";
 import { lightOn, lumOf } from "../src/game/sixteen/pass.js";
-import { SIXTEEN_SKIN } from "../src/game/sixteen/skin.js";
+import { DASHBOARDS, sixteenSkin } from "../src/game/sixteen/skin.js";
 import { NIGHT_SKIN } from "../src/game/nightraster/hud.js";
 import { RASTER } from "../src/game/nightraster/palette.js";
 import { internalSize, skyWidth } from "../src/game/nightraster/dither.js";
 import { LIT, COL } from "../src/game/three/stage.js";
 import { ADD_LIGHT } from "../src/game/three/kit.js";
 import { iconRects, wordsFrom } from "../src/game/roadicons.js";
+import { CARS, CAR_IDS, REGIONS } from "../src/game/cars.js";
 import * as THREE from "three";
 
 let fails = 0, passes = 0;
@@ -74,13 +75,19 @@ for (const [w, h, n] of [[412, 915, "upright"], [915, 412, "sideways"]]) for (co
 
 console.log("5. the display");
 {
-  const need = Object.keys(NIGHT_SKIN.H).filter((k) => !(k in SIXTEEN_SKIN.H));
-  check(!need.length, `the skin has every colour Night Raster's has (${need.join(", ") || "all"})`);
-  const rects = [], g = { fillStyle: "", fillRect: (x, y, w, h) => rects.push([x, y, w, h]) };
-  SIXTEEN_SKIN.box(g, 10, 20, 90, 40, SIXTEEN_SKIN.H.panel, SIXTEEN_SKIN.H.border);
-  check(rects.length > 6 && rects.every(([x, y, w, h]) => x >= 8 && y >= 18 && x + w <= 102 && y + h <= 62 && w > 0 && h > 0), "a window stays within 2 px of its place");
+  for (const [region, skin] of Object.entries(DASHBOARDS)) {   // a dashboard for each region's cars (sixteen/skin.js)
+    const H = skin.H, need = Object.keys(NIGHT_SKIN.H).filter((q) => !(q in H));
+    check(!need.length, `${region}: the skin has every colour Night Raster's has (${need.join(", ") || "all"})`);
+    const draw = (fn) => { const rects = [], g = { fillStyle: "", fillRect: (x, y, w, h) => rects.push([x, y, w, h, g.fillStyle]) }; fn(g); return rects; };
+    const inside = (rs, m) => rs.length > 6 && rs.every(([x, y, w, h]) => x >= 10 - m && y >= 20 - m && x + w <= 100 + m && y + h <= 60 + m && w > 0 && h > 0);
+    check(inside(draw((g) => skin.box(g, 10, 20, 90, 40, H.panel, H.border, true)), 2), `${region}: a gauge stays within 2 px of its place`);
+    const keys = ["off", "armed", "lit"].map((state) => draw((g) => skin.button(g, { x: 10, y: 20, w: 90, h: 40 }, "GO", state)));
+    check(keys.every((q) => inside(q, 3)), `${region}: a key stays within 3 px of its place`);
+    check(new Set(keys.map((q) => JSON.stringify(q))).size === 3, `${region}: a key that is off, on or lit is drawn three ways`);
+    for (const [what, a, b] of [["a key", skin.letters, H.key], ["a key that is on", skin.letters, H.armed], ["a lit key", H.deep, H.amber], ["a gauge", H.ink, H.panel], ["a gauge's number", H.amber, H.panel], ["a red sign", "#ffffff", H.red]]) check(contrast(a, b) >= 4.5, `${region}: the letters on ${what} stand out ${contrast(a, b).toFixed(1)} to 1 (at least 4.5)`);
+  }
+  check(REGIONS.every((r) => DASHBOARDS[r.id]) && CAR_IDS.every((id) => sixteenSkin(CARS[id]) === (DASHBOARDS[CARS[id].region] ?? DASHBOARDS.america)) && new Set(CAR_IDS.map((id) => sixteenSkin(CARS[id]))).size === 3, "every car has its region's dashboard, and the three are in use");
   for (const size of [{ w: 412, h: 915 }, { w: 360, h: 640 }]) { const foot = Math.max(...iconRects(size).map((r) => r.y + r.h)); check(wordsFrom(size) >= foot + 2, `on ${size.w} by ${size.h} the throttle's words start at ${wordsFrom(size)}, under the road's icons, which end at ${foot}`); }
-  check(contrast(SIXTEEN_SKIN.H.ink, "#3a58d8") >= 4.5, "white letters on the top of a window's blue");
 }
 
 console.log("6. the wiring");

@@ -88,7 +88,7 @@ export function drawRoadIcons(ctx, size, icons, raster = false, H = NR.hud) {   
   const at = iconRects(size, icons.length);
   ctx.save();
   icons.forEach(({ id, fresh }, i) => {
-    const r = at[i], ink = raster ? { some: H.ink, lot: H.amber, help: H.green, bad: "#ff6b5e" }[ICONS[id].ink] : INK[ICONS[id].ink];
+    const r = at[i], ink = raster ? { some: H.ink, lot: H.warn ?? H.amber, help: H.green, bad: "#ff6b5e" }[ICONS[id].ink] : INK[ICONS[id].ink];
     if (raster) {
       ctx.fillStyle = fresh ? ink : H.border; ctx.fillRect(Math.round(r.x), Math.round(r.y), r.w, r.h);
       ctx.fillStyle = H.dark; ctx.fillRect(Math.round(r.x) + 1, Math.round(r.y) + 1, r.w - 2, r.h - 2);

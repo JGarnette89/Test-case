@@ -21,13 +21,13 @@ const FONT = "600 10px system-ui, sans-serif";
    that holds the car ahead's speed (drive.js followTarget): a second,
    violet marker the thumb is steered onto to match them, which comes to
    lie inside the hold band as the speeds converge. */
-export function drawSlider(ctx, size, slider, v = null, grade = 0, stop = null, follow = null, track = sliderTrack(size), say = null) {   // `say(ctx, words, x, y, colour, align, baseline)`: a look that writes the words itself (sixteen/skin.js); the track is then solid
+export function drawSlider(ctx, size, slider, v = null, grade = 0, stop = null, follow = null, track = sliderTrack(size), say = null) {   // `say(ctx, words, x, y, colour, align, baseline)`: a look that writes the words itself (sixteen/skin.js); the track is then solid, in `say.track`: its edge, its own colour
   const x = size.w - SLIDER_W / 2, { top, bottom } = track, mid = (top + bottom) / 2;   // `track`: iso/controls.js sliderTrack, the ends the pointer reads
   const yOf = (u) => mid - (u * (bottom - top)) / 2;
   const tell = say ?? ((c, words, tx, ty, colour, align, base) => { c.fillStyle = colour; c.font = FONT; c.textAlign = align; c.textBaseline = base; c.fillText(words, tx, ty); });
   ctx.lineCap = "round";
-  if (say) { ctx.strokeStyle = "#0a0c28"; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); }
-  ctx.strokeStyle = say ? "#5a6cc8" : "rgba(255,255,255,0.14)"; ctx.lineWidth = 10;
+  if (say) { ctx.strokeStyle = say.track[0]; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); }
+  ctx.strokeStyle = say ? say.track[1] : "rgba(255,255,255,0.14)"; ctx.lineWidth = 10;
   ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
   ctx.strokeStyle = "rgba(255,255,255,0.35)";
   ctx.beginPath(); ctx.moveTo(x, yOf(NEUTRAL)); ctx.lineTo(x, yOf(-NEUTRAL)); ctx.stroke();
@@ -130,7 +130,7 @@ export function drawWheelBar(ctx, size, steer, say = null) {
   const wx = 24, wy = size.h - 22, ww = Math.min(180, size.w * 0.4);
   if (say) {   // a look with letters of its own (as drawSlider's `say`): solid, square, in its edge
     const at = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }, m = wx + ww / 2, d = (steer * ww) / 2;
-    at("#0a0c28", wx - 2, wy - 5, ww + 4, 10); at("#5868c0", wx, wy - 3, ww, 6); at("#ffd83c", Math.min(m, m + d) - 1, wy - 3, Math.abs(d) + 2, 6); at("#ffffff", m - 1, wy - 5, 2, 10);
+    at(say.track[0], wx - 2, wy - 5, ww + 4, 10); at(say.track[1], wx, wy - 3, ww, 6); at("#ffd83c", Math.min(m, m + d) - 1, wy - 3, Math.abs(d) + 2, 6); at("#ffffff", m - 1, wy - 5, 2, 10);
     say(ctx, "steer: drag here", wx, wy - 9, "#ffffff", "left", "bottom"); return;
   }
   ctx.lineCap = "round";

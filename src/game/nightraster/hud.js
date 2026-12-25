@@ -78,7 +78,7 @@ export function drawRasterCard(ctx, r, card, { H, box, text } = NIGHT_SKIN) {
   text(ctx, head, x, r.y + (two ? (z ? 3 : 5) : 8), { px: fit(head, two ? (z ? 1 : 1.25) : 1.5, room), colour: card.lit && !two ? H.amber : H.green });
   card.rows.forEach((q, i) => {
     const y = r.y + (two ? (z ? 14 + i * 25 : 19 + i * 36) : 24), say = q.say.toUpperCase(), pay = q.pay ? payText(q.pay) : "", pp = two && z ? 1.5 : 2, pw = pay ? pixelWidth(pay, pp) + 8 : 0;
-    if (two && q.lit) { ctx.fillStyle = "rgba(255,204,51,0.22)"; ctx.fillRect(r.x + 4, y - 2, r.w - 8, z ? 24 : 34); }
+    if (two && q.lit) { ctx.fillStyle = H.wash ?? "rgba(255,204,51,0.22)"; ctx.fillRect(r.x + 4, y - 2, r.w - 8, z ? 24 : 34); }
     text(ctx, q.name, x, y, { px: fit(q.name, two ? (z ? 1.25 : 1.5) : 2, room - pw), colour: q.lit ? H.amber : H.ink });
     text(ctx, say, x, y + (two ? (z ? 12 : 16) : 21), { px: fit(say, two ? 1 : 1.25, room), colour: H.ink });
     if (pay) text(ctx, pay, r.x + r.w - 10, y, { px: pp, colour: H.amber, align: "right", glow: H.glow });
@@ -87,12 +87,13 @@ export function drawRasterCard(ctx, r, card, { H, box, text } = NIGHT_SKIN) {
 }
 
 /* A button in the look: square, its edge grey-blue, amber while lit; its label in the pixel font. `state` "off", "armed" (on, between blinks) or "lit". */
-export function drawRasterButton(ctx, r, label, state, { labelY = null, skin: { H, box, text } = NIGHT_SKIN } = {}) {
+export function drawRasterButton(ctx, r, label, state, { labelY = null, skin: { H, box, text, button } = NIGHT_SKIN } = {}) {
+  if (button) { button(ctx, r, label, state, { labelY }); return; }   // a look with keys of its own (sixteen/skin.js)
   const fill = state === "lit" ? H.amber : state === "armed" ? H.armed : H.panel, edge = state === "off" ? H.border : H.amber;
   box(ctx, r.x, r.y, r.w, r.h, fill, edge);
   text(ctx, label, r.x + r.w / 2, labelY ?? r.y + r.h / 2 - 7, { px: 2, colour: state === "lit" ? H.dark : H.ink, align: "center" });
 }
 /* The horn's charges, square pips under its label. */
-export function drawRasterPips(ctx, r, n, max, { H } = NIGHT_SKIN) {
-  for (let i = 0; i < max; i++) { const x = Math.round(r.x + r.w / 2 + (i - (max - 1) / 2) * 14 - 3), y = Math.round(r.y + r.h - 17); ctx.fillStyle = i < n ? H.amber : H.border; ctx.fillRect(x, y, 6, 6); }
+export function drawRasterPips(ctx, r, n, max, { H, pip } = NIGHT_SKIN) {
+  for (let i = 0; i < max; i++) { const x = Math.round(r.x + r.w / 2 + (i - (max - 1) / 2) * 14 - 3), y = Math.round(r.y + r.h - 17); ctx.fillStyle = i < n ? pip?.[0] ?? H.amber : pip?.[1] ?? H.border; ctx.fillRect(x, y, 6, 6); }
 }
