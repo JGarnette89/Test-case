@@ -13,6 +13,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { ADD_LIGHT } from "./kit.js";
+import { hazed, CAR_HAZE, AFTER } from "./farland.js";
 
 const FIXED = 0, PAINT = 1, TAIL = 2, LEFT = 3, RIGHT = 4;   // what a vertex takes from its instance
 const M = new THREE.Matrix4(), INV = new THREE.Matrix4(), N3 = new THREE.Matrix3(), P = new THREE.Vector3(), S = new THREE.Sphere();
@@ -41,15 +42,15 @@ else if (slot == ${RIGHT}) { int k = iLamp.y > 0.5 ? 1 : 0; vFCol = blinkCol[k];
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vFRM.x;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vFRM.y;");
   };
-  m.customProgramCacheKey = () => "fleet";
-  return m;
+  return hazed(m, "fleet");   // in the traffic's own haze (farland.js)
 }
 
 /* The glows: three's sprite, instanced. A square facing the camera, `aSize` m across, at a point; its texture, its colour and its strength as the sprite's; added onto the picture. */
 const GLOW_VERT = /* glsl */ `
 attribute vec4 aAt; attribute vec4 aCol;
+uniform vec2 uCar;
 varying vec2 vUv; varying vec4 vCol;
-void main() { vUv = uv; vCol = aCol; vec4 mv = viewMatrix * vec4(aAt.xyz, 1.0); mv.xy += position.xy * aAt.w; gl_Position = projectionMatrix * mv; }`;
+void main() { vUv = uv; vCol = aCol; vec4 mv = viewMatrix * vec4(aAt.xyz, 1.0); vCol.a *= 1.0 - smoothstep(mix(uCar.x, uCar.y, 0.6), uCar.y, -mv.z); mv.xy += position.xy * aAt.w; gl_Position = projectionMatrix * mv; }`;
 const GLOW_FRAG = /* glsl */ `
 #include <common>
 uniform sampler2D map;
@@ -122,6 +123,7 @@ export function newFleet(parent, use) {
       const cap = Math.max(1, s.cap * 2), old = s.mesh, mesh = new THREE.InstancedMesh(geo, mat, cap);
       mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = own; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); mesh.renderOrder = old.renderOrder; group.remove(old); old.dispose(); }
+      if (own) mesh.renderOrder = AFTER;
       if (own) for (const [k, name, w] of [["paint", "iPaint", 3], ["lamp", "iLamp", 2]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * w), w).setUsage(THREE.DynamicDrawUsage); if (s[k]) a.array.set(s[k].array); s[k] = a; geo.setAttribute(name, a); }
       s.mesh = mesh; s.cap = cap; group.add(mesh);
     };
@@ -151,7 +153,7 @@ export function newFleet(parent, use) {
   glowGeo.index = quad.index; glowGeo.setAttribute("position", quad.attributes.position); glowGeo.setAttribute("uv", quad.attributes.uv);
   const gAt = new THREE.InstancedBufferAttribute(new Float32Array(GLOWS * 4), 4).setUsage(THREE.DynamicDrawUsage), gCol = new THREE.InstancedBufferAttribute(new Float32Array(GLOWS * 4), 4).setUsage(THREE.DynamicDrawUsage);
   glowGeo.setAttribute("aAt", gAt); glowGeo.setAttribute("aCol", gCol);
-  const glowMesh = new THREE.Mesh(glowGeo, new THREE.ShaderMaterial({ uniforms: { map: { value: use.glow("head").map } }, vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, transparent: true, ...ADD_LIGHT, depthWrite: false, fog: false }));
+  const glowMesh = new THREE.Mesh(glowGeo, new THREE.ShaderMaterial({ uniforms: { map: { value: use.glow("head").map }, uCar: CAR_HAZE.uCar }, vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, transparent: true, ...ADD_LIGHT, depthWrite: false, fog: false }));
   glowMesh.frustumCulled = false; glowMesh.renderOrder = 3; group.add(glowMesh);
   let nGlow = 0;
   const glow = (m, q, kind, size) => {

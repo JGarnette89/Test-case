@@ -39,7 +39,7 @@ uniform sampler2D tColor;
 uniform highp sampler2D tDepth;   // highp: a sampler is lowp unless it says so, and a phone then hands the depth over in steps so coarse that the edges below found one every few rows of any level ground, a black line across it (Jay, 24 December: "lots of black horizontal lines", on snow)
 uniform sampler2D tSky;
 uniform vec2 res;
-uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze, leafCut, tunnelCut, tunnelGate;
+uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze, leafCut, tunnelCut, tunnelGate, carNear, carFar, airy, skirt;
 uniform vec3 hazeCol, edgeCol;
 uniform sampler2D tFarA, tFarB;   // the horizon of the place and of the next one (three/horizon.js), each sunk by its share
 uniform float farA, farB;
@@ -58,12 +58,13 @@ void main() {
   vec3 col;
   if (d >= 0.99999) {
     float v = (uv.y - horizon) * res.y / skyH;
-    if (v < 0.0) col = hazeCol;
+    if (v < 0.0 && skirt < 0.5) col = hazeCol;
     else {
+      v = max(v, 0.0);   // behind the far land (three/farland.js) the strip's foot goes on down
       float su = fract(skyU0 + (p.x - res.x * 0.5) / skyW);
       col = texture2D(tSky, vec2(su, min(v, 0.995))).rgb;
-      if (farA > 0.01 && v < farA) { vec4 q = texture2D(tFarA, vec2(su, v / farA)); if (q.a > 0.5) col = q.rgb; }
-      if (farB > 0.01 && v < farB) { vec4 q = texture2D(tFarB, vec2(su, v / farB)); if (q.a > 0.5) col = q.rgb; }
+      if (farA > 0.01 && v < farA) { vec4 q = texture2D(tFarA, vec2(su, v / farA)); if (q.a > 0.5) col = mix(q.rgb, hazeCol, airy); }
+      if (farB > 0.01 && v < farB) { vec4 q = texture2D(tFarB, vec2(su, v / farB)); if (q.a > 0.5) col = mix(q.rgb, hazeCol, airy); }
     }
   } else {
     vec4 src = texture2D(tColor, uv);
@@ -71,7 +72,8 @@ void main() {
     bool sprite = !lamp && src.a < spriteCut;   // a far car's stand-in (far.js writes RASTER.spriteAlpha)
     col = toSRGB(aces(src.rgb));
     bool bored = src.a >= leafCut && src.a < tunnelCut;
-    float f = clamp(((bored ? min(viewDist(d), tunnelGate) : viewDist(d)) - fogNear) / (fogFar - fogNear), 0.0, 1.0);
+    vec2 hz = sprite && carFar > 0.0 ? vec2(carNear, carFar) : vec2(fogNear, fogFar);   // a far car in the traffic's own haze, which is shorter than the land's
+    float f = clamp(((bored ? min(viewDist(d), tunnelGate) : viewDist(d)) - hz.x) / (hz.y - hz.x), 0.0, 1.0);
     f = clamp(floor(f * steps + t) / steps, 0.0, 1.0);
     f *= 1.0 - lightCut * (lamp ? 1.0 : smoothstep(lightFrom, lightTo, max(col.r, max(col.g, col.b))));
     if (sprite) f *= 1.0 - spriteHaze;
@@ -96,7 +98,7 @@ export function newRaster(renderer) {
     skyH: { value: 50 }, skyW: { value: 200 }, skyU0: { value: 0 }, levels: { value: RASTER.levels }, steps: { value: RASTER.hazeSteps }, exposure: { value: 1 },
     lightCut: { value: RASTER.lightCut }, lightFrom: { value: RASTER.lightFrom }, lightTo: { value: RASTER.lightTo },
     hazeCol: { value: raw(timeLook("night").haze) }, edgeCol: { value: raw(timeLook("night").outline) }, tFarA: { value: null }, tFarB: { value: null }, farA: { value: 0 }, farB: { value: 0 }, edgeMix: { value: timeLook("night").outlineMix },
-    edgeK: { value: RASTER.edgeK }, edgeHaze: { value: RASTER.edgeHaze }, lampCut: { value: (RASTER.markAlpha + RASTER.spriteAlpha) / 2 }, spriteCut: { value: (RASTER.spriteAlpha + RASTER.leafAlpha) / 2 }, leafCut: { value: (RASTER.leafAlpha + RASTER.tunnelAlpha) / 2 }, tunnelCut: { value: (RASTER.tunnelAlpha + 1) / 2 }, tunnelGate: { value: 1e6 }, spriteHaze: { value: RASTER.spriteHaze },
+    edgeK: { value: RASTER.edgeK }, edgeHaze: { value: RASTER.edgeHaze }, lampCut: { value: (RASTER.markAlpha + RASTER.spriteAlpha) / 2 }, spriteCut: { value: (RASTER.spriteAlpha + RASTER.leafAlpha) / 2 }, leafCut: { value: (RASTER.leafAlpha + RASTER.tunnelAlpha) / 2 }, tunnelCut: { value: (RASTER.tunnelAlpha + 1) / 2 }, tunnelGate: { value: 1e6 }, spriteHaze: { value: RASTER.spriteHaze }, carNear: { value: 0 }, carFar: { value: 0 }, airy: { value: 0 }, skirt: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -147,9 +149,9 @@ export function newRaster(renderer) {
   return {
     get ok() { return ok; },
     /* One frame: `scene` through the perspective `camera` into the small target, then the pass to the screen. `heading` in degrees, the sim's (the backdrop slides with it); `fogNear`, `fogFar` the haze's depths; `time` day, dusk or night. */
-    render(scene0, camera, { w, h, heading, fogNear, fogFar, time = "night", points = null, place = null }) {   // `place`: where the run is between two places (game/places.js placeAt), on a lap that has them
+    render(scene0, camera, { w, h, heading, fogNear, fogFar, time = "night", points = null, place = null, cars = null, airy = 0 }) {   // `place`: where the run is between two places (game/places.js placeAt), on a lap that has them
       fit(w, h, camera.fov, time, place);
-      if (place && typeof document !== "undefined") { const one = place.a === place.b; U.tFarA.value = stripOf(place.a, time); U.tFarB.value = stripOf(place.b, time); U.farA.value = one ? 1 : 1 - place.f; U.farB.value = one ? 0 : place.f; } else U.farA.value = U.farB.value = 0;
+      if (place && typeof document !== "undefined") { const one = place.a === place.b; U.tFarA.value = stripOf(place.a, time); U.tFarB.value = stripOf(place.b, time); U.farA.value = (one ? 1 : 1 - place.f) * (place.upA ?? 1); U.farB.value = one ? 0 : place.f * (place.upB ?? 1); } else U.farA.value = U.farB.value = 0;
       /* three multiplies a point's size by the screen's pixel ratio even into a target, so a point meant as `rasterPx` px of the small picture is divided back here [instrument: WebGLMaterials refreshUniformsPoints, r160] */
       const pr = renderer.getPixelRatio?.() ?? 1;
       const sizeOf = (o) => {
@@ -170,7 +172,7 @@ export function newRaster(renderer) {
       U.horizon.value = Math.min(1.2, Math.max(-0.2, (ahead.y + 1) / 2));
       U.cNear.value = camera.near; U.cFar.value = camera.far;
       U.tunnelGate.value = place?.gate ?? 1e6;
-      U.fogNear.value = fogNear; U.fogFar.value = fogFar;
+      U.fogNear.value = fogNear; U.fogFar.value = fogFar; U.carNear.value = cars?.[0] ?? 0; U.carFar.value = cars?.[1] ?? 0; U.airy.value = cars ? airy : 0; U.skirt.value = cars ? 1 : 0;
       U.skyU0.value = ((((heading * Math.PI) / 180) / (2 * Math.PI)) * RASTER.skyRepeat) % 1;
       U.exposure.value = renderer.toneMappingExposure;
       renderer.setRenderTarget(small);

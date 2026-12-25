@@ -56,7 +56,7 @@ export function newScenery(world) {
     if (!o.isMesh || !o.frustumCulled || !o.visible) continue;
     if (o.isInstancedMesh) { o.computeBoundingSphere(); things.push({ o, s: o.boundingSphere.clone().applyMatrix4(o.matrixWorld) }); continue; }
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-    things.push({ o, s: o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld) });
+    things.push({ o, s: o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld), far: o.userData.far ?? 0 });
   }
   return {
     things,
@@ -69,18 +69,18 @@ export function newScenery(world) {
         return things.length;
       }
       all = false;
-      const eyes = cameras.map((c) => { const e = c.matrixWorld.elements; return { x: e[12], y: e[13], z: e[14], fx: -e[8], fy: -e[9], fz: -e[10], far: c.far }; });
+      const eyes = cameras.map((c) => { const e = c.matrixWorld.elements; return { x: e[12], y: e[13], z: e[14], fx: -e[8], fy: -e[9], fz: -e[10], far: c.userData.reach ?? c.far, air: c.far }; });   // `reach`: how far the near world is drawn, where the camera sees farther (farland.js)
       let n = 0;
-      for (const { o, s } of things) {
+      for (const { o, s, far } of things) {   // `far`: m a big thing is drawn out to, past the near world
         const c = s.center;
         let v = false;
-        for (const q of eyes) { const d = (c.x - q.x) * q.fx + (c.y - q.y) * q.fy + (c.z - q.z) * q.fz; if (d - s.radius <= q.far && d + s.radius >= 0) { v = true; break; } }
+        for (const q of eyes) { const d = (c.x - q.x) * q.fx + (c.y - q.y) * q.fy + (c.z - q.z) * q.fz; if (d - s.radius <= Math.max(q.far, Math.min(far ?? 0, q.air)) && d + s.radius >= 0) { v = true; break; } }
         v ||= (o.castShadow && Math.hypot(c.x - at.x, c.z - at.z) - s.radius <= SHADE);
         if (o.visible !== v) o.visible = v;
         if (v) n++;
       }
       if (lamps?.userData.near) {
-        const { x: cx, z: cz } = eyes[0], r = Math.max(...cameras.map((c) => { const p = c.projectionMatrix.elements; return c.far * Math.sqrt(1 + 1 / (p[0] * p[0]) + 1 / (p[5] * p[5])); })) + STEP + 20;   // to the picture's far corner
+        const { x: cx, z: cz } = eyes[0], r = Math.max(...cameras.map((c) => { const p = c.projectionMatrix.elements; return (c.userData.reach ?? c.far) * Math.sqrt(1 + 1 / (p[0] * p[0]) + 1 / (p[5] * p[5])); })) + STEP + 20;   // to the picture's far corner
         if (!packed || Math.hypot(packed.x - cx, packed.z - cz) > STEP || r > packed.r + 1 || r < packed.r * 0.8) { packed = { x: cx, z: cz, r }; lamps.userData.near(cx, cz, r); }
       }
       return n;

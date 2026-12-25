@@ -26,7 +26,7 @@ uniform sampler2D tSky, tFarA, tFarB;
 uniform vec2 res, fwd;
 uniform vec3 eye, hazeCol, edgeCol, lineCol, snowCol, nearCol, gainG, gainO;
 uniform mat4 inv;
-uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, farA, farB, odo, band, tunnelGate;
+uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, farA, farB, odo, band, tunnelGate, carNear, carFar, airy;
 varying vec2 vUv;
 float viewDist(float d) { return (cNear * cFar) / (cFar - (cFar - cNear) * d); }
 float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(127.1, 311.7))) * 43.7585); }
@@ -49,8 +49,8 @@ void main() {
       col = mix(nearCol, hazeCol, clamp(floor(-v / ${F(PICTURE.under)} * 5.0 + 1.0) / 5.0, 0.0, 1.0));
     } else {
       col = texture2D(tSky, vec2(su, min(v, 0.995))).rgb;
-      if (farA > 0.01 && v < farA) { vec4 q = texture2D(tFarA, vec2(su, v / farA)); if (q.a > 0.5) col = q.rgb; }
-      if (farB > 0.01 && v < farB) { vec4 q = texture2D(tFarB, vec2(su, v / farB)); if (q.a > 0.5) col = q.rgb; }
+      if (farA > 0.01 && v < farA) { vec4 q = texture2D(tFarA, vec2(su, v / farA)); if (q.a > 0.5) col = mix(q.rgb, hazeCol, airy); }
+      if (farB > 0.01 && v < farB) { vec4 q = texture2D(tFarB, vec2(su, v / farB)); if (q.a > 0.5) col = mix(q.rgb, hazeCol, airy); }
     }
   } else {
     vec4 src = texture2D(tColor, uv);
@@ -71,7 +71,8 @@ void main() {
       float m = max(col.r, max(col.g, col.b)); float n = m > 0.7 ? 28.0 : 16.0; col *= floor(m * n + 0.5) / n / max(m, 0.001);   // in tones too, so a lamp's light and a shadow come in steps
     } else if (line) { float m = min(1.0, max(col.r, max(col.g, col.b)) * 1.3); col = col.b > 0.62 * max(col.r, col.g) ? lineCol * m : min(vec3(1.0), col * 1.3); }   // white is the hour's white, in the shade too
     else if (!lamp && !sprite) col = paint(col, leaf ? ${F(PICTURE.leafTones)} : ${F(PICTURE.tones)}, 1.13);
-    float f = clamp(((bored ? min(dist, tunnelGate) : dist) - fogNear) / (fogFar - fogNear), 0.0, 1.0);
+    vec2 hz = sprite && carFar > 0.0 ? vec2(carNear, carFar) : vec2(fogNear, fogFar);   // a far car in the traffic's own haze, which is shorter than the land's (three/farland.js)
+    float f = clamp(((bored ? min(dist, tunnelGate) : dist) - hz.x) / (hz.y - hz.x), 0.0, 1.0);
     f = clamp(floor(f * ${F(PICTURE.steps)} + 0.5) / ${F(PICTURE.steps)}, 0.0, 1.0);
     f *= lamp ? ${F(1 - R.lightCut)} : sprite ? ${F(1 - R.spriteHaze)} : 1.0;
     col = mix(col, hazeCol, f);
@@ -93,7 +94,7 @@ export const lumOf = ([r, g, b]) => 0.3 * r + 0.55 * g + 0.15 * b;
 
 export function newSixteen(renderer) {
   const v = (x) => ({ value: x }), U = { tColor: v(null), tDepth: v(null), tSky: v(null), tFarA: v(null), tFarB: v(null), res: v(new THREE.Vector2(1, 1)), fwd: v(new THREE.Vector2(1, 0)), eye: v(new THREE.Vector3()), hazeCol: v(new THREE.Color()), edgeCol: v(new THREE.Color()), lineCol: v(new THREE.Color()), snowCol: v(new THREE.Color()), nearCol: v(new THREE.Color()), gainG: v(new THREE.Vector3(1, 1, 1)), gainO: v(new THREE.Vector3(1, 1, 1)), inv: v(new THREE.Matrix4()) };
-  for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "skyH", "skyW", "skyU0", "farA", "farB", "odo", "band", "tunnelGate"]) U[k] = v(0);
+  for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "skyH", "skyW", "skyU0", "farA", "farB", "odo", "band", "tunnelGate", "carNear", "carFar", "airy"]) U[k] = v(0);
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const upU = { tSmall: v(null), res: v(new THREE.Vector2(1, 1)), flip: v(0) }, up = new THREE.ShaderMaterial({ uniforms: upU, vertexShader: VERT, fragmentShader: COPY, depthTest: false, depthWrite: false, toneMapped: false });
   const geo = new THREE.PlaneGeometry(2, 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sceneOf = (m) => { const q = new THREE.Mesh(geo, m), s = new THREE.Scene(); q.frustumCulled = false; s.add(q); return s; }, scene = sceneOf(mat), upScene = sceneOf(up);
@@ -124,7 +125,7 @@ export function newSixteen(renderer) {
     U.tColor.value = T.rt.texture; U.tDepth.value = T.rt.depthTexture; U.res.value.set(T.w, T.h);
     U.horizon.value = Math.min(1.2, Math.max(-0.2, (ahead.y + 1) / 2)); U.fwd.value.set(dir.x, dir.z); U.eye.value.copy(camera.position);
     U.inv.value.copy(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).invert();
-    U.cNear.value = camera.near; U.cFar.value = camera.far; U.fogNear.value = p.fogNear; U.fogFar.value = p.fogFar;
+    U.cNear.value = camera.near; U.cFar.value = camera.far; U.fogNear.value = p.fogNear; U.fogFar.value = p.fogFar; U.carNear.value = p.cars?.[0] ?? 0; U.carFar.value = p.cars?.[1] ?? 0; U.airy.value = p.cars ? p.airy ?? 0 : 0;
     U.skyW.value = sz[0] * zoom; U.skyH.value = sz[1] * zoom; U.skyU0.value = ((((heading / 360) * R.skyRepeat) % 1) + 1) % 1;
     renderer.setRenderTarget(T.small); renderer.render(scene, cam);
   };
@@ -143,7 +144,7 @@ export function newSixteen(renderer) {
       const E = lightOn(light), l = lumOf(E);
       const out = (k, of) => E.map((e) => k / (e ** of * l ** (1 - of)));
       U.gainG.value.set(...out(1.06, PICTURE.outOf.ground)); U.gainO.value.set(...out(1.5, PICTURE.outOf.rest));
-      if (place) { const one = place.a === place.b; U.tFarA.value = stripOf(place.a); U.tFarB.value = stripOf(place.b); U.farA.value = one ? 1 : 1 - place.f; U.farB.value = one ? 0 : place.f; } else U.farA.value = U.farB.value = 0;
+      if (place) { const one = place.a === place.b; U.tFarA.value = stripOf(place.a); U.tFarB.value = stripOf(place.b); U.farA.value = (one ? 1 : 1 - place.f) * (place.upA ?? 1); U.farB.value = one ? 0 : place.f * (place.upB ?? 1); } else U.farA.value = U.farB.value = 0;
       U.tunnelGate.value = place?.gate ?? 1e6;
       camera.getWorldDirection(dir); dir.y = 0; dir.normalize();
       const step = (camera.position.x - eye0.x) * dir.x + (camera.position.z - eye0.z) * dir.z; eye0.copy(camera.position);
@@ -155,7 +156,7 @@ export function newSixteen(renderer) {
       draw(scene0, camera, { rect, near, far }) {
         if (!lastP) return;
         target(mir, Math.max(8, Math.round(rect.w / PICTURE.mirrorPx)), Math.max(8, Math.round(rect.h / PICTURE.mirrorPx)));
-        draw(mir, scene0, camera, { ...lastP, fogNear: near, fogFar: far }, lastP.heading + 180, skyWidth(mir.w, mir.h, camera.fov) / sz[0]);
+        draw(mir, scene0, camera, { ...lastP, fogNear: near, fogFar: far, cars: null }, lastP.heading + 180, skyWidth(mir.w, mir.h, camera.fov) / sz[0]);
       },
       show() { if (mir.small) show(mir, 1); },
     },

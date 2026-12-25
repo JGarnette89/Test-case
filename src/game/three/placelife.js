@@ -8,6 +8,7 @@ import { placeAt } from "../places.js";
 import { OTHER, wrap, smooth } from "./site.js";
 import { Pour, frame, box, LAYER, SKINS, TUN, pointIn, mixHex } from "./kit.js";
 import { newRing } from "./horizon.js";
+import { hazed, AFTER } from "./farland.js";
 
 void LAYER; void SKINS;
 const stream = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -31,21 +32,24 @@ function carShape(truck) {
   return P.geometry();
 }
 
+const AHEAD = 2600, STRIP = { city: "city", metro: "metro", forest: "forest", country: "plain", rural: "plain" }, STANDS = { city: 0.45, metro: 0.5, forest: 0.55, plain: 1 };   // how much of its height each strip stands up: the real hills and towers are before it now
+export const AIRY = { day: 0.55, dusk: 0.35, night: 0.15 };   // how much of the strip the air takes, behind land that is itself hazed; Night Raster's day has a darker skyline to begin with [invented]
+export const AIRY_RASTER = { ...AIRY, day: 0.68 };
 export function newPlaceLife(scene, places) {
   const { site, woods, turbines, kit } = places, lay = site.lay, group = new THREE.Group(); group.userData.kind = "place-life"; scene.add(group);
   /* the oncoming traffic */
   const R = stream(977), cars = [];
   ONCOMING.forEach((L, k) => { const n = Math.floor(LAP / L.gap); for (let i = 0; i < n; i++) cars.push({ k, u0: (i + (R() - 0.5) * 0.5) * (LAP / n), v: L.kmh / 3.6, truck: k >= 2 && R() < TRUCK, paint: Math.floor(R() * PAINT.length) }); for (const c of cars) if (c.truck) c.paint = [0, 0, 1, 7, 4][c.paint % 5]; });
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide }), MAX = 120, col = new THREE.Color();
+  const mat = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide }), "oncoming"), MAX = 120, col = new THREE.Color();
   const inst = (geo, m, n) => { const o = new THREE.InstancedMesh(geo, m, n); o.frustumCulled = false; o.count = 0; o.visible = false; o.castShadow = false; group.add(o); return o; };
   const kinds = [inst(carShape(false), mat, MAX), inst(carShape(true), mat, MAX)];
-  for (const o of kinds) { o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); o.userData.kind = "oncoming"; }
+  for (const o of kinds) { o.renderOrder = AFTER; o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); o.userData.kind = "oncoming"; }
   /* their headlamps: two squares facing the player, at dusk and by night */
   const lampG = new THREE.BufferGeometry(); { const v = []; for (const s of [-0.62, 0.62]) for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) v.push(0, 0.52 + b * 0.24, s + a * 0.17); lampG.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); }
-  const lampM = new THREE.MeshBasicMaterial({ color: 0xfff6dc, side: THREE.DoubleSide, toneMapped: false }), head = inst(lampG, lampM, MAX * 2); head.userData.kind = "oncoming-lamps";
+  const lampM = hazed(new THREE.MeshBasicMaterial({ color: 0xfff6dc, side: THREE.DoubleSide, toneMapped: false }), "oncoming-lamps"), head = inst(lampG, lampM, MAX * 2); head.userData.kind = "oncoming-lamps"; head.renderOrder = AFTER;
   /* the turbines' blades: one mesh of three, turned */
   const P = new Pour(), f0 = frame(0, 0, 0, 0); for (let k = 0; k < 3; k++) { const a = (k * 2 * Math.PI) / 3, q = (r, w, x) => [x, Math.cos(a) * r - Math.sin(a) * w, Math.sin(a) * r + Math.cos(a) * w]; P.quad(q(0, -0.7, 0), q(10, -1.7, 0.2), q(10, 1.3, -0.2), q(0, 0.7, 0), 0xf0f2f2); P.quad(q(10, -1.7, 0.2), q(43, -0.35, 0), q(43, 0.15, 0), q(10, 1.3, -0.2), 0xf0f2f2); }
-  void f0; const blades = turbines.length ? inst(P.geometry(), mat, turbines.length) : null;
+  void f0; const blades = turbines.length ? inst(P.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide }), turbines.length) : null;
   const ring = newRing(scene), M = new THREE.Matrix4(), D = new THREE.Vector3(), eye = new THREE.Vector3();
   let time = "day", winter = false, colours = null, key = "";
   const api = {
@@ -53,11 +57,12 @@ export function newPlaceLife(scene, places) {
     /* the time, the season and how much of the lit windows shows; `C` the horizon's colours */
     setLook(l) { time = l.time; winter = l.season === "winter"; kit.userData.lit.value = l.windows; for (const o of places.chunks) o.castShadow = time === "day";   /* by a low sun or the moon a tower's shadow lay black over the whole road */ woods.setSeason(l.season ?? "summer"); { const s = CROP[l.season] ?? CROP.summer, K = kit.userData; K.crop.value.set(s[0], s[1]); K.ripe.value.set(s[2]); K.snow.value = winter ? 1 : 0; } colours = l.horizon; key = l.key; places.tintLand?.(winter); const dim = time === "night" ? 0.22 : time === "dusk" ? 0.6 : 1; for (const m of places.texts) if (m.userData.board) m.color.setScalar(m.map ? Math.max(0.45, dim) : dim); },
     /* `eyes`: the frame's cameras; `reach`: m the haze is total at; `t` the sim's clock; `sky` its colour now, `veil` how much the weather hides of the far things, `ringOn`: the smooth look's */
-    update(eyes, reach, t, sky, veil, ringOn) {
+    update(eyes, reach, t, sky, veil, ringOn, air = reach) {   // `air`: m the far land is seen out to (farland.js); the haze's end where there is none
       const list = eyes.map((c) => { const e = c.matrixWorld.elements, dx = -e[8], dy = -e[10], l = Math.hypot(dx, dy) || 1, p = c.projectionMatrix.elements; return { x: e[12], y: e[14], dx: dx / l, dy: dy / l, reach: Math.min(c.far, reach + 30), spread: Math.cos(Math.min(1.5, Math.atan(1 / p[0]) + 0.3)) }; });
       woods.show(list);
       { const g = places.ground; kit.userData.ground.value.copy(g.color); if (g.map) kit.userData.ground.value.multiply(GRASS); }
-      const e0 = list[0], u = uOf(e0.x, e0.y), p = placeAt(lay.places, u, LAP);
+      const e0 = list[0], u = uOf(e0.x, e0.y), p = placeAt(lay.places, u, LAP), wide = air > reach;   // `wide`: the far land is drawn, and the painted strip behind it is of the place AHEAD m on, so a skyline or a ridge rises where the road is going
+      if (wide) { const q = placeAt(lay.places, u + AHEAD, LAP); Object.assign(p, { a: STRIP[q.a], b: STRIP[q.b], f: STRIP[q.a] === STRIP[q.b] ? 1 : q.f, upA: STANDS[STRIP[q.a]], upB: STANDS[STRIP[q.b]] }); }
       const hole = site.bore(u); p.gate = TUN.gate.value = Math.max(0, -hole.m); p.inside = smooth((hole.m + 3) / 12); p.lit = time === "day" ? smooth((hole.m - 2) / 36) : p.inside; p.lamp = p.inside > 0 ? 1 - smooth(Math.abs((((hole.d / 10) % 1) + 1) % 1 - 0.5) * 2) : 0;   // how far the haze may reach into a tunnel, how far the eye is inside one, how far its light has gone over to the lamps' (by day the daylight reaches in), and how near under a lamp
       TUN.sky.value.copy(sky).multiplyScalar(time === "day" ? 1.25 : time === "dusk" ? 0.6 : 0.12);
       let n = [0, 0], h = 0;
@@ -74,10 +79,10 @@ export function newPlaceLife(scene, places) {
       kinds.forEach((o, k) => { o.count = n[k]; o.visible = n[k] > 0; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; }); head.count = h; head.visible = h > 0; head.instanceMatrix.needsUpdate = true;
       if (blades) {
         let m = 0;
-        for (const w of turbines) { if (Math.hypot(w.x - e0.x, w.y - e0.y) > reach + 60) continue; const s = t * 1.15 + w.a, c = Math.cos(w.h), i = Math.sin(w.h), cs = Math.cos(s), sn = Math.sin(s); M.set(c, -i * sn, -i * cs, w.x, 0, cs, -sn, w.z, i, c * sn, c * cs, w.y, 0, 0, 0, 1); blades.setMatrixAt(m++, M); }
+        for (const w of turbines) { if (Math.hypot(w.x - e0.x, w.y - e0.y) > air + 60) continue; const s = t * 1.15 + w.a, c = Math.cos(w.h), i = Math.sin(w.h), cs = Math.cos(s), sn = Math.sin(s); M.set(c, -i * sn, -i * cs, w.x, 0, cs, -sn, w.z, i, c * sn, c * cs, w.y, 0, 0, 0, 1); blades.setMatrixAt(m++, M); }
         blades.count = m; blades.visible = m > 0; blades.instanceMatrix.needsUpdate = true;
       }
-      if (ringOn && colours) { eyes[0].getWorldPosition(eye); ring.show(p, eye, eyes[0].far * 0.96, sky, veil, key, colours, Math.min(0.08, (0.8 * (eye.y - site.roadZ(u))) / reach)); } else ring.hide();
+      if (ringOn && colours) { eyes[0].getWorldPosition(eye); ring.show(p, eye, eyes[0].far * 0.96, sky, wide ? 1 - (1 - veil) * (1 - AIRY[time]) : veil, key, colours, Math.min(0.08, (0.8 * (eye.y - site.roadZ(u))) / air), wide); } else ring.hide();
       api.place = p;
       void D;
       return p;

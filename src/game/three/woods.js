@@ -74,7 +74,7 @@ const LEAVES = {
   spruce: { summer: [0x2b4a30, 0x34563a, 0x3d6038, 0x264433], winter: [0x5c7568, 0x708779, 0x4d6759, 0x839790], deep: 1 },
   maple: { spring: [0x7ea34a, 0x8fb457, 0x6f9545], summer: [0x4a7034, 0x587d3a, 0x3f642f, 0x68893f], fall: [0xb5532a, 0xc9822e, 0x8f3b26, 0xd2a53c, 0x7d7a35], winter: [0x6a645c, 0x5d5750, 0x77706a] },
 };
-const palette = (kind, season) => (LEAVES[kind][season] ?? LEAVES[kind].summer).map(lin);
+export const palette = (kind, season) => (LEAVES[kind][season] ?? LEAVES[kind].summer).map(lin);
 
 /* `trees`: [{ x, y, z, h (m tall), kind "spruce" | "maple", tint, turn }]. */
 export function newWoods(trees) {
