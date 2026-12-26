@@ -112,7 +112,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   /* THE STATS (stats.js; Jay, 24 December), with the low camera: measured whether shown or not, so turning them on tells of the run so far; the end card is given them where they are shown. */
   let statsShown = !!statsOn; const stats = newStats();
   const flipStats = () => { statsShown = !statsShown; onStatsOn?.(statsShown); };
-  const sheet = (size = { w: canvas.clientWidth, h: canvas.clientHeight }) => fullLines(stats, { look: LOOK_LABEL[lookOf(nrOn, dashOn)], time: cond?.time, weather: cond?.weather, car: car?.name, w: Math.round(size.w), h: Math.round(size.h), scale: Math.round(((gl?.width ?? canvas.width) / size.w) * 100) / 100, build: BUILD });
+  const sheet = (size = { w: canvas.clientWidth, h: canvas.clientHeight }) => fullLines(stats, { look: LOOK_LABEL[lookOf(nrOn, dashOn)] + (globalThis.__newLights === false ? ", old lights" : ", new lights"), time: cond?.time, weather: cond?.weather, car: car?.name, w: Math.round(size.w), h: Math.round(size.h), scale: Math.round(((gl?.width ?? canvas.width) / size.w) * 100) / 100, build: BUILD });
   if (lowOn) { const tell = onEnd; onEnd = (v, run) => tell(statsShown ? { ...v, stats: sheet() } : v, run); }
   const nrOn = lowOn && !!raster;
   const dashOn = lowOn && !!dash && !nrOn;

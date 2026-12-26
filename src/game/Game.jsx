@@ -618,6 +618,7 @@ const CarShape = () => (
    it asks for one (America, Europe, Asia, each with how many of its cars are owned, and the truck below); with one it shows all that region's cars, cheapest first: an owned car as it is
    fitted, its numbers, bars and best, which opens it in the garage (Showcase); a locked one as a black silhouette with its price and a Buy button, on only when the purse can pay. */
 export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, region = null, onRegion = () => {}, owned = null, all = false, onBuyCar = null, onShop = null, open = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, dash = false, onDash = null, stats = false, onStats = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
+  const [newLights, setNewLights] = useState(globalThis.__newLights !== false);   // TEST BRANCH ONLY
   const has = (id) => (isRig(id) ? (open ? open(id) : true) : owns(owned ?? FREE_IDS, id, all));
   const cardOf = (id) => {
     const ups = upsOf(upgrades, id), tuned = !isStock(ups), c = tuned ? tunedCar(id, ups) : CARS[id], b = bests[id] ?? 0, bars = tuned ? tunedBars(c) : barsOf(c);
@@ -665,6 +666,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, regi
       {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
       {onLowCam && lowCam && onRaster && onDash && (() => { const lk = lookOf(raster, dash); return <button style={lk !== "smooth" ? S.btn : S.btnGhost} onClick={() => { const n = nextLook(lk); onRaster(n.raster); onDash(n.dash); }}>Look: {LOOK_LABEL[lk]}</button>; })()}
       {onLowCam && lowCam && onStats && <button style={stats ? S.btn : S.btnGhost} onClick={() => onStats(!stats)} aria-pressed={stats}>Show stats: {stats ? "on" : "off"}</button>}
+      {onStats && <button style={newLights ? S.btn : S.btnGhost} onClick={() => { globalThis.__newLights = !newLights; setNewLights(!newLights); }} aria-pressed={newLights}>New lights: {newLights ? "on" : "off (as the live game)"}</button>}
       {onCond && <ConditionsPicker lock={cond} onLock={onCond} open={condOpen} onOpen={onCondOpen} />}
       {onRoad && <RoadPicker road={road} onRoad={onRoad} />}
       {/* SLICE 34: the truck's own row, "Truck: 53-ft rig", on the same bars' scales (cars.js barsOf, BAR_FLOOR) and with its own best (scoreKeyOf("rig")). It is not bought: a Hard Learn to drive set opens it. */}

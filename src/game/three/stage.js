@@ -110,7 +110,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let snowTracks = null;   // THE TRACKS IN THE SNOW, and through the water of heavy rain (snowtracks.js)
   /* LIGHT ON THINGS (Jay, 26 December 2026: "Build the first three"): lamps on a wet road (wetlights.js), the glow round bright lights (bloom.js), the sky in paint and glass (gloss.js); `fx` turns each off, and with all three off a
      frame is the one it was, to a shade no eye can tell. Endless's low camera alone, and with a real WebGL2 renderer. */
-  const fx = { wet: true, glow: true, gloss: true };
+  const on = globalThis.__newLights !== false, fx = { wet: on, glow: on, gloss: on };   // TEST BRANCH ONLY: the switch on the car screen
   let wetLights = null, bloom = null, wetNow = 0, grey = 0;
   let veil = 0;   // how much of the far horizon the weather hides
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
