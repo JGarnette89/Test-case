@@ -9,7 +9,7 @@
    WHAT A HONK DOES NOW, to the one driver it is aimed at, and nobody else:
      HEARD: a horn is heard, not looked for: the sim's own reaction floor, and a little more for a poor observer.
      THE PUSH: they want PUSH times their speed, or OVER m/s more than the car behind them was doing when it honked, pull ACCEL times as hard and follow closer, for FOR s, and then ease off over FADE s.
-     THE MOVE: either side, whichever has more road, every tick, in SWERVE of an ordinary change's time, into any gap the car behind can still stop for (lanechange.js gapFor's floor): so that car has to brake, hard.
+     THE MOVE: either side, whichever has more road, every tick, in SWERVE of an ordinary change's time, from TAIL m behind whoever is ahead of them (above BRISK m/s), into any gap the car behind can still stop for (lanechange.js gapFor's floor): so that car has to brake, hard.
      NO GAP: they push in. A car level with them in that lane, or too close behind their tail, sees them coming and brakes at GIVE to let them in (`nose`, `giveWay`), once it has noticed; behind one just ahead they
      ease off to its speed and slot in after it. The cars behind those have to brake too, as well as they can.
      THE OVERREACTION: a poor driver (`nervesOf`: nobody sound) sometimes swerves without looking, whoever is there, in as little as JERK[0] s, and runs wide. Whether that ends in a wreck is the
@@ -27,7 +27,7 @@ export const MAKE_WAY = Object.freeze({
   HEAR: REACTION_FLOOR, HEAR_POOR: 0.3,
   FOR: 6, FADE: 4,
   PUSH: 1.3, PUSH_HEAVY: 1.1, OVER: 4, ACCEL: 2, HEADWAY: 0.5,
-  SWERVE: 0.5, KAPPA: 0.3,
+  SWERVE: 0.5, KAPPA: 0.3, TAIL: 2, BRISK: 8,
   GIVE: 4, GIVE_UNDER: 8, NOTICE_MOST: 1,
   /* Having made way, they stay out of it this long (an ordinary change settles for 6 s). */
   SETTLE: 12,

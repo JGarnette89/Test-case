@@ -1237,11 +1237,11 @@ function attempt(world, out, path, best, T0) {
      the change -- the CLOSING speed, since a car ahead moving at this one's
      speed moves away as fast as this one moves over (by distance alone,
      every car behind another in an acceleration lane was held until it was
-     too late, and stopped at the end). */
+     too late, and stopped at the end). One honked at from behind (makeWay), on the move, swings out from right behind a bumper: held to a car's length, those following close never got out. */
   {
     const here = world.course.at[out.k ?? 0].layout;
     const own = best.exit ? exitNeighbours(world, out, here, path.to, path.length - out.s, out.route, out.s) : neighbours(world, out, path.from, out.s, out.route);
-    if (own.ahead && clearBetween(own.da, out, own.ahead) < Math.max(lenOf(out), Math.max(0, out.v - (own.ahead.v ?? 0)) * T0 * 0.5)) return out;
+    if (own.ahead && clearBetween(own.da, out, own.ahead) < Math.max(best.horn && out.v > MAKE_WAY.BRISK ? MAKE_WAY.TAIL : lenOf(out), Math.max(0, out.v - (own.ahead.v ?? 0)) * T0 * 0.5)) return out;
   }
   const { leadGap, lagGap, leadOk, lagOk, lagSurvivable } = gapFor(out, nb, kappa, world, !!best.merge, best.squeeze ?? 1);
 

@@ -1,6 +1,6 @@
 /* A HONK PLAYED TWICE (measure/horn-clear.mjs, verify-makeway.mjs): the game's own run (side-start.mjs OPTS, the low camera), driven by the swimmer; every EVERY s with a car ahead in the lane within `reach`, the moment is
    played twice for `watch` s by a player who stays in the lane and follows: once with no honk (A), once with one (B). Each reads the honked driver: `clear`, when all but the last 1.7 m of a lane change is done (s), or null;
-   `vUp`, the most they gained in 3 s (m/s); `own`, `spun`, `other`, `me`: a crash of theirs with another, theirs alone, others', the player's; `hard`, the others who braked over 5 m/s^2; `panic` and the lanes there were for it;
+   `vUp`, the most they gained in 3 s (m/s); `own`, `spun`, `other`, `me`: a crash of theirs, one of those with nobody, others', the player's; `hard`, the others who braked over 5 m/s^2; `panic` and the lanes there were for it;
    `open`, the clear road ahead of the player at 5 s. */
 import { newEndless, enTick, withLowCam, hornTargetOf } from "../../src/game/endless.js";
 import { OPTS } from "./side-start.mjs";
