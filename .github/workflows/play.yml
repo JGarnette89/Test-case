@@ -24,6 +24,18 @@ jobs:
     runs-on: ubuntu-latest
     # A branch that changes the drives plays main with them first: both together took 71 minutes on 24 December, with 13 drives.
     timeout-minutes: 110
+    # THIS BRANCH ONLY: the same drives in seven computers at once
+    strategy:
+      fail-fast: false
+      matrix:
+        only:
+          - deep-snow-upright,night-raster-sideways,tunnel-sideways,developer-app
+          - snow-plow-upright,night-raster-upright
+          - side-road-upright,dashcam-upright,heavy-rain-raster
+          - heavy-rain-exit,rain-tracks-raster
+          - racer-upright,sixteen-sideways,sixteen-upright
+          - smooth-upright,smooth-sideways
+          - dashcam-sideways,heavy-rain-upright
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +73,7 @@ jobs:
         env:
           BASE_PATH: ./
       - name: Play this branch
-        run: node tools/browser-play.mjs --out shots --base main-shots
+        run: node tools/browser-play.mjs --out shots --base main-shots --only ${{ matrix.only }}
       - if: github.ref_name == 'main'
         run: cp -r shots main-shots
       - if: github.ref_name == 'main'
@@ -74,32 +86,9 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screenshots
+          name: screenshots-${{ strategy.job-index }}
           path: shots
           retention-days: 30
-
-  # The newest pictures of each branch, a folder a branch, in the `pictures`
-  # branch: they open on a phone, and any clone can fetch them. It is one
-  # commit, replaced each time, so the repository does not grow with every push.
-  pictures:
-    name: Keep the pictures
-    needs: browser
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: screenshots
-          path: shots
-      - run: bash tools/keep-pictures.sh shots "$BRANCH"
-        env:
-          BRANCH: ${{ github.ref_name }}
 
   quick:
     name: Quick checks
