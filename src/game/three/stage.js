@@ -8,6 +8,7 @@
    The light is a DRAW (slice 24, daynight.js timeOf): by day a high white sun with short shadows and a bright sky, by night a low cool moon, a dark sky, lit windows and street lamps. `stage.setTime`
    sets it once a round. Dusk is the third draw (slice 27).
    ===================================================================== */
+import { WEAR } from "./wear.js";
 import * as THREE from "three";
 import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.js";
 import { buildWorld, setLights } from "./world.js";
@@ -118,7 +119,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let snowTracks = null;   // THE TRACKS IN THE SNOW, and through the water of heavy rain (snowtracks.js)
   /* LIGHT ON THINGS (Jay, 26 December 2026: "Build the first three"): lamps on a wet road (wetlights.js), the glow round bright lights (bloom.js), the sky in paint and glass (gloss.js); `fx` turns each off, and with all three off a
      frame is the one it was, to a shade no eye can tell. Endless's low camera alone, and with a real WebGL2 renderer. */
-  const fx = { wet: true, glow: true, gloss: true };
+  const fresh = globalThis.__fresh !== false, fx = { wet: fresh, glow: fresh, gloss: fresh }; WEAR.uWear.value = fresh ? 1 : 0;   // TEST BRANCH ONLY
   let wetLights = null, bloom = null, wetNow = 0, grey = 0;
   let veil = 0;   // how much of the far horizon the weather hides
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
