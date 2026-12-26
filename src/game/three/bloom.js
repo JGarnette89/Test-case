@@ -11,18 +11,17 @@
 import * as THREE from "three";
 import { RASTER } from "../nightraster/palette.js";
 
-/* WHAT MAY GLOW: everything but a car's own panels, however hard a low sun hits them, and the ground, which only half does. Told by the alpha a pixel was drawn with, which nothing else on the screen reads: MATTE a car's paint, glass and
-   trim (fleet.js), RASTER.leafAlpha the road, its lines and the land (kit.js quiet, for Night Raster). */
-export const MATTE = 248 / 255, GROUND = RASTER.leafAlpha;
-/* Light added onto the picture (a beam, a pool, a lamp's glow), as three's AdditiveBlending does it, with that alpha left as it was: the road under a beam is still the road. */
-export const LIGHT_ON = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+/* WHAT MAY GLOW: what gives a light of its own, and never what only stands in one, however hard a low sun hits it: a sunlit wall that glowed had no windows, no stains and no edge left. Told by the alpha a pixel was drawn with
+   (nightraster/palette.js RASTER, the marks): MATTE is a car's panels (fleet.js), a wall and whatever else is no lamp (kit.js, wear.js); the road, its lines, the land and what lies on it glow by GROUND's share, for a lamp's light on wet
+   ground. MATTE is a hair under 1, so that both small-picture looks take it for a solid thing. */
+export const MATTE = 254 / 255, GROUND = { from: (RASTER.spriteAlpha + RASTER.roadAlpha) / 2, to: (RASTER.leafAlpha + RASTER.tunnelAlpha) / 2, laid: RASTER.laidAlpha, share: 0.35 };
 export const BLOOM = { sizes: 4, cut: 0.62, knee: 0.3, spread: 0.85, strength: { day: 0, dusk: 0.9, night: 1.15 } };   // sizes of blur; how bright (0 to 1, the screen's) a colour starts to glow, and over how much more it is all in; each wider blur's share of the last
 
 const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 const HEAD = "uniform sampler2D tMap; uniform vec2 px; varying vec2 vUv;\n";
 /* the bright part, a quarter (or half) the size: sixteen pixels to one through four reads, each weighted down the brighter it is, so that a lamp a pixel wide does not flash as it moves */
 const pickOf = (tone, head) => `${HEAD}uniform float cut, knee;\n${head}
-vec3 take(vec2 o) { vec4 q = texture2D(tMap, vUv + o * px); vec3 c = ${tone("q.rgb")}; float m = max(c.r, max(c.g, c.b)), k = abs(q.a - ${MATTE.toFixed(4)}) < 0.012 ? 0.0 : abs(q.a - ${GROUND.toFixed(4)}) < 0.03 ? 0.35 : 1.0; return c * pow(c / max(m, 0.01), vec3(1.5)) * smoothstep(cut, cut + knee, m) * k; }   // a colored light's glow is more its own color than its burnt-out middle
+vec3 take(vec2 o) { vec4 q = texture2D(tMap, vUv + o * px); vec3 c = ${tone("q.rgb")}; float m = max(c.r, max(c.g, c.b)), k = abs(q.a - ${MATTE.toFixed(5)}) < 0.003 ? 0.0 : (q.a > ${GROUND.from.toFixed(3)} && q.a < ${GROUND.to.toFixed(3)}) || abs(q.a - ${GROUND.laid.toFixed(4)}) < 0.004 ? ${GROUND.share.toFixed(2)} : 1.0; return c * pow(c / max(m, 0.01), vec3(1.5)) * smoothstep(cut, cut + knee, m) * k; }   // a colored light's glow is more its own color than its burnt-out middle
 void main() {
   vec3 a = take(vec2(-1.0, -1.0)), b = take(vec2(1.0, -1.0)), c = take(vec2(-1.0, 1.0)), d = take(vec2(1.0, 1.0));
   vec4 w = 1.0 / (1.0 + vec4(dot(a, vec3(0.33)), dot(b, vec3(0.33)), dot(c, vec3(0.33)), dot(d, vec3(0.33))));

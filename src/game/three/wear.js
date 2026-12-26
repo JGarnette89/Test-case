@@ -15,6 +15,7 @@
    Drawing only; nothing here is read by the sim. Every number [invented, for Jay] unless it says otherwise. With no WebGL2, or no numbers to put in the sheet, everything keeps the flat look it had.
    ===================================================================== */
 import * as THREE from "three";
+import { MATTE } from "./bloom.js";
 
 export const SHEET = 512, GRAIN = 0, CRACK = 1, SCUFF = 2, ROCK = 3;
 export const PATCH_DARK = 0.6;   // the darkest a patch is, beside the pavement it was cut into (a pothole's hole is under 0.1)
@@ -278,6 +279,7 @@ ${rock ? `  vec4 k = wearOf(q / vec2(11.0, 9.0), 3.0), k2 = wearOf(q / 3.7 + 0.3
   if (up > 0.6) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.14, 0.055), k.a * 0.6 * uWear * (1.0 - smoothstep(0.35, 0.6, dot(diffuseColor.rgb, vec3(0.33)))));` : `  vec4 c = wearOf(q / 8.3, 1.0), s = wearOf(q / vec2(5.7, 2.3), 2.0); t = (0.78 + 0.44 * slow) * (1.0 + near * (f - 0.47) * 0.35) * (1.0 - 0.32 * run * smoothstep(0.35, 0.65, slow)) * (1.0 - 0.35 * c.r * smoothstep(0.42, 0.6, slow)) * (1.0 - 0.25 * s.a * smoothstep(0.5, 0.66, mid)); tHigh = near * mid * 0.012;`}
   diffuseColor.rgb *= mix(1.0, t, uWear);
 }`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) normal = bumped(normal, -vViewPosition, tHigh * uWear);");
+    if (!s.fragmentShader.includes("gl_FragColor.a =")) s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = dot(totalEmissiveRadiance, vec3(1.0)) > 0.3 ? 1.0 : ${MATTE.toFixed(5)};`);   // as the kit's walls (kit.js)
   });
 }
 

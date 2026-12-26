@@ -12,9 +12,10 @@
    Only the stage asks for a fleet, and only with a real WebGL2 renderer; the checks in Node, and the showroom, see actors.js's own meshes as before.
    ===================================================================== */
 import * as THREE from "three";
+import { ADD_LIGHT } from "./kit.js";
 import { hazed, CAR_HAZE, AFTER } from "./farland.js";
 import { U as GLOSS, COAT, glossed } from "./gloss.js";
-import { MATTE, LIGHT_ON } from "./bloom.js";
+import { MATTE } from "./bloom.js";
 
 const FIXED = 0, PAINT = 1, TAIL = 2, LEFT = 3, RIGHT = 4;   // what a vertex takes from its instance
 const M = new THREE.Matrix4(), INV = new THREE.Matrix4(), N3 = new THREE.Matrix3(), P = new THREE.Vector3(), S = new THREE.Sphere();
@@ -44,7 +45,7 @@ else if (slot == ${RIGHT}) { int k = iLamp.y > 0.5 ? 1 : 0; vFCol = blinkCol[k];
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vFRM.x;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vFRM.y;");
   };
-  return hazed(m, "fleet", `(dot(vFEmi, vec3(1.0)) > 0.4 ? 1.0 : ${MATTE.toFixed(4)})`);   // in the traffic's own haze (farland.js)
+  return hazed(m, "fleet", `(dot(vFEmi, vec3(1.0)) > 0.4 ? 1.0 : ${MATTE.toFixed(5)})`);   // in the traffic's own haze (farland.js)
 }
 
 /* The glows: three's sprite, instanced. A square facing the camera, `aSize` m across, at a point; its texture, its colour and its strength as the sprite's; added onto the picture. */
@@ -156,7 +157,7 @@ export function newFleet(parent, use) {
   glowGeo.index = quad.index; glowGeo.setAttribute("position", quad.attributes.position); glowGeo.setAttribute("uv", quad.attributes.uv);
   const gAt = new THREE.InstancedBufferAttribute(new Float32Array(GLOWS * 4), 4).setUsage(THREE.DynamicDrawUsage), gCol = new THREE.InstancedBufferAttribute(new Float32Array(GLOWS * 4), 4).setUsage(THREE.DynamicDrawUsage);
   glowGeo.setAttribute("aAt", gAt); glowGeo.setAttribute("aCol", gCol);
-  const glowMesh = new THREE.Mesh(glowGeo, new THREE.ShaderMaterial({ uniforms: { map: { value: use.glow("head").map }, uCar: CAR_HAZE.uCar }, vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, transparent: true, ...LIGHT_ON, depthWrite: false, fog: false }));
+  const glowMesh = new THREE.Mesh(glowGeo, new THREE.ShaderMaterial({ uniforms: { map: { value: use.glow("head").map }, uCar: CAR_HAZE.uCar }, vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, transparent: true, ...ADD_LIGHT, depthWrite: false, fog: false }));
   glowMesh.frustumCulled = false; glowMesh.renderOrder = 3; group.add(glowMesh);
   let nGlow = 0;
   /* `api.lights` (a wet road's, wetlights.js): told of every lamp that is lit, where it is and which way it faces */

@@ -7,7 +7,7 @@
      3. THE SHADERS: every piece written into three's own shaders finds its place in the pinned three's (a replace that misses is silent): the fleet's, a garage material's, the pavement's, the far pavement's.
      4. THE GLOW: none by day, most at night; the two alphas it goes by are no other mark of Night Raster's, and a car's own panels write theirs in the fleet's shader; what is added onto the picture leaves the alpha alone.
      5. A check's stand-in renderer, and the camera overhead, have none of it.
-   SABOTAGE (26 December): a lamp's facing left out of wetlights.js add: section 1's two facing lines failed. gloss.js's anchor misspelt: section 3's fleet and garage lines failed. LIGHT_ON's alpha source set to one: section 4's failed.
+   SABOTAGE (26 December): a lamp's facing left out of wetlights.js add: section 1's two facing lines failed. gloss.js's anchor misspelt: section 3's fleet and garage lines failed. ADD_LIGHT's alpha source set to one: section 4's failed.
    Run: node tools/verify-lights.mjs
    ===================================================================== */
 // check-input: ../src/game/three/stage.js
@@ -15,9 +15,9 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { newWetLights, REACH, MOST } from "../src/game/three/wetlights.js";
 import { U, SKIES, setSky, setLamps, shine, wetPavement, LAMPS_NEAR } from "../src/game/three/gloss.js";
-import { BLOOM, MATTE, GROUND, LIGHT_ON } from "../src/game/three/bloom.js";
+import { BLOOM, MATTE, GROUND } from "../src/game/three/bloom.js";
 import { newFleet } from "../src/game/three/fleet.js";
-import { quiet } from "../src/game/three/kit.js";
+import { quiet, ADD_LIGHT } from "../src/game/three/kit.js";
 import { RASTER } from "../src/game/nightraster/palette.js";
 
 let failed = 0;
@@ -65,7 +65,7 @@ console.log("3. written into three's own shaders");
   const scene = new THREE.Scene(), F = newFleet(scene, use), glow = F.group.children.find((o) => o.isMesh && !o.isInstancedMesh);
   const body = F.materials[0], f = compiled(body);
   check(/glossOf\(normal/.test(f.fragmentShader) && /vec3 glossOf/.test(f.fragmentShader) && f.fragmentShader.indexOf("vec3 glossOf") > f.fragmentShader.indexOf("#include <lights_physical_pars_fragment>") && /vFCoat = slot/.test(f.vertexShader) && f.uniforms.uZen === U.uZen, "the fleet's paint and glass: the sky, after three's own lights, with the shared numbers");
-  check(f.fragmentShader.includes(MATTE.toFixed(4)), "and its panels write the alpha that never glows");
+  check(f.fragmentShader.includes(MATTE.toFixed(5)), "and its panels write the alpha that never glows");
   const g = compiled(shine(M(), true)); check(/glossOf\(normal/.test(g.fragmentShader) && /vec3 glossOf/.test(g.fragmentShader), "a garage car's own materials");
   const w = compiled(wetPavement(quiet(M()))); check(/sheen\(clamp/.test(w.fragmentShader) && /vec3 sheen/.test(w.fragmentShader) && /tunLight/.test(w.fragmentShader), "the pavement: the sheen, and the tunnel's light still there"); check(wetPavement(M()).customProgramCacheKey() !== quiet(M()).customProgramCacheKey(), "under a name of its own");
   const far = readFileSync(new URL("../src/game/three/farland.js", import.meta.url), "utf8"); check(/vPave > 0\.0\) \{ vec3 ve[^}]*sheen\(/.test(far), "the far pavement: the same sheen, or the road would change where it is handed over");
@@ -75,9 +75,11 @@ console.log("3. written into three's own shaders");
 console.log("4. the glow");
 {
   const s = BLOOM.strength; check(s.day === 0 && s.dusk > 0 && s.night > s.dusk, `none by day, ${s.dusk} at dusk, ${s.night} at night`);
-  const marks = [RASTER.markAlpha, RASTER.spriteAlpha, RASTER.tunnelAlpha, 1]; check(GROUND === RASTER.leafAlpha && marks.every((m) => Math.abs(m - MATTE) > 0.013 && Math.abs(m - GROUND) > 0.031), "its two alphas are told from every other mark");
-  check(MATTE > (RASTER.tunnelAlpha + 1) / 2, "and Night Raster still takes a car's panel for a solid thing (its tunnel mark ends below)");
-  check(LIGHT_ON.blendSrcAlpha === THREE.ZeroFactor && LIGHT_ON.blendDstAlpha === THREE.OneFactor && LIGHT_ON.blendDst === THREE.OneFactor, "light laid on the picture leaves the alpha as it was");
+  const kept = (a) => Math.round(a * 255) / 255, R = RASTER, ground = [R.roadAlpha, R.lineAlpha, R.landAlpha, R.leafAlpha].map(kept);   // as the picture's eight bits hold it
+  check([R.markAlpha, R.spriteAlpha, R.tunnelAlpha, R.laidAlpha, 1, ...ground].every((m) => Math.abs(kept(m) - MATTE) > 0.0032), "the alpha that never glows is no other mark's"); check(Math.abs(kept(MATTE) - MATTE) < 1e-6 && Math.abs(kept(R.laidAlpha) - GROUND.laid) < 0.004, "and it and the laid ground's come through eight bits");
+  check(ground.every((m) => m > GROUND.from && m < GROUND.to) && [R.markAlpha, R.spriteAlpha, R.tunnelAlpha].every((m) => kept(m) < GROUND.from || kept(m) > GROUND.to), "the road, its lines, the land and the trees glow by the ground's share, and a lamp, a far car and a tunnel do not");
+  check(MATTE > (R.tunnelAlpha + 1) / 2 && MATTE > (R.laidAlpha + 1) / 2, "and both small-picture looks take a car's panel for a solid thing (their marks end below)");
+  check(ADD_LIGHT.blendSrcAlpha === THREE.ZeroFactor && ADD_LIGHT.blendDstAlpha === THREE.OneFactor && ADD_LIGHT.blendDst === THREE.OneFactor, "light laid on the picture leaves the alpha as it was");
 }
 
 console.log("5. where it is");

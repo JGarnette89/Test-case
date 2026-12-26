@@ -25,6 +25,7 @@ export function newMirror(renderer) {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: tex, depthTest: false, depthWrite: false }));
   const flat = new THREE.Scene(), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   flat.add(quad);
+  let glass = null;   // the 16-bit look's own mirror (sixteen/pass.js glass), where the frame gives one
   let left = 0, last = "";   // frames until its picture is drawn again; the strip it was drawn for
   return {
     /* Whether this frame draws its picture again: every MIRROR.every-th, and at once where the strip has changed or the mirror was away. */
@@ -34,10 +35,11 @@ export function newMirror(renderer) {
     render(scene, m, size, redraw = true) {   // `redraw`: due's answer
       const { rect } = m;
       if (rect.w < 1 || rect.h < 1) return;
+      glass = m.glass ?? null;
       if (redraw) this.draw(scene, m);
       const clear = renderer.autoClear, y = size.h - rect.y - rect.h;   // three's viewport counts from the bottom
       renderer.autoClear = false; renderer.setScissorTest(true); renderer.setScissor(rect.x, y, rect.w, rect.h); renderer.setViewport(rect.x, y, rect.w, rect.h);
-      renderer.render(flat, ortho);
+      if (glass) glass.show(); else renderer.render(flat, ortho);
       renderer.setScissorTest(false); renderer.setViewport(0, 0, size.w, size.h); renderer.autoClear = clear;
     },
     /* The scene into the target. Its haze closes in a little before the mirror's own far plane, or a tower would be cut off there. */
@@ -48,7 +50,9 @@ export function newMirror(renderer) {
       const fog = scene.fog, fogNear = fog?.near, fogFar = fog?.far, shadows = renderer.shadowMap.autoUpdate, clear = renderer.autoClear, was = renderer.getRenderTarget();
       if (fog) { const f = m.fog ?? fog; fog.far = Math.min(f.far, m.far * 0.96); fog.near = Math.min(f.near, m.far * 0.5); }
       renderer.shadowMap.autoUpdate = false;
-      renderer.setRenderTarget(target); renderer.autoClear = true; renderer.render(scene, cam);
+      renderer.autoClear = true;
+      if (m.glass) m.glass.draw(scene, cam, { rect, near: Math.min(m.fog?.near ?? 1e6, m.far * 0.5), far: Math.min(m.fog?.far ?? 1e6, m.far * 0.96) });   // the haze as here, but the pass's own
+      else { renderer.setRenderTarget(target); renderer.render(scene, cam); }
       renderer.setRenderTarget(was);
       renderer.shadowMap.autoUpdate = shadows;
       if (fog) { fog.near = fogNear; fog.far = fogFar; }
