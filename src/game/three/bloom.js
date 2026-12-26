@@ -16,7 +16,7 @@ import { RASTER } from "../nightraster/palette.js";
 export const MATTE = 248 / 255, GROUND = RASTER.leafAlpha;
 /* Light added onto the picture (a beam, a pool, a lamp's glow), as three's AdditiveBlending does it, with that alpha left as it was: the road under a beam is still the road. */
 export const LIGHT_ON = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
-export const BLOOM = { sizes: 4, cut: 0.62, knee: 0.3, spread: 0.85, strength: { day: 0, dusk: 0.9, night: 1.4 } };   // sizes of blur; how bright (0 to 1, the screen's) a colour starts to glow, and over how much more it is all in; each wider blur's share of the last
+export const BLOOM = { sizes: 4, cut: 0.62, knee: 0.3, spread: 0.85, strength: { day: 0, dusk: 0.9, night: 1.15 } };   // sizes of blur; how bright (0 to 1, the screen's) a colour starts to glow, and over how much more it is all in; each wider blur's share of the last
 
 const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 const HEAD = "uniform sampler2D tMap; uniform vec2 px; varying vec2 vUv;\n";

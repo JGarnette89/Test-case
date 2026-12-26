@@ -116,8 +116,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
   let sunI = L0.sunI;
   const size = { w: 0, h: 0 };
-  /* m past the highway's pavement on its own side (x, y), for a street lamp's light on the wet road */
-  const edgeOf = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return q.off > 0 ? q.off - s.edge(q.u) : -q.off - s.left(q.u); };
+  /* m past the highway's pavement (x, y) is, by its right edge and by its left, for the light of a street lamp beside that one on the wet road */
+  const pastRight = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return q.off - s.edge(q.u); }, pastLeft = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return -q.off - s.left(q.u); };
   const api = {
     renderer, scene, camera, fx,
     get world() { return world; },
@@ -234,7 +234,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       {   /* what paint, glass and a wet road reflect now */
         const k = place?.inside ?? 0; setSky(time, { o: grey, grey: GREY_SKY[time], inside: k, on: lean && low && fx.gloss ? 1 : 0 }); GLOSS.uWet.value = low && fx.wet ? wetNow * (1 - k) : 0;
         const near = time === "day" ? null : world.places?.lamps; { const h = low ? (low.heading * Math.PI) / 180 : 0; setLamps(near, c.x + Math.cos(h) * LAMPS_AHEAD, c.y + Math.sin(h) * LAMPS_AHEAD, SKIES[time].lamp); };
-        if (near && wetLights?.open) for (const l of near) if (Math.abs(l.x - c.x) < 150 && Math.abs(l.y - c.y) < 150) wetLights.add(l.mast ? "mast" : "lamp", l.x, l.z + l.h, l.y, 0, 0, l.mast ? 1.4 : 0.4, 1, edgeOf);
+        if (near && wetLights?.open) { const S = world.places.site, snowy = cond?.season === "winter", here = S.unroll(eyes[0].position.x, eyes[0].position.z).off;   // with snow on the median, a lamp across it shines on its own side alone
+          for (const l of near) if (Math.abs(l.x - c.x) < 150 && Math.abs(l.y - c.y) < 150) { const off = S.unroll(l.x, l.y).off; wetLights.add(l.mast ? "mast" : "lamp", l.x, l.z + l.h, l.y, 0, 0, l.mast ? 1.4 : 0.4, 1, off > 0 ? pastRight : pastLeft, snowy ? S.acrossTo(off, here) : 1, S.roadBy); } }
       }
       actors.fleet?.begin(eyes, c.x, c.z ?? 0, c.y, SHADOW_REACH / Math.max(0.2, sunAt.y) + 10, redraw ? mirror.camera : null);
       actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null;
@@ -248,10 +249,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       setLights(world, p.t, p.lights);
       if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: air, cars: seen ? [low.fogNear, low.fogFar] : null, airy: AIRY_RASTER[time], points, time: key, place, glow: glowK }); }
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
-      else {
-        renderer.render(scene, low ? lowCamera : camera);
-        if (glowK > 0) { const pr = renderer.getPixelRatio(); (bloom ??= newBloom(renderer)).overScreen(Math.floor(w * pr), Math.floor(h * pr), glowK); }
-      }
+      else renderer.render(scene, low ? lowCamera : camera);
+      if (glowK > 0 && !(nr && raster.ok)) { const pr = renderer.getPixelRatio(); (bloom ??= newBloom(renderer)).overScreen(Math.floor(w * pr), Math.floor(h * pr), glowK); }   // Night Raster lays its own, above
       /* THE REAR-VIEW MIRROR (game/mirror.js): `p.mirror` = { rect, from, to, fov, far }, drawn last, into its strip, in the main picture's haze (not with a check's stand-in renderer, which cannot draw into a target). */
       if (mirrorOn) {
         if (redraw) actors.fleet?.glass(true);
