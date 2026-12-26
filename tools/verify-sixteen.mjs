@@ -135,7 +135,7 @@ console.log("7. the gauges");
     check(Math.max(...all.map((q) => q.length)) < 700, `${region}: at most ${Math.max(...all.map((q) => q.length))} squares a frame (700)`);
   }
   const run = src("../src/game/HighwayRun.js"), audio = src("../src/game/audio.js");
-  check(/engine: sound\?\.engine \?\? null \}, skin\)/.test(run) && (audio.match(/engineStep\(/g) ?? []).length === 1, "the gauges read the engine that is heard: one gearbox, stepped once a frame");
+  check(/engine: sound\?\.engine \?\? null, popS: CHAIN\.POP_S, \.\.\.heldNow/.test(run) && (audio.match(/engineStep\(/g) ?? []).length === 1, "the gauges read the engine that is heard: one gearbox, stepped once a frame");
 }
 
 console.log(`${passes} passed, ${fails} failed`);
