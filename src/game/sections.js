@@ -319,7 +319,10 @@ export function sectionsLoop(lay = CLASSIC) {
     const k = J.slice(0, i).filter((q) => q.section === j.section).length, id = roadIdOf(j.section, k);
     ids.push(id);
     const pts = [];
-    for (let u = a; u < b - 0.5; u += 4) pts.push(centre(u, j.lanes, lay));   // every 4 m, and no step under half a metre before the end (no repeated point)
+    /* every 4 m; on a road wider than seven lanes every 2.5, half the loader's own step: its middle runs 11 m inside the loop's line, and there the corners of a 4 m line read as a 525 m bend where the road's is 589 [M], just under what 100 km/h needs
+       (map/load.js tightestBend), so a lap here and there had its bend posted at 95 */
+    const by = j.lanes > 7 ? 2.5 : 4;
+    for (let u = a; u < b - 0.5; u += by) pts.push(centre(u, j.lanes, lay));   // and no step under half a metre before the end (no repeated point)
     pts.push(centre(b, j.lanes, lay));
     const accel = j.kind === "entrance" ? { accel: { start: { from: j.ramp, length: ACCEL } } } : j.kind === "drop" || j.kind === "close" ? { accel: { start: { from: null, length: j.kind === "close" ? ZONE_OPEN : DROP_OPEN, drop: true } } } : {};
     m.roads.push(road({ id, kind: "highway", lanes: j.lanes, oneWay: true, points: pts.map(({ x, y, z }) => ({ x, y, z })), ...accel, ...(zoned[i] ? { speed: ZONE_KMH } : {}) }));

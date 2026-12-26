@@ -219,8 +219,9 @@ if (on(7)) {
   for (let t = 0; t < 4 && e.sec < 100 && !e.end; t += DT) { was = e; e = enTick(e, { steer: 0, slider: 0.3 }); }
   console.log(`     case arose: the player drove on to section ${e.sec} with a race ${was?.race?.now ? "on" : "off"}`);
   check(e.sec === 100 && was?.race?.now && e.race.now === null && e.race.log.length === 0 && (e.score - was.score) < 100, "in a run too: no win is paid for leaving");
+  /* REVISED 26 December 2026: 12 m, was 10: the middle of a nine-lane road is (9 - 3) / 2 lanes, 10.8 m, right of the loop's line (section 20) */
   const m = sectionsLoop(layoutOf(1, { sides: true })), mid = (id) => { const p = m.roads.find((r) => r.id === id).points; return p[Math.floor(p.length / 2)]; };
-  check(offLoop(mid("lanes-100-0").x, mid("lanes-100-0").y) > 100 && offLoop(mid("lanes-0-1").x, mid("lanes-0-1").y) < 10, "a place on a side road is far off the loop, a place on the loop is not");
+  check(offLoop(mid("lanes-100-0").x, mid("lanes-100-0").y) > 100 && offLoop(mid("lanes-0-1").x, mid("lanes-0-1").y) < 12, "a place on a side road is far off the loop, a place on the loop is not");
   check(/offLoop\(gRaw\.x, gRaw\.y, bestLay\) > GHOST_OFF \? null/.test(readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8")), "and a ghost from another road is not drawn there");
 }
 
@@ -334,8 +335,11 @@ if (on(10)) {
     const pace = [[], []];
     let es = newEndless(seed, { sections: true, vary: true, sides: true, wave: 6, car: DEFAULT_CAR }); const kind = es.lay.sides[i].kind, f = forkOf(es.world.course, `lanes-10${i}-0`), pol = swimmer(), post = { ridge: 80, trucks: 100, express: 120 }[kind], len = es.lay.sides[i].length;
     es = { ...es, me: { ...es.me, k: f.k, route: f.route, s: 20, off: 0, v: 28, psi: 0 } };
+    /* REVISED 26 December 2026: once it is back on the highway, by the highway's limit. It was the express road's 120 all the way, so an ordinary 88 km/h among the highway's traffic counted as slow: up to 100% of the time after the join on the narrower
+       highway too [M, tools/verify-sideroads.mjs's own drive over 8 express roads, both ways], and never before it on either */
+    const HIGHWAY_KMH = 100;
     let slow = 0, n = 0, at0 = null, off = null;
-    for (let t = 0; t < 190 && !es.end && !(off != null && t - off > 15); t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && at0 == null) at0 = es.dist; if (es.sec < 100 && at0 != null && off == null) off = t; if (at0 != null && es.dist - at0 > len - 1000) { n++; if (es.me.v * 3.6 < 0.75 * post) slow++; }
+    for (let t = 0; t < 190 && !es.end && !(off != null && t - off > 15); t += DT) { es = enTick(es, pol(es)); if (es.sec >= 100 && at0 == null) at0 = es.dist; if (es.sec < 100 && at0 != null && off == null) off = t; if (at0 != null && es.dist - at0 > len - 1000) { n++; if (es.me.v * 3.6 < 0.75 * (off == null ? post : HIGHWAY_KMH)) slow++; }
       if (snow && es.sec >= 100 && at0 != null && es.dist - at0 > 300 && Math.round(t * 20) % 20 === 0) for (const a of es.world.actors) if (!a.player && !a.crash && String(roadUnder(es.world, a)).startsWith(`lanes-10${i}-`) && Math.abs(a.s - es.me.s) < 200) pace[es.dist - at0 > len - 1000 ? 1 : 0].push(a.v); }
     if (snow && off == null) continue;   // it swam past its exit, or crashed before the join: the next one
     if (snow) { snowSeen = true; const m = (v) => v.reduce((x, y) => x + y, 0) / (v.length || 1); console.log(`     case arose: on the snow, ${pace[0].length} and ${pace[1].length} looks at the traffic, ${(m(pace[0]) * 3.6).toFixed(0)} km/h and then ${(m(pace[1]) * 3.6).toFixed(0)} in the last kilometre`); check(pace[0].length > 50 && pace[1].length > 50 && m(pace[1]) > 0.85 * m(pace[0]), "on a snow road the traffic keeps its pace to the join"); continue; }
@@ -581,7 +585,10 @@ if (on(17)) {
     check([clear, worn, loose].every((r) => !r.end) && worn.rms < 0.25 && worn.past < clear.past + 0.4, `the tracks hold like a road (${kmh} km/h)`);
     check(loose.past > worn.past + 0.4 && loose.rms > 3 * worn.rms && loose.rms > 0.3, `and loose snow plainly doesn't: the car slides on past, and the thumb has to keep working (${kmh} km/h)`);
   }
-  const [w, l, c] = ["worn", "loose", "clear"].map((k) => drive(k, 110, false));
+  /* REVISED 26 December 2026: on the first such road that is straight where the thumb comes off, that is where the same car holds its line on a clear road. It was the first of them all, whose bend began under the last of the five seconds and
+     carried the car off its line by itself, 0.08 m of it, and 0.12 with the fork's box some metres longer (section 20): the bend was being measured, not the snow. The bars are as they were */
+  const flat = lays.filter((q) => q.extra === "snow" && q.kind === "express").map((q) => thumbOn(q)).find((d) => d("clear", 110, false).drift < 0.03);
+  const [w, l, c] = ["worn", "loose", "clear"].map((k) => flat(k, 110, false));
   check(w.drift < 0.15 && c.drift < 0.15 && l.drift > 0.3, `thumb off for 5 s, the car stays where it is in the tracks (${w.drift.toFixed(2)} m) and is pulled about in loose snow (${l.drift.toFixed(2)} m)`);
   /* THE DRIVETRAINS ON SNOW (drivetrain.js; Jay, 22 December: "A big rwd V8 should handle different to a inline 4 fwd"): the same half a thumb and full throttle for a second, and then the late thumb's move across with the throttle held at half */
   const KINDS = [["fwd", "wagon"], ["rwd", "hellcat"], ["awd", "roadster"]];
