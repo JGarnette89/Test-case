@@ -42,7 +42,7 @@ void openings(int K, vec2 M, vec2 pw, vec3 wall, vec3 sky, vec3 vCol, float dept
   /* the face round it: a sill standing out under a punched window, and what has run off it */
   if (kind < 1.5) {
     float sill = inside(max(abs(f.x - c.x) - hf.x - 0.10, abs(f.y - lo.y + 0.09) - 0.09), wd), under = inside(max(abs(f.x - c.x) - hf.x - 0.06, abs(f.y - lo.y + 0.36) - 0.18), wd * 3.0), head = inside(max(abs(f.x - c.x) - hf.x - 0.05, abs(f.y - hi.y - 0.13) - 0.13), wd);
-    float run = wearOf(vec2(M.x / 5.3, M.y / 13.0), 2.0).b * smoothstep(-2.2, 0.0, f.y - lo.y) * inside(abs(f.x - c.x) - hf.x, wd * 2.0) * step(f.y, lo.y);
+    float run = wearAt(vec2(M.x / 5.3, M.y / 13.0), 2.0, 2.41).b * smoothstep(-2.2, 0.0, f.y - lo.y) * inside(abs(f.x - c.x) - hf.x, wd * 2.0) * step(f.y, lo.y);
     kCol = mix(kCol, kCol * 0.62, under * near * 0.8); kCol *= 1.0 - 0.32 * run * near; kCol = mix(kCol, wall * 1.12 + 0.02, max(sill, head * 0.6) * near);
     kHigh += near * (sill * 0.05 + head * 0.02);
   }
@@ -83,21 +83,21 @@ void openings(int K, vec2 M, vec2 pw, vec3 wall, vec3 sky, vec3 vCol, float dept
 void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
   kAdd = kGlow = vec3(0.0); kHigh = kRough = kOpen = 0.0; if (uWear <= 0.0) return;
   int S = S_STUFF[K]; float depth = vViewPosition.z, near = 1.0 - smoothstep(16.0, 60.0, depth); vec2 M = vSkin.xy * S_SIZE[K], pw = fwidth(M); bool flat_ = up > 0.7;
-  if (S == ${STUFF.none}) { float a = wearOf(vSpot.xz / 9.0 + vSpot.y * 0.07, 0.0).b, f = wearOf((flat_ ? vSpot.xz : vec2(vSpot.x + vSpot.z, vSpot.y)) / 1.9, 0.0).r; kCol *= mix(1.0, (0.86 + 0.26 * a) * (1.0 + near * (f - 0.47) * 0.3) * (1.0 - 0.35 * exp(-vRub.x / 0.8)), uWear); return; }
-  if (S == ${STUFF.crop}) { float a = wearOf(vSpot.xz / 47.0, 0.0).b; kCol *= mix(1.0, 0.72 + 0.56 * a, uWear); return; }
+  if (S == ${STUFF.none}) { float a = wearAt(vSpot.xz / 9.0 + vSpot.y * 0.07, 0.0, 3.17).b, f = wearAt((flat_ ? vSpot.xz : vec2(vSpot.x + vSpot.z, vSpot.y)) / 1.9, 0.0, 0.93).r; kCol *= mix(1.0, (0.86 + 0.26 * a) * (1.0 + near * (f - 0.47) * 0.3) * (1.0 - 0.35 * exp(-vRub.x / 0.8)), uWear); return; }
+  if (S == ${STUFF.crop}) { float a = wearAt(vSpot.xz / 47.0, 0.0, 5.55).b; kCol *= mix(1.0, 0.72 + 0.56 * a, uWear); return; }
   if (S == ${STUFF.turf}) return;
   if (S == ${STUFF.gravel}) {
-    float a = wearOf(vSpot.xz / 31.0, 0.0).b, m = wearOf(vSpot.xz / 5.3, 1.0).a; vec4 g = wearOf(vSpot.xz / 1.5, 0.0), g2 = wearOf(vSpot.zx / 4.1, 0.0);
+    float a = wearAt(vSpot.xz / 31.0, 0.0, 4.95).b, m = wearAt(vSpot.xz / 5.3, 1.0, 2.41).a; vec4 g = wearAt(vSpot.xz / 1.5, 0.0, 0.58), g2 = wearAt(vSpot.zx / 4.1, 0.0, 2.04);
     float t = (0.74 + 0.52 * (0.5 * a + 0.5 * m)) * (1.0 + near * ((g.r - 0.45) * 1.5 + (g2.r - 0.45) * 0.7)); vec3 c = kCol * t; c = mix(c, c * vec3(1.18, 1.0, 0.76), smoothstep(0.45, 0.7, a) * 0.6);
     c = mix(c, mix(uGround, vec3(dot(uGround, vec3(0.34))) * vec3(1.05, 1.0, 0.6), 0.45) * (0.45 + 0.7 * g.r), smoothstep(0.56, 0.70, m * 0.55 + a * 0.45) * 0.7); kCol = mix(kCol, c, uWear); kHigh = near * (g.g * 0.02 + m * 0.05); return;
   }
   if (S == ${STUFF.apron}) {
-    float a = wearOf(vSpot.xz / 27.0, 0.0).b, m = wearOf(vSpot.xz / 6.3, 1.0).a; vec4 g = wearOf(vSpot.xz / 2.6, 0.0), c = wearOf(vSpot.xz / 9.7, 1.0); float w = pw.x, j = seam((fract(vSkin.x * 1.0) - 0.5) * 5.0, 0.03, w);
+    float a = wearAt(vSpot.xz / 27.0, 0.0, 4.75).b, m = wearAt(vSpot.xz / 6.3, 1.0, 2.66).a; vec4 g = wearAt(vSpot.xz / 2.6, 0.0, 1.38), c = wearAt(vSpot.xz / 9.7, 1.0, 3.28); float w = pw.x, j = seam((fract(vSkin.x * 1.0) - 0.5) * 5.0, 0.03, w);
     vec3 q = vCol * 0.62 * (0.66 + 0.60 * a) * (0.80 + 0.40 * m) * (1.0 + near * (g.r - 0.47) * 0.5); q *= 1.0 - 0.5 * j; q *= 1.0 - 0.45 * c.r * smoothstep(0.4, 0.6, a); q *= 1.0 - 0.16 * g.a; q = mix(q, vec3(0.13, 0.115, 0.095), smoothstep(0.55, 1.0, vSkin.y + (m - 0.5) * 0.5) * 0.62);
     kCol = mix(kCol, q, uWear); kHigh = near * (g.g * 0.004 - j * 0.012 - c.r * 0.008); return;
   }
   /* everything that stands: the slow stains, and the foot and the top */
-  float slow = wearOf(M / vec2(37.0, 29.0) + vCol.rg, 0.0).b, mid = wearOf(M / 7.3, 1.0).a, run = flat_ ? 0.0 : wearOf(vec2(M.x / 6.1, M.y / 15.0), 2.0).b; vec4 g = wearOf(M / 1.9, 0.0); float foot = exp(-vRub.x / 1.3), top = exp(-vRub.y / 0.5), t = (0.82 + 0.36 * slow) * (1.0 + near * (g.r - 0.47) * 0.34);
+  float slow = wearAt(M / vec2(37.0, 29.0) + vCol.rg, 0.0, 4.86).b, mid = wearAt(M / 7.3, 1.0, 2.87).a, run = flat_ ? 0.0 : wearAt(vec2(M.x / 6.1, M.y / 15.0), 2.0, 2.61).b; vec4 g = wearAt(M / 1.9, 0.0, 0.93); float foot = exp(-vRub.x / 1.3), top = exp(-vRub.y / 0.5), t = (0.82 + 0.36 * slow) * (1.0 + near * (g.r - 0.47) * 0.34);
   t *= 1.0 - 0.42 * foot; t *= 1.0 - 0.30 * top; t *= 1.0 - 0.30 * run * smoothstep(0.35, 0.65, slow) - 0.22 * run * exp(-vRub.y / 5.0); vec3 tint = mix(vec3(1.0), vec3(0.98, 0.94, 0.86), slow);
   if (S == ${STUFF.brick}) {   // courses, and the odd dark brick
     float px = max(pw.x, pw.y), y = M.y / 0.085, r0 = floor(y), x = M.x / 0.24 + 0.5 * mod(r0, 2.0), fine = 1.0 - smoothstep(0.02, 0.05, px); vec2 j = abs(fract(vec2(x, y)) - 0.5) * vec2(0.24, 0.085); float mor = max(smoothstep(0.108, 0.116, j.x), smoothstep(0.032, 0.038, j.y)); float b = hash1(vec2(floor(x), r0));
@@ -105,19 +105,19 @@ void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
   } else if (S == ${STUFF.masonry}) {   // blocks of stone
     float px = max(pw.x, pw.y), y = M.y / 0.6, r0 = floor(y), x = M.x / 1.25 + 0.5 * mod(r0, 2.0), fine = 1.0 - smoothstep(0.05, 0.14, px); float j = max(seam((fract(x) - 0.5) * 1.25 - 0.625 * sign(fract(x) - 0.5), 0.012, px), seam((fract(y) - 0.5) * 0.6 - 0.3 * sign(fract(y) - 0.5), 0.012, px)); t *= mix(1.0, 0.9 + 0.2 * hash1(vec2(floor(x), r0)), fine) * (1.0 - 0.4 * j * fine); kHigh -= j * fine * near * 0.012;
   } else if (S == ${STUFF.concrete} || S == ${STUFF.barrier}) {
-    vec4 s = wearOf(vec2(M.x / 5.7, M.y / 2.3), 2.0), c = wearOf(M / 8.3, 1.0); t *= 1.0 - 0.45 * c.r * smoothstep(0.42, 0.6, slow); float chip = s.a * smoothstep(0.5, 0.66, mid * 0.6 + slow * 0.4); t *= mix(1.0, 0.62, chip); kHigh -= near * (chip * 0.006 + c.r * 0.002);
+    vec4 s = wearAt(vec2(M.x / 5.7, M.y / 2.3), 2.0, 1.20), c = wearAt(M / 8.3, 1.0, 3.05); t *= 1.0 - 0.45 * c.r * smoothstep(0.42, 0.6, slow); float chip = s.a * smoothstep(0.5, 0.66, mid * 0.6 + slow * 0.4); t *= mix(1.0, 0.62, chip); kHigh -= near * (chip * 0.006 + c.r * 0.002);
     if (S == ${STUFF.barrier}) {   // what has rubbed along it, at the height of a tire and of a door
-      vec4 r1 = wearOf(vec2(M.x / 9.1, vRub.x / 1.5), 2.0), r2 = wearOf(vec2(M.x / 5.3 + 0.4, vRub.x / 1.1 + 0.3), 2.0); float where = smoothstep(0.40, 0.56, wearOf(vec2(M.x / 83.0, 0.31), 0.0).b), band = smoothstep(0.06, 0.2, vRub.x) * (1.0 - smoothstep(0.55, 0.95, vRub.x)), rub = max(r1.r, r2.r * 0.8) * band * (0.25 + 0.75 * where);
+      vec4 r1 = wearAt(vec2(M.x / 9.1, vRub.x / 1.5), 2.0, 0.58), r2 = wearAt(vec2(M.x / 5.3 + 0.4, vRub.x / 1.1 + 0.3), 2.0, 0.14); float where = smoothstep(0.40, 0.56, wearAt(vec2(M.x / 83.0, 0.31), 0.0, 6.38).b), band = smoothstep(0.06, 0.2, vRub.x) * (1.0 - smoothstep(0.55, 0.95, vRub.x)), rub = max(r1.r, r2.r * 0.8) * band * (0.25 + 0.75 * where);
       kCol = mix(kCol * t, vec3(0.035), clamp(rub * 0.9, 0.0, 0.85) * uWear); kCol = mix(kCol, vec3(0.56, 0.54, 0.50), r2.g * band * where * near * 0.7); t = 1.0; kRough = -0.25 * rub; tint = mix(vec3(1.0), vec3(0.80, 0.72, 0.60), exp(-vRub.x / 0.16) * 0.8);
       float jt = seam((fract(M.x / 6.0) - 0.5) * 6.0, 0.025, pw.x); t *= 1.0 - 0.75 * jt; kHigh -= near * (jt * 0.02 + r2.g * where * 0.002);
     }
-  } else if (S == ${STUFF.metal}) { float seamy = wearOf(vec2(M.x / 7.7, M.y / 19.0), 2.0).b, rust = smoothstep(0.58, 0.85, seamy) * smoothstep(0.48, 0.66, slow); tint = mix(tint, vec3(0.86, 0.52, 0.30), rust * 0.6); t *= 1.0 - 0.2 * rust; kHigh += near * mid * 0.02; }
+  } else if (S == ${STUFF.metal}) { float seamy = wearAt(vec2(M.x / 7.7, M.y / 19.0), 2.0, 2.94).b, rust = smoothstep(0.58, 0.85, seamy) * smoothstep(0.48, 0.66, slow); tint = mix(tint, vec3(0.86, 0.52, 0.30), rust * 0.6); t *= 1.0 - 0.2 * rust; kHigh += near * mid * 0.02; }
   else if (S == ${STUFF.rail}) {   // galvanized steel, gone dull, rubbed bright where it was hit and rusted where that was long ago
-    vec4 s = wearOf(vec2(M.x / 4.7, vRub.x / 0.9), 2.0); float hit = smoothstep(0.50, 0.62, wearOf(vec2(M.x / 71.0, 0.17), 0.0).b), rust = clamp(s.b * 1.3 - 0.35, 0.0, 1.0) * smoothstep(0.40, 0.62, slow) + s.a * hit * 0.8; tint = mix(vec3(1.0), vec3(0.62, 0.34, 0.18), clamp(rust, 0.0, 1.0) * 0.85); t *= 0.86 * (1.0 - 0.6 * s.r * hit); kCol = mix(kCol, vec3(0.75), s.g * (0.25 + 0.75 * hit) * near * 0.7); kRough = -0.35 + 0.4 * rust; kHigh += near * (mid * 0.03 * hit);
-  } else if (S == ${STUFF.wood}) { vec4 s = wearOf(vec2(M.y / 6.0, M.x / 1.5), 2.0); t *= 0.86 + 0.24 * s.r; tint = mix(tint, vec3(1.05, 1.0, 0.92), s.g); }
-  else if (S == ${STUFF.roof}) { vec4 c = wearOf(vSpot.xz / 7.0, 1.0); t *= (0.8 + 0.4 * mid) * (1.0 - 0.4 * c.g); }
+    vec4 s = wearAt(vec2(M.x / 4.7, vRub.x / 0.9), 2.0, -0.15); float hit = smoothstep(0.50, 0.62, wearAt(vec2(M.x / 71.0, 0.17), 0.0, 6.15).b), rust = clamp(s.b * 1.3 - 0.35, 0.0, 1.0) * smoothstep(0.40, 0.62, slow) + s.a * hit * 0.8; tint = mix(vec3(1.0), vec3(0.62, 0.34, 0.18), clamp(rust, 0.0, 1.0) * 0.85); t *= 0.86 * (1.0 - 0.6 * s.r * hit); kCol = mix(kCol, vec3(0.75), s.g * (0.25 + 0.75 * hit) * near * 0.7); kRough = -0.35 + 0.4 * rust; kHigh += near * (mid * 0.03 * hit);
+  } else if (S == ${STUFF.wood}) { vec4 s = wearAt(vec2(M.y / 6.0, M.x / 1.5), 2.0, 0.58); t *= 0.86 + 0.24 * s.r; tint = mix(tint, vec3(1.05, 1.0, 0.92), s.g); }
+  else if (S == ${STUFF.roof}) { vec4 c = wearAt(vSpot.xz / 7.0, 1.0, 2.81); t *= (0.8 + 0.4 * mid) * (1.0 - 0.4 * c.g); }
   else if (S == ${STUFF.rock}) {   // beds, joints, moss where the wet runs, by where it is on the face
-    vec2 q = flat_ ? vSpot.xz : vec2(M.x, vSpot.y); vec4 k = wearOf(q / vec2(11.0, 9.0), 3.0), k2 = wearOf(q / 3.7 + 0.3, 3.0), far = wearOf(q / vec2(31.0, 27.0), 3.0);
+    vec2 q = flat_ ? vSpot.xz : vec2(M.x, vSpot.y); vec4 k = wearAt(q / vec2(11.0, 9.0), 3.0, 3.17), k2 = wearAt(q / 3.7 + 0.3, 3.0, 1.89), far = wearAt(q / vec2(31.0, 27.0), 3.0, 4.75);
     t = (0.62 + 0.82 * mix(far.r, k.r, 0.6)) * (1.0 - 0.45 * k.b) * (1.0 + near * ((k2.r - 0.5) * 0.55 - k2.b * 0.16)) * (1.0 - 0.30 * run * smoothstep(0.35, 0.6, slow)) * (1.0 - 0.45 * exp(-vRub.x / 0.9)); tint = mix(vec3(1.05, 0.99, 0.93), vec3(0.92, 0.97, 1.04), far.g);
     kCol = mix(kCol, vec3(0.115, 0.14, 0.055), k.a * smoothstep(0.42, 0.62, slow) * (flat_ ? 0.85 : 0.5)); kHigh = (1.0 - smoothstep(40.0, 110.0, depth)) * (k.g * 0.42 + near * k2.g * 0.10);
   }

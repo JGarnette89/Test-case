@@ -89,10 +89,10 @@ export function newWoods(trees) {
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vLeaf; varying float vBark; float lHigh;\n${WEAR_GLSL}`).replace("#include <color_fragment>", `#include <color_fragment>
 lHigh = 0.0;
 if (uWear > 0.0) {
-  vec3 n = faceOf(vViewPosition); vec2 q = n.y > 0.6 ? vLeaf.xz : n.x > n.z ? vLeaf.zy : vLeaf.xy; float near = 1.0 - smoothstep(30.0, 95.0, vViewPosition.z);
-  if (vBark > 0.5) { float b = wearOf(vec2((vLeaf.x + vLeaf.z) / 1.1, vLeaf.y / 5.0), 2.0).b, g = wearOf(q / 1.6, 0.0).r; diffuseColor.rgb *= mix(1.0, (0.55 + 0.9 * b) * (0.8 + 0.4 * g), uWear); lHigh = near * b * 0.05; }
+  wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); vec3 n = faceOf(vViewPosition); vec2 q = n.y > 0.6 ? vLeaf.xz : n.x > n.z ? vLeaf.zy : vLeaf.xy; float near = 1.0 - smoothstep(30.0, 95.0, vViewPosition.z);
+  if (vBark > 0.5) { float b = wearAt(vec2((vLeaf.x + vLeaf.z) / 1.1, vLeaf.y / 5.0), 2.0, 0.14).b, g = wearAt(q / 1.6, 0.0, 0.68).r; diffuseColor.rgb *= mix(1.0, (0.55 + 0.9 * b) * (0.8 + 0.4 * g), uWear); lHigh = near * b * 0.05; }
   else {
-    float a = wearOf(q / 3.6, 1.0).a, c = wearOf(q / 1.9 + 0.3, 3.0).g, d = wearOf(q / 11.0, 0.0).b, m = 0.6 * a + 0.4 * c;
+    float a = wearAt(q / 3.6, 1.0, 1.85).a, c = wearAt(q / 1.9 + 0.3, 3.0, 0.93).g, d = wearAt(q / 11.0, 0.0, 3.46).b, m = 0.6 * a + 0.4 * c;
     if (near > 0.0 && m < 0.375 * near * uWear) discard;
     diffuseColor.rgb *= mix(1.0, mix(1.0, clamp((m - 0.28) * 3.4, 0.12, 1.9), 0.35 + 0.6 * near) * (0.72 + 0.56 * d), uWear); lHigh = near * m * 0.35;
   }

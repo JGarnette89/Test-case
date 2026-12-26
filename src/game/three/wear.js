@@ -110,7 +110,7 @@ let sheet;   // made once a page
 export function wearSheet() {
   if (sheet !== undefined) return sheet;
   const t = new THREE.DataArrayTexture(sheetNumbers(), SHEET, SHEET, 4);
-  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return (sheet = t);
 }
 
@@ -121,6 +121,11 @@ export const WEAR = { tWear: { value: null }, uWear: { value: 1 }, uPave: { valu
 export const WEAR_GLSL = /* glsl */ `
 uniform highp sampler2DArray tWear; uniform float uWear;
 vec4 wearOf(vec2 p, float layer) { return texture(tWear, vec3(p, layer)); }
+/* THE SAME FOR LESS (a phone reads a slanted road's picture up to four times a pixel each time it is asked): only the cracks need that. For everything else the size of a pixel on the surface is worked out once, wB, and each read
+   goes straight to the right copy of the sheet: \`tile\`, log2 of the m one copy covers. */
+float wB;
+float footLod(vec3 dx, vec3 dy) { float a = dot(dx, dx), b = dot(dy, dy); return ${Math.log2(SHEET).toFixed(1)} + 0.35 * log2(max(a, b) + 1e-12) + 0.15 * log2(min(a, b) + 1e-12); }
+vec4 wearAt(vec2 p, float layer, float tile) { return textureLod(tWear, vec3(p, layer), max(0.0, wB - tile)); }
 float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec4 hash4(vec2 p) { vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
 /* a surface turned by a height that is not in its shape: h in m, seen from \`at\` (view space) */
@@ -159,8 +164,8 @@ vec3 patchIn(float s, float lane, float x, float len, float odds, float seed, fl
 void wearRoad(float depth) {
   bool own = vWay.w > 1.5; vec2 p = own ? vWay.xy : vSpot.xz; float s = p.x, o = p.y, deck = own ? clamp(vWay.w - 2.0, 0.0, 1.0) : 0.0;
   float lane = floor(o / 3.6), x = (o / 3.6 - lane) * 3.6 - 1.8, w = max(fwidth(p.x), fwidth(p.y)), off = own ? max(-o, o - vWay.z) : -1.0, on = own ? 1.0 - smoothstep(0.0, 0.25, off) : 0.0;
-  vec4 g = wearOf(p / 2.7, 0.0), g2 = wearOf(vec2(-p.y, p.x) / 7.9 + 0.37, 0.0);
-  float slow = wearOf(p / vec2(61.0, 23.0), 0.0).b, slower = wearOf(vec2(p.x / 211.0 + 0.2, p.y / 97.0), 0.0).b, mid = wearOf(p / 9.3, 1.0).a, near = 1.0 - smoothstep(18.0, 60.0, depth);
+  float near = 1.0 - smoothstep(18.0, 60.0, depth); vec4 g = vec4(0.47, 0.4, 0.5, 0.0), g2 = g; if (near > 0.0) { g = wearAt(p / 2.7, 0.0, 1.43); g2 = wearAt(vec2(-p.y, p.x) / 7.9 + 0.37, 0.0, 2.98); }
+  float slow = wearAt(p / vec2(61.0, 23.0), 0.0, 4.52).b, slower = wearAt(vec2(p.x / 211.0 + 0.2, p.y / 97.0), 0.0, 6.60).b, mid = wearAt(p / 9.3, 1.0, 3.22).a;
   /* THE LOTS: the pavement was laid, and laid again, in lengths; each has its own age, so its own grey and its own cracks */
   float lot = s / 150.0 + 0.35 * hash1(vec2(floor(lane * 0.5), 3.0)), lotAt = floor(lot), L = hash1(vec2(lotAt, floor(lane * 0.5) + 11.0)), age = clamp(L * 0.75 + (slower - 0.5) * 1.3 + 0.12, 0.0, 1.0);
   rTone = mix(0.86, 1.30, age) * (0.80 + 0.40 * slow) * (0.93 + 0.14 * mid); rRough = 0.0; rTint = mix(vec3(0.985, 1.0, 1.02), vec3(1.035, 1.0, 0.95), age);
@@ -179,7 +184,7 @@ void wearRoad(float depth) {
   /* CRACKS: two sizes of the same picture that never come round together, shown where the pavement is old; the sealed ones where someone has been to seal them */
   vec4 c1 = wearOf(p / vec2(13.0, 11.7), 1.0), c2 = wearOf(vec2(p.x / 17.7 + 0.31, -p.y / 15.9 + 0.17), 1.0);
   float m1 = smoothstep(0.50, 0.62, slow + (age - 0.5) * 0.34), m2 = smoothstep(0.54, 0.66, slower * 0.6 + mid * 0.4 + (age - 0.5) * 0.3);
-  float net = wearOf(p / vec2(5.1, 4.3), 1.0).b * smoothstep(0.60, 0.72, slow * 0.7 + mid * 0.3) * smoothstep(0.45, 0.8, age);
+  float net = wearAt(p / vec2(5.1, 4.3), 1.0, 2.10).b * smoothstep(0.60, 0.72, slow * 0.7 + mid * 0.3) * smoothstep(0.45, 0.8, age);
   tar = max(tar, smoothstep(0.38, 0.62, max(c1.g * m1, c2.g * m2))); float open = max(max(c1.r * m2, c2.r * m1) * 0.9, net * 0.7);
   /* PATCHES: small ones, long ones a lane wide, and a trench cut right across for a pipe */
   if (own && off < 0.2) {
@@ -218,8 +223,9 @@ export function wornRoad(m) {
       .replace("#include <map_fragment>", `#include <map_fragment>
 rTone = 1.0; rRough = 0.0; rHigh = 0.0; rTint = vec3(1.0);
 if (uWear > 0.0) {
+  wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition));
   /* its edge, broken away */
-  if (vRim > 0.5) { float e = vRim - vWay.y, n = wearOf(vWay.xy / 3.1, 1.0).a * 0.6 + wearOf(vWay.xy / 0.9, 0.0).b * 0.4; if (e < (n - 0.36) * 0.75) discard; }
+  if (vRim > 0.5) { float e = vRim - vWay.y, n = wearAt(vWay.xy / 3.1, 1.0, 1.63).a * 0.6 + wearAt(vWay.xy / 0.9, 0.0, -0.15).b * 0.4; if (e < (n - 0.36) * 0.75) discard; }
   wearRoad(vViewPosition.z); diffuseColor.rgb *= mix(vec3(1.0), rTone * rTint, uWear);
 }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + rRough * uWear, 0.22, 1.0);")
@@ -241,7 +247,7 @@ export function wornPaint(m) {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSpot;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vSpot; uniform vec3 uPave, uPaveBy;\n${WEAR_GLSL}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
-{ vec2 p = vSpot.xz; float slow = wearOf(p / 71.0, 0.0).b, mid = wearOf(p / 6.1, 1.0).a, g = wearOf(p / 1.3, 0.0).r, c = wearOf(p / 7.7, 1.0).r, w = fwidth(p.x) + fwidth(p.y);
+{ wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); vec2 p = vSpot.xz; float slow = wearAt(p / 71.0, 0.0, 6.15).b, mid = wearAt(p / 6.1, 1.0, 2.61).a, g = wearAt(p / 1.3, 0.0, 0.38).r, c = wearAt(p / 7.7, 1.0, 2.94).r, w = fwidth(p.x) + fwidth(p.y);
   float gone = clamp((slow * 0.62 + mid * 0.38 - 0.42) * 2.6, 0.0, 0.92), k = smoothstep(gone - 0.16, gone + 0.16, mix(g * 0.9 + 0.1, 0.5 + 0.18 * (g - 0.5), smoothstep(0.03, 0.14, w))) * (1.0 - 0.7 * c);
   k = mix(1.0, clamp(k + 0.12, 0.0, 1.0), uWear); diffuseColor.rgb = mix(uPave * uPaveBy, diffuseColor.rgb * mix(1.0, 0.86 + 0.16 * slow, uWear), k); }`);
   });
@@ -250,9 +256,9 @@ export function wornPaint(m) {
 /* ---- THE GROUND: grass that is not one green: dry in one place, rank in the next, trodden and bare in a third ---- */
 export const LAND_GLSL = /* glsl */ `
 vec3 landWear(vec2 p, vec3 c, float depth) {
-  float a = wearOf(p / 83.0, 0.0).b, b = wearOf(p.yx / 27.0 + 0.4, 0.0).b, d = wearOf(p / 11.0, 1.0).a, f = wearOf(p / 2.3, 0.0).r, near = 1.0 - smoothstep(25.0, 90.0, depth);
+  float a = wearAt(p / 83.0, 0.0, 6.38).b, b = wearAt(p.yx / 27.0 + 0.4, 0.0, 4.75).b, d = wearAt(p / 11.0, 1.0, 3.46).a, f = wearAt(p / 2.3, 0.0, 1.20).r, near = 1.0 - smoothstep(25.0, 90.0, depth);
   float lum = dot(c, vec3(0.3, 0.6, 0.1)), bare = smoothstep(0.60, 0.74, b * 0.6 + d * 0.4), dry = smoothstep(0.42, 0.72, a);
-  c = mix(c, vec3(1.02, 1.0, 0.62) * lum, 0.30); float e = wearOf(p / vec2(5.3, 1.7) + 0.2, 2.0).b; vec3 q = c * (0.62 + 0.70 * (0.55 * b + 0.45 * d)) * (1.0 + near * ((f - 0.47) * 0.9 + (e - 0.42) * 0.5));
+  c = mix(c, vec3(1.02, 1.0, 0.62) * lum, 0.30); float e = wearAt(p / vec2(5.3, 1.7) + 0.2, 2.0, 0.77).b; vec3 q = c * (0.62 + 0.70 * (0.55 * b + 0.45 * d)) * (1.0 + near * ((f - 0.47) * 0.9 + (e - 0.42) * 0.5));
   q = mix(q, vec3(1.35, 1.12, 0.52) * lum * (0.8 + 0.4 * d), dry * 0.42); return mix(q, vec3(1.02, 0.80, 0.56) * lum * (0.75 + 0.5 * f), bare * 0.62);
 }
 `;
@@ -260,8 +266,8 @@ export function wornLand(m) {
   return wearing(m, "land", (s) => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSpot;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vSpot;\n${WEAR_GLSL}${LAND_GLSL}`)
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, landWear(vSpot.xz, diffuseColor.rgb, vViewPosition.z), uWear);")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) { float near = 1.0 - smoothstep(12.0, 45.0, vViewPosition.z); if (near > 0.0) normal = bumped(normal, -vViewPosition, near * uWear * (wearOf(vSpot.xz / 11.0, 1.0).a * 0.10 + wearOf(vSpot.xz / 1.9, 0.0).g * 0.03)); }");
+      .replace("#include <color_fragment>", "#include <color_fragment>\nwB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); diffuseColor.rgb = mix(diffuseColor.rgb, landWear(vSpot.xz, diffuseColor.rgb, vViewPosition.z), uWear);")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) { float near = 1.0 - smoothstep(12.0, 45.0, vViewPosition.z); if (near > 0.0) normal = bumped(normal, -vViewPosition, near * uWear * (wearAt(vSpot.xz / 11.0, 1.0, 3.46).a * 0.10 + wearAt(vSpot.xz / 1.9, 0.0, 0.93).g * 0.03)); }");
   });
 }
 
@@ -273,10 +279,11 @@ export function wornThing(m, { rock = false } = {}) {
       .replace("#include <color_fragment>", `#include <color_fragment>
 tHigh = 0.0;
 if (uWear > 0.0) {
+  wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition));
   vec3 a = faceOf(vViewPosition); float up = a.y, near = 1.0 - smoothstep(20.0, 70.0, vViewPosition.z);
-  vec2 q = up > 0.72 ? vSpot.xz : vec2(a.x > a.z ? vSpot.z : vSpot.x, vSpot.y); float slow = wearOf(q / 19.0, 0.0).b, mid = wearOf(q / 3.7, 1.0).a, f = wearOf(q / 1.4, 0.0).r, run = up > 0.72 ? 0.0 : wearOf(q / vec2(5.3, 9.0), 2.0).b, t;
-${rock ? `  vec4 k = wearOf(q / vec2(11.0, 9.0), 3.0), k2 = wearOf(q / 3.7 + 0.3, 3.0); t = (0.62 + 0.82 * k.r) * (1.0 - 0.45 * k.b) * (1.0 + near * ((k2.r - 0.5) * 0.55 - k2.b * 0.16)) * (0.86 + 0.28 * slow); tHigh = (1.0 - smoothstep(40.0, 110.0, vViewPosition.z)) * (k.g * 0.42 + near * k2.g * 0.10);
-  if (up > 0.6) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.14, 0.055), k.a * 0.6 * uWear * (1.0 - smoothstep(0.35, 0.6, dot(diffuseColor.rgb, vec3(0.33)))));` : `  vec4 c = wearOf(q / 8.3, 1.0), s = wearOf(q / vec2(5.7, 2.3), 2.0); t = (0.78 + 0.44 * slow) * (1.0 + near * (f - 0.47) * 0.35) * (1.0 - 0.32 * run * smoothstep(0.35, 0.65, slow)) * (1.0 - 0.35 * c.r * smoothstep(0.42, 0.6, slow)) * (1.0 - 0.25 * s.a * smoothstep(0.5, 0.66, mid)); tHigh = near * mid * 0.012;`}
+  vec2 q = up > 0.72 ? vSpot.xz : vec2(a.x > a.z ? vSpot.z : vSpot.x, vSpot.y); float slow = wearAt(q / 19.0, 0.0, 4.25).b, mid = wearAt(q / 3.7, 1.0, 1.89).a, f = wearAt(q / 1.4, 0.0, 0.49).r, run = up > 0.72 ? 0.0 : wearAt(q / vec2(5.3, 9.0), 2.0, 2.41).b, t;
+${rock ? `  vec4 k = wearAt(q / vec2(11.0, 9.0), 3.0, 3.17), k2 = wearAt(q / 3.7 + 0.3, 3.0, 1.89); t = (0.62 + 0.82 * k.r) * (1.0 - 0.45 * k.b) * (1.0 + near * ((k2.r - 0.5) * 0.55 - k2.b * 0.16)) * (0.86 + 0.28 * slow); tHigh = (1.0 - smoothstep(40.0, 110.0, vViewPosition.z)) * (k.g * 0.42 + near * k2.g * 0.10);
+  if (up > 0.6) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.14, 0.055), k.a * 0.6 * uWear * (1.0 - smoothstep(0.35, 0.6, dot(diffuseColor.rgb, vec3(0.33)))));` : `  vec4 c = wearAt(q / 8.3, 1.0, 3.05), s = wearAt(q / vec2(5.7, 2.3), 2.0, 1.20); t = (0.78 + 0.44 * slow) * (1.0 + near * (f - 0.47) * 0.35) * (1.0 - 0.32 * run * smoothstep(0.35, 0.65, slow)) * (1.0 - 0.35 * c.r * smoothstep(0.42, 0.6, slow)) * (1.0 - 0.25 * s.a * smoothstep(0.5, 0.66, mid)); tHigh = near * mid * 0.012;`}
   diffuseColor.rgb *= mix(1.0, t, uWear);
 }`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) normal = bumped(normal, -vViewPosition, tHigh * uWear);");
     if (!s.fragmentShader.includes("gl_FragColor.a =")) s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = dot(totalEmissiveRadiance, vec3(1.0)) > 0.3 ? 1.0 : ${MATTE.toFixed(5)};`);   // as the kit's walls (kit.js)
@@ -289,8 +296,8 @@ export function wornLining(m) {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vRise; varying vec3 vSpot; varying vec3 vViewPosition;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRise = position.y; vSpot = position; vViewPosition = -(modelViewMatrix * vec4(position, 1.0)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vRise; varying vec3 vSpot; varying vec3 vViewPosition;\n${WEAR_GLSL}`).replace("{ diffuseColor.rgb *= tunLight(vTun) * vTun.z; }", `{ diffuseColor.rgb *= tunLight(vTun) * vTun.z;
   if (uWear > 0.0) {
-    vec3 a = faceOf(vViewPosition); vec2 q = a.y > 0.8 ? vSpot.xz + 0.31 : vec2(vTun.x, vRise), pw = fwidth(q); float slow = wearOf(q / vec2(23.0, 17.0), 0.0).b, mid = wearOf(q / 5.1, 1.0).a, run = wearOf(vec2(q.x / 5.7, q.y / 13.0), 2.0).b, fine = 1.0 - smoothstep(0.04, 0.12, max(pw.x, pw.y));
-    float t = (0.84 + 0.26 * slow) * (0.90 + 0.20 * mid) * (1.0 - (a.y > 0.8 ? 0.15 : 0.50) * run * smoothstep(0.35, 0.6, slow)) * (1.0 - 0.45 * wearOf(q / 9.7, 1.0).r * smoothstep(0.45, 0.6, slow)) * (1.0 - 0.30 * fine * step(a.y, 0.3) * max(seam((fract(q.x / 0.6) - 0.5) * 0.6, 0.012, pw.x), seam((fract(q.y / 0.6) - 0.5) * 0.6, 0.012, pw.y)));
+    wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); vec3 a = faceOf(vViewPosition); vec2 q = a.y > 0.8 ? vSpot.xz + 0.31 : vec2(vTun.x, vRise), pw = fwidth(q); float slow = wearAt(q / vec2(23.0, 17.0), 0.0, 4.09).b, mid = wearAt(q / 5.1, 1.0, 2.35).a, run = wearAt(vec2(q.x / 5.7, q.y / 13.0), 2.0, 2.51).b, fine = 1.0 - smoothstep(0.04, 0.12, max(pw.x, pw.y));
+    float t = (0.84 + 0.26 * slow) * (0.90 + 0.20 * mid) * (1.0 - (a.y > 0.8 ? 0.15 : 0.50) * run * smoothstep(0.35, 0.6, slow)) * (1.0 - 0.45 * wearAt(q / 9.7, 1.0, 3.28).r * smoothstep(0.45, 0.6, slow)) * (1.0 - 0.30 * fine * step(a.y, 0.3) * max(seam((fract(q.x / 0.6) - 0.5) * 0.6, 0.012, pw.x), seam((fract(q.y / 0.6) - 0.5) * 0.6, 0.012, pw.y)));
     diffuseColor.rgb *= mix(vec3(1.0), t * mix(vec3(1.0), vec3(1.0, 0.92, 0.78), run), uWear);
   } }`);
   });
@@ -303,8 +310,8 @@ export function wornSign(m, w, h) {
     if (!own.value.z) own.value.z = 0.137 + ((signs++ * 0.618034) % 1); s.uniforms.uSign = own;
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform vec3 uSign;\n${WEAR_GLSL}`).replace("#include <map_fragment>", `#include <map_fragment>
 if (uWear > 0.0) {
-  vec2 q = vMapUv * uSign.xy, at = q + uSign.z * vec2(37.0, 11.0), pw = fwidth(q); float px = max(pw.x, pw.y), near = 1.0 - smoothstep(0.02, 0.09, px), top = uSign.y - q.y, edge = min(min(q.x, uSign.x - q.x), min(q.y, top));
-  float slow = wearOf(at / 6.1, 0.0).b, mid = wearOf(at / 2.3, 1.0).a, run = wearOf(vec2(at.x / 2.6, at.y / 9.0), 2.0).b; vec4 sc = wearOf(at / 3.1, 2.0);
+  wB = footLod(vec3(dFdx(vMapUv) * uSign.xy, 0.0), vec3(dFdy(vMapUv) * uSign.xy, 0.0)); vec2 q = vMapUv * uSign.xy, at = q + uSign.z * vec2(37.0, 11.0), pw = fwidth(q); float px = max(pw.x, pw.y), near = 1.0 - smoothstep(0.02, 0.09, px), top = uSign.y - q.y, edge = min(min(q.x, uSign.x - q.x), min(q.y, top));
+  float slow = wearAt(at / 6.1, 0.0, 2.61).b, mid = wearAt(at / 2.3, 1.0, 1.20).a, run = wearAt(vec2(at.x / 2.6, at.y / 9.0), 2.0, 1.38).b; vec4 sc = wearAt(at / 3.1, 2.0, 1.63);
   float t = (0.80 + 0.30 * slow) * (1.0 - 0.34 * run * smoothstep(0.30, 0.62, slow) * exp(-top / (0.8 * uSign.y))) * (1.0 - 0.22 * exp(-q.y / 0.12)) * (1.0 - 0.35 * inside(edge - 0.03, px));
   if (uSign.y > 2.0) t *= 1.0 - 0.30 * near * seam((fract(q.y / 0.45) - 0.5) * 0.45, 0.008, pw.y);
   vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.55, 0.15)); c = mix(c, vec3(l) * vec3(1.05, 1.0, 0.92) + 0.012, 0.10 + 0.30 * smoothstep(0.45, 0.7, mid * 0.5 + slow * 0.5));
@@ -321,8 +328,8 @@ export function wornCars(m) {
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nflat varying float vOwn; varying vec3 vBody; float cHigh, cDirt;\n${WEAR_GLSL}`)
       .replace("float roughnessFactor = vFRM.x;", `cHigh = cDirt = 0.0;
 if (uWear > 0.0 && dot(vFEmi, vec3(1.0)) < 0.05) {
-  vec3 b = vBody; float wear = fract(vOwn * 7.13), near = 1.0 - smoothstep(14.0, 45.0, vViewPosition.z); vec2 q = vec2(b.x + b.z * 0.7 + vOwn * 9.0, b.y);
-  float d = wearOf(q / 2.1, 1.0).a, st = wearOf(q / vec2(1.7, 2.6), 2.0).b, sc = wearOf(q / vec2(2.3, 1.4) + vOwn, 2.0).g;
+  wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); vec3 b = vBody; float wear = fract(vOwn * 7.13), near = 1.0 - smoothstep(14.0, 45.0, vViewPosition.z); vec2 q = vec2(b.x + b.z * 0.7 + vOwn * 9.0, b.y);
+  float d = wearAt(q / 2.1, 1.0, 1.07).a, st = wearAt(q / vec2(1.7, 2.6), 2.0, 0.77).b, sc = wearAt(q / vec2(2.3, 1.4) + vOwn, 2.0, 0.49).g;
   cDirt = (1.0 - smoothstep(0.18, 0.62 + 0.5 * wear * d, b.y)) * (0.35 + 0.55 * wear) + 0.10 * wear * d + 0.12 * st * wear; vec3 mud = vec3(0.16, 0.145, 0.125);
   diffuseColor.rgb = mix(diffuseColor.rgb, mud, clamp(cDirt, 0.0, 0.8) * uWear); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42), sc * near * step(0.45, wear) * 0.45 * uWear);
   if (near > 0.0 && vFRM.x > 0.2) { vec2 cell = floor(q / 0.7); vec4 h = hash4(cell + vOwn * 91.0); if (h.x < 0.10 + 0.22 * wear) { vec2 o = (fract(q / 0.7) - 0.5 - (h.yz - 0.5) * 0.4) * 0.7 * vec2(1.0, 0.7 + h.w); cHigh = -near * 0.016 * exp(-dot(o, o) / 0.006); } }   // a ding here and there, in the paint and never in glass

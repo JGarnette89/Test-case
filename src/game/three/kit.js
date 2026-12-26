@@ -181,7 +181,7 @@ export function kitMaterial() {
         .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${WEAR_GLSL}${LAND_GLSL}${facadeGLSL(Object.values(SKINS))}`)
         .replace("#include <map_fragment>", "vec4 skinT = texture(tSkins, vec3(vSkin.xy, floor(vSkin.z + 0.5)));\ndiffuseColor.rgb *= pow(skinT.rgb, vec3(2.2));")
         .replace("#include <color_fragment>", `#include <color_fragment>
-{ float k = floor(vSkin.z + 0.5);
+{ wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); float k = floor(vSkin.z + 0.5);
   bool turf = k == ${LAYER.turf}.0, crops = k == ${LAYER.rows}.0 || k == ${LAYER.stalks}.0, lamp = k == ${LAYER.lamp}.0;
   if (turf) { diffuseColor.rgb *= uGround; diffuseColor.rgb = mix(diffuseColor.rgb, landWear(vSpot.xz, diffuseColor.rgb, vViewPosition.z), uWear); }
   else if (crops) diffuseColor.rgb = mix(diffuseColor.rgb, uRipe * dot(diffuseColor.rgb, vec3(1.1, 1.6, 0.6)) * 1.35, uCrop.y);
