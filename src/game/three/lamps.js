@@ -5,6 +5,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import * as TX from "./textures.js";
+import { LIGHT_ON } from "./bloom.js";
 
 export const LAMP_EVERY = 45;   // m between lamps along a road [invented]
 export const LAMP_H = 6.2;      // m, the head's height [invented]
@@ -45,7 +46,7 @@ export function buildLamps(sc, given = null) {
   const glowTex = TX.glow?.() ?? null;
   const poleM = new THREE.MeshStandardMaterial({ color: 0x6d7279, metalness: 0.5, roughness: 0.5 });
   const headM = new THREE.MeshStandardMaterial({ color: 0xfff0c4, emissive: 0xffe2a0, emissiveIntensity: 3.0 });
-  const poolM = new THREE.MeshBasicMaterial({ color: 0xffd79a, map: glowTex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+  const poolM = new THREE.MeshBasicMaterial({ color: 0xffd79a, map: glowTex, transparent: true, opacity: 0.55, ...LIGHT_ON, depthWrite: false });
   const P = new THREE.InstancedMesh(pole, poleM, sites.length), H = new THREE.InstancedMesh(head, headM, sites.length), G = new THREE.InstancedMesh(pool, poolM, sites.length);
   const m = new THREE.Matrix4();
   sites.forEach((s, i) => {
