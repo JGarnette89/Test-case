@@ -1,0 +1,73 @@
+/* =====================================================================
+   MAKING WAY FOR THE PLAYER'S HORN (Endless only: `world.hornYield`; Jay, 26 December 2026: "The horn doesn't do much, and when it does it takes a long time. I want this to function as a way to clear that lane ahead
+   quickly, let's try having the other drive react quickly, accelerating and finding their way onto the other lane aggressively. Bad drivers might have a chance to even just overreact and crash or force traffic
+   around them to react (potentially causing crashes)").
+
+   WHAT WAS WRONG [M, tools/measure/horn-clear.mjs, 26 December, the game's own run at 140 km/h]: a honked driver was out of the lane within 5 s on 29% of honks at wave 1 and 14% at wave 9 (5% and 4% with no honk), a median
+   3.9 and 4.6 s after it, and never sped up. They changed lanes at leisure (a 3.8 s blend), into a gap the car behind would find comfortable, considered only the lane to the right where there was one, and only twice a second.
+
+   WHAT A HONK DOES NOW, to the one driver it is aimed at, and nobody else:
+     HEARD: a horn is heard, not looked for: the sim's own reaction floor, and a little more for a poor observer.
+     THE PUSH: they want PUSH times their speed, or OVER m/s more than the car behind them was doing when it honked, pull ACCEL times as hard and follow closer, for FOR s, and then ease off over FADE s.
+     THE MOVE: either side, whichever has more road, every tick, in SWERVE of an ordinary change's time, into any gap the car behind can still stop for (lanechange.js gapFor's floor): so that car has to brake, hard.
+     NO GAP: they push in. A car level with them in that lane, or too close behind their tail, sees them coming and brakes at GIVE to let them in (`nose`, `giveWay`), once it has noticed; behind one just ahead they
+     ease off to its speed and slot in after it. The cars behind those have to brake too, as well as they can.
+     THE OVERREACTION: a poor driver (`nervesOf`: nobody sound) sometimes swerves without looking, whoever is there, and runs wide. Whether that ends in a wreck is the sim's: nothing here makes contact. Never a truck, never
+     into the player's own car, and never on a road of two lanes, where a wreck leaves no way past [Jay, 16 December, of the reckless drivers' wrecks: "keep them out of 2-lane sections"].
+   Every number is in MAKE_WAY, [invented, for Jay] unless marked. Pure; it draws from the driver's own seed and the honk's time, so a run replays exactly.
+   ===================================================================== */
+import { deficitOf } from "../core/driver.js";
+import { REACTION_FLOOR } from "../core/perception.js";
+import { rng } from "../core/rng.js";
+import { vehicleOf } from "./traffic.js";
+
+export const MAKE_WAY = Object.freeze({
+  HEAR: REACTION_FLOOR, HEAR_POOR: 0.3,
+  FOR: 6, FADE: 4,
+  PUSH: 1.3, PUSH_HEAVY: 1.1, OVER: 4, ACCEL: 2, HEADWAY: 0.5,
+  SWERVE: 0.5, KAPPA: 0.3,
+  GIVE: 4, GIVE_UNDER: 8, NOTICE_MOST: 1,
+  /* Having made way, they stay out of it this long (an ordinary change settles for 6 s). */
+  SETTLE: 12,
+  /* THE OVERREACTION: none up to NERVES_FROM, rising evenly to PANIC of honks at NERVES_TO; WIDE m past the new lane's centre, WIDE_EDGE where there is no lane beyond it; LANES lanes at least. */
+  NERVES_FROM: 0.2, NERVES_TO: 0.6, PANIC: 0.6, WIDE: 1.6, WIDE_EDGE: 0.6, LANES: 3,
+});
+
+/* When a honked driver has heard it. */
+export const heardAt = (me, cfg = MAKE_WAY) => me.hornAt + cfg.HEAR + cfg.HEAR_POOR * (deficitOf(me.ratings ?? {}, "observation").deficit ?? 0);
+
+/* HOW HARD THEY ARE PUSHING NOW: 0 (nobody honked at them, or it has worn off) to 1. */
+export function pushOf(world, me, cfg = MAKE_WAY) {
+  if (!world.hornYield || me.hornAt == null || me.player || me.crash) return 0;
+  const t = world.t - heardAt(me, cfg);
+  return t < 0 ? 0 : t < cfg.FOR ? 1 : Math.max(0, 1 - (t - cfg.FOR) / cfg.FADE);
+}
+/* The driver as they decide while pushing (crossing.js, where the weather and the load are read: decided from, never written back). */
+export function pushed(world, me, cfg = MAKE_WAY) {
+  const p = pushOf(world, me, cfg);
+  if (!p) return me;
+  const body = vehicleOf(me), heavy = body.accel < 2, most = Math.max(me.v0 * (heavy ? cfg.PUSH_HEAVY : cfg.PUSH), heavy ? 0 : (me.hornV ?? 0) + cfg.OVER), want = nosing(world, me) && me.nose.after != null ? Math.min(most, me.nose.after) : most;
+  return { ...me, v0: me.v0 + p * (want - me.v0), headway: me.headway * (1 - p * (1 - cfg.HEADWAY)), dims: { ...body, accel: body.accel * (1 + p * (cfg.ACCEL - 1)) } };
+}
+
+/* PUSHING IN (lanechange.js makeWay sets `nose` on the honked driver while no gap takes them: { at, give, after }): `give`, the car in the lane they want that is in their way; `after`, the speed of one just ahead there. */
+export const nosing = (world, me) => me.nose != null && world.t - me.nose.at < 0.12 && !me.crash;
+/* Who is being pushed in on this tick: the car's id to the pusher; null, almost always, when nobody is. */
+export function givers(world) {
+  if (!world.hornYield) return null;
+  let m = null;
+  for (const a of world.actors) if (a.nose && a.nose.give != null && nosing(world, a)) (m ??= new Map()).set(a.nose.give, a);
+  return m;
+}
+/* What that asks of the car pushed in on: braking (m/s^2, negative) from when they have noticed, never to more than GIVE_UNDER m/s under the pusher's speed; Infinity asks nothing. `since`: when it began. */
+export const giveWay = (world, me, who, since, cfg = MAKE_WAY) => (world.t - since < Math.min(cfg.NOTICE_MOST, me.notices ?? cfg.HEAR) || (me.v ?? 0) < (who.v ?? 0) - cfg.GIVE_UNDER ? Infinity : -cfg.GIVE * (vehicleOf(me).most / 8));
+
+/* HOW POOR A DRIVER, for this: the mean deficit on the four axes a fright is handled with, 0 to 1. */
+export const nervesOf = (ratings) => ["observation", "confidence", "steering", "braking"].reduce((s, a) => s + (deficitOf(ratings ?? {}, a).deficit ?? 0), 0) / 4;
+export const panicChance = (ratings, cfg = MAKE_WAY) => cfg.PANIC * Math.max(0, Math.min(1, (nervesOf(ratings) - cfg.NERVES_FROM) / (cfg.NERVES_TO - cfg.NERVES_FROM)));
+/* Whether this honk is one they overreact to: { dir }, the side they swerve to (-1 or 1), or null. One draw a honk, so asked again it is the same answer. */
+export function panicOf(world, me, cfg = MAKE_WAY) {
+  if ((me.kind ?? "car") !== "car" || me.hot) return null;
+  const r = rng((world.seed ?? 1) * 6151 + (me.n ?? 0) * 104729 + Math.round(me.hornAt * 20) * 31 + 11);
+  return r() < panicChance(me.ratings, cfg) ? { dir: r() < 0.5 ? -1 : 1 } : null;
+}

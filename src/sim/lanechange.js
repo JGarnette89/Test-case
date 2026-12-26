@@ -57,6 +57,7 @@ import { exitRouteInto, exitAlong, approachAlong } from "./graph.js";
 import { fits } from "./corner.js";
 import { lcChecks } from "./checks.js";
 import { shoulderSide } from "./skirt.js";
+import { MAKE_WAY, panicOf } from "./makeway.js";
 
 /* THE LANE BESIDE, by place across the approach (graph.js `legAt`):
    `d` = -1 toward the centre line, +1 toward the curb. A turn bay sits
@@ -122,7 +123,7 @@ const SETTLE = 6;
    Nobody else carries `hot`, so for everybody else these three are the expressions they replace. */
 const paceOf = (out) => (out.hot ? out.v : Math.max(out.v, out.v0 ?? out.v));
 const lookOf = (out, want) => Math.max(30, want * (out.hot?.look ?? LOOK));
-const settleOf = (out) => out.hot?.settle ?? SETTLE;
+const settleOf = (out) => out.hot?.settle ?? (out.lc == null && out.hornDone != null && out.hornDone === out.hornAt ? MAKE_WAY.SETTLE : SETTLE);   // one who has made way for a horn stays out of the way a while (makeway.js)
 /* THE LUNGE, CHOSEN (game/hothead.js; attempt has the rest): a reckless driver with `hot.lunge` set, and a car beside them in a lane beside (`option(dir)`: the lane, or null), goes into that lane,
    held back by nothing ahead or not. Null when there is no such car or the change did not begin as a lunge. Nobody else carries `hot`. */
 /* The car a lunge goes into: one level with them in the lane beside, ahead (its centre within a car's length past theirs) or behind (in the blind spot); never the player's. Null otherwise. */
@@ -364,7 +365,7 @@ export function laneStep(world, me, out, view) {
        missed after their registration delay; if it is still in the
        blind spot, they swing back to the lane they left, from wherever
        they are -- continuous, no jump. */
-    if (out.lc.missed && !out.lc.abort && !out.lc.lunge && t >= (out.lc.at ?? out.lc.t0) + out.lc.noticeAfter) {   // a lunge (attempt, below) does not swing back
+    if (out.lc.missed && !out.lc.abort && !out.lc.lunge && !out.lc.panic && t >= (out.lc.at ?? out.lc.t0) + out.lc.noticeAfter) {   // a lunge (attempt, below) does not swing back
       const path = layout.paths[out.route];
       /* On the exit stretch the lanes are the `to` legs and the coordinate is distance remaining. */
       const exit = !!out.lc.exit, rem = path.length - out.s;
@@ -403,9 +404,15 @@ export function laneStep(world, me, out, view) {
   /* CONSIDERING ONE: twice a second, staggered, and only when it could
      possibly be wanted. The cheap tests first -- most cars fail the first
      line and cost nothing more. */
-  if ((world.tick + (out.n ?? 0)) % LC_EVERY !== 0) return out;
   const path = layout.paths[out.route];
   const leg = layout.legs[path.from];
+  /* THE PLAYER'S HORN (makeWay, below) is answered at once, not at the next of those, and before anything else they had in mind. */
+  if (out.hornWant) {
+    const moved = makeWay(world, out, layout, path, leg);
+    if (moved.lc) return moved;
+    out = moved;
+  }
+  if ((world.tick + (out.n ?? 0)) % LC_EVERY !== 0) return out;
   /* A WANT ALREADY MET: arriving in a lane that makes the movement this
      driver is heading for, they take it. */
   if (out.want && out.want.k === out.k && out.s <= path.stopAt) {
@@ -468,20 +475,6 @@ export function laneStep(world, me, out, view) {
   const want = out.v0 ?? out.v;
   const look = lookOf(out, want);
   const settling = out.lcDone != null && t - out.lcDone < settleOf(out);
-
-  /* THE PLAYER'S HORN (courtesy.js hornWanted, opt-in on world.hornYield): a courteous driver who has noticed it wants out of the player's lane, to the right if there is a lane there, else the left, and
-     changes only through `attempt`: the same gap, looks and caution as any change. A mid-change driver never reaches here; none with no lane to go to stays. */
-  if (out.hornWant && !settling && !vehicleOf(out).stays) {
-    for (const dir of [1, -1]) {
-      const toLeg = beside(layout, leg, dir);
-      if (!toLeg || !layout.legs[toLeg] || layout.legs[toLeg].bay) continue;
-      const route = layout.routesFrom(toLeg).find((r) => layout.paths[r].intent === path.intent && fits(out, layout.paths[r], world.road?.lane));
-      if (!route) continue;
-      const s2 = out.s * (layout.paths[route].stopAt / path.stopAt), moved = attempt(world, out, path, { dir, to: layout.legs[toLeg].pos ?? layout.legs[toLeg].lane, toLeg, route, s2, nb: neighbours(world, out, toLeg, s2, route), horn: true }, T0);
-      return moved.lc && moved.lc !== out.lc ? { ...moved, lc: { ...moved.lc, horn: true }, hornMoves: (out.hornMoves ?? 0) + 1 } : moved;
-    }
-    return out;
-  }
 
   /* KEEP RIGHT. With no reason to be out of the curb lane, the clock
      runs from the moment the reason passed; at this driver's own return
@@ -962,13 +955,6 @@ function exitStep(world, out, layout, path, view) {
   if (lunged) return lunged;
   const shouldered = shoulderward(world, out, path, outLeg, (dir) => { const o = option(dir); return o && { ...o, exit: true }; }, T0);
   if (shouldered) return shouldered;
-  /* THE PLAYER'S HORN, as on the approach (above): right if there is a lane, else left, through `attempt` and nothing else. */
-  if (out.hornWant) {
-    const o = option(1) ?? option(-1);
-    if (!o) return out;
-    const moved = attempt(world, out, path, { ...o, exit: true, horn: true }, T0);
-    return moved.lc && moved.lc !== out.lc ? { ...moved, lc: { ...moved.lc, horn: true }, hornMoves: (out.hornMoves ?? 0) + 1 } : moved;
-  }
   /* THE MOTIVE, as on the approach: held back by a slower car in this lane. */
   const leader = view?.leader;
   const held = leader && leader.id !== "line" && view.gap <= look && Math.min(want, leader.v ?? 0) <= want - 1;
@@ -1005,6 +991,75 @@ function exitStep(world, out, layout, path, view) {
     }
   }
   return out;
+}
+
+/* =====================================================================
+   OUT OF THE PLAYER'S WAY (makeway.js has Jay's words, 26 December, and every number). The one driver honked at, from when they have heard it: into the lane beside with the more road ahead of them, or the other one if that has
+   no gap for them, in MAKE_WAY.SWERVE of their usual time. Through `attempt`, as every change: the gap is this driver's own at MAKE_WAY.KAPPA of what a competent driver leaves, never under gapFor's floor, so the car behind can
+   stop and has to brake for it. The one who overreacts (`panicOf`) picks a side without looking and goes. Asked again every tick until there is a gap; null while there is none. A bus or a plow keeps its lane, as ever.
+   ===================================================================== */
+function makeWay(world, out, layout, path, leg) {
+  if (out.v < LC_SPEED || vehicleOf(out).stays) return out;
+  const onExit = out.s > path.clearAt, here = onExit ? layout.legs[path.to] : leg;
+  if (!here || here.accel || here.bay || (onExit ? out.s <= path.clearAt + EXIT_FROM : out.s > path.stopAt || out.going || out.stoppedAt != null)) return out;   // in the box, or just out of it: nobody changes lane there
+  const T0 = MAKE_WAY.SWERVE * LC_TIME / Math.sqrt(vehicleOf(out).lateral ?? 1);
+  /* Near the seam it may be finished on the next road (crossing.js, where cars are handed on), if the lane goes on there; on an approach, on the far side of the box. */
+  const lanes = here.across ?? here.lanes ?? 1, pos = here.pos ?? here.lane ?? 0, panic = lanes >= MAKE_WAY.LANES ? panicOf(world, out) : null, goesOn = (to) => !!world.course.joins[`${out.k ?? 0}|${to}`];
+  if (path.length - out.s < out.v * T0 * 1.6 + 10 && !goesOn(path.to)) return out;
+  let options = [1, -1].map((dir) => {
+    let o;
+    if (onExit) { o = exitOption(world, out, layout, path, dir); o &&= { ...o, exit: true }; }
+    else {
+      const toLeg = beside(layout, leg, dir);
+      if (!toLeg || !layout.legs[toLeg] || layout.legs[toLeg].bay || layout.legs[toLeg].accel) return null;
+      const route = layout.routesFrom(toLeg).find((r) => layout.paths[r].intent === path.intent && fits(out, layout.paths[r], world.road?.lane));
+      if (!route) return null;
+      const s2 = out.s * (layout.paths[route].stopAt / path.stopAt);
+      o = { dir, to: layout.legs[toLeg].pos ?? layout.legs[toLeg].lane, toLeg, route, s2, nb: neighbours(world, out, toLeg, s2, route) };
+    }
+    if (!o) return null;
+    const to = layout.paths[o.route];
+    if (to.length - o.s2 < out.v * T0 * 1.6 + 10 && !goesOn(to.to)) return null;
+    return { ...o, nb: withBehindSeam(world, out, layout, o) };
+  }).filter(Boolean);
+  if (!options.length) return out;
+  const room = (o) => Math.min(100, o.nb.ahead ? clearBetween(o.nb.da, out, o.nb.ahead) : 100);
+  options.sort((a, b) => room(b) - room(a) || b.dir - a.dir);
+  /* Without looking: the side they swerve to is the draw's, if there is a lane there, and whoever is in it; but the player's own car beside them they see. */
+  if (panic) { const o = options.find((x) => x.dir === panic.dir) ?? options[0]; if (!o.nb.behind?.player && !o.nb.ahead?.player) options = [{ ...o, panic: true, wide: pos + 2 * o.dir >= 0 && pos + 2 * o.dir < lanes ? MAKE_WAY.WIDE : MAKE_WAY.WIDE_EDGE }]; }
+  for (const o of options) {
+    const moved = attempt(world, out, path, { ...o, horn: true }, T0);
+    if (moved.lc && moved.lc !== out.lc) return { ...moved, lc: { ...moved.lc, horn: true }, nose: null, hornDone: out.hornAt, hornMoves: (out.hornMoves ?? 0) + 1 };
+  }
+  /* NO GAP: they push in (makeway.js `nose`), on the side they began to, else the one whose cars have the least to do: how far the pair of them must move apart, or the car just ahead is off. */
+  const half = (a) => (lenOf(out) + lenOf(a)) / 2;
+  const plans = options.map(({ dir, nb }) => {
+    const g = gapFor(out, nb, MAKE_WAY.KAPPA, world);
+    let give = null, after = null, cost = 0;
+    if (!g.lagOk && nb.behind && !nb.behind.player) { give = nb.behind.id; cost += half(nb.behind) - nb.db + 10; }
+    if (!g.leadOk && nb.ahead) {
+      if (nb.da < half(nb.ahead) && !nb.ahead.player && give == null) { give = nb.ahead.id; cost += nb.da + half(nb.ahead); }
+      else { after = nb.ahead.v ?? 0; cost += 10; }
+    }
+    return { dir, give, after, cost: cost - (out.nose?.dir === dir ? 8 : 0) };
+  }).sort((a, b) => a.cost - b.cost);
+  const { cost, ...plan } = plans[0];
+  return { ...out, nose: { at: world.t, ...plan } };
+}
+/* The car behind in the lane asked about, where it is still on the road before this one: `neighbours` and exitNeighbours look back only as far as the seam, which is why an ordinary change waits CHANGE_FROM m past one. */
+function withBehindSeam(world, me, layout, o) {
+  if (o.nb.behind) return o.nb;
+  const j = world.course.joins[`${me.k ?? 0}|${layout.paths[o.route].from}`];
+  if (!j) return o.nb;
+  const there = world.course.at[j.k].layout;
+  let behind = null, db = Infinity;
+  for (const a of atNode(world, world.actors, j.k)) {
+    const p = there.paths[a.route];
+    if (a.id === me.id || a.offLane || !p || !(p.to === j.side || (changing(a.lc, world.t) && a.lc.fromTo === j.side))) continue;
+    const d = p.length - a.s + o.s2;
+    if (d > 0 && d < db) { db = d; behind = a; }
+  }
+  return behind ? { ...o.nb, behind, db } : o.nb;
 }
 
 /* =====================================================================
@@ -1168,7 +1223,7 @@ function attempt(world, out, path, best, T0) {
   const t = world.t;
   const caution = out.caution ?? 1;
   /* The gap, at this driver's confidence (gapFor). */
-  const kappa = kappaOf(out);
+  const kappa = best.horn ? Math.min(MAKE_WAY.KAPPA, kappaOf(out)) : kappaOf(out);   // honked at (makeWay): the tightest gap there is
   const { nb } = best;
   /* ROOM TO GET ACROSS (21 October). A car moves sideways only as it moves
      on (the blend above), so a change begun with the car ahead in its OWN
@@ -1199,6 +1254,8 @@ function attempt(world, out, path, best, T0) {
      do not swing back when they register it, and neither the room ahead nor the floor below holds them. It is the one way in the sim a driver changes lanes into a car, and the wreck it makes is the
      hazard Jay asked for ("occasionally create a wreck you need to avoid"). hothead.js sets `lunge` only far ahead of the player; never into the player's own car. Nobody else carries `hot`. */
   const struck = lungeAt(out, nb), lunge = !!struck;
+  /* THE OVERREACTION TO THE PLAYER'S HORN (makeWay, above; makeway.js panicOf): they swerve without looking, so no gap holds them, whoever is there, and do not swing back. */
+  const blindly = lunge || !!best.panic;
   /* THE CHECKS AS EVENTS (checks.js, 27 October): the mirror and the
      shoulder check toward the move are LOOKS the driver makes before
      moving, decided here -- observation whether they look at all (the same
@@ -1208,7 +1265,7 @@ function attempt(world, out, path, best, T0) {
      now, the change WAITS for the looks (`lcPrep`) and is judged again
      when it can begin. `world.checks !== true`: the roll as it was. */
   let missed, plan = null;
-  if (world.checks !== true) missed = lunge || (!!inBlind && r() < obs * 0.6);
+  if (world.checks !== true) missed = blindly || (!!inBlind && r() < obs * 0.6);
   else {
     if (out.lcPrep && t < out.lcPrep.ready) return out;   // still looking
     const p = out.lcPrep;
@@ -1225,14 +1282,14 @@ function attempt(world, out, path, best, T0) {
     const must = !!(best.mandatory || best.merge || best.wreck);
     const prepared = p && p.dir === best.dir && t <= (must ? (p.seen ?? p.ready) : p.ready) + PREP_GRACE;
     plan = prepared ? p : lcChecks(out, best.dir, t, r());
-    missed = lunge || (!!inBlind && !plan.shoulder);
+    missed = blindly || (!!inBlind && !plan.shoulder);
     if (!prepared && plan.steps.length && must) return { ...out, lcPrep: { dir: best.dir, at: t, steps: plan.steps, ready: plan.ready, shoulder: plan.shoulder, late: plan.late, wrong: plan.wrong ?? null, seen: t } };
     if (prepared && must) out = { ...out, lcPrep: { ...p, seen: t } };
     if (!prepared && plan.steps.length) plan = { ...plan, begin: true };
   }
-  if (!leadOk && !lunge) return out;
+  if (!leadOk && !blindly) return out;
   /* ...and every car beyond it that can demand room, each at its own lead need (above). */
-  if (!lunge) for (const { car, d } of nb.aheads ?? []) if (car !== nb.ahead && clearBetween(d, out, car) < leadNeed(out, car, kappa, best.merge && world.mergeTolerance ? world.mergeTolerance * (best.squeeze ?? 1) : null)) return out;
+  if (!blindly) for (const { car, d } of nb.aheads ?? []) if (car !== nb.ahead && clearBetween(d, out, car) < leadNeed(out, car, kappa, best.merge && world.mergeTolerance ? world.mergeTolerance * (best.squeeze ?? 1) : null)) return out;
   /* Every time a driver got this far with somebody in the blind spot is
      an occasion to look or not -- counted whether they went or not, so
      a miss RATE can be read (verify-lanes.mjs), not only the misses. */
@@ -1252,7 +1309,7 @@ function attempt(world, out, path, best, T0) {
      which braked as hard as it could and stopped overlapping it. The same
      rule as a bold gap (gapFor): an observation failure is a car missed,
      never one that cannot be survived. */
-  if (missed && !lagSurvivable && !lunge) return counted;
+  if (missed && !lagSurvivable && !blindly) return counted;
 
   /* DECIDED, NOT YET BEGUN: the looks first, the turn signal on from now
      (crossing.js), the gap judged again when they are done. */
@@ -1285,13 +1342,13 @@ function attempt(world, out, path, best, T0) {
          `at` is when the change began, and does not move. */
       from: out.route, fromLeg: best.exit ? null : path.from, fromTo: path.to, t0: t, at: t,
       T: T0 * (1 + 0.5 * steer),
-      L0, ov: weaveRoom(LANE) * steer,
-      missed, blind: !!inBlind, exit: !!best.exit, merge: !!best.merge, ...(lunge ? { lunge: true } : {}),
+      L0, ov: best.panic ? best.wide : weaveRoom(LANE) * steer,
+      missed, blind: !!inBlind, exit: !!best.exit, merge: !!best.merge, ...(lunge ? { lunge: true } : {}), ...(best.panic ? { panic: true } : {}),
       /* A late shoulder check finds the car missed when it is made, if that is sooner than noticing it anyway. */
       noticeAfter: plan?.late?.length ? Math.min(REACTION_FLOOR + obs * REGISTER_SPAN, 0.3 + (plan.late[0][2] - plan.late[0][1]) + REACTION_FLOOR) : REACTION_FLOOR + obs * REGISTER_SPAN,
       /* Who they missed: until they notice, they do not brake for that car
          either (crossing.js, following). */
-      unseen: lunge ? struck.id : missed ? nb.behind.id : null,
+      unseen: lunge ? struck.id : best.panic ? (nb.ahead && nb.da < lenOf(out) ? nb.ahead.id : nb.behind?.id ?? null) : missed ? nb.behind.id : null,
       ...(best.horn ? { hornOk: { leadOk, lagOk, lagSurvivable } } : {}),
       caution, gap: Math.min(leadGap, lagGap), mandatory: !!best.mandatory, keepRight: !!best.keepRight,
       /* How tight, against what a COMPETENT driver (caution 1) would
