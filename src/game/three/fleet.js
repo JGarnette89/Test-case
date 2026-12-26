@@ -214,7 +214,7 @@ export function newFleet(parent, use) {
   };
 
   const api = {
-    group, kinds, lights: null, soft: false,
+    group, kinds, lights: null, soft: false, materials: mats,
     /* The vehicle `a`, from its kind's fused parts: built by `build` (actors.js buildVehicle) the first time a kind is seen, and never again. Its own `build` where it cannot be fused. */
     vehicle(a, tpl, build) {
       const u = a.ups, key = `${a.kind ?? "car"}|${idOf(tpl)}|${a.length}|${a.width}|${a.height}|${a.shape}|${u ? `${u.engine}.${u.brakes}.${u.handling}` : ""}|${a.kind === "bus" && a.crashed ? a.colour : ""}|${a.stripe ?? ""}`;

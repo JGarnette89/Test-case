@@ -9,7 +9,7 @@
        "We do NOT want our models to look like shiny toys": the coat is a little blurred, and only paint and glass have one. Trim, tyres and chrome answer by their own roughness and metal.
      - BY DUSK AND NIGHT the nearest street lamps are in the sky too, so each one slides over the car as it passes under.
    THE WET ROAD reflects the same sky, most where it lies flattest to the eye, far ahead, and more where the water stands: a map of puddles, painted in code. The lights on it are wetlights.js's.
-   Drawing only, every number [invented, for Jay] unless it says otherwise. `uGloss` 0 and `uWet` 0 leave three's own answer untouched, to the pixel.
+   Drawing only, every number [invented, for Jay] unless it says otherwise. `uGloss` 0 and `uWet` 0 leave three's own answer as it was.
    ===================================================================== */
 import * as THREE from "three";
 
