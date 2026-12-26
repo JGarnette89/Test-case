@@ -209,7 +209,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (dc && !dash) dash = newDashcam(renderer);
       const six = nr && !!low.sixteen;
       if (nr && raster && six !== sixteen) { raster.dispose(); raster = null; if (dressGroup) undress(world, dressGroup); dressGroup = dressed = null; }   // a stage that changes its look
-      WEAR.uSoft.value = nr ? SOFTER : 0;
+      WEAR.uSoft.value = six ? 0.7 : nr ? SOFTER : 0;   // and softer still where everything is painted in six tones
       sixteen = six; bright = six ? LIT[time] : 1; if (!six) setGlow(1); tintBeams(six ? BEAM_TINT[time] : null);
       if (nr && !raster) { raster = six ? newSixteen(renderer) : newRaster(renderer); trails ??= newTrails(scene); far ??= newFarCars(scene); }
       if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, six ? sixteenLook : undefined); dressed = world; points = null; }   // dressed again for another time of day

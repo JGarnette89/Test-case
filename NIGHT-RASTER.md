@@ -57,7 +57,7 @@ Jay, from an article on graphics words: "Build the first three" (reflections, bl
 Jay: "Can we make the highway itself look real, used, fixed and used and fixed again? I am not looking for hyper photorealism, but perhaps just realism within the world we already have." It is in every look.
 
 - **Wear** (`three/wear.js`): one sheet of noise, cracks and grain, made in code when the game starts. The road, its paint, the land, walls, rails, signs and cars read it, each by its own rule: patches and tar lines run along the lanes, scrapes run along a rail.
-- **Bulk** (`three/facade.js`, `three/bulk.js`): windows set into their walls near the road, ledges, roof gear, fire escapes, a real section for barriers and rails, and rock cuts in blocks. It is poured only where a driver can see it: a lap stays under 180,000 triangles (`verify-highwayplaces`).
+- **Bulk** (`three/facade.js`, `three/bulk.js`): windows set into their walls near the road, ledges, roof gear, fire escapes, a real section for barriers and rails, and rock cuts as beside a highway in Ontario: beds that run through the hill, ledges, corners, an uneven top, scree and weeds, all one skin so there is no gap in it. It is poured only where a driver can see it: a lap stays under 180,000 triangles (`verify-highwayplaces`).
 - **Mist** (`three/mist.js`): low banks between the trees of the mountain, thicker in rain, thin over the road.
-- In the small-picture looks the sheet is read a little softer (`stage.js` SOFTER), or it sparkles as the car moves.
+- In the small-picture looks the sheet is read a little softer (`stage.js` SOFTER), or it sparkles as the car moves; rock there loses its grain and is read from its light and shade.
 - `verify-wear` watches it.
