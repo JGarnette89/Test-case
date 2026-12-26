@@ -28,6 +28,19 @@ export const clusterRight = (size) => size.w - SLIDER_W - CLUSTER.gap;
    (Jay, 21 December, after the first sideways build: "Hard to see"). `panel`: draw that panel. */
 export const speedSpot = (size) => (sideways(size) ? { x: 12, y: 58, panel: true } : { x: 8, y: size.h - 132, panel: false });
 
+/* THE GAUGES (Jay, 25 December, of three ways to bring the car's inside to the player's view: "Working gauges"; sixteen/gauges.js, the 16-bit look's alone), in place of the km/h readout. Upright at the left, over the
+   steering gauge: under ◀ LOOK when that is shown (glance.js sideRowY), left of the signals. Sideways at the foot, in the middle under the car, left of the signals (and of AGAIN) and right of the wheel bar (iso/hud.js drawWheelBar),
+   smaller where those leave less room; null where they leave too little, and the readout stays. */
+export const GAUGES = Object.freeze({ x: 16, w: 168, h: 74, bottom: 188, wide: 184, tall: 86, foot: 6, least: 120, gap: 8 });
+export function gaugesRect(size) {
+  const G = GAUGES;
+  if (!sideways(size)) return { kind: "gauges", x: G.x, y: size.h - G.bottom, w: G.w, h: G.h };
+  const x0 = 24 + Math.min(180, size.w * 0.4) + G.gap, x1 = clusterRight(size) - 248 - G.gap, w = Math.min(G.wide, Math.floor(x1 - x0));   // 248: AGAIN and SCORE after a crash and the gap between them (watch.js), wider than the two signals
+  if (w < G.least) return null;
+  const h = Math.min(G.tall, Math.round(w / 2 - 6)), x = Math.round(Math.max(x0, Math.min(x1 - w, size.w / 2 - w / 2)));
+  return { kind: "gauges", x, y: size.h - G.foot - h, w, h };
+}
+
 /* THE HUD'S LINES, px from the top (Jay, 21 December, the first sideways build: the score, the wave, "LEVEL WITH BEST" and "SPEED UP" sat "right where the player needs to look"). Upright they stand where they always
    stood. Sideways the score panel moves up into the top row between the LOOK toggle and PAUSE, and the lines under it follow in the sky, in a stack that never puts two of them on one line: the chain's word under the
    multiplier, the pace word under the score, the ghost's readout (or the test drive's line, which never shows with a ghost) under that, and the rival race under that.

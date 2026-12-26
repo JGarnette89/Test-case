@@ -174,6 +174,9 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   const s = run("hatch");
   s.frame(st({}));
   check(made.length === 0, "before any press there is no context and nothing is made");
+  { const q = run("hatch"), e0 = q.engine; for (let n = 0; n < 60; n++) q.frame(st({ v: 30, throttle: 1 })); const e1 = q.engine; for (let n = 0; n < 5; n++) q.frame(st({ v: 45, throttle: 1, paused: true })); const e2 = q.engine; for (let n = 0; n < 60; n++) q.frame(st({ v: 0, ended: true })); const e3 = q.engine;
+    check(made.length === 0 && e0.rpm === e0.idle && e1.rpm > e0.rpm && e1.rpm <= e1.redline && e1.gear > 1, `unheard, the engine still runs, for the gauges: ${Math.round(e0.rpm)} rpm, then ${Math.round(e1.rpm)} in gear ${e1.gear} at 108 km/h`);
+    check(e2.rpm === e1.rpm && e2.gear === e1.gear && e3.rpm < 0.1 * e1.rpm, `it stands still in a pause and dies in a crash (${Math.round(e3.rpm)} rpm a second on)`); q.dispose(); check(carSound(CARS.rig).engine === null, "the truck, which has no voice, has no engine to show"); }
   const c = audioContext(true);
   s.frame(st({}));
   check(made.length <= 1 && count("source") === 0, "a context that is not yet running (no press) makes no engine");
@@ -183,6 +186,7 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   check(!!src && src.started, "with the context running the Hartwell's engine loop starts");
   for (let n = 0; n < 30; n++) s.frame(st({ v: 30, throttle: 1 }));
   const rpm = src.playbackRate.target * REF_RPM;
+  check(Math.abs(s.engine.rpm - rpm) < 1, `the gauge's revs are the ones heard (${Math.round(s.engine.rpm)} and ${Math.round(rpm)})`);
   check(rpm > VOICES.speed.idle && rpm < VOICES.speed.redline, `its pitch follows the revs: ${Math.round(rpm)} rpm at 108 km/h, full throttle`);
   for (let n = 0; n < 30; n++) s.frame(st({ v: 10, throttle: 1 }));
   const rpmSlow = src.playbackRate.target * REF_RPM;
