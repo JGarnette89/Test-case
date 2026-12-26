@@ -50,4 +50,14 @@ Jay, from an article on graphics words: "Build the first three" (reflections, bl
 - **Glow** (`three/bloom.js`): made from the small picture, and laid over it before the colors are cut and dithered, so it comes out in the look's own big pixels. Dusk and night only.
 - **Lamps on a wet road** (`three/wetlights.js`) and **the sky in paint and glass** (`three/gloss.js`) are drawn in the scene itself, so they pass through the same haze, cut and dither as the cars.
 - A lamp's painted glow is smaller while the real one is on (`fleet.js` SOFT): at full size the two together washed out the back of the car.
-- The road and a car's panels are told from lights by the alpha they write, as the outlines are (`bloom.js` MATTE, and `leafAlpha`).
+- Only what gives light glows. Everything else says so by the alpha it writes (`bloom.js` MATTE, 254 of 255; the ground, the outlines and the leaves have marks of their own in `palette.js` RASTER). A new material that is not a lamp writes MATTE.
+
+## A road that is used, and a world with some weight (26 December)
+
+Jay: "Can we make the highway itself look real, used, fixed and used and fixed again? I am not looking for hyper photorealism, but perhaps just realism within the world we already have." It is in every look.
+
+- **Wear** (`three/wear.js`): one sheet of noise, cracks and grain, made in code when the game starts. The road, its paint, the land, walls, rails, signs and cars read it, each by its own rule: patches and tar lines run along the lanes, scrapes run along a rail.
+- **Bulk** (`three/facade.js`, `three/bulk.js`): windows set into their walls near the road, ledges, roof gear, fire escapes, a real section for barriers and rails, and rock cuts in blocks. It is poured only where a driver can see it: a lap stays under 180,000 triangles (`verify-highwayplaces`).
+- **Mist** (`three/mist.js`): low banks between the trees of the mountain, thicker in rain, thin over the road.
+- In the small-picture looks the sheet is read a little softer (`stage.js` SOFTER), or it sparkles as the car moves.
+- `verify-wear` watches it.

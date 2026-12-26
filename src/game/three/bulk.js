@@ -16,8 +16,8 @@ export function ring(P, f, y, w, l, out, h, hex, { skin = "plain", over = 0, top
 /* A flat roof: a parapet, and what every roof in a city has on it. R a seeded stream, `y` the roof, `old` a water tank on legs */
 export function roofTop(P, f, y, w, l, hex, R, old = false, seen = true, toward = 0) {   // `seen` false: the roof is over the eye, so only what stands up past its parapet is poured
   const r = (a, b) => a + R() * (b - a), GREY = [0x9aa0a3, 0x7f8588, 0xb4b6b4, 0x6c7174];
-  ring(P, f, y - 0.05, w, l, 0.06, 1.05, hex, { skin: "concrete", top: seen, under: false, toward: seen ? 0 : toward }); if (seen) ring(P, f, y + 1, w, l, 0.16, 0.16, mixHex(hex, 0xffffff, 0.15));
-  const n = Math.min(7, 2 + Math.floor((w * l) / 260));
+  ring(P, f, y - 0.05, w, l, 0.06, 1.05, hex, { skin: "concrete", top: seen, under: false, toward: seen ? 0 : toward }); if (seen) ring(P, f, y + 1, w, l, 0.16, 0.16, mixHex(hex, 0xffffff, 0.15), { under: false });
+  const n = Math.min(5, 2 + Math.floor((w * l) / 260));
   for (let i = 0; i < n; i++) { const x = r(-w * 0.38, w * 0.38), z = r(-l * 0.36, l * 0.36), s = r(1.4, 3.4), h = r(1.1, 2.2); const g = GREY[Math.floor(R() * 4)], fan = R() < 0.5; if (!seen && (h < 1.6 || i > 3)) continue; if (seen) box(P, f, x, y, z, s, 0.3, s * 0.8, 0x4c4f52); box(P, f, x, y + 0.3, z, s * 1.1, h, s, g, { skin: "steel", roof: seen ? g : null, sides: seen || !toward ? 15 : toward > 0 ? 3 : 9 }); if (fan && seen) drum(P, f, x, y + 0.3 + h, z, s * 0.32, s * 0.32, 0.25, 0x3a3d40, { n: 6 }); }
   { const x = r(-w * 0.3, w * 0.3), z = r(0, l * 0.3); box(P, f, x, y, z, 3.4, 2.9, 4.6, hex, { skin: "concrete", roof: seen ? 0x5d5f62 : null, sides: seen || !toward ? 15 : toward > 0 ? 3 : 9 }); if (seen) box(P, f, x, y + 2.9, z, 3.8, 0.18, 5, 0x6c7174); }   // the stair's head
   if (seen) for (let i = 0; i < 2; i++) { const z = r(-l * 0.4, l * 0.4), x = r(-w * 0.3, w * 0.1); box(P, f, x + w * 0.12, y + 0.35, z, w * r(0.2, 0.4), 0.55, 0.55, 0xa4a8aa, { skin: "steel" }); }   // ducts
@@ -38,12 +38,12 @@ export function dressBody(P, f, { w, l, y0, y1, skin, hex, R, top = true, upTo =
     const floor = S.h / (skin === "brick" ? 4 : 8), every = skin === "brick" ? 3 : 4; for (let k = every; k * floor < h - 4 && y0 + k * floor < yy; k += every) band(y0 + k * floor - 0.2, 0.14, 0.34, pale, { over: 1 });
     if (skin === "stone") {   // piers up its front and sides, between every second pair of windows
       const y2 = top ? y1 - 1.5 : y1;
-      for (const [d, side] of [[w, 0], [l, 1]]) { const n = Math.round(bays(d, 8)); for (let k = 0; k <= n; k += 2) { const a = -d / 2 + (k * d) / n; if (side) { for (const s of ends) box(P, f, s * (w / 2 + 0.1), y0, a, 0.34, y2 - y0, 0.62, hex, { roof: null, sides: s > 0 ? 3 : 9, skin: "concrete" }); } else box(P, f, a, y0, -(l / 2 + 0.1), 0.62, y2 - y0, 0.34, hex, { roof: null, sides: edge, skin: "concrete" }); } }
+      for (const [d, side] of [[w, 0], [l, 1]]) { const n = Math.round(bays(d, 8)); for (let k = 0; k <= n; k += side ? 4 : 2) { const a = -d / 2 + (k * d) / n; if (side) { for (const s of ends) box(P, f, s * (w / 2 + 0.1), y0, a, 0.34, y2 - y0, 0.62, hex, { roof: null, sides: s > 0 ? 3 : 9, skin: "concrete" }); } else box(P, f, a, y0, -(l / 2 + 0.1), 0.62, y2 - y0, 0.34, hex, { roof: null, sides: edge, skin: "concrete" }); } }
     } else for (const a of [-1, 1]) for (const b of [-1, 1]) box(P, f, a * (w / 2 - 0.35), y0, b * (l / 2 - 0.35), 0.95, h - 1.5, 0.95, dark, { roof: null });
   } else if (skin === "office" || skin === "glass") {
     const n = Math.round(bays(w, 16)), m = Math.round(bays(l, 16)), step = skin === "office" ? 2 : 4, out = skin === "office" ? 0.34 : 0.2, c = skin === "office" ? mixHex(hex, 0x5a636b, 0.75) : 0x9fb0bc;
     for (let k = 0; k <= n; k += step) box(P, f, -w / 2 + (k * w) / n, y0, -(l / 2 + out / 2), 0.2, yy - y0, out, c, { roof: null, sides: edge });
-    for (let k = step; k < m; k += step) for (const s of ends) box(P, f, s * (w / 2 + out / 2), y0, -l / 2 + (k * l) / m, out, yy - y0, 0.2, c, { roof: null, sides: s > 0 ? 3 : 9 });
+    for (let k = step; k < m; k += 2 * step) for (const s of ends) box(P, f, s * (w / 2 + out / 2), y0, -l / 2 + (k * l) / m, out, yy - y0, 0.2, c, { roof: null, sides: s > 0 ? 3 : 9 });
     if (top) band(y1 - 1.1, 0.42, 1.2, mixHex(c, 0x000000, 0.35));
   } else if (skin === "condo") {   // the slabs of its balconies, standing out over the street
     const n = bays(w, 2), d = w / n; for (let y = y0 + 3, k = 0; y < yy - 1; y += 3, k++) for (let i = 0; i < Math.floor(n + 0.31); i++) { const a = -w / 2 + d * i; box(P, f, w / 2 - (a + w / 2) - d * 0.35, y - 0.42, -(l / 2 + 0.55), d * 0.69, 0.3, 1.1, 0xe4e1da, { sides: toward > 0 ? 3 : 9, skin: "concrete", over: 1, roof: y < deck + 3 ? 0xe4e1da : null }); if (y > deck) { const V = (e, z) => pointIn(f, w / 2 - (a + w / 2) + d * (e * 0.345) - d * 0.35 + (0), y - 0.42, z); P.quad(V(-1, -l / 2 - 1.1), V(1, -l / 2 - 1.1), V(1, -l / 2), V(-1, -l / 2), 0x8d8a85); } box(P, f, w / 2 - (a + w / 2) - d * 0.35, y - 0.12, -(l / 2 + 1.06), d * 0.69, 0.95, 0.05, 0x8fa3ad, { roof: null, sides: 1 }); }
@@ -55,7 +55,7 @@ export function fireEscape(P, f, x, z, y0, floors, floor, hex = 0x2a2623) {
   for (let k = 0; k < floors; k++) {
     const y = y0 + k * floor; box(P, f, x, y, z - D / 2, W, 0.12, D, hex);
     for (const h of [0.55, 1.05]) { bar(P, V(x - W / 2, y + h, z - D), V(x + W / 2, y + h, z - D), 0.07, hex); for (const s of [-1, 1]) bar(P, V(x + (s * W) / 2, y + h, z - D), V(x + (s * W) / 2, y + h, z), 0.07, hex); }
-    for (let i = 0; i <= 3; i++) { const a = x - W / 2 + (i * W) / 3; bar(P, V(a, y, z - D), V(a, y + 1.05, z - D), 0.05, hex); }
+    for (let i = 0; i <= 2; i++) { const a = x - W / 2 + (i * W) / 2; bar(P, V(a, y, z - D), V(a, y + 1.05, z - D), 0.05, hex); }
     if (k + 1 < floors) { const s = k % 2 ? 1 : -1; for (const b of [0.25, 0.95]) bar(P, V(x - s * 1.9, y + 0.1, z - b), V(x + s * 1.9, y + floor, z - b), 0.1, hex); for (let i = 1; i < 5; i++) { const t = i / 5; box(P, f, x + s * (-1.9 + 3.8 * t), y + 0.1 + (floor - 0.1) * t, z - 0.6, 0.26, 0.04, 0.7, hex, { sides: 0 }); } }
   }
 }
