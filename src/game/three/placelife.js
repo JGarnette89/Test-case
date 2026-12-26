@@ -57,7 +57,8 @@ export function newPlaceLife(scene, places) {
     /* the time, the season and how much of the lit windows shows; `C` the horizon's colours */
     setLook(l) { time = l.time; winter = l.season === "winter"; kit.userData.lit.value = l.windows; for (const o of places.chunks) o.castShadow = time === "day";   /* by a low sun or the moon a tower's shadow lay black over the whole road */ woods.setSeason(l.season ?? "summer"); { const s = CROP[l.season] ?? CROP.summer, K = kit.userData; K.crop.value.set(s[0], s[1]); K.ripe.value.set(s[2]); K.snow.value = winter ? 1 : 0; } colours = l.horizon; key = l.key; places.tintLand?.(winter); const dim = time === "night" ? 0.22 : time === "dusk" ? 0.6 : 1; for (const m of places.texts) if (m.userData.board) m.color.setScalar(m.map ? Math.max(0.45, dim) : dim); },
     /* `eyes`: the frame's cameras; `reach`: m the haze is total at; `t` the sim's clock; `sky` its colour now, `veil` how much the weather hides of the far things, `ringOn`: the smooth look's */
-    update(eyes, reach, t, sky, veil, ringOn, air = reach) {   // `air`: m the far land is seen out to (farland.js); the haze's end where there is none
+    update(eyes, reach, t, sky, veil, ringOn, air = reach, wet = null) {   // `wet`: a wet road's lights (wetlights.js), told of the oncoming headlamps
+         // `air`: m the far land is seen out to (farland.js); the haze's end where there is none
       const list = eyes.map((c) => { const e = c.matrixWorld.elements, dx = -e[8], dy = -e[10], l = Math.hypot(dx, dy) || 1, p = c.projectionMatrix.elements; return { x: e[12], y: e[14], dx: dx / l, dy: dy / l, reach: Math.min(c.far, reach + 30), spread: Math.cos(Math.min(1.5, Math.atan(1 / p[0]) + 0.3)) }; });
       woods.show(list);
       { const g = places.ground; kit.userData.ground.value.copy(g.color); if (g.map) kit.userData.ground.value.multiply(GRASS); }
@@ -65,7 +66,7 @@ export function newPlaceLife(scene, places) {
       if (wide) { const q = placeAt(lay.places, u + AHEAD, LAP); Object.assign(p, { a: STRIP[q.a], b: STRIP[q.b], f: STRIP[q.a] === STRIP[q.b] ? 1 : q.f, upA: STANDS[STRIP[q.a]], upB: STANDS[STRIP[q.b]] }); }
       const hole = site.bore(u); p.gate = TUN.gate.value = Math.max(0, -hole.m); p.inside = smooth((hole.m + 3) / 12); p.lit = time === "day" ? smooth((hole.m - 2) / 36) : p.inside; p.lamp = p.inside > 0 ? 1 - smooth(Math.abs((((hole.d / 10) % 1) + 1) % 1 - 0.5) * 2) : 0;   // how far the haze may reach into a tunnel, how far the eye is inside one, how far its light has gone over to the lamps' (by day the daylight reaches in), and how near under a lamp
       TUN.sky.value.copy(sky).multiplyScalar(time === "day" ? 1.25 : time === "dusk" ? 0.6 : 0.12);
-      let n = [0, 0], h = 0;
+      let n = [0, 0], h = 0; const here = site.unroll(e0.x, e0.y).off;
       const back = list.length > 1 ? reach : 30;
       if (site.beside(u + reach) + site.beside(u) + site.beside(u - back) > 0) for (const c of cars) {
         const q = wrap(c.u0 - c.v * t), d = wrap(q - u + LAP / 2) - LAP / 2; if (d < -back || d > reach + 20) continue;
@@ -74,7 +75,7 @@ export function newPlaceLife(scene, places) {
         const off = -(site.otherIn(q) + (c.k + 0.5) * OTHER.lane), a = site.spot(q, off), b = site.spot(q - 6, -(site.otherIn(q - 6) + (c.k + 0.5) * OTHER.lane)), za = site.roadZ(q), zb = site.roadZ(q - 6), l = Math.hypot(b.x - a.x, b.y - a.y) || 1, cx = (b.x - a.x) / l, cy = (b.y - a.y) / l, g = (zb - za) / l;
         M.set(cx, 0, -cy, a.x, g, 1, 0, za, cy, 0, cx, a.y, 0, 0, 0, 1);
         o.setMatrixAt(n[k], M); col.set(PAINT[c.paint]); o.setColorAt(n[k], col); n[k]++;
-        if (time !== "day" && h < MAX * 2) { const nose = c.truck ? 7.45 : 2.32; M.set(cx, 0, -cy * (c.truck ? 1.25 : 1), a.x + cx * nose, g, 1, 0, za + g * nose + (c.truck ? 0.35 : 0), cy, 0, cx * (c.truck ? 1.25 : 1), a.y + cy * nose, 0, 0, 0, 1); head.setMatrixAt(h++, M); }
+        if (time !== "day" && h < MAX * 2) { const nose = c.truck ? 7.45 : 2.32; M.set(cx, 0, -cy * (c.truck ? 1.25 : 1), a.x + cx * nose, g, 1, 0, za + g * nose + (c.truck ? 0.35 : 0), cy, 0, cx * (c.truck ? 1.25 : 1), a.y + cy * nose, 0, 0, 0, 1); head.setMatrixAt(h++, M); if (wet?.open) wet.add("head", M.elements[12], za + 0.65, M.elements[14], cx, cy, c.truck ? 0.9 : 0.7, 1.4, null, site.acrossTo(off, here), site.roadBy); }   // as far as the median's wall, which its light does not pass
       }
       kinds.forEach((o, k) => { o.count = n[k]; o.visible = n[k] > 0; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; }); head.count = h; head.visible = h > 0; head.instanceMatrix.needsUpdate = true;
       if (blades) {

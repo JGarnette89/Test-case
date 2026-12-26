@@ -42,3 +42,12 @@ Jay: "My biggest issue is how things appear on the horizon. We quickly lose the 
 - **Trails fade:** full to 80 m, gone by 160 m. The separate tail-lamp dots are gone; the stand-ins carry the lamps far off.
 - **Edges hold up in haze:** the haze takes away at most 40% of an outline (was 60%).
 - Still not seen on a GPU here: try it on the phone.
+
+## Glow, wet roads and shiny cars (26 December)
+
+Jay, from an article on graphics words: "Build the first three" (reflections, bloom, roughness). All three show in this look:
+
+- **Glow** (`three/bloom.js`): made from the small picture, and laid over it before the colors are cut and dithered, so it comes out in the look's own big pixels. Dusk and night only.
+- **Lamps on a wet road** (`three/wetlights.js`) and **the sky in paint and glass** (`three/gloss.js`) are drawn in the scene itself, so they pass through the same haze, cut and dither as the cars.
+- A lamp's painted glow is smaller while the real one is on (`fleet.js` SOFT): at full size the two together washed out the back of the car.
+- The road and a car's panels are told from lights by the alpha they write, as the outlines are (`bloom.js` MATTE, and `leafAlpha`).

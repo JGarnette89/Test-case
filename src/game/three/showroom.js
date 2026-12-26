@@ -8,6 +8,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { showcaseCar } from "./actors.js";
+import { setSky, setLamps } from "./gloss.js";
 import { loadCarModels, pickCarModels } from "./carmodels.js";
 
 const SPIN = 0.45;   // rad/s the turntable turns on its own [invented]
@@ -45,6 +46,8 @@ async function models(on) {
   pickCarModels(on);
   if (on) await loadCarModels().catch(() => null);
 }
+/* What the paint and the glass reflect here: one broad soft light overhead (gloss.js SKIES studio). Set before each picture, since a run sets its own. */
+const studio = () => { setSky("studio"); setLamps(null, 0, 0, 0); };
 const clear = (g) => { while (g.children.length) g.remove(g.children[0]); };
 
 /* The turntable on `canvas`. Returns { show(id, ups, colour), stop() }. */
@@ -62,6 +65,7 @@ export function newShowroom(canvas, carLook = true) {
     if (drag == null) angle += SPIN * dt;
     spin.rotation.y = angle;
     size();
+    studio();
     r.render(sc, cam);
     raf = requestAnimationFrame(frame);
   };
@@ -121,6 +125,7 @@ export async function thumbsOf(list, carLook = true, w = 240, h = 132) {
     clear(spin);
     if (!car) continue;
     spin.add(car);
+    studio();
     r.render(sc, cam);
     out[id] = canvas.toDataURL("image/png");
   }

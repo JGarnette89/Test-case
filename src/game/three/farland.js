@@ -21,6 +21,7 @@ import { smooth, wave } from "./site.js";
 import { TINT } from "./places.js";
 import { palette } from "./woods.js";
 import { RASTER } from "../nightraster/palette.js";
+import { U as GLOSS, WET_GLSL } from "./gloss.js";
 
 /* m of air until the far land is wholly the sky's colour, by weather. 0: no far view, the traffic's haze hides everything as it always did. */
 export const SIGHT = Object.freeze({ clear: 5200, rain: 1500, heavy: 850, snow: 1100, fog: 0 });
@@ -43,7 +44,7 @@ THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace("smooths
 export const CAR_HAZE = { uCar: { value: new THREE.Vector2(1e6, 1e6 + 1) }, uSolid: { value: 0 } };   // where it starts and is total, as depths from the camera; far off: none (three's own fog does it). `uSolid` 1: Night Raster, whose pixels are never mixed and whose far cars are stand-ins (far.js)
 export const BLOB = 0.8, GONE = 0.62;   // how much of a car's own colour the haze takes; and where on its way (0 to 1) it begins to be seen through
 /* `m` (a material with three's fog) in the traffic's haze: toward the sky's colour, and past GONE seen through more and more, so that what is behind a far car is the road. */
-export function hazed(m, key) {
+export function hazed(m, key, dull = "1.0") {   // `dull`: the alpha it writes, near (bloom.js MATTE where it is no light)
   const was = m.onBeforeCompile;
   /* blended over what is behind it, but among the solid things (three takes `transparent` as another list): drawn last of them (AFTER), or a far car would be laid on the sky and the land behind it left out */
   Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor });
@@ -55,7 +56,7 @@ export function hazed(m, key) {
 { float q = clamp((vFogDepth - uCar.x) / (uCar.y - uCar.x), 0.0, 1.0), k = 1.0 - smoothstep(${GONE.toFixed(2)}, 1.0, q);
   if (uSolid > 0.5) k = q > 0.8 ? 0.0 : 1.0;
   if (k < 0.03) discard;
-  gl_FragColor = vec4(mix(gl_FragColor.rgb, fogColor, ${BLOB.toFixed(2)} * smoothstep(0.0, 1.0, q)), k); }
+  gl_FragColor = vec4(mix(gl_FragColor.rgb, fogColor, ${BLOB.toFixed(2)} * smoothstep(0.0, 1.0, q)), min(k, float(${dull}))); }
 #endif`);
   };
   m.customProgramCacheKey = () => key;
@@ -189,10 +190,10 @@ export function newFarLand(scene, world) {
   const MARK = RASTER.leafAlpha.toFixed(2);
   const { g, S, rows, mid } = newLand(site, world.landAt, world.places.roads), asphalt = world.materials.asphalt, U = { uHide: { value: new THREE.Vector2(0, 1) }, uRoad: { value: new THREE.Color() } }, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {   // lying down under the near world, by how far from the eye each corner is; the pavement brought a little nearer along the line of sight, so that no coarse piece of land stands through it
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U); for (const k of ["uWet", "tPuddle", "uZen", "uHor"]) s.uniforms[k] = GLOSS[k];
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform vec2 uHide;\nattribute float pave;\nvarying float vPave;").replace("#include <begin_vertex>", `#include <begin_vertex>\nvPave = pave; transformed.y -= ${SINK.toFixed(1)} * (1.0 - smoothstep(uHide.x, uHide.y, distance(cameraPosition.xz, transformed.xz)));`)
       .replace("#include <project_vertex>", "#include <project_vertex>\nif (pave > 0.0) gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.2, 9.0 / max(1.0, length(mvPosition.xyz)) + 0.008)), 1.0);");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uRoad;\nvarying float vPave;").replace("#include <color_fragment>", "#include <color_fragment>\nif (vPave > 0.0) diffuseColor.rgb = uRoad * vPave;").replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${MARK};`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform vec3 uRoad;\nvarying float vPave;\n${WET_GLSL}`).replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nif (uWet > 0.0 && vPave > 0.0) { vec3 ve = normalize(vViewPosition); reflectedLight.indirectSpecular += sheen(clamp(dot(normal, ve), 0.0, 1.0), normalize(reflect(-ve, normal) * mat3(viewMatrix)), 0.4) * uWet; }").replace("#include <color_fragment>", "#include <color_fragment>\nif (vPave > 0.0) diffuseColor.rgb = uRoad * vPave;").replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${MARK};`);
   };
   mat.customProgramCacheKey = () => "far-land";
   const land = new THREE.Mesh(g, mat); land.frustumCulled = false; land.userData.kind = "far-ground"; group.add(land);

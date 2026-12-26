@@ -7,7 +7,8 @@
         through it (dither.js throughHaze), so far cars' lights stay readable;
      4. the edges (none on a lamp or a far car's stand-in, far.js, which writes its own alpha; the edge round a stand-in is drawn on what is behind it): a pixel that stands in front of what is behind it (its depth well nearer than its neighbours' average; dither.js edgeOf) takes the time's outline colour, so a car is drawn round
         against the road and the car behind it, and a bunch of traffic ahead reads as separate cars; the haze takes away at most RASTER.edgeHaze of it;
-     5. every channel cut to RASTER.levels levels with the same dither.
+     5. the glow round the bright lights (three/bloom.js) laid over it, by dusk and night;
+     6. every channel cut to RASTER.levels levels with the same dither.
    Day, dusk and night (palette.js TIMES) change the backdrop, the haze's colour and the outline's.
    dither.js holds the same sums in JS for the check. If the pass cannot be compiled on a device, `ok` turns false and the stage draws as before (the caller asks it).
    ===================================================================== */
@@ -16,6 +17,7 @@ import { RASTER, timeLook } from "./palette.js";
 import { internalSize, skyWidth } from "./dither.js";
 import { paintBackdrop } from "./backdrop.js";
 import { paintHorizon } from "../three/horizon.js";
+import { newBloom } from "../three/bloom.js";
 
 /* THE SCREEN'S COLOUR from the scene's (a render target gets neither the stage's tone mapping nor its sRGB step): ACES as three's ACESFilmicToneMapping does it, then sRGB. Needs a uniform `exposure`.
    Shared with the dashcam's pass (three/dashpost.js): one implementation. */
@@ -43,6 +45,8 @@ uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, 
 uniform vec3 hazeCol, edgeCol;
 uniform sampler2D tFarA, tFarB;   // the horizon of the place and of the next one (three/horizon.js), each sunk by its share
 uniform float farA, farB;
+uniform sampler2D tGlow;
+uniform float glowK;
 varying vec2 vUv;
 
 float bayer2(vec2 a) { a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
@@ -84,6 +88,7 @@ void main() {
     bool leaf = !lamp && !sprite && src.a < leafCut;   // a tree (three/woods.js) or the ground (three/kit.js) writes RASTER.leafAlpha: outlined against the sky and nothing else, or every leaf and verge is drawn round, in dots that crawl as the car moves
     if (!lamp && !sprite && (leaf ? top4 >= 0.99999 : dn - d > edgeK * (1.0 - d))) col = mix(col, edgeCol, edgeMix * (1.0 - edgeHaze * f));
   }
+  if (glowK > 0.0) col = 1.0 - (1.0 - col) * (1.0 - min(vec3(1.0), texture2D(tGlow, uv).rgb * glowK));
   col = clamp(floor(col * (levels - 1.0) + t) / (levels - 1.0), 0.0, 1.0);
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -98,7 +103,7 @@ export function newRaster(renderer) {
     skyH: { value: 50 }, skyW: { value: 200 }, skyU0: { value: 0 }, levels: { value: RASTER.levels }, steps: { value: RASTER.hazeSteps }, exposure: { value: 1 },
     lightCut: { value: RASTER.lightCut }, lightFrom: { value: RASTER.lightFrom }, lightTo: { value: RASTER.lightTo },
     hazeCol: { value: raw(timeLook("night").haze) }, edgeCol: { value: raw(timeLook("night").outline) }, tFarA: { value: null }, tFarB: { value: null }, farA: { value: 0 }, farB: { value: 0 }, edgeMix: { value: timeLook("night").outlineMix },
-    edgeK: { value: RASTER.edgeK }, edgeHaze: { value: RASTER.edgeHaze }, lampCut: { value: (RASTER.markAlpha + RASTER.spriteAlpha) / 2 }, spriteCut: { value: (RASTER.spriteAlpha + RASTER.leafAlpha) / 2 }, leafCut: { value: (RASTER.leafAlpha + RASTER.tunnelAlpha) / 2 }, tunnelCut: { value: (RASTER.tunnelAlpha + 1) / 2 }, tunnelGate: { value: 1e6 }, spriteHaze: { value: RASTER.spriteHaze }, carNear: { value: 0 }, carFar: { value: 0 }, airy: { value: 0 }, skirt: { value: 0 },
+    edgeK: { value: RASTER.edgeK }, edgeHaze: { value: RASTER.edgeHaze }, lampCut: { value: (RASTER.markAlpha + RASTER.spriteAlpha) / 2 }, spriteCut: { value: (RASTER.spriteAlpha + RASTER.leafAlpha) / 2 }, leafCut: { value: (RASTER.leafAlpha + RASTER.tunnelAlpha) / 2 }, tunnelCut: { value: (RASTER.tunnelAlpha + 1) / 2 }, tunnelGate: { value: 1e6 }, spriteHaze: { value: RASTER.spriteHaze }, carNear: { value: 0 }, carFar: { value: 0 }, airy: { value: 0 }, skirt: { value: 0 }, tGlow: { value: null }, glowK: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -110,6 +115,7 @@ export function newRaster(renderer) {
   const upU = { tSmall: { value: null }, res: U.res }, up = new THREE.ShaderMaterial({ uniforms: upU, vertexShader: VERT, depthTest: false, depthWrite: false, toneMapped: false, fragmentShader: "uniform sampler2D tSmall; uniform vec2 res; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tSmall, (floor(vUv * res) + 0.5) / res).rgb, 1.0); }" });
   const upQuad = new THREE.Mesh(quad.geometry, up), upScene = new THREE.Scene();
   upQuad.frustumCulled = false; upScene.add(upQuad);
+  let bloom = null;   // the glow's passes, made the first time a frame asks for it
   let rt = null, small = null, sky = null, key = "", ok = true, strips = new Map(), skySize = [0, 0], town = true;
   /* A place's strip in the look's own skyline colours, painted the first time it is met */
   const stripOf = (kind, time) => {
@@ -149,7 +155,7 @@ export function newRaster(renderer) {
   return {
     get ok() { return ok; },
     /* One frame: `scene` through the perspective `camera` into the small target, then the pass to the screen. `heading` in degrees, the sim's (the backdrop slides with it); `fogNear`, `fogFar` the haze's depths; `time` day, dusk or night. */
-    render(scene0, camera, { w, h, heading, fogNear, fogFar, time = "night", points = null, place = null, cars = null, airy = 0 }) {   // `place`: where the run is between two places (game/places.js placeAt), on a lap that has them
+    render(scene0, camera, { w, h, heading, fogNear, fogFar, time = "night", points = null, place = null, cars = null, airy = 0, glow = 0 }) {   // `place`: where the run is between two places (game/places.js placeAt), on a lap that has them
       fit(w, h, camera.fov, time, place);
       if (place && typeof document !== "undefined") { const one = place.a === place.b; U.tFarA.value = stripOf(place.a, time); U.tFarB.value = stripOf(place.b, time); U.farA.value = (one ? 1 : 1 - place.f) * (place.upA ?? 1); U.farB.value = one ? 0 : place.f * (place.upB ?? 1); } else U.farA.value = U.farB.value = 0;
       /* three multiplies a point's size by the screen's pixel ratio even into a target, so a point meant as `rasterPx` px of the small picture is divided back here [instrument: WebGLMaterials refreshUniformsPoints, r160] */
@@ -175,11 +181,13 @@ export function newRaster(renderer) {
       U.fogNear.value = fogNear; U.fogFar.value = fogFar; U.carNear.value = cars?.[0] ?? 0; U.carFar.value = cars?.[1] ?? 0; U.airy.value = cars ? airy : 0; U.skirt.value = cars ? 1 : 0;
       U.skyU0.value = ((((heading * Math.PI) / 180) / (2 * Math.PI)) * RASTER.skyRepeat) % 1;
       U.exposure.value = renderer.toneMappingExposure;
+      U.glowK.value = 0;
+      if (glow > 0) { bloom ??= newBloom(renderer, { first: 2, tone: (c) => `toSRGB(aces(${c}))`, head: `uniform float exposure;\n${TONE}`, uniforms: { exposure: U.exposure } }); const tex = bloom.of(rt.texture, U.res.value.x, U.res.value.y); if (bloom.ok) { U.tGlow.value = tex; U.glowK.value = glow; } }
       renderer.setRenderTarget(small);
       renderer.render(scene, cam);
       renderer.setRenderTarget(null);
       renderer.render(upScene, cam);
     },
-    dispose() { for (const t of strips.values()) t.dispose(); rt?.dispose(); small?.dispose(); sky?.dispose(); mat.dispose(); up.dispose(); quad.geometry.dispose(); if (renderer.debug) renderer.debug.onShaderError = before; },
+    dispose() { bloom?.dispose(); for (const t of strips.values()) t.dispose(); rt?.dispose(); small?.dispose(); sky?.dispose(); mat.dispose(); up.dispose(); quad.geometry.dispose(); if (renderer.debug) renderer.debug.onShaderError = before; },
   };
 }

@@ -14,6 +14,8 @@ import * as THREE from "three";
 import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
 import * as TX from "./textures.js";
+import { LIGHT_ON } from "./bloom.js";
+import { shine } from "./gloss.js";
 import { CARS, CAR_IDS, BODY_IDS, DEFAULT_CAR } from "../cars.js";
 
 /* The reference cars the sizes fall back to when a pose carries none (a car is 4.5 by 1.8). */
@@ -50,7 +52,7 @@ const cueMat = (name, map, flat, rotation = 0) => { const m = new THREE.SpriteMa
 let SPR = null;
 const sprites = () => (SPR ??= {
   head: spriteMat(0xfff1cf, LAMP.opacity.head), tailRun: spriteMat(0xff2a1a, LAMP.opacity.tailRun), tailBrake: spriteMat(0xff3a2a, LAMP.opacity.tailBrake), blink: spriteMat(0xffb020, LAMP.opacity.blink),
-  pool: new THREE.MeshBasicMaterial({ color: 0xff2a1a, map: TX.glow?.() ?? null, transparent: true, opacity: LAMP.opacity.pool, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+  pool: new THREE.MeshBasicMaterial({ color: 0xff2a1a, map: TX.glow?.() ?? null, transparent: true, opacity: LAMP.opacity.pool, ...LIGHT_ON, depthWrite: false, fog: false }),
   notice: cueMat("notice", TX.cueBadge?.() ?? null, 0xf4f4f4), arrow: cueMat("arrow", TX.cueArrow?.() ?? null, 0xffb020), arrowBack: cueMat("arrowBack", TX.cueArrow?.() ?? null, 0xffb020, Math.PI),
 });
 const POOL_GEO = new THREE.PlaneGeometry(LAMP.poolLen, LAMP.poolWid); POOL_GEO.rotateX(-Math.PI / 2);
@@ -468,7 +470,8 @@ export function showcaseCar(id, ups, colour) {
   const c = CARS[id];
   const a = { id: "showcase", player: true, kind: "car", carId: id, colour, ups, shape: c?.lead ?? null, tier: c?.tier ?? 0, length: CAR.length, width: CAR.width };
   const e = buildVehicle(a);
-  e.root.traverse((o) => { if (o.isSprite || o.userData.effect || o.material === SHADOW_ONLY) o.visible = false; });
+  const painted = new Set(e.paintParts);
+  e.root.traverse((o) => { if (o.isSprite || o.userData.effect || o.material === SHADOW_ONLY) o.visible = false; else if (o.isMesh) shine(o.material, painted.has(o)); });   // the garage's light in its paint and glass (gloss.js)
   return e.root;
 }
 
