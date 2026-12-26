@@ -33,7 +33,8 @@ export const SAMPLE = 5;           // metres between centreline samples after no
    street is one lane each way. */
 /* THE MOST LANES A ROAD CARRIES EACH WAY, ONE PLACE (14 November). It was a 4 typed into the loader and another into the editor, and a road drawn with five LOST ONE WITHOUT A WORD: the generated "five lanes each way" highway loaded as four and the carriageway was laid out for five. Jay asked for five. */
 /* SEVEN (16 December 2026): Endless in sections of 2 to 7 lanes (game/sections.js; Jay: "a different amount of lanes (2-7)"). */
-export const MAX_LANES = 7;
+/* NINE (26 December 2026): the highway is kept wide past the exits (game/sections.js WIDE_LANES; Jay: "keep the main highway wide when possible"), so before a pair of them it carries theirs too. */
+export const MAX_LANES = 9;
 export const KINDS = {
   residential: { speed: 40, lanes: 1, parking: "parallel" },
   collector:   { speed: 50, lanes: 2, parking: "none" },

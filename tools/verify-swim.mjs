@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { SWIM, SWIM_PAINT, SWIM_CARS, swimMax, swimSpeed, swimTick, asSwimmer } from "../src/game/swim.js";
 import { HOT, relOf } from "../src/game/hothead.js";
 import { newEndless, enTick } from "../src/game/endless.js";
-import { layoutOf } from "../src/game/sections.js";
+import { layoutOf, sectionOfRoad } from "../src/game/sections.js";
 import { DT } from "../src/sim/crossing.js";
 import { CARS, DEFAULT_CAR, BODY_IDS } from "../src/game/cars.js";
 import { frontOf, followStep, newFollow, soundGap, CHAIN } from "../src/game/chain.js";
@@ -38,11 +38,14 @@ console.log("1. NONE UNASKED");
 
 console.log("2. COMPANY, 3. FAIR");
 let keep = null;
+/* the road `d` m on from the player along their route */
+const roadAhead = (es, d) => { const L = es.world.course.at[es.me.k ?? 0].layout, p = L.paths[es.me.route]; return L.legs[es.me.s + d > p.clearAt ? p.to : p.from]?.road; };
 {
-  const T = { time: 0, near: 0, over: 0, bad: 0, lunges: 0, unfair: 0, front: 0, slow: 0 }, met = [], swaps = [];
-  for (const seed of [1, 2, 3, 4, 5, 6]) {
+  const T = { time: 0, near: 0, over: 0, bad: 0, lunges: 0, unfair: 0, front: 0, slow: 0 }, met = [], swaps = [], cut = [];
+  /* REVISED 26 December 2026 (the wide highway, sections.js WIDE_LANES, gave every seed other traffic): six drives of a minute or more; one the bot crashes out of before that has had no time for company and the next seed is driven */
+  for (let seed = 1; seed <= 12 && met.length < 6; seed++) {
     const seen = new Map(), lunging = new Set(); let m = 0, sw = 0;
-    runEndless(newEndless(seed, OPTS), bot(130), { maxS: 90, hook: (es) => {
+    const t0 = T.time; runEndless(newEndless(seed, OPTS), bot(130), { maxS: 90, hook: (es) => {
       const pl = me(es), vMe = pl.v ?? 0; let near = false;
       T.time += DT;
       T.over += mine(es).filter((a) => !a.crash && a.swim.phase !== "go").length > swimMax(es.wave, false);
@@ -55,7 +58,7 @@ let keep = null;
         if (r.along < 80 && r.along > -40 && Math.abs(r.across) < 26) near = true;
         if (a.swim.phase === "swim") {
           if (!st.met) { st.met = true; m++; }
-          if (!keep) keep = es;
+          if (!keep && [60, 130].every((d) => sectionOfRoad(roadAhead(es, d)) === es.sec) && relOf(es.world, pl, { ...pl, s: pl.s + 130 }).along > 110) keep = es;   // with 130 m of the player's own path left, in the section they are in: the one put there below must be on it
           const side = r.along > 5 ? 1 : r.along < -5 ? -1 : st.side;
           if (st.side != null && side !== st.side) sw++;
           st.side = side;
@@ -65,10 +68,11 @@ let keep = null;
       }
       if (near) T.near += DT;
     } });
+    if (T.time - t0 < 60) { cut.push(seed); continue; }
     met.push(m); swaps.push(sw);
   }
-  console.log(`    met ${met.join(", ")}; places traded ${swaps.join(", ")}; near ${Math.round((100 * T.near) / T.time)}% of ${Math.round(T.time)} s; ${T.lunges} lunges`);
-  check(met.every((m) => m > 0), "they are met on every run");
+  console.log(`    met ${met.join(", ")}; places traded ${swaps.join(", ")}; near ${Math.round((100 * T.near) / T.time)}% of ${Math.round(T.time)} s; ${T.lunges} lunges${cut.length ? `; seeds ${cut.join(", ")} crashed first` : ""}`);
+  check(met.length === 6 && met.every((m) => m > 0), "they are met on every run");
   check(T.near / T.time >= 0.25, "one is near the player a quarter of the time or more");
   check(T.over === 0 && T.bad === 0, `never more at once than the wave allows, each made out of sight, in its paint and its car (${T.over}, ${T.bad} not)`);
   check(swaps.reduce((a, b) => a + b, 0) >= 6, "they and the player trade places");
@@ -83,8 +87,8 @@ let keep = null;
 
 console.log("4. EVERY ROAD");
 for (const [what, is] of [["roads of two lanes", (s) => !s.extra && s.kind !== "trucks"], ["roads under snow", (s) => s.extra === "snow"]]) {
-  let len = 0, near = 0, roads = 0;
-  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) for (const [i, s] of layoutOf(seed, { sides: true }).sides.entries()) {
+  let len = 0, near = 0, roads = 0;   // REVISED 26 December 2026: 12 seeds to find the five in, for with the wide highway's traffic the bot is carried past the exit on one more of the first 8's
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) for (const [i, s] of layoutOf(seed, { sides: true }).sides.entries()) {
     if (!is(s) || roads === 5) continue;
     let es = atFork(seed, i), n = 0; const pol = bot(120);
     for (let t = 0; t < 100 && !es.end; t += DT) { es = enTick(es, pol(es)); if (es.sec !== 100 + i) { if (n) break; continue; } n += DT; const pl = me(es); if (mine(es).some((a) => { const r = relOf(es.world, pl, a); return !a.crash && r.along < 80 && r.along > -40 && Math.abs(r.across) < 14; })) near += DT; }

@@ -22,7 +22,8 @@ const check = (ok, what) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); 
 const share = (xs, f) => xs.filter(f).length / Math.max(1, xs.length), pc = (x) => `${Math.round(100 * x)}%`, med = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 const by = (k, s) => (f) => f[k].clear != null && f[k].clear <= s;
 
-const light = hornForks({ seeds: [31, 32], wave: 1, run: 60, watch: 6 }), heavy = hornForks({ seeds: [1, 33, 34], wave: 9, run: 60, watch: 6 }), all = [...light, ...heavy];
+/* REVISED 26 December 2026: more seeds, for on the wide highway (sections.js WIDE_LANES) the bot is less often behind somebody, and 12 honks came of the five that gave 20 and more */
+const light = hornForks({ seeds: [31, 32, 35, 36], wave: 1, run: 60, watch: 6 }), heavy = hornForks({ seeds: [1, 33, 34, 37, 38, 39], wave: 9, run: 60, watch: 6 }), all = [...light, ...heavy];
 console.log("1. IT CLEARS THE LANE, FAST");
 for (const [name, xs] of [["light", light], ["heavy", heavy]]) {
   check(xs.length >= 10, `the case arose: ${xs.length} honks in ${name} traffic [M]`);

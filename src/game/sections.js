@@ -319,7 +319,10 @@ export function sectionsLoop(lay = CLASSIC) {
     const k = J.slice(0, i).filter((q) => q.section === j.section).length, id = roadIdOf(j.section, k);
     ids.push(id);
     const pts = [];
-    for (let u = a; u < b - 0.5; u += 4) pts.push(centre(u, j.lanes, lay));   // every 4 m, and no step under half a metre before the end (no repeated point)
+    /* every 4 m; on a road wider than seven lanes every 2.5, half the loader's own step: its middle runs 11 m inside the loop's line, and there the corners of a 4 m line read as a 525 m bend where the road's is 589 [M], just under what 100 km/h needs
+       (map/load.js tightestBend), so a lap here and there had its bend posted at 95 */
+    const by = j.lanes > 7 ? 2.5 : 4;
+    for (let u = a; u < b - 0.5; u += by) pts.push(centre(u, j.lanes, lay));   // and no step under half a metre before the end (no repeated point)
     pts.push(centre(b, j.lanes, lay));
     const accel = j.kind === "entrance" ? { accel: { start: { from: j.ramp, length: ACCEL } } } : j.kind === "drop" || j.kind === "close" ? { accel: { start: { from: null, length: j.kind === "close" ? ZONE_OPEN : DROP_OPEN, drop: true } } } : {};
     m.roads.push(road({ id, kind: "highway", lanes: j.lanes, oneWay: true, points: pts.map(({ x, y, z }) => ({ x, y, z })), ...accel, ...(zoned[i] ? { speed: ZONE_KMH } : {}) }));
@@ -682,6 +685,32 @@ export const SIDES = Object.freeze({
   change: 0.6, sections: [8, 22], tries: 1500, orders: 300,
 });
 function wantOf(key) { const r = rng((roadSeedOf(key) ^ 0x2545f491) >>> 0), n = Math.floor(r() * PAIR_KINDS.length); return { kinds: [...PAIR_KINDS.filter((_, i) => i !== n), PAIR_KINDS[n]], second: r() < 0.6 ? ["pair", "pair"] : r() < 0.5 ? ["pair", "single"] : ["single", "pair"] }; }   // the kind the first pair leaves out, each as likely
+/* WIDE PAST THE EXITS (Jay, 26 December 2026: "When the user doesn't take an offramp, we should try to keep the main highway wide when possible. Players might want to just continue on the main highway building their combo rather than
+   risk it all for a temporary bonus that might not equal what they already have"). A side road still takes as many of the highway's lanes as it has, so what is left past an exit is WIDE_LANES less those: a lap's highway is WIDE_LANES lanes from
+   end to end, and past its exits 4 (a pair with the truck route) to 7 of them go on, where 2 to 5 did. And it changes width nowhere else: every lane that closed did so beside a side road, on whoever had stayed.
+   Nine because the greediest pair takes five, and four is the least that is wide [invented, for Jay]; map/format.js MAX_LANES is the same nine.
+   THE ROAD CODES KEEP THEIR ROADS: a lap is still drawn whole at the widths it had before (sidesOrder), and widened only then (widen): the lanes are added on the right, and each side road moves out by as many, so the ground
+   between the two is what it was, and a code has the exits, names, hills, bends and places it always had. */
+export const WIDE_LANES = 9;
+function widen(d) {
+  const takes = (i) => KINDS[d.sides[i].kind].lanes, sections = [];
+  let now = WIDE_LANES;   // the first section is the one past the lap's last join
+  d.sections.forEach((s, k) => {
+    if (s.side != null) now += k ? takes(s.side) : 0;
+    else if (s.fork != null) now -= takes(s.fork) + (d.sides[s.fork].exits ? 0 : takes(s.fork - 1));   // the last fork of a point: both of a pair have left by then
+    else return;   // a lane that opened or closed beside a side road
+    sections.push({ ...s, lanes: now });
+  });
+  const at = (lay) => { const J = junctions(lay).map((j) => ({ ...j, u: wrap(j.u) })); return (kind, i) => J.find((j) => j.kind === kind && j.side === i).lanes; };
+  const was = at(d), is = at({ ...d, sections });
+  const sides = d.sides.map((s, i) => {
+    const a = (is("fork", i) - was("fork", i)) * LANE, b = (is("join", i) - was("join", i)) * LANE, n = s.ys.length;   // m farther out where it leaves and where it joins; between, evenly from one to the other
+    const ys = s.ys.map((y, k) => r2(y + a + ((b - a) * (k + 1)) / (n + 1))), plan = planOf(s.kind, s.join - s.fork, (is("fork", i) - 1) * LANE, (is("join", i) - 1 - takes(i)) * LANE, ys);
+    if (!plan) throw new Error(`sections: side road ${i} does not fit beside the wider highway`);
+    return { ...s, ys, length: plan[plan.length - 1].s };
+  });
+  return { ...d, sections, sides };
+}
 /* The lap's points in the order a run meets them: it starts just past the first join of the first straight, meets that straight's other two, the second straight's three, and round the bend the one it started past (`r` 2: the first straight again, a lap on). */
 function draftSides(rand, seed, want) {   // `want`: what the seed asks for while it can be had: the first pair's kinds and the one left, and what the second straight's first two points are; else any
   const bag = () => { const l = PAIR_KINDS.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; },   // shuffled by hand: a sort with a random comparison asks it a different number of times in different browsers, and a road's code gave another road in each
@@ -825,16 +854,18 @@ export function layoutOf(seed, { sides = false } = {}) {
     /* THE ROAD CODES KEEP THEIR ROADS (seedrace.js): the draft's own hills are still drawn and checked, though the climbs replace them, because every draw after them and which draft passes depend on it. So a code from before
        23 December gives the same sections, exits, work zone and shoulders as it did, and an old ghost still drives on its road; only the height is new. */
     try { sectionsLoop(d); sectionShoulders(d); } catch { continue; }   // a draft that breaks a rule is drawn again
+    const old = d;   // what the places are laid out on
+    if (sides) try { d = widen(old); sectionsLoop(d); sectionShoulders(d); } catch { continue; }
     const climbs = sides ? null : climbsFor(rng((roadSeedOf(key) ^ 0x51ed270b) >>> 0), junctions(d));   // draftSides has drawn its climbs, and there are no codes from before it
     lay = climbs ? { ...d, hills: [], climbs } : d;
     /* THE PLACES the lap runs through and the winding of its forests (places.js), from a stream of their own, after everything a road code draws */
-    const pr = rng((roadSeedOf(key) ^ 0x2c1b3c6d) >>> 0), JJ = junctions(d);
+    const pr = rng((roadSeedOf(key) ^ 0x2c1b3c6d) >>> 0), JJ = junctions(old);
     const near = sides ? besideOf(d) : null, room = near && ((u) => near.reduce((m, s) => Math.min(m, s.room(u)), Infinity)), signs = sides ? sideSigns(lay).map((q) => wrap(uOf(q.x, q.y))) : [],
       shut = near ? [...near.map((s) => [s.from - TUNNEL_OFF, s.to + TUNNEL_OFF]), ...signs.map((u) => [u - FILL.sight, u + 5])] : [];   // and never over a big sign, or so close before one that it is not read in the open
     const wind = (list) => windsFor(pr, list, JJ, STRAIGHTS, boxOf, LAP, room), bores = sides ? (q) => tunnelsFor(rng(roadSeedOf(q.at)), [{ ...q, kind: "forest" }], [], JJ, boxOf, LAP, shut).length > 0 : null;   // the side roads leave few stretches with room for a tunnel, so one of those is a forest where it can be
     /* and shorter tunnels between, so one is never far off (places.js FILL): the places are drawn to allow them, and each brings its own woods */
     const spots = sides ? fillSpots(JJ, boxOf, LAP, shut, wrap(lay.sections[0].at)) : null;
-    let places = placesFor(pr, lay, LAP, (q) => wind([{ ...q, kind: "forest" }]).reduce((a, w) => a + w.length, 0) / q.length, bores, spots), winds = wind(places), tunnels = tunnelsFor(pr, places, winds, JJ, boxOf, LAP, shut);
+    let places = placesFor(pr, { ...lay, sections: old.sections }, LAP, (q) => wind([{ ...q, kind: "forest" }]).reduce((a, w) => a + w.length, 0) / q.length, bores, spots), winds = wind(places), tunnels = tunnelsFor(pr, places, winds, JJ, boxOf, LAP, shut);
     if (sides) { tunnels = fillTunnels(tunnels, spots, places, LAP, lay.startAt + FIRST_FRAME); places = woodsIn(places, tunnels, LAP); winds = wind(places); }
     lay = Object.freeze({ ...lay, places, winds, tunnels });
     sectionsLoop(lay);
