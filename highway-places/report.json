@@ -1,0 +1,363 @@
+{
+ "results": [
+  {
+   "name": "night-raster-upright",
+   "bad": [],
+   "draws": 60,
+   "tris": 56620,
+   "frames": 775,
+   "pictures": [
+    {
+     "shades": 246,
+     "spread": 44.1
+    },
+    {
+     "shades": 172,
+     "spread": 37.8
+    },
+    {
+     "shades": 151,
+     "spread": 35.1
+    },
+    {
+     "shades": 70,
+     "spread": 62.4
+    },
+    {
+     "shades": 271,
+     "spread": 44.8
+    }
+   ],
+   "moved": [
+    27.9,
+    13.9,
+    40.3,
+    48.3
+   ],
+   "km": 0.8,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 84,
+   "was": {
+    "draws": 60,
+    "tris": 56620
+   }
+  },
+  {
+   "name": "night-raster-sideways",
+   "bad": [],
+   "draws": 86,
+   "tris": 39936,
+   "frames": 772,
+   "pictures": [
+    {
+     "shades": 267,
+     "spread": 45.1
+    },
+    {
+     "shades": 251,
+     "spread": 41
+    },
+    {
+     "shades": 288,
+     "spread": 43.3
+    },
+    {
+     "shades": 268,
+     "spread": 43.7
+    }
+   ],
+   "moved": [
+    25.8,
+    34.3,
+    26.7
+   ],
+   "km": 0.3,
+   "why": "You hit something.",
+   "unlinked": [],
+   "seconds": 78,
+   "was": {
+    "draws": 86,
+    "tris": 39936
+   }
+  },
+  {
+   "name": "smooth-upright",
+   "bad": [],
+   "draws": 56,
+   "tris": 53188,
+   "frames": 772,
+   "pictures": [
+    {
+     "shades": 270,
+     "spread": 55.5
+    },
+    {
+     "shades": 250,
+     "spread": 54.2
+    },
+    {
+     "shades": 242,
+     "spread": 56.4
+    },
+    {
+     "shades": 218,
+     "spread": 55.8
+    }
+   ],
+   "moved": [
+    43.5,
+    21.7,
+    41.6
+   ],
+   "km": 0.8,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 283,
+   "was": {
+    "draws": 56,
+    "tris": 53188
+   }
+  },
+  {
+   "name": "smooth-sideways",
+   "bad": [],
+   "draws": 75,
+   "tris": 48144,
+   "frames": 772,
+   "pictures": [
+    {
+     "shades": 278,
+     "spread": 60.9
+    },
+    {
+     "shades": 276,
+     "spread": 66.4
+    },
+    {
+     "shades": 286,
+     "spread": 69.8
+    },
+    {
+     "shades": 294,
+     "spread": 69.7
+    }
+   ],
+   "moved": [
+    54.1,
+    66.5,
+    26.3
+   ],
+   "km": 0.2,
+   "why": "You hit something.",
+   "unlinked": [],
+   "seconds": 278,
+   "was": {
+    "draws": 75,
+    "tris": 48144
+   }
+  },
+  {
+   "name": "dashcam-sideways",
+   "bad": [],
+   "draws": 76,
+   "tris": 59376,
+   "frames": 772,
+   "pictures": [
+    {
+     "shades": 491,
+     "spread": 56.9
+    },
+    {
+     "shades": 448,
+     "spread": 59.3
+    },
+    {
+     "shades": 461,
+     "spread": 59.9
+    },
+    {
+     "shades": 524,
+     "spread": 68.8
+    }
+   ],
+   "moved": [
+    27.4,
+    24,
+    40.1
+   ],
+   "km": 0.8,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 120,
+   "was": {
+    "draws": 76,
+    "tris": 59376
+   }
+  },
+  {
+   "name": "developer-app",
+   "bad": [],
+   "unlinked": [],
+   "seconds": 1
+  }
+ ],
+ "shots": [
+  {
+   "file": "night-raster-upright-menu-1-title.jpg",
+   "name": "night-raster-upright",
+   "label": "menu-1-title",
+   "words": "the title"
+  },
+  {
+   "file": "night-raster-upright-menu-2-garage.jpg",
+   "name": "night-raster-upright",
+   "label": "menu-2-garage",
+   "words": "the garage"
+  },
+  {
+   "file": "night-raster-upright-menu-9-car.jpg",
+   "name": "night-raster-upright",
+   "label": "menu-9-car",
+   "words": "the chosen car"
+  },
+  {
+   "file": "night-raster-sideways-1-start.jpg",
+   "name": "night-raster-sideways",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "night-raster-upright-1-start.jpg",
+   "name": "night-raster-upright",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "night-raster-sideways-2-driving.jpg",
+   "name": "night-raster-sideways",
+   "label": "2-driving",
+   "words": "5 seconds in"
+  },
+  {
+   "file": "night-raster-upright-2-driving.jpg",
+   "name": "night-raster-upright",
+   "label": "2-driving",
+   "words": "5 seconds in"
+  },
+  {
+   "file": "night-raster-sideways-3-driving.jpg",
+   "name": "night-raster-sideways",
+   "label": "3-driving",
+   "words": "11 seconds in"
+  },
+  {
+   "file": "night-raster-upright-3-driving.jpg",
+   "name": "night-raster-upright",
+   "label": "3-driving",
+   "words": "11 seconds in"
+  },
+  {
+   "file": "night-raster-upright-4-paused.jpg",
+   "name": "night-raster-upright",
+   "label": "4-paused",
+   "words": "paused"
+  },
+  {
+   "file": "night-raster-sideways-5-later.jpg",
+   "name": "night-raster-sideways",
+   "label": "5-later",
+   "words": "flat out for 14 seconds"
+  },
+  {
+   "file": "night-raster-upright-5-later.jpg",
+   "name": "night-raster-upright",
+   "label": "5-later",
+   "words": "flat out for 14 seconds"
+  },
+  {
+   "file": "night-raster-upright-6-end.jpg",
+   "name": "night-raster-upright",
+   "label": "6-end",
+   "words": "the end card"
+  },
+  {
+   "file": "smooth-upright-1-start.jpg",
+   "name": "smooth-upright",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "smooth-sideways-1-start.jpg",
+   "name": "smooth-sideways",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "smooth-upright-2-driving.jpg",
+   "name": "smooth-upright",
+   "label": "2-driving",
+   "words": "5 seconds in"
+  },
+  {
+   "file": "smooth-sideways-2-driving.jpg",
+   "name": "smooth-sideways",
+   "label": "2-driving",
+   "words": "5 seconds in"
+  },
+  {
+   "file": "smooth-upright-3-driving.jpg",
+   "name": "smooth-upright",
+   "label": "3-driving",
+   "words": "11 seconds in"
+  },
+  {
+   "file": "smooth-sideways-3-driving.jpg",
+   "name": "smooth-sideways",
+   "label": "3-driving",
+   "words": "11 seconds in"
+  },
+  {
+   "file": "smooth-upright-5-later.jpg",
+   "name": "smooth-upright",
+   "label": "5-later",
+   "words": "flat out for 14 seconds"
+  },
+  {
+   "file": "smooth-sideways-5-later.jpg",
+   "name": "smooth-sideways",
+   "label": "5-later",
+   "words": "flat out for 14 seconds"
+  },
+  {
+   "file": "developer-app-1-menu.jpg",
+   "name": "developer-app",
+   "label": "1-menu",
+   "words": "the developer app"
+  },
+  {
+   "file": "dashcam-sideways-1-start.jpg",
+   "name": "dashcam-sideways",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "dashcam-sideways-2-driving.jpg",
+   "name": "dashcam-sideways",
+   "label": "2-driving",
+   "words": "5 seconds in"
+  },
+  {
+   "file": "dashcam-sideways-3-driving.jpg",
+   "name": "dashcam-sideways",
+   "label": "3-driving",
+   "words": "11 seconds in"
+  },
+  {
+   "file": "dashcam-sideways-5-later.jpg",
+   "name": "dashcam-sideways",
+   "label": "5-later",
+   "words": "flat out for 14 seconds"
+  }
+ ]
+}

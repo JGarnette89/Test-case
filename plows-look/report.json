@@ -1,0 +1,134 @@
+{
+ "results": [
+  {
+   "name": "plow-upright",
+   "bad": [],
+   "draws": 110,
+   "tris": 78822,
+   "frames": 2233,
+   "pictures": [
+    {
+     "shades": 163,
+     "spread": 66.9
+    },
+    {
+     "shades": 260,
+     "spread": 56.9
+    },
+    {
+     "shades": 287,
+     "spread": 54.7
+    }
+   ],
+   "moved": [
+    67.2,
+    33.2
+   ],
+   "km": 1.8,
+   "why": "You hit something.",
+   "unlinked": [],
+   "seconds": 526
+  },
+  {
+   "name": "plow-raster",
+   "bad": [],
+   "draws": 126,
+   "tris": 84344,
+   "frames": 2515,
+   "pictures": [
+    {
+     "shades": 177,
+     "spread": 60.5
+    },
+    {
+     "shades": 193,
+     "spread": 61.8
+    },
+    {
+     "shades": 197,
+     "spread": 69.5
+    },
+    {
+     "shades": 219,
+     "spread": 60.1
+    },
+    {
+     "shades": 216,
+     "spread": 59.9
+    }
+   ],
+   "moved": [
+    47.8,
+    39.9,
+    74.7,
+    4.7
+   ],
+   "km": 1.9,
+   "why": "You hit something.",
+   "unlinked": [],
+   "seconds": 534
+  },
+  {
+   "name": "developer-app",
+   "bad": [],
+   "unlinked": [],
+   "seconds": 1
+  }
+ ],
+ "shots": [
+  {
+   "file": "plow-raster-1-near.jpg",
+   "name": "plow-raster",
+   "label": "1-near",
+   "words": "nearer"
+  },
+  {
+   "file": "plow-upright-1-near.jpg",
+   "name": "plow-upright",
+   "label": "1-near",
+   "words": "nearer"
+  },
+  {
+   "file": "plow-raster-2-behind.jpg",
+   "name": "plow-raster",
+   "label": "2-behind",
+   "words": "behind the plow"
+  },
+  {
+   "file": "plow-upright-2-behind.jpg",
+   "name": "plow-upright",
+   "label": "2-behind",
+   "words": "behind the plow"
+  },
+  {
+   "file": "plow-raster-3-close.jpg",
+   "name": "plow-raster",
+   "label": "3-close",
+   "words": "close to it"
+  },
+  {
+   "file": "plow-upright-3-close.jpg",
+   "name": "plow-upright",
+   "label": "3-close",
+   "words": "close to it"
+  },
+  {
+   "file": "developer-app-1-menu.jpg",
+   "name": "developer-app",
+   "label": "1-menu",
+   "words": "the developer app"
+  },
+  {
+   "file": "plow-raster-4-after.jpg",
+   "name": "plow-raster",
+   "label": "4-after",
+   "words": "after the crash"
+  },
+  {
+   "file": "plow-raster-5-watch.jpg",
+   "name": "plow-raster",
+   "label": "5-watch",
+   "words": "the watch"
+  }
+ ]
+}
