@@ -86,17 +86,22 @@ export function carSound(car) {
     level() { if (g) g.master.gain.setTargetAtTime(muted || pausedNow ? 0 : 1, g.c.currentTime, 0.04); },
     toggleMute() { return setMuted(!muted); },
     get muted() { return muted; },
+    /* What the engine is doing, for a gauge (sixteen/gauges.js): the very revs that are heard, and the gear, so the needle and the sound are one engine's. Null for a vehicle with no voice, the truck. */
+    get engine() { return voice ? { rpm: eng.aud ?? voice.idle, gear: eng.box.gear + 1, idle: voice.idle, redline: voice.redline } : null; },
     frame(s) {
       if (gone) return;
       const honked = lastHonk !== undefined && s.honkAt != null && s.honkAt !== lastHonk;   // the first frame only learns the honk the run started with
       lastHonk = s.honkAt ?? null;
       const bumped = lastBump !== undefined && s.bumpAt != null && s.bumpAt !== lastBump;   // a wheel into a pothole (potholes.js)
       lastBump = s.bumpAt ?? null;
+      /* the engine runs whether it can be heard or not */
+      const dt = clamp(s.dt ?? 0, 0, 0.1), st = voice && !dead && !s.paused && !s.ended ? engineStep(eng, voice, speeds, Math.max(0, s.v ?? 0), s.throttle ?? 0, dt) : null;
+      if (s.ended && !s.paused && eng.aud != null) eng.aud *= Math.exp(-dt / 0.25);   // and dies with the car
       const c = audioContext(false);
       if (!c || c.state !== "running") return;
       if (!g) build(c);
       tunnel(c, clamp(s.inside ?? 0));
-      const now = c.currentTime, dt = clamp(s.dt ?? 0, 0, 0.1);
+      const now = c.currentTime;
       if (!!s.paused !== pausedNow) { pausedNow = !!s.paused; r.level(); }
       if (honked && !s.paused && !s.ended && voice) playHorn(c, g.master, voice.horn);
       if (bumped && !s.paused && !s.ended) thump(c);
@@ -108,7 +113,7 @@ export function carSound(car) {
         for (const k of ["whistleGain", "whooshGain", "whineGain", "motorGain"]) g[k]?.gain.setTargetAtTime(0, now, 0.1);
         return;
       }
-      const st = engineStep(eng, voice, speeds, Math.max(0, s.v ?? 0), s.throttle ?? 0, dt), load = st.load, u = st.u;
+      const load = st.load, u = st.u;
       g.src.playbackRate.setTargetAtTime(st.rpm / REF_RPM, now, 0.012);
       g.pre.gain.setTargetAtTime(voice.drive[0] + (voice.drive[1] - voice.drive[0]) * load, now, 0.02);
       const cam = voice.cam && st.cam ? voice.cam : null;

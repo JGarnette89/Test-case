@@ -95,11 +95,12 @@ export function stampLines(d, kmh) {
 /* The REC dot: on for the first 600 ms of every second. */
 export const recOn = (ms) => ms % 1000 < 600;
 
-/* THE LOOK BUTTON's three choices, in the order a press walks them: Night Raster, smooth 3D, Dashcam. `raster` and `dash` are the two stored switches. */
-export const lookOf = (raster, dash) => (raster ? "raster" : dash ? "dashcam" : "smooth");   // Night Raster wins when both are stored on, as the run does (HighwayRun.js)
-export const LOOK_LABEL = Object.freeze({ raster: "Night Raster", smooth: "smooth 3D", dashcam: "Dashcam" });
+/* THE LOOK BUTTON's four choices, in the order a press walks them: Night Raster, 16-bit (sixteen/, Jay's pick of 24 December), smooth 3D, Dashcam. `raster`, `sixteen` and `dash` are the three stored switches. */
+export const lookOf = (raster, dash, sixteen = false) => (raster ? "raster" : sixteen ? "sixteen" : dash ? "dashcam" : "smooth");   // Night Raster wins when both are stored on, as the run does (HighwayRun.js)
+export const LOOK_LABEL = Object.freeze({ raster: "Night Raster", sixteen: "16-bit", smooth: "smooth 3D", dashcam: "Dashcam" });
 export function nextLook(look) {
-  if (look === "raster") return { raster: false, dash: false };
-  if (look === "smooth") return { raster: false, dash: true };
-  return { raster: true, dash: false };
+  if (look === "raster") return { raster: false, sixteen: true, dash: false };
+  if (look === "sixteen") return { raster: false, sixteen: false, dash: false };
+  if (look === "smooth") return { raster: false, sixteen: false, dash: true };
+  return { raster: true, sixteen: false, dash: false };
 }
