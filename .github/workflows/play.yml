@@ -90,6 +90,27 @@ jobs:
           path: shots
           retention-days: 30
 
+  pictures:
+    name: Keep the pictures
+    needs: browser
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screenshots-*
+          merge-multiple: true
+          path: shots
+      - run: bash tools/keep-pictures.sh shots "$BRANCH"
+        env:
+          BRANCH: ${{ github.ref_name }}
+
   quick:
     name: Quick checks
     runs-on: ubuntu-latest
