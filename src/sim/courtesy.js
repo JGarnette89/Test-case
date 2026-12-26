@@ -56,12 +56,12 @@
    offer is the same offer, by the same people, under the same limits.
    ===================================================================== */
 import { soundnessOf, cautionOf, COMPETENT_AT, anticipates, deficitOf } from "../core/driver.js";
-import { REACTION_FLOOR, REGISTER_SPAN } from "../core/perception.js";
 import { decide, clearBetween, vehicleOf, wantedGap } from "./traffic.js";
 import { mergePlan, laneEndRoom, lagNeed } from "./lanechange.js";
 import { changeTime } from "../core/motion.js";
 import { LANE } from "../map/format.js";
 import { exitAlong } from "./graph.js";
+import { MAKE_WAY, heardAt } from "./makeway.js";
 
 export const GENTLE = 0.5;     // of a vehicle's comfortable braking: easing off for somebody with no deadline -- a flagged design constant
 export const COURTESY_FOR = 4.0;   // s: the undue-delay standard (crossing.js UNDUE_AT) -- a gap not taken in that long is withdrawn
@@ -72,14 +72,14 @@ export function courteous(d) {
   return soundnessOf(d.ratings ?? {}, "compliance") >= COMPETENT_AT && caution >= COMPETENT_AT;
 }
 
-/* THE PLAYER'S HORN, AS A REQUEST TO MAKE WAY (slice 27; opt-in on `world.hornYield`, absent is today's world exactly). The honked driver notices after their own registration delay (the observation axis,
-   as every noticing here), and EVERY honked driver responds, the polite and the rest [Jay, 8 December, slice 29: "Make all drivers respond, not just the polite ones. This works as a game mechanic first above being totally realistic."]. One who has noticed WANTS OUT of the player's
-   lane for COURTESY_FOR; whether and when they change is lanechange.js's own gap acceptance (`attempt`: gapFor, their caution, their checks), and a want no gap answers lapses. `me.hornAt` is the honk's
-   time, put on the target by crossing.js from the player's own `honkAt`/`honkTo` (the path the sim's horns already take). */
+/* THE PLAYER'S HORN, AS A REQUEST TO MAKE WAY (slice 27; opt-in on `world.hornYield`, absent is today's world exactly). EVERY honked driver responds, the polite and the rest [Jay, 8 December, slice 29: "Make all drivers
+   respond, not just the polite ones. This works as a game mechanic first above being totally realistic."]. One who has heard it (makeway.js `heardAt`) WANTS OUT of the player's lane for MAKE_WAY.FOR s;
+   once they have made way for this honk (`hornDone`) they are not asked again (crossing.js). How they go is makeway.js's and lanechange.js's [Jay, 26 December: quickly, and aggressively]. `me.hornAt` is the honk's time, put on the target by crossing.js from the player's own
+   `honkAt`/`honkTo` (the path the sim's horns already take). */
 export function hornWanted(world, me) {
   if (!world.hornYield || me.hornAt == null || me.player) return false;
-  const noticed = me.hornAt + REACTION_FLOOR + (deficitOf(me.ratings ?? {}, "observation").deficit ?? 0) * REGISTER_SPAN;
-  return world.t >= noticed && world.t < noticed + COURTESY_FOR;
+  const heard = heardAt(me);
+  return world.t >= heard && world.t < heard + MAKE_WAY.FOR;
 }
 
 /* WHAT THE PLAYER IS ASKING FOR, if anything: signalling toward a lane of

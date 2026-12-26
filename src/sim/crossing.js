@@ -45,6 +45,7 @@ import { slidePose } from "./slidepose.js";
 import { stepLights, LOOP } from "./actuated.js";
 import { HONK_AGAIN } from "./horn.js";
 import { askOf, askedOf, offerOf, courtesyAccel, mergeAskOf, hornWanted } from "./courtesy.js";
+import { pushed, givers, giveWay, lostNow } from "./makeway.js";
 import { rivalDue, asRival } from "./rivals.js";
 import { controlUnder, movementLight } from "./signal.js";
 import { laneStep, lateralOf, lateralRate, changing, LC_SPEED, laneEndRoom, changeRoom, CHANGE_FROM, DEFAULT_MERGE_TOLERANCE } from "./lanechange.js";
@@ -1904,7 +1905,7 @@ export function step(world) {
   /* THE PLAYER'S HORN AS A REQUEST (courtesy.js hornWanted; opt-in, absent changes nothing): the honk's time goes on the car it is aimed at, once. */
   if (world.hornYield) {
     const hp = world.actors.find((a) => a.player);
-    if (hp?.honkTo != null && hp.honkAt != null && (world.t ?? 0) - hp.honkAt < DT * 1.5) world = { ...world, actors: world.actors.map((a) => (a.id === hp.honkTo && a.hornAt !== hp.honkAt ? { ...a, hornAt: hp.honkAt } : a)) };
+    if (hp?.honkTo != null && hp.honkAt != null && (world.t ?? 0) - hp.honkAt < DT * 1.5) world = { ...world, actors: world.actors.map((a) => (a.id === hp.honkTo && a.hornAt !== hp.honkAt ? { ...a, hornAt: hp.honkAt, hornV: hp.v ?? 0 } : a)) };
   }
   const parkedNow = [];   // cars that pulled into a slot this tick (parking.js)
   /* WHO WAS HONKED AT LAST TICK: a horn is heard at once, by the car it is meant for. */
@@ -1942,6 +1943,7 @@ export function step(world) {
   }
   const askedFor = new Map();
   for (const x of asks) { const d = askedOf(world, x.ask, atNode(world, world.actors, x.ask.k)); if (d && !askedFor.has(d.id)) askedFor.set(d.id, x); }
+  const pushedIn = givers(world);   // the player's horn: who a honked driver is pushing in on (makeway.js); null for everybody else's world
   const isFreeStop = (c) => {
     if (!c.player) return !!c.freeStop;
     return playerFree;
@@ -1962,6 +1964,7 @@ export function step(world) {
       let me = inWeather(underLoad(raw, world.road), world.weather);
       if (raw.bare) me = inWeather(me, { pace: barePace(raw), gap: bareGap(raw) });   // unsure where the lane is, and on what the snow under them holds (bare.js)
         // the run's weather (traffic.js inWeather): absent, the driver as they are
+      if (raw.hornAt != null) me = pushed(world, me);   // the player's horn behind them (makeway.js): absent, the driver as they are
       let view = whatStops(me, world);
       /* GOING ROUND A BUS standing at its stop, where the road allows it
          and the oncoming gap is one this driver takes (passing.js). Decided
@@ -1999,7 +2002,8 @@ export function step(world) {
          model. The real `view` still decides right of way below. */
       /* MEETING A GAP (lanechange.js gapTarget): a joiner holding the speed that brings it level with the gap it picked -- through the same following model, its wanted speed set to that one. Only on its acceleration lane. */
       const meeting = raw.mergeV != null && layoutOf(world, raw).legs[pathOf(world, raw).to]?.accel ? decide({ ...me, v0: Math.max(0.1, raw.mergeV) }, view) : Infinity;
-      const asked = Math.min(told, meeting, world.course.graph && world.corners !== false ? cornerAccel(me, pathOf(world, me), world) : Infinity, yieldAccel(me, world), offer && !offer.done ? courtesyAccel(world, me, mineAsk.ask, mineAsk.who) : Infinity);
+      const pusher = pushedIn?.get(raw.id) ?? null;
+      const asked = Math.min(told, meeting, world.course.graph && world.corners !== false ? cornerAccel(me, pathOf(world, me), world) : Infinity, yieldAccel(me, world), offer && !offer.done ? courtesyAccel(world, me, mineAsk.ask, mineAsk.who) : Infinity, pusher ? giveWay(world, me, pusher, raw.givenAt ?? world.t) : Infinity);
       const got = raw.bare ? bareBrake(raw, asked) : asked, a = raw.dual ? Math.min(got, -raw.dual) : got;   // no more braking than the snow under them holds, and begun the sooner for it (bare.js)
       const v = Math.max(0, me.v + a * DT);
       const s = me.s + v * DT;
@@ -2114,6 +2118,7 @@ export function step(world) {
         out.lampOnset = lampOnsetOf(raw, brakeLamp && !(v < 0.5 && decel <= BRAKE_LAMP_ON && (me.v ?? 0) < 0.5), me.v ?? 0, v, world.t);
       }
       if (offer || raw.courtesy) out.courtesy = offer;
+      if (pusher || raw.givenAt != null) out.givenAt = pusher ? raw.givenAt ?? world.t : null;
       /* THE CHECKS (checks.js). A scan along the cross road, once per line,
          begun as the car slows within SCAN_FROM of a line it must stop or
          give way at; what the eyes are on now, for the screen and the
@@ -2243,7 +2248,7 @@ export function step(world) {
          lane, so every course the sim had before is untouched. Decided
          from `raw` for who they are -- the ratings, the caution -- and
          from the tick's own view for what is in front of them. */
-      let stepped = world.course.graph && world.laneChanges !== false && !out.skirt ? laneStep(world, { ...raw, v: me.v }, world.hornYield && raw.hornAt != null ? { ...out, hornWant: hornWanted(world, raw) } : out, view) : out;
+      let stepped = world.course.graph && world.laneChanges !== false && !out.skirt ? laneStep(world, { ...raw, v: me.v }, world.hornYield && raw.hornAt != null ? { ...out, hornWant: raw.hornDone !== raw.hornAt && hornWanted(world, raw) } : out, view) : out;
       /* AND THEIR PLACE ACROSS A ROAD WITH NO LANES TO SEE (bare.js). */
       if (world.bare) stepped = bareStep(world, stepped, (a) => lateralOf(a.lc, world.t));
       /* WHAT THE EYES ARE ON NOW, after the lane change has decided this
@@ -2341,7 +2346,8 @@ export function step(world) {
         leg: (me.leg ?? 0) + 1,
         stoppedAt: null, going: false, accepted: false,
         openFor: 0, openedAt: null,
-        lc: null,   // a lane change finishes before the line; never carried over a seam
+        /* A lane change finishes before the line; never carried over a seam -- but one made for the player's horn (lanechange.js makeWay), which would else wait seconds for the next road: carried as it is, and still in the lane it left there. */
+        lc: me.lc?.horn && world.t < me.lc.t0 + me.lc.T ? { ...me.lc, from: null, fromLeg: world.course.joins[`${me.k ?? 0}|${me.lc.fromTo}`]?.side ?? null, fromTo: null, exit: false, missed: false } : null,
         lcPrep: null, scan: null, looked: null,   // the looks belong to the intersection they were made at (checks.js)
         amberGo: false,   // an amber decision belongs to the intersection it was made at
         want: wanted,     // where they are going here, if their lane does not get them there (wantFor)
@@ -2470,6 +2476,15 @@ export function step(world) {
     }
     byKCache.delete(next);
     crashes = [...(crashes ?? []), ...hits.filter((c) => c.fresh).map((c) => ({ t: world.t + DT, a: c.a, b: c.b, at: c.at }))].slice(-50);
+  }
+  /* A DRIVER WHO OVERREACTED TO THE PLAYER'S HORN AND LOST THE CAR (makeway.js `loses`): off the road's grip as below, sliding on the way they were going (sim/wreck.js). */
+  if (world.hornYield) {
+    const gone = lostNow(next, world.t + DT);
+    if (gone.length) {
+      const at = { ...world, t: world.t + DT, actors: next }, log = [];
+      next = next.map((a) => { if (!gone.includes(a.id)) return a; const pose = poseOf(at, a), here = { x: pose.x, y: pose.y }; log.push({ t: world.t + DT, a: a.id, b: "road", at: here }); return { ...a, v: 0, a: 0, crash: { t: world.t + DT, with: "road", at: here, speed: a.v, spun: a.lc.L0 < 0 ? 1 : -1 } }; });
+      byKCache.delete(next); crashes = [...(crashes ?? []), ...log].slice(-50);
+    }
   }
   /* A DRIVER WHO ASKED MORE OF A BEND THAN THEY, THEIR CAR AND THE ROAD HAD (DECISIONS 10.96, Jay's model: push your skill, your car or the conditions, two of the three, never all three; people do anyway, and that is when they crash). Only where the map says its bends are the drivers' business (`world.bends`, map `traffic.bends`), and then only on the ROAD part of a path (an intersection's own arc has its rule, corner.js): the sideways acceleration the car asks, v^2 k, against `lateralCapability`. Over it, the car stops where it is, as every crash here does, logged against "road". No rate is aimed at: the population's own speeds and skills decide how many. */
   if (world.bends === "driver" && world.course.graph) {

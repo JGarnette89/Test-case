@@ -14,6 +14,7 @@
      locked together; less, because the rest goes into crumpling metal), plus a sideways shove of KICK times the closing speed away
      from the other car, and a spin of SPIN degrees a second for each metre a second of closing speed, signed by which side was hit,
      at most SPIN_MAX.
+   - A CAR THAT SPUN (makeway.js: an overreaction to the player's horn) hit nothing: it keeps SPUN of its own velocity and OUT m/s more the way it was swerving, turning at SPUN_W degrees a second [invented, for Jay].
    - THE TYRES: velocity across the way the car points is scrubbed off at GRIP m/s^2 (a sliding tyre on dry tarmac, about 0.75 g,
      near the usual textbook figure for dry roads); velocity along it rolls on, slowing at ROLL, until the driver has their wits back (WITS s
      after the hit), then brakes at BRAKE. The two together never ask the tyres for more than GRIP. A spinning car turns its speed
@@ -33,7 +34,7 @@
    crashes within 60 m of the player's car on 7 and 8 of 8 runs, 38 and 50 crashes (5 and 3 of 8, 5 and 3 crashes before) [M]. */
 import { DT, poseOf } from "./crossing.js";
 
-export const WRECK = Object.freeze({ PUSH: 0.25, KICK: 0.05, SPIN: 9, SPIN_MAX: 150, SPIN_TAU: 0.8, GRIP: 7.5, ROLL: 0.8, WITS: 0.5, BRAKE: 7, SETTLE: 0.4, LATE: 0.6, SEE: 3, KEEP: 0.3 });
+export const WRECK = Object.freeze({ PUSH: 0.25, KICK: 0.05, SPIN: 9, SPIN_MAX: 150, SPIN_TAU: 0.8, GRIP: 7.5, ROLL: 0.8, WITS: 0.5, BRAKE: 7, SETTLE: 0.4, LATE: 0.6, SEE: 3, KEEP: 0.3, SPUN: 0.85, OUT: 1.5, SPUN_W: 170 });
 
 const RAD = Math.PI / 180;
 /* A moving car's velocity: its speed along the way its pose points. A sliding wreck's is its own. */
@@ -104,6 +105,11 @@ export function slideWrecks(prev, world, { ended = false } = {}) {
     /* It starts where the tick left it, at the touch, and moves from the next tick: the tick of the crash is the sim's own, so
        the end tick still shows the two footprints touching (verify-endless 3). */
     const pose = poseOf(world, a), self = { ...pose, ...velOf(prev, was) };
+    if (a.crash.spun) {
+      const h = pose.rot * RAD, d = a.crash.spun * WRECK.OUT, w = a.crash.spun * WRECK.SPUN_W;
+      changed = true;
+      return { ...a, slide: { ...startSlide(pose, self, { ...self, x: pose.x, y: pose.y }, { t: a.crash.t ?? world.t, s: a.s, k: a.k, route: a.route }), vx: WRECK.SPUN * self.vx - Math.sin(h) * d, vy: WRECK.SPUN * self.vy + Math.cos(h) * d, w } };
+    }
     const other = posOf(a.crash.with) ?? { x: pose.x - Math.cos(pose.rot * RAD), y: pose.y - Math.sin(pose.rot * RAD), vx: 0, vy: 0 };
     const sl = startSlide(pose, self, other, { t: a.crash.t ?? world.t, s: a.s, k: a.k, route: a.route });
     const o = before.get(a.crash.with);
