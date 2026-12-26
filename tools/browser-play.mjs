@@ -59,8 +59,8 @@ const DRIVES = [
   /* AN EXIT TAKEN (game/sideroads.js), so a side road is seen too, `press`, the keys as frame, arrow (U, L, R) and frames held, from driving the same seed in Node with a hand that keeps the lane (a key turns the wheel, both arrows together let it come back); and
      `see`, the pictures' frames. Where the road the seed draws or the traffic on it changes, the car may end up elsewhere: it is still a drive, and the pictures say so. */
   { name: "side-road-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 22, time: "day", season: "summer", weather: "clear" },
-    press: keysOf("15U12 66R2 84L1 102L1 144R1 150L1 186R1 192L1 222R2 228L1 246L1 288L1 300R1 306L1 312R1 318L1 324R1 330L1 336R1 348L1 354R1 378L1 384R1 666R2 684L1 690L3 696R1 732R1 840R1 846L1 876R1 900R1 924R1 930L1 936R1 942L1 948R2 954L1 966R1 972L1 990R2 996L1 1008R1 1014L1 1020L1 1026R1 1032L1 1050L1 1062R1 1068L1 1116L1 1152L1 1266L1 1284L1 1296L1 1302R1 1308L2 1314R2 1320L2 1326R1 1344L1"),
-    see: [[15, "1-start", "the start"], [95, "2-tunnel", "a tunnel's way in"], [600, "3-before", "before the exits"], [820, "4-exit", "where the roads part"], [920, "5-on", "on the side road"], [1080, "6-along", "farther along it"], [1240, "7-far", "farther still"]] },
+    press: keysOf("12U6 18U6 24U6 126R1 132L2 132R2 162R1 168L1 168R1 192L1 192R1 210L1 210R1 216L1 216R1 222L1 222R1 228L3 228R3 234L3 234R3 240L4 240R4 264L1 270L2 270R2 312L1 312R1 342L1 342R1 372L2 372R2 390D3 396D3 402D6 438D3 450U4 474R1 474D3 480L2 480R2 492U3 516D3 534R1 534U6 546D4 636D3 648U3 654U3 660D3 696D3 714U6 738D4 780D6 786U4 804D6 828R1 834L1 834R1 852R1 864R1 864U6 870R3 870U6 876R2 876U6 882R2 882U3 894R1 900R1 900D3 906R1 936R2 936D3 960L1 966R1 996L1 1014R1 1014D3 1038L1 1038R1 1050L1 1050R1 1062U3 1074R1 1074D4 1086L1 1086R1 1092L2 1092R2 1098L1 1098R1 1104L3 1104R3 1110L3 1110R3 1188D4 1194U3 1218D3 1272L1 1278L1 1278R1 1290L1 1302L1 1320L1 1326L2 1326D6 1332L3 1332U5 1338L1 1344L1"),
+    see: [[15, "1-start", "the start"], [95, "2-tunnel", "a tunnel's way in"], [600, "3-before", "before the exits"], [738, "4-exit", "where the roads part"], [920, "5-on", "on the side road"], [1080, "6-along", "farther along it"], [1240, "7-far", "farther still"]] },
   /* DEEP SNOW (sim/tracks.js DEEP), taken gently: the left one of this road's first two exits */
   { name: "deep-snow-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 134, time: "day", season: "winter", weather: "clear" },
     press: keysOf("15U5 66R2 84L1 102L1 144R1 150L1 186R1 198L1 234R1 246L1 252R2 258L1 276L1 318L1 324R1 330L1 336R1 342L1 348R1 360L1 366R1 378L1 384R1 408L1 414R1 948R2 966L1 984L1 1002L2 1026R1 1050R1 1116R1 1122L1 1134R1 1140L1 1158R1 1164L1 1518R1 1524L1 1530R1 1614L1 1644L1 1650R1 1674R1 1686R1 1710L1 1734L1 1812R1"),
@@ -266,6 +266,8 @@ async function drive(d, { page, bad, res, shoot }) {
   const card = page.getByText(/best multiplier/);
   await page.keyboard.press("Escape"); await page.evaluate(() => window.__play.go(Infinity));
   if (!(await card.waitFor({ timeout: 3000 }).then(() => true, () => false))) { const q = pauseMenuRects({ w: d.size.width, h: d.size.height }).find((r) => r.kind === "quit"); await page.touchscreen.tap(q.x + q.w / 2, q.y + q.h / 2); }
+  /* A drive that crashes on its last frames has its buttons still coming up when the first Escape is pressed, which then does nothing: pressed again, it is SCORE [seen 26 December 2026, three drives into the wide highway's traffic] */
+  if (!(await card.waitFor({ timeout: 10000 }).then(() => true, () => false))) await page.keyboard.press("Escape");
   await card.waitFor({ timeout: 60000 }).catch(() => { throw new Error("the run never came to its end card"); });
   const said = await card.innerText();
   res.km = Number(/([\d.]+) km/.exec(said)?.[1]); res.why = await card.locator("xpath=following-sibling::*[1]").innerText();

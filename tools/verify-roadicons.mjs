@@ -63,7 +63,8 @@ if (on(3)) {
     es = { ...es, me: { ...es.me, k: at.k, route: at.route, s: Math.max(0, at.p.clearAt - 250), off: 0 } };
     const pol = swimmer(), dry = carIn(es.spec, "clear").grip; let st = null, said = [], lie = 0, n = 0, seen = 0, deepFor = 0;
     for (let t = 0; t < 75 && !es.end; t += DT) {
-      es = enTick(es, pol(es)); const u = roadUnder(es); st = settleIcons(st, u, es.world.t);
+      es = enTick(es, pol(es)); if (es.end) break;   // REVISED 26 December 2026: not the tick a crash ends the run, when the icons are gone and the weather is still there
+      const u = roadUnder(es); st = settleIcons(st, u, es.world.t);
       const k = idsOf(st); if (k !== said.at(-1)) said.push(k); if (/tracks/.test(k)) seen++;
       const hold = es.hold ?? null; n++; deepFor = u.road === "deep" ? deepFor + DT : 0; if (deepFor > 1.5 && hold > 0.51) lie++; if (u.road == null && es.wx && es.wx.grip < 0.79) lie++;
     }

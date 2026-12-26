@@ -53,7 +53,8 @@ const run = (seed, keep) => withLowCam(newEndless(seed, { car: "gt", sections: t
 
 /* the recorded drives: the chain given on the first tick close behind somebody */
 /* REVISED 23 December (rain and the wide road redrew the laps): seed 2 for 3, whose follow now meets its next link at 24 s. With the drivers who swim (swim.js), seed 6 for 5, where a car goes by at 20 s and is the next link. */
-const drives = [1, 2, 6].map((seed) => {
+/* REVISED 26 December 2026 (the wide highway, sections.js WIDE_LANES, gave every seed other traffic): seed 3 for 1, whose next link now comes at 22 s. */
+const drives = [3, 2, 6].map((seed) => {
   const go = (keep) => {
     let es = run(seed, keep), from = null; const pol = thumb(seed), rows = [];
     for (let i = 0; i < 75 / DT && !es.end; i++) {
