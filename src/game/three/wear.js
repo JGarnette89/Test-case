@@ -283,20 +283,51 @@ ${rock ? `  vec4 k = wearOf(q / vec2(11.0, 9.0), 3.0), k2 = wearOf(q / 3.7 + 0.3
   });
 }
 
+/* ---- A TUNNEL'S LINING (tunnel.js): soot under the crown, water let in at the joints and run down the tiles, every joint of the tiles close by ---- */
+export function wornLining(m) {
+  return wearing(m, "lining", (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vRise; varying vec3 vSpot; varying vec3 vViewPosition;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRise = position.y; vSpot = position; vViewPosition = -(modelViewMatrix * vec4(position, 1.0)).xyz;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vRise; varying vec3 vSpot; varying vec3 vViewPosition;\n${WEAR_GLSL}`).replace("{ diffuseColor.rgb *= tunLight(vTun) * vTun.z; }", `{ diffuseColor.rgb *= tunLight(vTun) * vTun.z;
+  if (uWear > 0.0) {
+    vec3 a = faceOf(vViewPosition); vec2 q = a.y > 0.8 ? vSpot.xz + 0.31 : vec2(vTun.x, vRise), pw = fwidth(q); float slow = wearOf(q / vec2(23.0, 17.0), 0.0).b, mid = wearOf(q / 5.1, 1.0).a, run = wearOf(vec2(q.x / 5.7, q.y / 13.0), 2.0).b, fine = 1.0 - smoothstep(0.04, 0.12, max(pw.x, pw.y));
+    float t = (0.84 + 0.26 * slow) * (0.90 + 0.20 * mid) * (1.0 - (a.y > 0.8 ? 0.15 : 0.50) * run * smoothstep(0.35, 0.6, slow)) * (1.0 - 0.45 * wearOf(q / 9.7, 1.0).r * smoothstep(0.45, 0.6, slow)) * (1.0 - 0.30 * fine * step(a.y, 0.3) * max(seam((fract(q.x / 0.6) - 0.5) * 0.6, 0.012, pw.x), seam((fract(q.y / 0.6) - 0.5) * 0.6, 0.012, pw.y)));
+    diffuseColor.rgb *= mix(vec3(1.0), t * mix(vec3(1.0), vec3(1.0, 0.92, 0.78), run), uWear);
+  } }`);
+  });
+}
+
+/* ---- SIGNS: faded by the sun, dirt run down from the bolts, a scuff or two, the planks they are made of; never so much that one is hard to read ---- */
+export function wornSign(m, w, h) {
+  const own = { value: new THREE.Vector3(w, h, 0) };
+  return wearing(m, "sign", (s) => {
+    if (!own.value.z) own.value.z = 0.137 + ((signs++ * 0.618034) % 1); s.uniforms.uSign = own;
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform vec3 uSign;\n${WEAR_GLSL}`).replace("#include <map_fragment>", `#include <map_fragment>
+if (uWear > 0.0) {
+  vec2 q = vMapUv * uSign.xy, at = q + uSign.z * vec2(37.0, 11.0), pw = fwidth(q); float px = max(pw.x, pw.y), near = 1.0 - smoothstep(0.02, 0.09, px), top = uSign.y - q.y, edge = min(min(q.x, uSign.x - q.x), min(q.y, top));
+  float slow = wearOf(at / 6.1, 0.0).b, mid = wearOf(at / 2.3, 1.0).a, run = wearOf(vec2(at.x / 2.6, at.y / 9.0), 2.0).b; vec4 sc = wearOf(at / 3.1, 2.0);
+  float t = (0.80 + 0.30 * slow) * (1.0 - 0.34 * run * smoothstep(0.30, 0.62, slow) * exp(-top / (0.8 * uSign.y))) * (1.0 - 0.22 * exp(-q.y / 0.12)) * (1.0 - 0.35 * inside(edge - 0.03, px));
+  if (uSign.y > 2.0) t *= 1.0 - 0.30 * near * seam((fract(q.y / 0.45) - 0.5) * 0.45, 0.008, pw.y);
+  vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.55, 0.15)); c = mix(c, vec3(l) * vec3(1.05, 1.0, 0.92) + 0.012, 0.10 + 0.30 * smoothstep(0.45, 0.7, mid * 0.5 + slow * 0.5));
+  c = mix(c * t, vec3(0.34), clamp(sc.g * near * 0.5 + sc.a * near * step(0.62, slow) * 0.35, 0.0, 0.6)); diffuseColor.rgb = mix(diffuseColor.rgb, c, uWear);
+}`);
+  });
+}
+let signs = 0;
+
 /* ---- THE TRAFFIC (fleet.js): road dirt up from the sills, a dull film, a few old scratches and dings; each car its own share, by its number ---- */
 export function wornCars(m) {
   return wearing(m, "cars", (s) => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nflat varying float vOwn; varying vec3 vBody;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBody = position; vOwn = 0.0;\n#ifdef USE_INSTANCING\nvOwn = fract(dot(iPaint, vec3(17.3, 31.7, 47.9)));\n#endif");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nflat varying float vOwn; varying vec3 vBody; float cHigh, cDirt;\n${WEAR_GLSL}`)
-      .replace("#include <roughnessmap_fragment>", `cHigh = cDirt = 0.0;
+      .replace("float roughnessFactor = vFRM.x;", `cHigh = cDirt = 0.0;
 if (uWear > 0.0 && dot(vFEmi, vec3(1.0)) < 0.05) {
   vec3 b = vBody; float wear = fract(vOwn * 7.13), near = 1.0 - smoothstep(14.0, 45.0, vViewPosition.z); vec2 q = vec2(b.x + b.z * 0.7 + vOwn * 9.0, b.y);
   float d = wearOf(q / 2.1, 1.0).a, st = wearOf(q / vec2(1.7, 2.6), 2.0).b, sc = wearOf(q / vec2(2.3, 1.4) + vOwn, 2.0).g;
   cDirt = (1.0 - smoothstep(0.18, 0.62 + 0.5 * wear * d, b.y)) * (0.35 + 0.55 * wear) + 0.10 * wear * d + 0.12 * st * wear; vec3 mud = vec3(0.16, 0.145, 0.125);
   diffuseColor.rgb = mix(diffuseColor.rgb, mud, clamp(cDirt, 0.0, 0.8) * uWear); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42), sc * near * step(0.45, wear) * 0.45 * uWear);
-  cHigh = near * smoothstep(0.55, 0.9, wear) * smoothstep(0.56, 0.72, wearOf(q / 3.3, 0.0).b) * 0.03;
+  if (near > 0.0 && vFRM.x > 0.2) { vec2 cell = floor(q / 0.7); vec4 h = hash4(cell + vOwn * 91.0); if (h.x < 0.10 + 0.22 * wear) { vec2 o = (fract(q / 0.7) - 0.5 - (h.yz - 0.5) * 0.4) * 0.7 * vec2(1.0, 0.7 + h.w); cHigh = -near * 0.016 * exp(-dot(o, o) / 0.006); } }   // a ding here and there, in the paint and never in glass
 }
-#include <roughnessmap_fragment>`)
+float roughnessFactor = mix(vFRM.x, 0.95, clamp(cDirt * 1.2, 0.0, 1.0) * uWear);`).replace("material.roughness, vFCoat)", "material.roughness, vFCoat * (1.0 - clamp(cDirt * 1.4, 0.0, 0.9) * uWear))")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (cHigh > 0.0) normal = bumped(normal, -vViewPosition, cHigh * uWear);");
   });
 }

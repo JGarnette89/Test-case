@@ -69,7 +69,7 @@ void openings(int K, vec2 M, vec2 pw, vec3 wall, vec3 sky, vec3 vCol, float dept
       vec3 r = -e / e.z; float room = 4.2, tx = (r.x > 0.0 ? size.x - g.x : g.x) / max(abs(r.x), 1e-3), ty = (r.y > 0.0 ? size.y - g.y : g.y) / max(abs(r.y), 1e-3), tz = room; vec3 w; vec2 bk = g + r.xy * tz;
       if (tz < tx && tz < ty) w = vec3(0.62, 0.50, 0.36) * (0.75 + 0.35 * step(0.55, hash1(floor(bk * vec2(1.6, 0.9)) + id))) * (bk.y < 1.0 + h.w * 0.6 ? 0.45 : 1.0);
       else if (ty < tx) w = r.y > 0.0 ? vec3(1.05, 0.92, 0.72) * (0.85 + 0.9 * step(abs(fract((g.x + r.x * ty) / 1.5) - 0.5), 0.16)) : vec3(0.26, 0.20, 0.15); else w = vec3(0.66, 0.56, 0.42) * (0.7 + 0.3 * h.y);
-      vec3 warm = mix(vec3(1.0, 0.74, 0.44), vec3(0.82, 0.92, 1.0), step(0.78, h.z) * (kind > 1.5 ? 1.0 : 0.3)); glow = mix(w, vec3(0.95, 0.72, 0.42) * 0.8, blind) * warm * litOn * (0.7 + 0.7 * h.w) * 1.15;
+      vec3 warm = mix(vec3(1.0, 0.74, 0.44), vec3(0.82, 0.92, 1.0), step(0.78, h.z) * (kind > 1.5 ? 1.0 : 0.3)); glow = mix(w, vec3(0.95, 0.72, 0.42) * 0.8, blind) * warm * litOn * (0.45 + 0.75 * h.w) * 0.85;
     }
     col = mix(col, mix(vec3(0.05), vec3(0.42), step(0.6, hash1(vec2(shop, 5.0)))) * sun, fr); glow *= 1.0 - fr * 0.9; own = max(own, fr);
     vec3 n = normalize(N + T * (h.y - 0.5) * 0.05 + B * (h.w - 0.5) * 0.04); float nv = clamp(dot(n, V), 0.0, 1.0), F = (kind > 1.5 && kind < 3.5 ? 0.22 : 0.10) + 0.72 * pow(1.0 - nv, 4.0);

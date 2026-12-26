@@ -2,6 +2,7 @@
    WHAT MOVES IN THE PLACES, frame by frame (three/places.js built what stands): the traffic on the other carriageway, the turbines' blades, the trees packed round the camera, and the far horizon as one place turns into the next.
    A DRAWING: the oncoming cars are no part of the sim. Each is a line in a list, driving round the lap the other way at its lane's steady speed, so they never touch and any moment of a run draws the same ones.
    ===================================================================== */
+import { newMist, STRENGTH, WEATHER } from "./mist.js";
 import * as THREE from "three";
 import { LAP, uOf } from "../sections.js";
 import { placeAt } from "../places.js";
@@ -35,6 +36,7 @@ function carShape(truck) {
 const AHEAD = 2600, STRIP = { city: "city", metro: "metro", forest: "forest", country: "plain", rural: "plain" }, STANDS = { city: 0.45, metro: 0.5, forest: 0.55, plain: 1 };   // how much of its height each strip stands up: the real hills and towers are before it now
 export const AIRY = { day: 0.55, dusk: 0.35, night: 0.15 };   // how much of the strip the air takes, behind land that is itself hazed; Night Raster's day has a darker skyline to begin with [invented]
 export const AIRY_RASTER = { ...AIRY, day: 0.68 };
+const WHITE_AIR = { day: new THREE.Color(0xdfe6ea), dusk: new THREE.Color(0xc79a9c), night: new THREE.Color(0x46536a) };   // what the mist's own drops send back, over the sky's colour [invented]
 export function newPlaceLife(scene, places) {
   const { site, woods, turbines, kit } = places, lay = site.lay, group = new THREE.Group(); group.userData.kind = "place-life"; scene.add(group);
   /* the oncoming traffic */
@@ -51,11 +53,12 @@ export function newPlaceLife(scene, places) {
   const P = new Pour(), f0 = frame(0, 0, 0, 0); for (let k = 0; k < 3; k++) { const a = (k * 2 * Math.PI) / 3, q = (r, w, x) => [x, Math.cos(a) * r - Math.sin(a) * w, Math.sin(a) * r + Math.cos(a) * w]; P.quad(q(0, -0.7, 0), q(10, -1.7, 0.2), q(10, 1.3, -0.2), q(0, 0.7, 0), 0xf0f2f2); P.quad(q(10, -1.7, 0.2), q(43, -0.35, 0), q(43, 0.15, 0), q(10, 1.3, -0.2), 0xf0f2f2); }
   void f0; const blades = turbines.length ? inst(P.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide }), turbines.length) : null;
   const ring = newRing(scene), M = new THREE.Matrix4(), D = new THREE.Vector3(), eye = new THREE.Vector3();
+  const mist = newMist(scene, places.mists), MIST = new THREE.Color(); let thick = 1;
   let time = "day", winter = false, colours = null, key = "";
   const api = {
     group, woods, ring, cars,
     /* the time, the season and how much of the lit windows shows; `C` the horizon's colours */
-    setLook(l) { time = l.time; winter = l.season === "winter"; kit.userData.lit.value = l.windows; for (const o of places.chunks) o.castShadow = time === "day";   /* by a low sun or the moon a tower's shadow lay black over the whole road */ woods.setSeason(l.season ?? "summer"); { const s = CROP[l.season] ?? CROP.summer, K = kit.userData; K.crop.value.set(s[0], s[1]); K.ripe.value.set(s[2]); K.snow.value = winter ? 1 : 0; } colours = l.horizon; key = l.key; places.tintLand?.(winter); const dim = time === "night" ? 0.22 : time === "dusk" ? 0.6 : 1; for (const m of places.texts) if (m.userData.board) m.color.setScalar(m.map ? Math.max(0.45, dim) : dim); },
+    setLook(l) { time = l.time; winter = l.season === "winter"; kit.userData.lit.value = l.windows; for (const o of places.chunks) o.castShadow = time === "day";   /* by a low sun or the moon a tower's shadow lay black over the whole road */ woods.setSeason(l.season ?? "summer"); { const s = CROP[l.season] ?? CROP.summer, K = kit.userData; K.crop.value.set(s[0], s[1]); K.ripe.value.set(s[2]); K.snow.value = winter ? 1 : 0; } colours = l.horizon; key = l.key; thick = (WEATHER[String(key).split("|")[2]] ?? 1) * (winter ? 0.6 : 1); places.tintLand?.(winter); const dim = time === "night" ? 0.22 : time === "dusk" ? 0.6 : 1; for (const m of places.texts) if (m.userData.board) m.color.setScalar(m.map ? Math.max(0.45, dim) : dim); },
     /* `eyes`: the frame's cameras; `reach`: m the haze is total at; `t` the sim's clock; `sky` its colour now, `veil` how much the weather hides of the far things, `ringOn`: the smooth look's */
     update(eyes, reach, t, sky, veil, ringOn, air = reach, wet = null) {   // `wet`: a wet road's lights (wetlights.js), told of the oncoming headlamps
          // `air`: m the far land is seen out to (farland.js); the haze's end where there is none
@@ -84,11 +87,13 @@ export function newPlaceLife(scene, places) {
         blades.count = m; blades.visible = m > 0; blades.instanceMatrix.needsUpdate = true;
       }
       if (ringOn && colours) { eyes[0].getWorldPosition(eye); ring.show(p, eye, eyes[0].far * 0.96, sky, wide ? 1 - (1 - veil) * (1 - AIRY[time]) : veil, key, colours, Math.min(0.08, (0.8 * (eye.y - site.roadZ(u))) / air), wide); } else ring.hide();
+      /* the mist, the air's own colour and a little lighter, or by night it would be a dark cloth; and how deep in the woods the road is, whose trees keep some of the sky off it (stage.js) */
+      p.shade = site.share("forest", u) * (1 - p.inside); MIST.copy(sky).lerp(WHITE_AIR[time], 0.45); mist.update(list[0], p.inside > 0.5 ? 0 : STRENGTH[time] * thick, MIST, t);
       api.place = p;
       void D;
       return p;
     },
-    dispose() { scene.remove(group); scene.remove(ring.mesh); ring.dispose(); for (const o of [...kinds, head, blades]) o?.geometry.dispose(); },
+    dispose() { mist.dispose(); scene.remove(group); scene.remove(ring.mesh); ring.dispose(); for (const o of [...kinds, head, blades]) o?.geometry.dispose(); },
   };
   return api;
 }

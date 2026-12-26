@@ -48,7 +48,7 @@ export function hasWebGL() {
 export const LOOKS = {
   day: { sky: 0xa9cdf0, hemiSky: 0xdfeaff, hemiGround: 0x6e6a55, hemi: 2.6, sun: 0xfff6e6, sunI: 6.4, at: new THREE.Vector3(-0.3, 0.92, -0.22).normalize(), exposure: 1.0, windows: 0 },
   /* DUSK (slice 27): a low, warm, orange-pink sun, long shadows, a sky between day's and night's, the lamps and the windows lit [invented, for Jay]. */
-  dusk: { sky: 0x8a6a86, hemiSky: 0xa88aa0, hemiGround: 0x3a2f35, hemi: 1.7, sun: 0xff9a5c, sunI: 4.4, at: new THREE.Vector3(-0.75, 0.3, -0.5).normalize(), exposure: 1.0, windows: 1 },
+  dusk: { sky: 0x8a6a86, hemiSky: 0xa88aa0, hemiGround: 0x3a2f35, hemi: 2.0, sun: 0xff9a5c, sunI: 4.4, at: new THREE.Vector3(-0.75, 0.3, -0.5).normalize(), exposure: 1.0, windows: 1 },
   night: { sky: 0x080c18, hemiSky: 0x3a4a7e, hemiGround: 0x0b0d14, hemi: 1.3, sun: 0x9db6ff, sunI: 2.2, at: new THREE.Vector3(-0.55, 0.62, -0.42).normalize(), exposure: 1.0, windows: 1 },
 };
 /* THE SEASONS AND THE WEATHER in the smooth 3D look (conditions.js; Jay, 17 December) [invented, for Jay]: the grass texture is tinted by the season (winter is snow, no grass); under rain, snow or fog the sky goes toward the
@@ -56,6 +56,7 @@ export const LOOKS = {
 export const GROUND_TINT = { spring: 0xe6ffd6, summer: 0xffffff, fall: 0xe0a060, winter: null };
 export const SNOW_GROUND = 0xe6ecf3;
 export const GREY_SKY = { day: 0x9aa3ae, dusk: 0x55485e, night: 0x0d1018 };
+export const SHADE = { day: 0.34, dusk: 0.08, night: 0 };   // the share of the sky's light the woods keep off a mountain road [invented, for Jay]
 export const DIM_SUN = 0.6, WET_ROAD = { color: 0x8a8d95, roughness: 0.35 };
 /* THE FAR HORIZON'S COLOURS in the smooth look (horizon.js) at each time, and in winter, and how much of it rain, snow and fog hide [invented]. */
 const FAR_COLOURS = { day: { far: "#8fafcf", near: "#6d8aa9", window: null, red: null }, dusk: { far: "#735a7c", near: "#4d3f60", window: "#ffcf7a", red: "#ff3b30" }, night: { far: "#111a30", near: "#0b1020", window: "#e9b45c", red: "#ff3b30" } };
@@ -242,6 +243,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
         const L = LOOKS[time], k = place?.lit ?? 0;
         if (k > 0 || hemi.userData.in) { hemi.intensity = L.hemi + (0.75 + 1.1 * (place?.lamp ?? 0) - L.hemi) * k; hemi.color.set(L.hemiSky).lerp(LAMPLIGHT, k); hemi.groundColor.set(L.hemiGround).lerp(LAMPLIGHT, k * 0.5); sun.intensity = time === "day" ? sunI : sunI * (1 - k); hemi.userData.in = k > 0; }
         if (bright !== 1 || hemi.userData.lit) { if (!(k > 0)) hemi.intensity = L.hemi; hemi.intensity *= 1 + (bright - 1) * (1 - k); sun.intensity = sunI * bright * (time === "day" ? 1 : 1 - k); hemi.userData.lit = bright !== 1; }
+        const kept = SHADE[time] * (place?.shade ?? 0) * (1 - k);   // under the trees of a mountain road the sky is half hidden, and the light dimmer (Jay, 26 December: "a dim mountain trail")
+        if (kept > 0 || hemi.userData.woods) { if (!(k > 0) && bright === 1) { hemi.intensity = L.hemi; sun.intensity = sunI; } hemi.intensity *= 1 - kept; sun.intensity *= 1 - 0.5 * kept; hemi.userData.woods = kept > 0; }
         if (six) setGlow(PICTURE.glow[time] * (1 + (PICTURE.glowIn - 1) * k));
         if (six && k > 0) hemi.intensity *= 1 + (PICTURE.inTunnel * PICTURE.lit[time] - 1) * k;   // its lamps light a car as far as the hour would, whatever the hour is: the pass divides the hour out
       }

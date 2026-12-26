@@ -90,7 +90,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   const roads = (sc.roads ?? []).map((r) => r.road ?? r), junctions = sc.junctions ?? [], props = sc.props ?? [];
   const group = new THREE.Group();
   group.userData.kind = "surroundings";
-  const out = { group, continuations: [], ends: [], lots: [], stats: {}, meshes: [] };
+  const out = { group, continuations: [], ends: [], lots: [], stats: {}, meshes: [], pines: [] };   // `pines`: the side roads' trees, for the woods to draw (places.js), on a lap that has them
 
   /* ---- the strips scenery stands along: every road, and every continuation ---- */
   const strips = roads.filter((r) => r.pts?.length >= 2).map((r) => ({ pts: r.pts, hwAt: halfAt(r), hw: halfOf(r), kind: r.kind, road: r }));
@@ -281,7 +281,8 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   /* a pine as tall as it wishes or as its distance from the road allows; in snow its boughs are white over green */
   const pine = (x, y, z, wish, snow) => {
     const d = nearDist(x, y) - 2, h = Math.min(wish, capFor(d)); if (d < 2.5 || h < 3 || inProp(x, y) || !mine(x, y)) return;
-    const g = landAt(x, y, z), r = h * range(rand, 0.17, 0.23), hex = mixHex(pick(rand, PINE), SNOW, snow ? 0.38 : 0), t = rand() * 6;
+    const g = landAt(x, y, z), r = h * range(rand, 0.17, 0.23), hex0 = pick(rand, PINE), hex = mixHex(hex0, SNOW, snow ? 0.38 : 0), t = rand() * 6;
+    if (ctx.site) { out.pines.push({ x, y, z: g - 0.2, h: h * 1.04, kind: "spruce", wide: (r / h) * 4.6, tint: (PINE.indexOf(hex0) + 0.5) / PINE.length, turn: t, snow }); stats.pines++; return; }   // on a lap with places, one of the woods' own spruces (woods.js), with boughs and gaps, and not two cones
     put(stem, 0x4a382a, x, y, g + h * 0.08, t, h / 12, h * 0.2, h / 12); put(cone1, hex, x, y, g + h * 0.42, t, r, h * 0.56, r); put(cone1, snow ? mixHex(hex, SNOW, 0.4) : hex, x, y, g + h * 0.76, t, r * 0.68, h * 0.48, r * 0.68); stats.pines++;
   };
   const rock = (x, y, z, h, w, snow) => {
@@ -301,8 +302,9 @@ export function buildSurroundings(sc, ctx, opts = {}) {
         for (let d = 60 + rand() * 120; d + 70 < total; d += range(rand, 160, 320)) for (let m = 0; m < 70; m += 4.5) { const q = beside(d + m, sgn, range(rand, 6, 7.5)); rock(q.x, q.y, q.z, range(rand, 3, 5.5), range(rand, 2.6, 4), L.snow); }   // a cut in the rock
         for (let d = 0; d + 6 <= total; d += 6) {   // the guardrail: a post, and the rail to the next
           const a = beside(d, sgn, 0.7), b = beside(d + 6, sgn, 0.7); if (gapAt(d, sgn) || gapAt(d + 6, sgn) || nearDist(a.x, a.y) < 0.6 || nearDist(b.x, b.y) < 0.6 || nearDist((a.x + b.x) / 2, (a.y + b.y) / 2) < 0.6) continue;
-          const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, F = frameOf((a.x + b.x) / 2, (a.y + b.y) / 2, 0, (b.x - a.x) / l, (b.y - a.y) / l), g = new THREE.BoxGeometry(l, 0.3, 0.06), q = g.attributes.position;
-          for (let i = 0; i < q.count; i++) q.setY(i, q.getY(i) + 0.62 + (q.getX(i) < 0 ? a.z : b.z));
+          const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, F = frameOf((a.x + b.x) / 2, (a.y + b.y) / 2, 0, (b.x - a.x) / l, (b.y - a.y) / l), g = new THREE.PlaneGeometry(l, 0.31, 1, 4), q = g.attributes.position;
+          for (let i = 0; i < q.count; i++) { const row = Math.floor(i / 2); q.setY(i, q.getY(i) + 0.62 + (q.getX(i) < 0 ? a.z : b.z)); q.setZ(i, row % 2 ? 0.07 : row === 2 ? 0.02 : 0); }   // a steel beam's two ribs
+          g.computeVertexNormals();
           paint(g, 0xb4babf); g.applyMatrix4(F.M); cells.of(F.cx, F.cy).plain.push(ni(g)); put(stem, 0x7c8287, a.x, a.y, a.z - 0.1, 0, 0.3, 1.5, 0.3); stats.rails++;
         }
       } else if (L.kind === "trucks") {

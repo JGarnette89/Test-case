@@ -18,6 +18,7 @@ import { exitsAhead } from "../sideroads.js";
 import { DU, LEFT, OTHER, STREET, smooth, wrap, wave } from "./site.js";
 import { Pour, kitMaterial, frame, box, gable, drum, bar, LAYER, SKINS, THIN, quiet, mixHex, pointIn } from "./kit.js";
 import { newWoods } from "./woods.js";
+import { OVER_ROAD } from "./mist.js";
 import { ring, roofTop, dressBody, fireEscape, barrierFace, beamFace, boulder, tuft } from "./bulk.js";
 import { buildTunnels } from "./tunnel.js";
 import * as TX from "./textures.js";
@@ -317,11 +318,11 @@ export function buildPlaces(sc, ctx) {
      broken ground; and what has come down since lies along its foot. */
   const rockCut = (u0, len, side, tall, hex) => {
     const cols = [], H = (uu) => { const f = (uu - u0) / len; return tall * smooth(f * 5) * smooth((1 - f) * 5) * (0.86 + 0.2 * wave(uu * 9, site.seed + side)); };
-    for (let uu = u0; uu < u0 + len - 1;) { const w = Math.min(rb(2, 5.2), u0 + len - uu), rows = [], cap = rb(0.86, 1.06); for (let y = 0; y < 14;) { const h = rb(1.1, 3.1); rows.push([y, y + h, rb(-0.75, 0.8) * (y > 0 ? 1 : 0.35), RB()]); y += h; } cols.push({ a: uu, b: uu + w, rows, cap, lean: rb(-0.25, 0.35) }); uu += w; }
+    for (let uu = u0; uu < u0 + len - 1;) { const w = Math.min(rb(2, 5.2), u0 + len - uu), rows = [], cap = rb(0.86, 1.06); for (let y = 0; y < 18;) { const h = rb(1.1, 3.1); rows.push([y, y + h, rb(-0.75, 0.8) * (y > 0 ? 1 : 0.35), RB()]); y += h; } cols.push({ a: uu, b: uu + w, rows, cap, lean: rb(-0.25, 0.35) }); uu += w; }
     const out = (c, y) => 2.4 + y * 0.2 + c.lean, at = (uu, d, y) => { const q = beside(uu, side, d); return [q.x, Math.max(q.land - 0.5, Z(uu) - 0.5 + y), q.y]; }, S = SKINS.rock, L = LAYER.rock;
     const quad = (P, a, b, c, d, hx, U0, V0, U1, V1, y0, y1) => P.quad(a, b, c, d, hx, L, U0 / S.w, V0 / S.h, U1 / S.w, V1 / S.h, null, 0, 0, [y0, 3, y1, 1]);
     cols.forEach((c, i) => {
-      const P = of(c.a), h0 = H(c.a) * c.cap + c.lean * 1.2, h1 = H(c.b) * c.cap - c.lean * 1.2, m = (h0 + h1) / 2; if (m < 0.4) return; let prev = null;
+      const P = of(c.a), m = H((c.a + c.b) / 2) * c.cap, h0 = m + c.lean * 0.9, h1 = m - c.lean * 0.9; if (m < 0.4) return;   /* each block breaks off level, so the end of a cut comes down in steps */ let prev = null;
       for (const [y0, y1, d, t] of c.rows) {
         if (y0 >= m) break; const a0 = Math.min(y0, h0), b0 = Math.min(y0, h1), last = y1 >= m, a1 = last ? h0 : Math.min(y1, h0), b1 = last ? h1 : Math.min(y1, h1), D = out(c, y0) + d, hx = mixHex(hex, t < 0.5 ? 0x5f5a56 : 0xc9bcb0, 0.1 + 0.32 * RB()), E = 0.12, sk = (t - 0.5) * 0.5;   // E: the block's own edges, worn back
         const A = at(c.a + E, D + sk, a0), B = at(c.b - E, D - sk, b0), C = at(c.b - E, D - sk + 0.16, b1), F = at(c.a + E, D + sk + 0.16, a1); quad(P, A, B, C, F, hx, c.a, y0, c.b, y1, y0, y1);
@@ -330,7 +331,8 @@ export function buildPlaces(sc, ctx) {
         if (prev != null && d < prev - 0.2) quad(P, at(c.b, deep, b0), at(c.a, deep, a0), A, B, mixHex(hx, 0x000000, 0.45), c.a, 0, c.b, 1.7, 3, 3); prev = d; if (last) break;
       }
       /* the broken ground over it, up to the wood */
-      const top = (uu, h) => [at(uu, out(c, h) + 1.4, h), (() => { const q = beside(uu, side, 11); return [q.x, Math.max(q.land + 0.05, Z(uu) - 0.5 + h * 1.02), q.y]; })(), (() => { const q = beside(uu, side, 19); return [q.x, q.land - 0.4, q.y]; })()], X = top(c.a, h0), Y = top(c.b, h1);
+      const top = (uu, h) => [at(uu, out(c, h) + 1.4, h), (() => { const q = beside(uu, side, 11); return [q.x, Math.max(q.land + 0.05, Z(uu) - 0.5 + h * 1.02), q.y]; })(), (() => { const q = beside(uu, side, 19); return [q.x, q.land - 0.4, q.y]; })()], X = top(c.a, H(c.a) * 0.97), Y = top(c.b, H(c.b) * 0.97), low = (q) => [q[0], q[1] - 1.8, q[2]];   // one line from block to block, with its own earth under its edge
+      P.quad(low(X[0]), low(Y[0]), Y[0], X[0], 0x5c4f41, L, c.a / S.w, 0, c.b / S.w, 1.8 / S.h);
       P.quad(X[0], Y[0], Y[1], X[1], 0xb0b0b4, LAYER.turf, c.a / 8, 0, c.b / 8, 1); P.quad(X[1], Y[1], Y[2], X[2], 0xbababf, LAYER.turf, c.a / 8, 1, c.b / 8, 2);
       /* the fallen */
       for (let k = 0, q = Math.floor(rb(0, 3.4)); k < q; k++) { const uu = rb(c.a, c.b), p = beside(uu, side, rb(1, 2.5)), r = rb(0.18, 0.75) ** 1.2; boulder(P, p.x, p.y, Math.max(p.land, Z(uu) - 0.55), r, mixHex(hex, 0x5f5a56, RB() * 0.5), RB); }
@@ -346,8 +348,8 @@ export function buildPlaces(sc, ctx) {
     let ok = true; for (let d = -20; d <= len + 20; d += 20) if (!clearOf(u + d, side, 8, 26) || site.bore(u + d).m > -14) ok = false; if (!ok) continue;
     cuts.push([u, u + len, side]);
     const tall = range(5, 11), n = Math.round(len / 4.5), hex = pick([0x9a8f88, 0xa89486, 0x8d8a87, 0xb09a90]);
-    for (let i = 0; i <= n; i++) for (let j = 0; j < 9; j++) R();   // the places' own stream goes on as it did
-    rockCut(u, len, side, tall, hex);
+    for (let i = 0, k = (n + 1) * 9 + n * 10; i < k; i++) R();   // the places' own stream goes on as it did
+    rockCut(u, len, side, tall * 1.25, hex);
     stats.rocks++;
   }
   const inCut = (u, side, d) => d < 9.5 && cuts.some(([a, b, s]) => s === side && u > a - 3 && u < b + 3);
@@ -423,7 +425,14 @@ export function buildPlaces(sc, ctx) {
     const wm = new THREE.LineBasicMaterial({ color: 0x2c2d2f });   // a span goes whole past WIRE_FAR: farther off its wires run together into dots
     wm.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 mid;").replace("#include <project_vertex>", `#include <project_vertex>\nif (distance(cameraPosition.xz, mid) > ${WIRE_FAR}.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`); s.fragmentShader = s.fragmentShader.replace("#include <fog_fragment>", `#include <fog_fragment>\ngl_FragColor.a = ${THIN};`); };
     const w = new THREE.LineSegments(g, wm); w.frustumCulled = false; w.userData = { kind: "wires" }; group.add(w); }
-  const woods = newWoods(trees); stats.trees = trees.length; group.add(woods.group);
+  /* where the mist hangs (mist.js): between the trees up both sides, lower and wider down the slope, and now and then a thin one across the road; a stream of its own */
+  const mists = []; { const R3 = stream(((sc.lay.seed ?? 1) * 15731 + 3) >>> 0), r3 = (a, b) => a + R3() * (b - a);
+    for (const side of [1, -1]) for (const [d0, d1, gap] of [[9, 20, 34], [24, 48, 42], [60, 110, 70]]) for (let u = R3() * gap; u < LAP; u += gap * r3(0.6, 1.4)) {
+      const f = share("forest", u), d = r3(d0, d1), w = r3(34, 74), h = r3(4.5, 9.5), k = r3(0.55, 1), own = R3(); if (f < 0.35 || site.bore(u).m > -30) continue;
+      const q = beside(u, side, d); mists.push({ x: q.x, y: q.y, z: q.land - 0.8, w, h: h * (d > 50 ? 1.5 : 1), k: k * f, own }); }
+    for (let u = R3() * 90; u < LAP; u += r3(70, 190)) { const f = share("forest", u), w = r3(26, 46), h = r3(1.8, 3.4), k = r3(0.6, 1), own = R3(), off = r3(-6, 10); if (f < 0.6 || site.bore(u).m > -40) continue; const p = spot(u, off); mists.push({ x: p.x, y: p.y, z: Z(u) - 0.3, w, h, k: k * f * OVER_ROAD, own }); } }
+  /* a side road's own pines (surroundings.js) are the woods' too, near by; the far land goes on with the places' own */
+  const woods = newWoods(ctx.pines?.length ? [...trees, ...ctx.pines] : trees); stats.trees = trees.length; group.add(woods.group);
   stats.triangles = kids.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0);
-  return { group, site, ground: mat.ground, roads: (sc.roads ?? []).map((r) => r.road ?? r), woods, trees, told, lamps, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
+  return { group, site, ground: mat.ground, roads: (sc.roads ?? []).map((r) => r.road ?? r), woods, trees, mists, told, lamps, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
 }

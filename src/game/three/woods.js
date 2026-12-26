@@ -126,9 +126,9 @@ if (uWear > 0.0) {
       const m = sets[k][f], pal = pals[k]; grow(m, list.length);
       const M = m.instanceMatrix.array, K = m.instanceColor.array;
       list.forEach((t, i) => {
-        const s = t.h, w = s * (t.wide ?? 1), c = Math.cos(t.turn) * w, n = Math.sin(t.turn) * w, o = i * 16, p = pal[Math.floor(t.tint * pal.length) % pal.length], b = 0.86 + 0.28 * ((t.tint * 7.3) % 1);
+        const s = t.h, w = s * (t.wide ?? 1), c = Math.cos(t.turn) * w, n = Math.sin(t.turn) * w, o = i * 16, p = pal[Math.floor(t.tint * pal.length) % pal.length], b = 0.86 + 0.28 * ((t.tint * 7.3) % 1), sn = t.snow ? 0.42 : 0;   // `snow`: on a side road that has it, whatever the season
         M[o] = c; M[o + 1] = 0; M[o + 2] = -n; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = n; M[o + 9] = 0; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = t.x; M[o + 13] = t.z; M[o + 14] = t.y; M[o + 15] = 1;
-        K[i * 3] = p[0] * b; K[i * 3 + 1] = p[1] * b; K[i * 3 + 2] = p[2] * b;
+        K[i * 3] = p[0] * b * (1 - sn) + 0.80 * sn; K[i * 3 + 1] = p[1] * b * (1 - sn) + 0.85 * sn; K[i * 3 + 2] = p[2] * b * (1 - sn) + 0.90 * sn;
       });
       m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
     }));

@@ -16,6 +16,7 @@ import { ADD_LIGHT } from "./kit.js";
 import { hazed, CAR_HAZE, AFTER } from "./farland.js";
 import { U as GLOSS, COAT, glossed } from "./gloss.js";
 import { MATTE } from "./bloom.js";
+import { wornCars } from "./wear.js";
 
 const FIXED = 0, PAINT = 1, TAIL = 2, LEFT = 3, RIGHT = 4;   // what a vertex takes from its instance
 const M = new THREE.Matrix4(), INV = new THREE.Matrix4(), N3 = new THREE.Matrix3(), P = new THREE.Vector3(), S = new THREE.Sphere();
@@ -113,7 +114,7 @@ export function newFleet(parent, use) {
   const group = new THREE.Group(); group.userData.kind = "fleet"; parent.add(group);
   const linear = (m) => m.color.clone(), lit = (m) => m.emissive.clone().multiplyScalar(m.emissiveIntensity);
   const lampU = { tailCol: { value: use.tail.map(linear) }, tailEmi: { value: use.tail.map(lit) }, blinkCol: { value: use.blink.map(linear) }, blinkEmi: { value: use.blink.map(lit) } };
-  const mats = [fusedMaterial(THREE.FrontSide, lampU), fusedMaterial(THREE.DoubleSide, lampU)];
+  const mats = [fusedMaterial(THREE.FrontSide, lampU), fusedMaterial(THREE.DoubleSide, lampU)].map(wornCars);   // with the road's dirt on them (wear.js)
   const kinds = new Map(), live = new Set(), ids = new WeakMap();
   let nextId = 1;
   const idOf = (o) => { if (!o) return 0; if (!ids.has(o)) ids.set(o, nextId++); return ids.get(o); };

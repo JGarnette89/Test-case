@@ -11,6 +11,7 @@ import { uOf } from "../sections.js";
 import { LEFT } from "./site.js";
 import { LAYER, TUN, TUN_GLSL, tunFog, mixHex } from "./kit.js";
 import { RASTER } from "../nightraster/palette.js";
+import { wornLining } from "./wear.js";
 
 export const WALL = 3.4, LAMP_EVERY = 10, FRONT = 1.6, HEAD = 9.6;   // m: the tiled walls' height, between lamps, the stone front's thickness, its height over the road
 const rnd = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -54,7 +55,7 @@ export function buildTunnels({ site, of, ground, plantTop, seed = 1 }) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("tun", new THREE.Float32BufferAttribute(tun, 3));
-    const o = new THREE.Mesh(g, liningMaterial()); o.userData = { kind: "tunnel" }; o.castShadow = o.receiveShadow = false; meshes.push(o);
+    const o = new THREE.Mesh(g, wornLining(liningMaterial())); o.userData = { kind: "tunnel" }; o.castShadow = o.receiveShadow = false; meshes.push(o);
 
     /* THE HILL OVER IT, and the cliff at each mouth: poured with the rest of the roadside, so they take the season and the sun */
     const outs = [75, 56, 40, 27, 15, 6, 1], rows = Math.round(t.length / 9), cols = (u) => [...outs.map((d) => -site.left(u) - d), (site.solid(u) - site.left(u)) / 2, ...outs.map((d) => site.solid(u) + d).reverse()];
@@ -100,7 +101,7 @@ function liningMaterial() {
     s.uniforms.uTunSky = TUN.sky; s.uniforms.uTunGate = TUN.gate;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 tun;\nvarying vec3 vTun;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvTun = tun;");
     s.fragmentShader = tunFog(s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vTun;\n${TUN_GLSL}`)
-      .replace("#include <color_fragment>", "#include <color_fragment>\nif (vTun.z < -0.5) diffuseColor.rgb = vec3(2.6, 2.1, 1.35); else diffuseColor.rgb *= tunLight(vTun) * vTun.z;")
+      .replace("#include <color_fragment>", "#include <color_fragment>\nif (vTun.z < -0.5) diffuseColor.rgb = vec3(2.6, 2.1, 1.35); else { diffuseColor.rgb *= tunLight(vTun) * vTun.z; }")
       .replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${RASTER.tunnelAlpha.toFixed(2)};`), "true");
   };
   return m;
