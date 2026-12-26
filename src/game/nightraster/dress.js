@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { NR, RASTER, timeLook } from "./palette.js";
 import { roadMarks, landLights } from "./sites.js";
 import { stream } from "./backdrop.js";
+import { WEAR } from "../three/wear.js";
 
 const MARK_PX = 1, LIGHT_PX = 1, LIFT = 0.05;   // px of the small picture a mark and a land light are; m above the paint [invented; instrument]
 
@@ -58,6 +59,7 @@ export function dressWorld(world, sc, time = "night") {
   const M = world.materials ?? {}, L = timeLook(time);
   const asph = rasterAsphalt(L);
   if (M.asphalt) { M.asphalt.map?.dispose?.(); M.asphalt.map = asph; M.asphalt.color.set(asph ? 0xffffff : L.asphalt); M.asphalt.needsUpdate = true; }
+  WEAR.uPave.value.set(L.asphalt);   // what worn paint shows (three/wear.js)
   if (M.white) M.white.color.set(L.line);
   if (M.yellow) M.yellow.color.set(L.yellow);
   if (M.ground) { M.ground.map = null; M.ground.color.set(L.land); M.ground.needsUpdate = true; }
