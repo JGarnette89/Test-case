@@ -2,6 +2,8 @@
    WHAT MOVES IN THE PLACES, frame by frame (three/places.js built what stands): the traffic on the other carriageway, the turbines' blades, the trees packed round the camera, and the far horizon as one place turns into the next.
    A DRAWING: the oncoming cars are no part of the sim. Each is a line in a list, driving round the lap the other way at its lane's steady speed, so they never touch and any moment of a run draws the same ones.
    ===================================================================== */
+import { wornThing } from "./wear.js";
+import { MATTE } from "./bloom.js";
 import { newMist, STRENGTH, WEATHER } from "./mist.js";
 import * as THREE from "three";
 import { LAP, uOf } from "../sections.js";
@@ -42,7 +44,8 @@ export function newPlaceLife(scene, places) {
   /* the oncoming traffic */
   const R = stream(977), cars = [];
   ONCOMING.forEach((L, k) => { const n = Math.floor(LAP / L.gap); for (let i = 0; i < n; i++) cars.push({ k, u0: (i + (R() - 0.5) * 0.5) * (LAP / n), v: L.kmh / 3.6, truck: k >= 2 && R() < TRUCK, paint: Math.floor(R() * PAINT.length) }); for (const c of cars) if (c.truck) c.paint = [0, 0, 1, 7, 4][c.paint % 5]; });
-  const mat = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide }), "oncoming"), MAX = 120, col = new THREE.Color();
+  const mat = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide }), "oncoming", MATTE.toFixed(5)), MAX = 120, col = new THREE.Color();
+  wornThing(mat, { marks: false });   // the road's dirt on them (wear.js)
   const inst = (geo, m, n) => { const o = new THREE.InstancedMesh(geo, m, n); o.frustumCulled = false; o.count = 0; o.visible = false; o.castShadow = false; group.add(o); return o; };
   const kinds = [inst(carShape(false), mat, MAX), inst(carShape(true), mat, MAX)];
   for (const o of kinds) { o.renderOrder = AFTER; o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); o.userData.kind = "oncoming"; }

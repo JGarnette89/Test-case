@@ -256,6 +256,7 @@ export function wornPaint(m) {
 /* ---- THE GROUND: grass that is not one green: dry in one place, rank in the next, trodden and bare in a third ---- */
 export const LAND_GLSL = /* glsl */ `
 vec3 landWear(vec2 p, vec3 c, float depth) {
+  if (min(c.r, c.b) > 0.70 * c.g) return c * (0.93 + 0.10 * wearAt(p / 41.0, 0.0, 5.36).b + 0.04 * wearAt(p / 7.0, 1.0, 2.81).a);   // new snow: drifts, and none of what lies under it
   float a = wearAt(p / 83.0, 0.0, 6.38).b, b = wearAt(p.yx / 27.0 + 0.4, 0.0, 4.75).b, d = wearAt(p / 11.0, 1.0, 3.46).a, f = wearAt(p / 2.3, 0.0, 1.20).r, near = 1.0 - smoothstep(25.0, 90.0, depth);
   float lum = dot(c, vec3(0.3, 0.6, 0.1)), bare = smoothstep(0.60, 0.74, b * 0.6 + d * 0.4), dry = smoothstep(0.42, 0.72, a);
   c = mix(c, vec3(1.02, 1.0, 0.62) * lum, 0.30); float e = wearAt(p / vec2(5.3, 1.7) + 0.2, 2.0, 0.77).b; vec3 q = c * (0.62 + 0.70 * (0.55 * b + 0.45 * d)) * (1.0 + near * ((f - 0.47) * 0.9 + (e - 0.42) * 0.5));
@@ -272,8 +273,8 @@ export function wornLand(m) {
 }
 
 /* ---- ANYTHING ELSE BUILT: a wall, a shed, a barrier of the old frontage and the side roads (surroundings.js): grime by its place in the world, run down its sides, and a face that is not dead flat ---- */
-export function wornThing(m, { rock = false } = {}) {
-  return wearing(m, `thing${rock ? "r" : ""}`, (s) => {
+export function wornThing(m, { rock = false, marks = true } = {}) {   // `marks` false: one that writes its own alpha
+  return wearing(m, `thing${rock ? "r" : ""}${marks ? "" : "m"}`, (s) => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSpot;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vSpot; float tHigh;\n${WEAR_GLSL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
@@ -286,7 +287,7 @@ ${rock ? `  vec4 k = wearAt(q / vec2(11.0, 9.0), 3.0, 3.17), k2 = wearAt(q / 3.7
   if (up > 0.6) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.14, 0.055), k.a * 0.6 * uWear * (1.0 - smoothstep(0.35, 0.6, dot(diffuseColor.rgb, vec3(0.33)))));` : `  vec4 c = wearAt(q / 8.3, 1.0, 3.05), s = wearAt(q / vec2(5.7, 2.3), 2.0, 1.20); t = (0.78 + 0.44 * slow) * (1.0 + near * (f - 0.47) * 0.35) * (1.0 - 0.32 * run * smoothstep(0.35, 0.65, slow)) * (1.0 - 0.35 * c.r * smoothstep(0.42, 0.6, slow)) * (1.0 - 0.25 * s.a * smoothstep(0.5, 0.66, mid)); tHigh = near * mid * 0.012;`}
   diffuseColor.rgb *= mix(1.0, t, uWear);
 }`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) normal = bumped(normal, -vViewPosition, tHigh * uWear);");
-    if (!s.fragmentShader.includes("gl_FragColor.a =")) s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = dot(totalEmissiveRadiance, vec3(1.0)) > 0.3 ? 1.0 : ${MATTE.toFixed(5)};`);   // as the kit's walls (kit.js)
+    if (marks && !s.fragmentShader.includes("gl_FragColor.a =")) s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = dot(totalEmissiveRadiance, vec3(1.0)) > 0.3 ? 1.0 : ${MATTE.toFixed(5)};`);   // as the kit's walls (kit.js)
   });
 }
 

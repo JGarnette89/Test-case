@@ -89,7 +89,7 @@ void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
   if (S == ${STUFF.gravel}) {
     float a = wearAt(vSpot.xz / 31.0, 0.0, 4.95).b, m = wearAt(vSpot.xz / 5.3, 1.0, 2.41).a; vec4 g = wearAt(vSpot.xz / 1.5, 0.0, 0.58), g2 = wearAt(vSpot.zx / 4.1, 0.0, 2.04);
     float t = (0.74 + 0.52 * (0.5 * a + 0.5 * m)) * (1.0 + near * ((g.r - 0.45) * 1.5 + (g2.r - 0.45) * 0.7)); vec3 c = kCol * t; c = mix(c, c * vec3(1.18, 1.0, 0.76), smoothstep(0.45, 0.7, a) * 0.6);
-    c = mix(c, mix(uGround, vec3(dot(uGround, vec3(0.34))) * vec3(1.05, 1.0, 0.6), 0.45) * (0.45 + 0.7 * g.r), smoothstep(0.56, 0.70, m * 0.55 + a * 0.45) * 0.7); kCol = mix(kCol, c, uWear); kHigh = near * (g.g * 0.02 + m * 0.05); return;
+    c = mix(c, mix(uGround, vec3(dot(uGround, vec3(0.34))) * vec3(1.05, 1.0, 0.6), 0.45) * (0.45 + 0.7 * g.r), smoothstep(0.56, 0.70, m * 0.55 + a * 0.45) * 0.7); kCol = mix(kCol, c, uWear * (1.0 - 0.94 * uSnow)); kHigh = near * (g.g * 0.02 + m * 0.05); return;
   }
   if (S == ${STUFF.apron}) {
     float a = wearAt(vSpot.xz / 27.0, 0.0, 4.75).b, m = wearAt(vSpot.xz / 6.3, 1.0, 2.66).a; vec4 g = wearAt(vSpot.xz / 2.6, 0.0, 1.38), c = wearAt(vSpot.xz / 9.7, 1.0, 3.28); float w = pw.x, j = seam((fract(vSkin.x * 1.0) - 0.5) * 5.0, 0.03, w);
