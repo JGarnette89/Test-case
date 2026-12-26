@@ -36,12 +36,14 @@ console.log("1. the strips on a wet road");
   W.begin(1, eye, flat, fade, 0); for (let i = 0; i < MOST + 40; i++) W.add("tail", 20 + (i % 90), 0.7, 0, -1, 0); W.end();
   check(W.count === MOST && W.mesh.geometry.instanceCount === MOST, `never more than ${MOST}`);
   const hill = (x) => x * 0.05 + x * x * 0.0002; W.begin(1, new THREE.Vector3(0, 3, 0), hill, fade, 0); W.add("tail", 60, hill(60) + 0.7, 0, -1, 0); W.end();
-  const G = [...W.mesh.geometry.attributes.aG.array.slice(0, 4)], T = G[3], at = (t) => G[0] + (4 * G[1] - 3 * G[0] - G[2]) * t + 2 * (G[0] + G[2] - 2 * G[1]) * t * t;
-  let off = 0; for (let t = 0; t <= 1; t += 0.05) off = Math.max(off, Math.abs(at(t) - hill(60 - t * T))); check(T > 30 && off < 0.01, `on a hill it lies on the road, ${T.toFixed(0)} m of it (off by at most ${(off * 1000).toFixed(1)} mm)`);
+  const G = [...W.mesh.geometry.attributes.aG.array.slice(0, 4)], B = W.mesh.geometry.attributes.aE.array[2], T = G[3] + B, at = (t) => G[0] + (4 * G[1] - 3 * G[0] - G[2]) * t + 2 * (G[0] + G[2] - 2 * G[1]) * t * t;
+  let off = 0; for (let t = 0; t <= 1; t += 0.05) off = Math.max(off, Math.abs(at(t) - hill(60 + B - t * T))); check(T > 30 && off < 0.01, `on a hill it lies on the road, ${T.toFixed(0)} m of it (off by at most ${(off * 1000).toFixed(1)} mm)`);
+  const side = (x, z) => 0.06 * z; W.begin(1, eye, side, fade, 0); W.add("tail", 40, 0.7, 0, -1, 0); W.end(); check(Math.abs(Math.abs(W.mesh.geometry.attributes.aE.array[3]) - 0.06) < 1e-6, "and tilts with the road where it runs across the climb");
   const right = (x, z) => z - 8;   // the pavement ends 8 m to the right
   W.begin(1, eye, flat, fade, 0); const beside = W.add("lamp", 30, 9, 10, 0, 0, 0.4, 1, right), never = W.add("lamp", 30, 9, 60, 0, 0, 0.4, 1, (x, z) => z - 8 + 30); W.end();
   const C = W.mesh.geometry.attributes.aC.array, E = W.mesh.geometry.attributes.aE.array;
   check(beside && C[3] === 2 && E[0] < 0, "a street lamp's strip knows it starts 2 m past the pavement and ends on it"); check(!never, "one that never reaches the pavement is left out");
+  W.begin(1, eye, flat, fade, 0); W.add("head", 40, 0.7, -14, -1, 0, 0.7, 1, null, 0.3); W.end(); check(Math.abs(W.mesh.geometry.attributes.aG.array[3] - 0.3 * Math.hypot(40, 14)) < 0.01, "one across the median stops at its wall");
 }
 
 console.log("2. the sky and the lamps in the paint");
