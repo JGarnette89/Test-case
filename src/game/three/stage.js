@@ -8,6 +8,7 @@
    The light is a DRAW (slice 24, daynight.js timeOf): by day a high white sun with short shadows and a bright sky, by night a low cool moon, a dark sky, lit windows and street lamps. `stage.setTime`
    sets it once a round. Dusk is the third draw (slice 27).
    ===================================================================== */
+import { WEAR } from "./wear.js";
 import * as THREE from "three";
 import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.js";
 import { buildWorld, setLights } from "./world.js";
@@ -57,6 +58,7 @@ export const GROUND_TINT = { spring: 0xe6ffd6, summer: 0xffffff, fall: 0xe0a060,
 export const SNOW_GROUND = 0xe6ecf3;
 export const GREY_SKY = { day: 0x9aa3ae, dusk: 0x55485e, night: 0x0d1018 };
 export const SHADE = { day: 0.34, dusk: 0.08, night: 0 };   // the share of the sky's light the woods keep off a mountain road [invented, for Jay]
+export const SOFTER = 0.5;   // wear.js uSoft in the small-picture looks [instrument: how many pixels blink from one picture to the next as the car moves 0.7 m, against the same places before the wear]
 export const DIM_SUN = 0.6, WET_ROAD = { color: 0x8a8d95, roughness: 0.35 };
 /* THE FAR HORIZON'S COLOURS in the smooth look (horizon.js) at each time, and in winter, and how much of it rain, snow and fog hide [invented]. */
 const FAR_COLOURS = { day: { far: "#8fafcf", near: "#6d8aa9", window: null, red: null }, dusk: { far: "#735a7c", near: "#4d3f60", window: "#ffcf7a", red: "#ff3b30" }, night: { far: "#111a30", near: "#0b1020", window: "#e9b45c", red: "#ff3b30" } };
@@ -207,6 +209,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (dc && !dash) dash = newDashcam(renderer);
       const six = nr && !!low.sixteen;
       if (nr && raster && six !== sixteen) { raster.dispose(); raster = null; if (dressGroup) undress(world, dressGroup); dressGroup = dressed = null; }   // a stage that changes its look
+      WEAR.uSoft.value = nr ? SOFTER : 0;
       sixteen = six; bright = six ? LIT[time] : 1; if (!six) setGlow(1); tintBeams(six ? BEAM_TINT[time] : null);
       if (nr && !raster) { raster = six ? newSixteen(renderer) : newRaster(renderer); trails ??= newTrails(scene); far ??= newFarCars(scene); }
       if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, six ? sixteenLook : undefined); dressed = world; points = null; }   // dressed again for another time of day

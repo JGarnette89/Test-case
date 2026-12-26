@@ -116,15 +116,15 @@ export function wearSheet() {
 
 /* What every worn material shares: the sheet, how much of the wear shows (0 none, for the before and after), and the pavement's own colour, which shows through worn paint. */
 export const PAVE = 0x45474d;   // the asphalt picture's own mean (textures.js asphalt)
-export const WEAR = { tWear: { value: null }, uWear: { value: 1 }, uPave: { value: new THREE.Color(PAVE) }, uPaveBy: { value: new THREE.Color(1, 1, 1) } };
+export const WEAR = { tWear: { value: null }, uWear: { value: 1 }, uSoft: { value: 0 }, uPave: { value: new THREE.Color(PAVE) }, uPaveBy: { value: new THREE.Color(1, 1, 1) } };
 
 export const WEAR_GLSL = /* glsl */ `
-uniform highp sampler2DArray tWear; uniform float uWear;
-vec4 wearOf(vec2 p, float layer) { return texture(tWear, vec3(p, layer)); }
+uniform highp sampler2DArray tWear; uniform float uWear, uSoft;   // uSoft: how much blurrier a copy of the sheet is read (in copies): the small-picture looks take one point of each big pixel, and what is finer than that sparkles as the car moves
+vec4 wearOf(vec2 p, float layer) { return texture(tWear, vec3(p, layer), uSoft); }
 /* THE SAME FOR LESS (a phone reads a slanted road's picture up to four times a pixel each time it is asked): only the cracks need that. For everything else the size of a pixel on the surface is worked out once, wB, and each read
    goes straight to the right copy of the sheet: \`tile\`, log2 of the m one copy covers. */
 float wB;
-float footLod(vec3 dx, vec3 dy) { float a = dot(dx, dx), b = dot(dy, dy); return ${Math.log2(SHEET).toFixed(1)} + 0.35 * log2(max(a, b) + 1e-12) + 0.15 * log2(min(a, b) + 1e-12); }
+float footLod(vec3 dx, vec3 dy) { float a = dot(dx, dx), b = dot(dy, dy); return uSoft + ${Math.log2(SHEET).toFixed(1)} + 0.35 * log2(max(a, b) + 1e-12) + 0.15 * log2(min(a, b) + 1e-12); }
 vec4 wearAt(vec2 p, float layer, float tile) { return textureLod(tWear, vec3(p, layer), max(0.0, wB - tile)); }
 float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec4 hash4(vec2 p) { vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
@@ -164,7 +164,7 @@ vec3 patchIn(float s, float lane, float x, float len, float odds, float seed, fl
 void wearRoad(float depth) {
   bool own = vWay.w > 1.5; vec2 p = own ? vWay.xy : vSpot.xz; float s = p.x, o = p.y, deck = own ? clamp(vWay.w - 2.0, 0.0, 1.0) : 0.0;
   float lane = floor(o / 3.6), x = (o / 3.6 - lane) * 3.6 - 1.8, w = max(fwidth(p.x), fwidth(p.y)), off = own ? max(-o, o - vWay.z) : -1.0, on = own ? 1.0 - smoothstep(0.0, 0.25, off) : 0.0;
-  float near = 1.0 - smoothstep(18.0, 60.0, depth); vec4 g = vec4(0.47, 0.4, 0.5, 0.0), g2 = g; if (near > 0.0) { g = wearAt(p / 2.7, 0.0, 1.43); g2 = wearAt(vec2(-p.y, p.x) / 7.9 + 0.37, 0.0, 2.98); }
+  float near = 1.0 - smoothstep(18.0, 60.0, depth * (1.0 + 0.8 * uSoft)); vec4 g = vec4(0.47, 0.4, 0.5, 0.0), g2 = g; if (near > 0.0) { g = wearAt(p / 2.7, 0.0, 1.43); g2 = wearAt(vec2(-p.y, p.x) / 7.9 + 0.37, 0.0, 2.98); }
   float slow = wearAt(p / vec2(61.0, 23.0), 0.0, 4.52).b, slower = wearAt(vec2(p.x / 211.0 + 0.2, p.y / 97.0), 0.0, 6.60).b, mid = wearAt(p / 9.3, 1.0, 3.22).a;
   /* THE LOTS: the pavement was laid, and laid again, in lengths; each has its own age, so its own grey and its own cracks */
   float lot = s / 150.0 + 0.35 * hash1(vec2(floor(lane * 0.5), 3.0)), lotAt = floor(lot), L = hash1(vec2(lotAt, floor(lane * 0.5) + 11.0)), age = clamp(L * 0.75 + (slower - 0.5) * 1.3 + 0.12, 0.0, 1.0);
