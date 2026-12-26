@@ -249,7 +249,7 @@ export function wornPaint(m) {
       .replace("#include <map_fragment>", `#include <map_fragment>
 { wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); vec2 p = vSpot.xz; float slow = wearAt(p / 71.0, 0.0, 6.15).b, mid = wearAt(p / 6.1, 1.0, 2.61).a, g = wearAt(p / 1.3, 0.0, 0.38).r, c = wearAt(p / 7.7, 1.0, 2.94).r, w = fwidth(p.x) + fwidth(p.y);
   float gone = clamp((slow * 0.62 + mid * 0.38 - 0.42) * 2.6, 0.0, 0.92), k = smoothstep(gone - 0.16, gone + 0.16, mix(g * 0.9 + 0.1, 0.5 + 0.18 * (g - 0.5), smoothstep(0.03, 0.14, w))) * (1.0 - 0.7 * c);
-  k = mix(1.0, clamp(k + 0.12, 0.0, 1.0), uWear); diffuseColor.rgb = mix(uPave * uPaveBy, diffuseColor.rgb * mix(1.0, 0.86 + 0.16 * slow, uWear), k); }`);
+  k = mix(1.0, min(1.0, 0.38 + 0.74 * k), uWear); diffuseColor.rgb = mix(uPave * uPaveBy, diffuseColor.rgb * mix(1.0, 0.86 + 0.16 * slow, uWear), k); }`);
   });
 }
 

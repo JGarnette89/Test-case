@@ -111,9 +111,9 @@ export function buildPlaces(sc, ctx) {
   mk(other, mat.asphalt, "other-road"); mk(oWhite, mat.white, "other-paint"); mk(oYellow, mat.yellow, "other-paint");
 
   /* ---- 3. WHAT RUNS ALONG THE EDGE: the city's parapets, the suburbs' noise walls, guardrail ---- */
-  const wallRun = (u, v, off0, off1, z0, z1, h, hex, skin, thick = 0.3, foot = 0) => {
+  const wallRun = (u, v, off0, off1, z0, z1, h, hex, skin, thick = 0.3, foot = 0, front = true) => {
     const P = of(u), S = SKINS[skin], L = LAYER[skin], a = spot(u, off0), b = spot(v, off1), sd = Math.sign(off0), a2 = spot(u, off0 + sd * thick), b2 = spot(v, off1 + sd * thick), r0 = u / S.w, r1 = (u + du) / S.w, t = h / S.h;
-    P.quad(V(a, z0), V(b, z1), V(b, z1 + h), V(a, z0 + h), hex, L, r0, 0, r1, t);
+    if (front) P.quad(V(a, z0), V(b, z1), V(b, z1 + h), V(a, z0 + h), hex, L, r0, 0, r1, t);
     P.quad(V(b2, z1 - foot), V(a2, z0 - foot), V(a2, z0 + h), V(b2, z1 + h), hex, L, r0, 0, r1, t + foot / S.h);
     P.quad(V(a, z0 + h), V(b, z1 + h), V(b2, z1 + h), V(a2, z0 + h), mixHex(hex, 0xffffff, 0.2));
   };
@@ -123,7 +123,7 @@ export function buildPlaces(sc, ctx) {
     const zAt = (k) => { const uu = u + (v - u) * k, p = spot(uu, off0 + (off1 - off0) * k); return Math.min(Z(uu), ground(p.x, p.y) + 0.5); }, za = zAt(0), zb = zAt(1), bend = (k) => (hit ? hit[1] * Math.exp(-(((k - hit[0]) / hit[2]) ** 2)) : 0);
     const at = (k, o, y) => { const b = bend(k), p = spot(u + (v - u) * k, off0 + (off1 - off0) * k + sd * (0.1 - o + b)); return V(p, za + (zb - za) * k + y - b * 0.25); };
     for (let i = 0; i < n; i++) { const k0 = i / n, k1 = (i + 1) / n; beamFace(P, (e, o, y) => at(e ? k1 : k0, o, y), u + du * k0, u + du * k1, hex); }
-    for (const k of [0, 0.5]) { const b = bend(k), p = spot(u + (v - u) * k, off0 + (off1 - off0) * k + sd * (0.3 + b)), z = za + (zb - za) * k, wood = share("forest", u) > 0.5; box(P, frame(p.x, p.y, z, p.h), 0, -0.9, 0, wood ? 0.17 : 0.1, 1.62, 0.18, wood ? 0x6b5a48 : 0x8d9498, { skin: wood ? "boards" : "rail", roof: null, sides: sd > 0 ? 9 : 12, sunk: 0.9 }); }   // the two faces a driver comes up to
+    for (const k of hit ? [0, 0.5] : [0]) { const b = bend(k), p = spot(u + (v - u) * k, off0 + (off1 - off0) * k + sd * (0.3 + b)), z = za + (zb - za) * k, wood = share("forest", u) > 0.5; box(P, frame(p.x, p.y, z, p.h), 0, -0.9, 0, wood ? 0.17 : 0.1, 1.62, 0.18, wood ? 0x6b5a48 : 0x8d9498, { skin: wood ? "boards" : "rail", roof: null, sides: sd > 0 ? 9 : 12, sunk: 0.9 }); }   // the two faces a driver comes up to
   };
   const noiseOn = (u, side) => wave(u * 1.7, site.seed + side * 3) > -0.12;
   const railOn = (u, side) => { const f = share("forest", u); return f > 0.45 && (site.hill(u, side) < 9 || Math.abs(site.spot(u + 60, 0).h - site.spot(u, 0).h) > 0.075); };
@@ -133,7 +133,7 @@ export function buildPlaces(sc, ctx) {
     for (const side of [1, -1]) {
       const o0 = offOf(u, side, 0), o1 = offOf(v, side, 0), q = spot(u, o0), q2 = spot(v, o1); if (Math.min(site.ramp(q.x, q.y), site.ramp(q2.x, q2.y)) < (sc.lay.sides ? 3 : 1.8) || Math.abs(o1 - o0) > 4) continue;
       if (city) {
-        wallRun(u, v, o0 + side * 0.2, o1 + side * 0.2, Z(u) - 0.06, Z(v) - 0.06, 0.92, CONC, "concrete", 0.26, 2.6);
+        wallRun(u, v, o0 + side * 0.2, o1 + side * 0.2, Z(u) - 0.06, Z(v) - 0.06, 0.92, CONC, "concrete", 0.26, 2.6, false);   // its front is the barrier's own, next
         barrierFace(of(u), (e, o, y) => V(spot(e ? v : u, (e ? o1 : o0) + side * (0.34 - o)), (e ? Z(v) : Z(u)) + y), 0.86, 0.86, u, u + du, CONC);
         const a = spot(u, o0 + side * 0.16), b = spot(v, o1 + side * 0.16); of(u).quad(V(a, Z(u) + 1.15), V(b, Z(v) + 1.15), V(b, Z(v) + 1.24), V(a, Z(u) + 1.24), STEEL);
         for (const k of [0.25]) { const p = spot(u + du * k, o0 + (o1 - o0) * k + side * 0.16); box(of(u), frame(p.x, p.y, Z(u + du * k), p.h), 0, 0.85, 0, 0.09, 0.35, 0.09, STEEL, { roof: null, sides: side > 0 ? 9 : 12 }); }
@@ -226,7 +226,7 @@ export function buildPlaces(sc, ctx) {
     const pod = Math.min(top, base + range(14, 24)), podSkin = kind < 0.5 ? "stone" : "office";
     const near = d < 20, NP = of(u), eye = Z(u) + 46 - f.z;   // `near`: the row beside the road; `eye`: how high a wall's ledges are worth building
     if (!big || top - pod < 18) { const bh = kind < 0.4 ? pick([0xc58d72, 0xb0735a, 0xd3b48f]) : hexS, sk = kind < 0.4 ? "brick" : "stone"; box(P, f, 0, base, 0, w, top - base, l, bh, { skin: sk, roof: 0x5d5f62, roofSkin: "roof", shift, sunk: 1.5 });
-      if (near) { dressBody(NP, f, { w, l, y0: base, y1: top, skin: sk, hex: bh, R: RB, upTo: eye, toward: side > 0 ? -1 : 1, deck: eye - 46 }); if (sk === "brick" && top - base > 18) fireEscape(NP, f, w * rb(-0.3, 0.3), -l / 2 - 0.1, base + 3.5 * 3 + 0.2, Math.min(5, Math.floor((top - base - 12) / 3.5)), 3.5); }
+      if (near) { dressBody(NP, f, { w, l, y0: base, y1: top, skin: sk, hex: bh, R: RB, upTo: eye, toward: side > 0 ? -1 : 1, deck: eye - 46 }); if (sk === "brick" && top - base > 18) fireEscape(NP, f, w * rb(-0.3, 0.3), -l / 2 - 0.1, base + 3.5 * 3 + 0.2, Math.min(4, Math.floor((top - base - 12) / 3.5)), 3.5); }
       roofTop(NP, f, top, w, l, bh, RB, kind < 0.7, top < eye - 44, side > 0 ? -1 : 1); box(P, f, w * 0.15, top, 0, w * 0.3, 3, l * 0.35, 0x8b8d8f); stats.towers++; return; }
     const podHex = podSkin === "office" ? mixHex(hexS, 0xffffff, 0.3) : hexS; box(P, f, 0, base, 0, w, pod - base, l, podHex, { skin: podSkin, roof: 0x6a6c6e, roofSkin: "roof", shift, sunk: 1.5 });
     if (near) dressBody(NP, f, { w, l, y0: base, y1: pod, skin: podSkin, hex: podHex, R: RB, toward: side > 0 ? -1 : 1, deck: eye - 46 }); ring(NP, f, pod - 0.05, w, l, 0.05, 1, podHex, { skin: "concrete" });
@@ -318,24 +318,26 @@ export function buildPlaces(sc, ctx) {
      broken ground; and what has come down since lies along its foot. */
   const rockCut = (u0, len, side, tall, hex) => {
     const cols = [], H = (uu) => { const f = (uu - u0) / len; return tall * smooth(f * 5) * smooth((1 - f) * 5) * (0.86 + 0.2 * wave(uu * 9, site.seed + side)); };
-    for (let uu = u0; uu < u0 + len - 1;) { const w = Math.min(rb(2.9, 7.2), u0 + len - uu), rows = [], cap = rb(0.86, 1.06); for (let y = 0; y < 18;) { const h = rb(1.1, 3.1); rows.push([y, y + h, rb(-0.75, 0.8) * (y > 0 ? 1 : 0.35), RB()]); y += h; } cols.push({ a: uu, b: uu + w, rows, cap, lean: rb(-0.25, 0.35) }); uu += w; }
-    const out = (c, y) => 2.4 + y * 0.2 + c.lean, at = (uu, d, y) => { const q = beside(uu, side, d); return [q.x, Math.max(q.land - 0.5, Z(uu) - 0.5 + y), q.y]; }, S = SKINS.rock, L = LAYER.rock;
+    for (let uu = u0; uu < u0 + len - 1;) { const w = Math.min(rb(3.8, 9.6), u0 + len - uu), rows = [], cap = rb(0.86, 1.06); for (let y = 0; y < 18;) { const h = rb(1.5, 3.9); rows.push([y, y + h, rb(-0.75, 0.8) * (y > 0 ? 1 : 0.35), RB()]); y += h; } cols.push({ a: uu, b: uu + w, rows, cap, lean: rb(-0.25, 0.35) }); uu += w; }
+    const out = (c, y) => 2.4 + y * 0.2 + c.lean, at = (uu, d, y) => { const q = beside(uu, side, d); return [q.x, Math.max(q.land - 0.5, Z(uu) - 0.5 + y), q.y]; }, S = SKINS.rock, L = LAYER.rock,
+      deep = (y) => 4.3 + y * 0.2;   // where every block's side and shelf ends: one plane, behind the deepest of them, with dark rock on it, so that no gap between two blocks shows what is behind the hill
     const quad = (P, a, b, c, d, hx, U0, V0, U1, V1, y0, y1) => P.quad(a, b, c, d, hx, L, U0 / S.w, V0 / S.h, U1 / S.w, V1 / S.h, null, 0, 0, [y0, 3, y1, 1]);
     cols.forEach((c, i) => {
       const P = of(c.a), m = H((c.a + c.b) / 2) * c.cap, h0 = m + c.lean * 0.9, h1 = m - c.lean * 0.9; if (m < 0.4) return;   /* each block breaks off level, so the end of a cut comes down in steps */ let prev = null;
-      for (const [y0, y1, d, t] of c.rows) {
+      quad(P, at(c.a, deep(-0.5), -0.5), at(c.b, deep(-0.5), -0.5), at(c.b, deep(h1), h1), at(c.a, deep(h0), h0), mixHex(hex, 0x000000, 0.55), c.a, 0, c.b, m, 0, m);
+      for (const [j, [y0, y1, d, t]] of c.rows.entries()) {
         if (y0 >= m) break; const a0 = Math.min(y0, h0), b0 = Math.min(y0, h1), last = y1 >= m, a1 = last ? h0 : Math.min(y1, h0), b1 = last ? h1 : Math.min(y1, h1), D = out(c, y0) + d, hx = mixHex(hex, t < 0.5 ? 0x5f5a56 : 0xc9bcb0, 0.1 + 0.32 * RB()), E = 0.12, sk = (t - 0.5) * 0.5;   // E: the block's own edges, worn back
         const A = at(c.a + E, D + sk, a0), B = at(c.b - E, D - sk, b0), C = at(c.b - E, D - sk + 0.16, b1), F = at(c.a + E, D + sk + 0.16, a1); quad(P, A, B, C, F, hx, c.a, y0, c.b, y1, y0, y1);
-        const deep = D + 1.7; quad(P, at(c.a, deep, a0), A, F, at(c.a, deep, a1), mixHex(hx, 0x000000, 0.1), 0, y0, 1.6, y1, y0, y1);   // the side a driver comes up to
-        quad(P, F, C, at(c.b, deep, b1), at(c.a, deep, a1), mixHex(hx, 0xffffff, 0.12), c.a, 0, c.b, 1.7, 3, 3);   // and its top, a shelf where the next stands back
-        if (prev != null && d < prev - 0.2) quad(P, at(c.b, deep, b0), at(c.a, deep, a0), A, B, mixHex(hx, 0x000000, 0.45), c.a, 0, c.b, 1.7, 3, 3); prev = d; if (last) break;
+        quad(P, at(c.a, deep(a0), a0), A, F, at(c.a, deep(a1), a1), mixHex(hx, 0x000000, 0.1), 0, y0, 1.6, y1, y0, y1);   // the side a driver comes up to
+        if (last || c.rows[j + 1][2] > d - 0.3) quad(P, F, C, at(c.b, deep(b1), b1), at(c.a, deep(a1), a1), mixHex(hx, 0xffffff, 0.12), c.a, 0, c.b, 1.7, 3, 3);   // and its top, a shelf where the next stands back
+        if (prev != null && d < prev - 0.2) quad(P, at(c.b, deep(b0), b0), at(c.a, deep(a0), a0), A, B, mixHex(hx, 0x000000, 0.45), c.a, 0, c.b, 1.7, 3, 3); prev = d; if (last) break;
       }
       /* the broken ground over it, up to the wood */
       const top = (uu, h) => [at(uu, out(c, h) + 1.4, h), (() => { const q = beside(uu, side, 11); return [q.x, Math.max(q.land + 0.05, Z(uu) - 0.5 + h * 1.02), q.y]; })(), (() => { const q = beside(uu, side, 19); return [q.x, q.land - 0.4, q.y]; })()], X = top(c.a, H(c.a) * 0.97), Y = top(c.b, H(c.b) * 0.97), low = (q) => [q[0], q[1] - 1.8, q[2]];   // one line from block to block, with its own earth under its edge
       P.quad(low(X[0]), low(Y[0]), Y[0], X[0], 0x5c4f41, L, c.a / S.w, 0, c.b / S.w, 1.8 / S.h);
       P.quad(X[0], Y[0], Y[1], X[1], 0xb0b0b4, LAYER.turf, c.a / 8, 0, c.b / 8, 1); P.quad(X[1], Y[1], Y[2], X[2], 0xbababf, LAYER.turf, c.a / 8, 1, c.b / 8, 2);
       /* the fallen */
-      for (let k = 0, q = Math.floor(rb(0, 1.9)); k < q; k++) { const uu = rb(c.a, c.b), p = beside(uu, side, rb(1, 2.5)), r = rb(0.18, 0.75) ** 1.2; boulder(P, p.x, p.y, Math.max(p.land, Z(uu) - 0.55), r, mixHex(hex, 0x5f5a56, RB() * 0.5), RB); }
+      for (let k = 0, q = Math.floor(rb(0, 1.5)); k < q; k++) { const uu = rb(c.a, c.b), p = beside(uu, side, rb(1, 2.5)), r = rb(0.18, 0.75) ** 1.2; boulder(P, p.x, p.y, Math.max(p.land, Z(uu) - 0.55), r, mixHex(hex, 0x5f5a56, RB() * 0.5), RB); }
       if (RB() < 0.2) { const uu = rb(c.a, c.b), p = beside(uu, side, 10), z = Math.max(p.land, Z(uu) - 0.5 + H(uu)); boulder(P, p.x, p.y, z, rb(0.5, 1.3), hex, RB, { up: 0x55603a }); }
       void i;
     });
@@ -360,7 +362,7 @@ export function buildPlaces(sc, ctx) {
     plant(q.x, q.y, range(h0, h1) * (0.7 + 0.3 * f), R() < 0.74 ? "spruce" : "maple", R() < 0.3 ? 1.25 : 0.95);
   }
   /* THE EDGE OF THE WOOD: boulders on the slope, a fallen trunk, long grass and scrub along the ditch; and weeds along every verge out of town */
-  for (const side of [1, -1]) for (let u = RB() * 3; u < LAP; u += rb(3, 8.6)) {
+  for (const side of [1, -1]) for (let u = RB() * 3; u < LAP; u += rb(4, 12)) {
     const fo = share("forest", u), op = share("country", u) + share("rural", u) + 0.6 * share("metro", u); if (RB() > 0.25 + 0.75 * fo) continue; if (fo + op < 0.4 || site.bore(u).m > -6) continue;
     const d = rb(1.3, fo > 0.5 ? 9 : 5), q = beside(u, side, d); if (site.ramp(q.x, q.y) < 3 || inCut(u, side, d)) continue;
     tuft(of(u), q.x, q.y, q.land, rb(0.28, 0.62) * (fo > 0.5 ? 1.25 : 1), RB, "turf", mixHex(0xe8e8d8, 0xb9c49a, RB()));
