@@ -6,7 +6,7 @@
    ===================================================================== */
 import { NR } from "./palette.js";
 import { drawPixelText, pixelWidth } from "./pixelfont.js";
-import { speedSpot, hudRows, hudSides } from "../layout.js";
+import { speedSpot, gaugesRect, hudRows, hudSides } from "../layout.js";
 import { isHotWord, KEPT, POP_WORDS } from "../chain.js";
 import { CARD, payText } from "../sideroads.js";
 
@@ -28,7 +28,7 @@ const box = (ctx, x, y, w, h, fill, edge) => { ctx.fillStyle = edge; ctx.fillRec
 export const NIGHT_SKIN = Object.freeze({ H: Object.freeze({ ...NR.hud, armed: "rgba(255,204,51,0.35)" }), box, text: drawPixelText });
 
 /* The top of the HUD: the score panel, the wave sign at its right, the multiplier and the word at its left. */
-export function drawRasterHud(ctx, size, run, { H, box, text } = NIGHT_SKIN) {
+export function drawRasterHud(ctx, size, run, { H, box, text, gauges = null } = NIGHT_SKIN) {   // `gauges`: a look with dials (sixteen/gauges.js), which take the speed's place
   const s = hudOf(run);
   ctx.save();
   ctx.globalAlpha = 1;
@@ -64,7 +64,9 @@ export function drawRasterHud(ctx, size, run, { H, box, text } = NIGHT_SKIN) {
     text(ctx, s.pace.word, px0 + pw / 2, py + 4, { px: 2, colour: s.pace.flat ? H.amber : "#ffffff", align: "center", glow: s.pace.flat ? H.glow : null });
   }
   /* the speed, where the readout was */
-  { const sp = speedSpot(size); if (sp.panel) box(ctx, sp.x - 4, sp.y - 5, pixelWidth(s.speed, 2) + 12, 24, H.panel, H.border); text(ctx, s.speed, sp.x + 2, sp.y, { px: 2, colour: H.ink, rim: !sp.panel }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
+  const dials = gauges && gaugesRect(size);
+  if (dials) gauges(ctx, dials, { kmh: run.kmh ?? 0, top: run.top ?? 200, engine: run.engine ?? null });
+  else { const sp = speedSpot(size); if (sp.panel) box(ctx, sp.x - 4, sp.y - 5, pixelWidth(s.speed, 2) + 12, 24, H.panel, H.border); text(ctx, s.speed, sp.x + 2, sp.y, { px: 2, colour: H.ink, rim: !sp.panel }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
   ctx.restore();
 }
 

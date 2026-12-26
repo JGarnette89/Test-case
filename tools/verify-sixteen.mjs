@@ -7,6 +7,7 @@
      3. THE LIGHT of the hour is divided out: level ground comes out at the palette's own brightness whatever the hour, and white paint on it is not cut off at the small picture's eight bits.
      4. THE SKY covers its strip, on a tall phone's and a wide one's, stays inside it, and is the same each time.
      5. THE DISPLAY: the skin has every colour the HUD asks for; its windows stay in their place; the throttle's words stand clear of the road's icons.
+     7. THE GAUGES (gauges.js): clear of every button on twelve screens; the needles' sweep; each region's drawn in its place, moving with the speed, the revs and the gear; the revs are the engine's that is heard.
      6. THE WIRING (source text): one of the two small-picture looks at a time, no light trails, the mirror drawn by the look, the choice remembered.
    SABOTAGE (24 December), each put back after: the night's asphalt made #a8b4d8: section 1 failed 20 times. laidAlpha 0.99: section 2 failed once. lit.dusk 0.7, as it first was (white paint cut off, green in a low sun):
      section 3 failed once. The sky's first band left out: section 4 failed. wordsFrom without the icons' height: section 5 failed twice.
@@ -24,6 +25,11 @@ import { LIT, COL } from "../src/game/three/stage.js";
 import { ADD_LIGHT } from "../src/game/three/kit.js";
 import { iconRects, wordsFrom } from "../src/game/roadicons.js";
 import { CARS, CAR_IDS, REGIONS } from "../src/game/cars.js";
+import { gaugesRect, throttleTrack } from "../src/game/layout.js";
+import { dialEnd, speedAt, revsAt, onDial, barsLit, RED_FROM, REV_END } from "../src/game/sixteen/gauges.js";
+import { signalRects, hornRect, steerGaugeRect } from "../src/game/signalbuttons.js";
+import { shownLooks, lookToggleRect, warnRect } from "../src/game/glance.js";
+import { watchRects } from "../src/game/watch.js";
 import * as THREE from "three";
 
 let fails = 0, passes = 0;
@@ -100,6 +106,36 @@ console.log("6. the wiring");
   check(/const SIXTEEN_KEY = "yourturn\.sixteen"/.test(game) && /sixteen: useLow && sixteen && !raster/.test(game) && /writeJSON\(SIXTEEN_KEY, v\)/.test(game), "the choice is remembered, and Night Raster wins over it");
   check(/onShaderError = \(gl, program, vs, fs\) => \{ ok = false;/.test(pass) && /get ok\(\) \{ return ok; \}/.test(pass), "a device that cannot compile the pass draws the smooth look");
   check(!/ACES|dither\(/.test(pass), "no film curve and no dither in the pass");
+}
+
+console.log("7. the gauges");
+{
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h, seen = [];
+  for (const [w, h] of [[360, 640], [375, 667], [393, 852], [412, 915], [480, 1040], [568, 320], [640, 360], [667, 375], [740, 360], [852, 393], [915, 412], [1040, 480]]) {
+    const size = { w, h, mirror: true }, r = gaugesRect(size), flat = w > h; if (!r) { seen.push(`${w}x${h}`); continue; }
+    const st = steerGaugeRect(size), th = throttleTrack(size), wheel = flat ? [{ kind: "the wheel bar", x: 22, y: h - 44, w: Math.min(180, w * 0.4) + 4, h: 34 }] : [];
+    const others = [...signalRects(size), hornRect(size), ...shownLooks(size, true), lookToggleRect(), ...watchRects(size), ...[-7, 0, 7].map((a) => warnRect(size, a)), ...(st ? [st] : []), { kind: "the throttle", x: w - 64, y: th.top, w: 64, h: th.bottom - th.top }, ...wheel];
+    const on = others.filter((o) => hit(r, o)).map((o) => o.kind);
+    check(!on.length && r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h, `${w} by ${h}: the gauges, ${r.w} by ${r.h} at ${r.x}, ${r.y}, are on the screen and clear of every button (${on.join(", ") || "all"})`);
+    if (flat) check(r.y > h * 0.7, `  and at the foot, under the car (its wheels are at about ${Math.round(h * 0.73)}, the gauges from ${r.y})`);
+  }
+  check(seen.every((q) => +q.split("x")[0] < 660) && seen.length < 3, `only the smallest phones sideways have no room and keep the readout (${seen.join(", ") || "none"})`);
+  check(CAR_IDS.every((id) => { const top = CARS[id].topKmh, e = dialEnd(top); return e % 20 === 0 && e > top && e < top * 1.1 + 20; }), "every car's dial ends past its top, within a tenth and one mark");
+  let up = true, last = -1; for (let v = 0; v <= 400; v += 5) { const f = speedAt(v, 200); if (f < last || f > 1) up = false; last = f; }
+  check(up && speedAt(0, 200) === 0 && speedAt(999, 200) === 1, "the needle rises with the speed and stops at the dial's end");
+  check(onDial(0, 10).x < 0 && onDial(0, 10).y > 0 && Math.abs(onDial(0.5, 10).x) < 1e-9 && onDial(0.5, 10).y < 0 && onDial(1, 10).x > 0 && onDial(1, 10).y > 0, "it swings from the lower left over the top to the lower right");
+  check(revsAt({ rpm: 6200, redline: 6200 }) < 1 && revsAt({ rpm: 6200, redline: 6200 }) > RED_FROM / REV_END, "the redline is inside the red, short of the dial's end");
+  check(barsLit(0, 18) === 0 && barsLit(0.001, 18) === 1 && barsLit(0.5, 18) === 9 && barsLit(1, 18) === 18, "the bars light from none to all");
+  for (const [region, skin] of Object.entries(DASHBOARDS)) {
+    const draw = (kmh, engine, r = { x: 16, y: 20, w: 168, h: 74 }) => { const q = []; skin.gauges({ fillStyle: "", fillRect(x, y, w, h) { q.push([x, y, w, h, this.fillStyle]); } }, r, { kmh, top: 200, engine }); return q; }, eng = (rpm, gear) => ({ rpm, gear, idle: 800, redline: 6200 });
+    const all = [draw(0, eng(800, 1)), draw(200, eng(6200, 5)), draw(100, eng(3000, 3)), draw(100, null), draw(320, eng(6200, 6), { x: 16, y: 20, w: 120, h: 54 })], out = all.map((q, i) => q.filter(([x, y, w, h]) => !(x >= 14 && y >= 18 && x + w <= 16 + (i === 4 ? 120 : 168) + 2 && y + h <= 20 + (i === 4 ? 54 : 74) + 2 && w > 0 && h > 0)).length);
+    check(out.every((n) => n === 0), `${region}: the gauges stay within 2 px of their place at rest, flat out, for the truck and at their smallest (${out.join(", ")} squares outside)`);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    check(!same(draw(100, eng(3000, 3)), draw(120, eng(3000, 3))) && !same(draw(100, eng(3000, 3)), draw(100, eng(4000, 3))) && !same(draw(100, eng(3000, 3)), draw(100, eng(3000, 4))), `${region}: the speed, the revs and the gear each change the picture`);
+    check(Math.max(...all.map((q) => q.length)) < 700, `${region}: at most ${Math.max(...all.map((q) => q.length))} squares a frame (700)`);
+  }
+  const run = src("../src/game/HighwayRun.js"), audio = src("../src/game/audio.js");
+  check(/engine: sound\?\.engine \?\? null \}, skin\)/.test(run) && (audio.match(/engineStep\(/g) ?? []).length === 1, "the gauges read the engine that is heard: one gearbox, stepped once a frame");
 }
 
 console.log(`${passes} passed, ${fails} failed`);
