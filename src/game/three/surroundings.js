@@ -272,7 +272,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   /* on a lap with places (three/site.js) the other side of the highway is theirs: a side road's trees and snow, where it runs beside the highway, reached across it and stood on the other carriageway (seen drawn, 23 December: white pines
      along the left of a summer highway) */
   const mine = (x, y) => !ctx.site || ctx.site.unroll(x, y).off > 0;
-  const PINE = [0x2f5230, 0x27482c, 0x3a5e36, 0x31563a], ROCK = [0x7d7a74, 0x8c877d, 0x6d6b68], METAL = [0xa9b2b8, 0x8fa3b0, 0xc4c0b2, 0x9aa88f, 0xb7a48f], BOXES = [0xb8452f, 0x2f5f8f, 0x3c7a4c, 0xc98a2b, 0x7d7f86], SNOW = 0xe9eef4;
+  const PINE = [0x2f5230, 0x27482c, 0x3a5e36, 0x31563a], ROCK = [0x73675d, 0x807264, 0x625a52], METAL = [0xa9b2b8, 0x8fa3b0, 0xc4c0b2, 0x9aa88f, 0xb7a48f], BOXES = [0xb8452f, 0x2f5f8f, 0x3c7a4c, 0xc98a2b, 0x7d7f86], SNOW = 0xe9eef4;
   const mixHex = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), f).getHex();
   const cone1 = new THREE.ConeGeometry(1, 1, 6, 1, true), stem = new THREE.CylinderGeometry(0.2, 0.28, 1, 5, 1, true), rockG = new THREE.IcosahedronGeometry(1, 0);
   Object.assign(stats, { pines: 0, rocks: 0, rails: 0, depots: 0, barriers: 0, snow: 0 });

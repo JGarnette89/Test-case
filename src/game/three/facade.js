@@ -117,9 +117,9 @@ void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
   } else if (S == ${STUFF.wood}) { vec4 s = wearAt(vec2(M.y / 6.0, M.x / 1.5), 2.0, 0.58); t *= 0.86 + 0.24 * s.r; tint = mix(tint, vec3(1.05, 1.0, 0.92), s.g); }
   else if (S == ${STUFF.roof}) { vec4 c = wearAt(vSpot.xz / 7.0, 1.0, 2.81); t *= (0.8 + 0.4 * mid) * (1.0 - 0.4 * c.g); }
   else if (S == ${STUFF.rock}) {   // beds, joints, moss where the wet runs, by where it is on the face
-    vec2 q = flat_ ? vSpot.xz : vec2(M.x, vSpot.y); vec4 k = wearAt(q / vec2(11.0, 9.0), 3.0, 3.17), k2 = wearAt(q / 3.7 + 0.3, 3.0, 1.89), far = wearAt(q / vec2(31.0, 27.0), 3.0, 4.75);
-    t = (0.62 + 0.82 * mix(far.r, k.r, 0.6)) * (1.0 - 0.45 * k.b) * (1.0 + near * ((k2.r - 0.5) * 0.55 - k2.b * 0.16)) * (1.0 - 0.30 * run * smoothstep(0.35, 0.6, slow)) * (1.0 - 0.45 * exp(-vRub.x / 0.9)); tint = mix(vec3(1.05, 0.99, 0.93), vec3(0.92, 0.97, 1.04), far.g);
-    kCol = mix(kCol, vec3(0.115, 0.14, 0.055), k.a * smoothstep(0.42, 0.62, slow) * (flat_ ? 0.85 : 0.5)); kHigh = (1.0 - smoothstep(40.0, 110.0, depth)) * (k.g * 0.42 + near * k2.g * 0.10);
+    vec2 q = flat_ ? vSpot.xz : vec2(M.x, vSpot.y + 0.05 * M.x + 1.8 * (slow - 0.5)); vec4 k = wearAt(q / vec2(11.0, 9.0), 3.0, 3.17), k2 = wearAt(q / 3.7 + 0.3, 3.0, 1.89), far = wearAt(q / vec2(31.0, 27.0), 3.0, 4.75);   // the beds dip and swell; and one crack's own drawing is not to be met again a car's length on, so each of the two shows only where the slow one lets it
+    float jag = smoothstep(0.36, 0.56, far.g); t = (0.90 + 0.62 * mix(far.r, k.r, 0.6)) * (1.0 - 0.45 * k.b * jag) * (1.0 + near * ((k2.r - 0.5) * 0.55 - k2.b * 0.28 * (1.0 - jag))) * (1.0 - 0.26 * run * smoothstep(0.35, 0.6, slow)) * (1.0 - 0.38 * exp(-vRub.x / 0.8)); t = mix(t, 1.2 + 0.75 * uSoft, min(1.0, 1.3 * uSoft)); tint = mix(vec3(1.05, 0.99, 0.93), vec3(0.92, 0.97, 1.04), far.g);   // drawn in a few tones (the small-picture looks), grain is only noise, and the shape has to be read from the light alone
+    kCol = mix(kCol, vec3(0.115, 0.14, 0.055), k.a * smoothstep(0.42, 0.62, slow) * (flat_ ? 0.85 : 0.5)); kHigh = (1.0 - smoothstep(40.0, 110.0, depth)) * (k.g * 0.42 + near * k2.g * 0.10) * (1.0 - min(1.0, 1.7 * uSoft));
   }
   kCol *= mix(vec3(1.0), t * tint, uWear); kHigh += near * g.g * 0.003;
   openings(K, M, pw, kCol, sky, vCol, depth);
