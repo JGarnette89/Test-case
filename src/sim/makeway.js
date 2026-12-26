@@ -33,7 +33,7 @@ export const MAKE_WAY = Object.freeze({
   SETTLE: 12,
   /* THE OVERREACTION: none up to NERVES_FROM, rising evenly to PANIC of honks at NERVES_TO; WIDE m past the new lane's centre, WIDE_EDGE where there is no lane beyond it; LANES lanes at least.
      JERK: how long the swerve takes, s, drawn between; one who cannot hold it loses the car LOST_AT of the way across, straightening up. */
-  NERVES_FROM: 0.2, NERVES_TO: 0.6, PANIC: 0.5, JERK: Object.freeze([1.5, 3.6]), LOST_AT: 0.6, WIDE: 1.6, WIDE_EDGE: 0.6, LANES: 3,
+  NERVES_FROM: 0.2, NERVES_TO: 0.6, PANIC: 0.75, JERK: Object.freeze([1.5, 3.6]), LOST_AT: 0.6, WIDE: 1.6, WIDE_EDGE: 0.6, LANES: 3,
 });
 
 /* When a honked driver has heard it. */
