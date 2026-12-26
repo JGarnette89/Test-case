@@ -1,7 +1,7 @@
 /* =====================================================================
    THE HORN'S ANSWER, SHOWN (slice 35; Jay, 9 December: "feedback when you've honked at a driver and they've noticed you and are beginning to move over").
    DRAWING ONLY. The sim already decides both facts and this file reads them and recomputes neither (DECISIONS 10.52: a tell must be true):
-   NOTICED is courtesy.js `hornWanted` (true from the honk plus the driver's own registration delay, for COURTESY_FOR); MOVING OVER is the driver's own lane change made for the horn, `lc.horn`, from
+   NOTICED is courtesy.js `hornWanted` (true from when they have heard the horn, for MAKE_WAY.FOR: sim/makeway.js); MOVING OVER is the driver's own lane change made for the horn, `lc.horn`, from
    lanechange.js, while it is under way (`changing`). A car that was not honked has no `hornAt`, so `hornWanted` is false for it; a car that has not yet noticed is false too.
    The cue is a "!" while the driver has noticed, an arrow in the direction of the change while they move over (it takes the "!"'s place), and nothing otherwise.
    `dir` is the lane change's own (+1 to the right of travel, -1 to the left: lanechange.js `L0 = -dir * sep`).

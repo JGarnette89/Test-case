@@ -335,7 +335,7 @@ export async function hornRuns(check) {
       }
     }
     for (const r of runs.values()) { const h = (r.h * Math.PI) / 180, d = (r.p1.x - r.p0.x) * -Math.sin(h) + (r.p1.y - r.p0.y) * Math.cos(h); if (Math.abs(d) > 1) { out.dirN++; if (Math.sign(d) !== r.dir) out.wrongDir++; } }
-    for (const v of noticeTicks.values()) { out.longest = Math.max(out.longest, v * DT); if (v * DT > 4 + 2 * DT) out.tooLong++; }
+    for (const v of noticeTicks.values()) { out.longest = Math.max(out.longest, v * DT); if (v * DT > 6 + 2 * DT) out.tooLong++; }
     out.perSeed.push({ seed, honks: [...honked.values()].reduce((s, a) => s + a.length, 0), changes: runs.size });
   }
   console.log(`        3 seeds x 120 s with the swimmer honking at the car ahead whenever it has a charge (2.5 s apart at most): ${out.honks} honks, ${out.noticed} tick-cues of "!" and ${out.arrows} of an arrow, ${out.dirN} horn lane changes measured; the longest "!" ${out.longest.toFixed(2)} s; per seed ${JSON.stringify(out.perSeed)}  [M, this run]`);
@@ -346,7 +346,7 @@ export async function hornRuns(check) {
   check(out.earlyNotice === 0, `NO \"!\" is shown over a honked car before it can have noticed (REACTION_FLOOR, 0.35 s, restated; an arrow in those ticks is a change for an EARLIER honk still under way, car-108 seed 2 was honked twice 2.5 s apart, and is tested by the line below): ${out.earlyNotice} of ${out.sawBefore} actor-ticks  [M, this run]`);
   check(out.arrowNoLc === 0 && out.arrowMissing === 0, `THE ARROW appears exactly while the driver's own change for the horn (\`lc.horn\`) is under way: ${out.arrowNoLc} arrows without it, ${out.arrowMissing} change-ticks without an arrow  [M, this run]`);
   check(out.wrongDir === 0, `and points the way the car goes: of ${out.dirN} horn changes, ${out.wrongDir} moved the car the other way along its right of travel than the arrow said (the displacement of the pose over the change, more than 1 m)  [M, this run]`);
-  check(out.tooLong === 0 && out.longest > 0.2, `the "!" shows for the noticed window only: no run of it is longer than the 4 s of the want (the longest ${out.longest.toFixed(2)} s)  [M, this run]`);
+  check(out.tooLong === 0 && out.longest > 0.2, `the "!" shows for the noticed window only: no run of it is longer than the 6 s of the want (4 s until 26 December: sim/makeway.js MAKE_WAY.FOR) (the longest ${out.longest.toFixed(2)} s)  [M, this run]`);
   check(out.openAfter > 0, `the case arose: with the arrow over, the sim's own want was still open for ${out.openAfter} actor-ticks (hornWanted true, the change done)  [M, this run]`);
   check(out.afterArrow === 0, `and when the change completes the "!" does not come back for the same honk (${out.afterArrow} "!" ticks after an arrow, for the same honk)  [M, this run]`);
   return out;
