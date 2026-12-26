@@ -317,19 +317,19 @@ export function buildPlaces(sc, ctx) {
   /* A CUT IN THE ROCK, as one sees beside a highway in Ontario: beds that run right through the hill, dipping a little, each breaking back its own way, some with a ledge on it; buttresses and corners between them where a joint let go;
      a top that no one levelled; and at its foot the scree that has come down since, with weeds on it and on the ledges. One skin from the foot to the turf, every corner shared, so there is no gap to see the back of. */
   const rockCut = (u0, len, side, tall, hex) => {
-    const S = SKINS.rock, L = LAYER.rock, end = u0 + len, phase = RB() * 60, dip = rb(-0.035, 0.035), beds = [], st = [];
-    for (let y = rb(-4.2, -2.4), big = 0; y < tall * 1.5 + 4; big++) { const h = rb(1.7, 4.3); beds.push({ y, wide: big % 2 ? rb(0.7, 1.5) : RB() < 0.5 ? rb(0.2, 0.5) : 0, lean: rb(0.1, 0.42), hue: mixHex(mixHex(hex, [0x5f5a58, 0xd2c6b8, 0xb98f7c, 0x8e8a88][Math.floor(RB() * 4)], rb(0.2, 0.6)), 0xffffff, 0.06) }); y += h; }
+    const S = SKINS.rock, L = LAYER.rock, end = u0 + len, phase = RB() * 60, dip = rb(-0.035, 0.035), beds = [], st = []; let pile = 0;
+    for (let y = rb(-4.2, -2.4), big = 0; y < tall * 1.5 + 4; big++) { const h = rb(1.7, 4.3); beds.push({ y, wide: big % 2 ? rb(0.7, 1.5) : RB() < 0.5 ? rb(0.2, 0.5) : 0, lean: rb(0.16, 0.55), hue: mixHex(mixHex(hex, [0x5f5a58, 0xd2c6b8, 0xb98f7c, 0x8e8a88][Math.floor(RB() * 4)], rb(0.2, 0.6)), 0xffffff, 0.06) }); y += h; }
     const tallAt = (uu) => { const f = (uu - u0) / len; return tall * smooth(f * 4.5) * smooth((1 - f) * 4.5) * (0.8 + 0.3 * wave(uu * 6 + phase, site.seed + side)); };
     const put = (uu, out, lift, s) => {   // a station: the rock's section there, from its foot to its top: [m out, m up, the bed over it]
       const H = Math.max(0, tallAt(uu) * lift), row = []; let d = out, y = -0.6;
-      for (const [k, b] of beds.entries()) { const y0 = b.y + dip * (uu - u0 - len / 2) + rb(-0.22, 0.22), from = Math.max(-0.6, Math.min(H, y0)), top = Math.max(-0.6, Math.min(H, (beds[k + 1]?.y ?? 99) + dip * (uu - u0 - len / 2) + rb(-0.22, 0.22)));
+      for (const [k, b] of beds.entries()) { const y0 = b.y + dip * (uu - u0 - len / 2) + rb(-0.22, 0.22), top = Math.max(-0.6, Math.min(H, (beds[k + 1]?.y ?? 99) + dip * (uu - u0 - len / 2) + rb(-0.22, 0.22)));
         if (y0 > 0.4 && y0 < H - 0.4 && y0 < 6.5) d += RB() < 0.25 ? 0 : b.wide * rb(0.5, 1.4); else if (y0 >= 6.5 && y0 < H) d += 0.25 * b.wide;
-        const y1 = Math.max(y, top), foot = Math.max(y, from), lean = b.lean * rb(0.2, 1.8), D0 = Math.min(9, d); d = Math.min(9, d + Math.max(0, (y1 - foot) * lean + (y1 - foot > 0.8 ? rb(-0.45, 0.45) : 0))); row.push([D0, foot, d, y1]); y = y1; }
-      const scree = RB() < 0.5 ? Math.min(H * 0.4, rb(0.3, 1.5)) : 0; st.push({ uu, s, H, row, out, scree, reach: Math.max(1.6, out - 0.3 - scree * 1.35) });
+        const y1 = top - y < 0.05 ? y : top, foot = y, lean = b.lean * rb(0.2, 1.8), D0 = Math.min(9, d); d = Math.min(9, d + Math.max(0, (y1 - foot) * lean + (y1 - foot > 0.8 ? rb(-0.45, 0.45) : 0))); row.push([D0, foot, d, y1]); y = y1; }
+      pile = RB() < (pile ? 0.72 : 0.36) ? 0.35 * pile + rb(0.25, 0.95) : 0.3 * pile; const scree = pile > 0.12 ? Math.min(H * 0.4, pile) : 0;   /* it lies in heaps some way long, not in cones */ st.push({ uu, s, H, row, out, scree, reach: Math.max(1.6, out - 0.3 - scree * 1.35) });
     };
     let out = rb(3.1, 4), lift = 1, s = 0;
     for (let uu = u0; ;) {
-      put(uu, out, lift, s); if (uu >= end) break; const step = Math.min(rb(3.4, 8.6), end - uu); let next = Math.max(3, Math.min(4.7, out + rb(-0.7, 0.7)));
+      put(uu, out, lift, s); if (uu >= end) break; const step = Math.min(rb(3.7, 9.2), end - uu); let next = Math.max(3, Math.min(4.7, out + rb(-0.7, 0.7)));
       if (RB() < 0.42 && step > 3.6 && uu > u0 + 6 && uu < end - 14) { put(uu + step - 0.3, next, lift * rb(0.95, 1.05), s + step); const by = rb(0.7, 1.5) * (next > 3.9 ? -1 : 1); next = Math.max(3, Math.min(4.8, next + by)); lift = rb(0.66, 1.26); s += Math.abs(by); }   // a corner: one side of the joint has gone
       else lift = 1 + (lift - 1) * 0.5 + (RB() < 0.1 ? -0.34 : rb(-0.17, 0.17));   // and now and then a gully
       out = next; s += step; uu += step; if (end - uu < 1.5) uu = end;
@@ -339,8 +339,8 @@ export function buildPlaces(sc, ctx) {
       const a = st[i], b = st[i + 1], P = of(a.uu), ua = a.s / S.w, ub = b.s / S.w;
       for (const [k, bed] of beds.entries()) {
         const [a0, ay, a1, aY] = a.row[k], [b0, by, b1, bY] = b.row[k]; const pa = k ? a.row[k - 1] : null, pb = k ? b.row[k - 1] : null;
-        if (pa && Math.max(a0 - pa[2], b0 - pb[2]) > 0.05) {   // the ledge under it: bare, or with what has seeded there
-          const green = Math.max(a0 - pa[2], b0 - pb[2]) > 0.75 && RB() < 0.45; P.quad(at(a, pa[2], pa[3]), at(b, pb[2], pb[3]), at(b, b0, by), at(a, a0, ay), green ? 0xb4b4aa : mixHex(bed.hue, 0xffffff, 0.14), green ? LAYER.turf : L, ua, 0, ub, 0.1);
+        if (pa && Math.max(a0 - pa[2], b0 - pb[2]) > 0) {   // the ledge under it: bare, or with what has seeded there
+          const green = Math.max(a0 - pa[2], b0 - pb[2]) > 0.75 && RB() < 0.36; P.quad(at(a, pa[2], pa[3]), at(b, pb[2], pb[3]), at(b, b0, by), at(a, a0, ay), green ? 0xb4b4aa : mixHex(bed.hue, 0xffffff, 0.14), green ? LAYER.turf : L, ua, 0, ub, 0.1);
           if (green) { const f = RB(), uu = a.uu + (b.uu - a.uu) * f, d = pa[2] + (pb[2] - pa[2]) * f + 0.35, p = beside(uu, side, d); tuft(P, p.x, p.y, Z(uu) + pa[3] + (pb[3] - pa[3]) * f, rb(0.4, 0.9), RB, "turf", 0xb9c49a); }
         }
         if (aY - ay < 0.03 && bY - by < 0.03) continue;
@@ -349,13 +349,13 @@ export function buildPlaces(sc, ctx) {
         for (const t of RB() < 0.5 ? ["ABC", "ACD"] : ["ABD", "BCD"]) { const q = [...t]; if ((t.includes("D") && t.includes("A") && aY - ay < 0.03) || (t.includes("B") && t.includes("C") && bY - by < 0.03)) continue; P.tri(...q.map((c) => V3[c]), tone(), L, q.flatMap((c) => uv[c]), q.map((c) => ft[c])); }
       }
       /* the scree at its foot, and the turf over it, up to the wood */
-      const lipA = a.row[a.row.length - 1][2], lipB = b.row[b.row.length - 1][2], back = (c, d) => { const q = beside(c.uu, side, d); return [q.x, d > 13 ? q.land - 0.4 : Math.max(q.land - 0.4, Z(c.uu) + c.H * 0.96), q.y]; }, deep = Math.max(a.H - back(a, 17)[1] + Z(a.uu), b.H - back(b, 17)[1] + Z(b.uu)) > 1.2 ? 13 : 17;   // where the hill behind is lower, the top is carried back flat before it falls, or the cut is a fin
+      const lipA = a.row[a.row.length - 1][2], lipB = b.row[b.row.length - 1][2], ya = a.row[a.row.length - 1][3], yb = b.row[b.row.length - 1][3], back = (c, d) => { const q = beside(c.uu, side, d); return [q.x, d > 13 ? q.land - 0.4 : Math.max(q.land - 0.4, Z(c.uu) + c.H * 0.96), q.y]; }, deep = Math.max(a.H - back(a, 17)[1] + Z(a.uu), b.H - back(b, 17)[1] + Z(b.uu)) > 1.2 ? 13 : 17;   // where the hill behind is lower, the top is carried back flat before it falls, or the cut is a fin
       if (a.scree + b.scree > 0.2) P.quad(at(a, a.reach, -0.4), at(b, b.reach, -0.4), at(b, b.out + b.scree * 0.3 + 0.2, b.scree), at(a, a.out + a.scree * 0.3 + 0.2, a.scree), mixHex(mixHex(hex, 0x6b5d4c, 0.5), 0x000000, 0.42), LAYER.gravel, ua, 0, ub, 0.15);
       const step = b.uu - a.uu < 0.5 && Math.abs(a.H - b.H) > 0.7;   // where the top itself drops at a joint, that is a wall of rock too
-      P.quad(at(a, lipA, a.H), at(b, lipB, b.H), back(b, deep), back(a, deep), step ? mixHex(hex, 0x5f5a56, 0.4) : 0xb0b0b4, step ? L : LAYER.turf, a.uu / 8, 0, b.uu / 8, 1); if (deep < 17) P.quad(back(a, 13), back(b, 13), back(b, 19), back(a, 19), 0xbababf, LAYER.turf, a.uu / 8, 1, b.uu / 8, 2);
+      P.quad(at(a, lipA, ya), at(b, lipB, yb), back(b, deep), back(a, deep), step ? mixHex(hex, 0x5f5a56, 0.4) : 0xb0b0b4, step ? L : LAYER.turf, a.uu / 8, 0, b.uu / 8, 1); if (deep < 17) P.quad(back(a, 13), back(b, 13), back(b, 19), back(a, 19), 0xbababf, LAYER.turf, a.uu / 8, 1, b.uu / 8, 2);
       /* the fallen, and weeds along the lip */
-      for (let k = 0, n = Math.floor(rb(0, a.scree > 0 ? 2.9 : 1.2)); k < n; k++) { const f = RB(), uu = a.uu + (b.uu - a.uu) * f, d = rb(1.7, a.out), p = beside(uu, side, d); boulder(P, p.x, p.y, Math.max(p.land, Z(uu) - 0.5) + a.scree * 0.5 * (d - 1.6) / a.out, rb(0.2, 0.85) ** 1.2, mixHex(hex, 0x5f5a56, RB() * 0.5), RB, { flat: 0.95 }); }
-      if (a.H > 1.5 && RB() < 0.4) { const p = beside(a.uu, side, lipA + 0.3); tuft(P, p.x, p.y, Z(a.uu) + a.H - 0.05, rb(0.4, 0.8), RB, "turf", 0xb9c49a); }
+      for (let k = 0, n = Math.floor(rb(0, a.scree > 0 ? 1.9 : 1.05)); k < n; k++) { const f = RB(), uu = a.uu + (b.uu - a.uu) * f, d = rb(1.7, a.out), p = beside(uu, side, d); boulder(P, p.x, p.y, Math.max(p.land, Z(uu) - 0.5) + a.scree * 0.5 * (d - 1.6) / a.out, rb(0.2, 0.85) ** 1.2, mixHex(hex, 0x5f5a56, RB() * 0.5), RB, { flat: 0.95 }); }
+      if (a.H > 1.5 && RB() < 0.3) { const p = beside(a.uu, side, lipA + 0.3); tuft(P, p.x, p.y, Z(a.uu) + a.H - 0.05, rb(0.4, 0.8), RB, "turf", 0xb9c49a); }
     }
   };
 
@@ -383,7 +383,7 @@ export function buildPlaces(sc, ctx) {
     const d = rb(1.3, fo > 0.5 ? 9 : 5), q = beside(u, side, d); if (site.ramp(q.x, q.y) < 3 || inCut(u, side, d)) continue;
     tuft(of(u), q.x, q.y, q.land, rb(0.28, 0.62) * (fo > 0.5 ? 1.25 : 1), RB, "turf", mixHex(0xe8e8d8, 0xb9c49a, RB()));
   }
-  for (const side of [1, -1]) for (let u = RB() * 12; u < LAP; u += rb(11, 38)) {
+  for (const side of [1, -1]) for (let u = RB() * 12; u < LAP; u += rb(13, 42)) {
     if (share("forest", u) < 0.6 || site.bore(u).m > -8) continue; const d = 3.2 + RB() ** 2 * 26, q = beside(u, side, d); if (site.away(q.x, q.y) < 4 || inCut(u, side, d)) continue;
     const P = of(u), k = RB(); if (k < 0.72) { const r = rb(0.35, 1.5) * (d > 7 ? 1.3 : 0.8), n = 1 + Math.floor(RB() * 3); for (let i = 0; i < n; i++) boulder(P, q.x + (i ? rb(-2, 2) : 0), q.y + (i ? rb(-2, 2) : 0), q.land, r / (1 + i * 0.7), mixHex(0x94897f, 0x6f6b68, RB()), RB, { up: 0x4d5836 }); }
     else if (d > 6 && k < 0.86) { const f = frame(q.x, q.y, q.land, RB() * 6.28), l = rb(4, 9), r = rb(0.18, 0.34), n = 6; for (let i = 0; i < n; i++) { const A = (i / n) * 6.283, B = ((i + 1) / n) * 6.283, p = (x, t) => pointIn(f, x, r * 0.7 + Math.sin(t) * r, Math.cos(t) * r); P.quad(p(-l / 2, A), p(l / 2, A), p(l / 2, B), p(-l / 2, B), mixHex(0x5b4a3b, 0x51603a, i === 1 || i === 2 ? 0.6 : 0), LAYER.boards, 0, i * 0.1, l / 6, i * 0.1 + 0.1); } }
