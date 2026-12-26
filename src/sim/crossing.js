@@ -45,7 +45,7 @@ import { slidePose } from "./slidepose.js";
 import { stepLights, LOOP } from "./actuated.js";
 import { HONK_AGAIN } from "./horn.js";
 import { askOf, askedOf, offerOf, courtesyAccel, mergeAskOf, hornWanted } from "./courtesy.js";
-import { pushed, givers, giveWay } from "./makeway.js";
+import { pushed, givers, giveWay, lostNow } from "./makeway.js";
 import { rivalDue, asRival } from "./rivals.js";
 import { controlUnder, movementLight } from "./signal.js";
 import { laneStep, lateralOf, lateralRate, changing, LC_SPEED, laneEndRoom, changeRoom, CHANGE_FROM, DEFAULT_MERGE_TOLERANCE } from "./lanechange.js";
@@ -2476,6 +2476,15 @@ export function step(world) {
     }
     byKCache.delete(next);
     crashes = [...(crashes ?? []), ...hits.filter((c) => c.fresh).map((c) => ({ t: world.t + DT, a: c.a, b: c.b, at: c.at }))].slice(-50);
+  }
+  /* A DRIVER WHO OVERREACTED TO THE PLAYER'S HORN AND LOST THE CAR (makeway.js `loses`): off the road's grip as below, sliding on the way they were going (sim/wreck.js). */
+  if (world.hornYield) {
+    const gone = lostNow(next, world.t + DT);
+    if (gone.length) {
+      const at = { ...world, t: world.t + DT, actors: next }, log = [];
+      next = next.map((a) => { if (!gone.includes(a.id)) return a; const pose = poseOf(at, a), here = { x: pose.x, y: pose.y }; log.push({ t: world.t + DT, a: a.id, b: "road", at: here }); return { ...a, v: 0, a: 0, crash: { t: world.t + DT, with: "road", at: here, speed: a.v, spun: a.lc.L0 < 0 ? 1 : -1 } }; });
+      byKCache.delete(next); crashes = [...(crashes ?? []), ...log].slice(-50);
+    }
   }
   /* A DRIVER WHO ASKED MORE OF A BEND THAN THEY, THEIR CAR AND THE ROAD HAD (DECISIONS 10.96, Jay's model: push your skill, your car or the conditions, two of the three, never all three; people do anyway, and that is when they crash). Only where the map says its bends are the drivers' business (`world.bends`, map `traffic.bends`), and then only on the ROAD part of a path (an intersection's own arc has its rule, corner.js): the sideways acceleration the car asks, v^2 k, against `lateralCapability`. Over it, the car stops where it is, as every crash here does, logged against "road". No rate is aimed at: the population's own speeds and skills decide how many. */
   if (world.bends === "driver" && world.course.graph) {

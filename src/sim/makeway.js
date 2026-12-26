@@ -12,7 +12,8 @@
      THE MOVE: either side, whichever has more road, every tick, in SWERVE of an ordinary change's time, into any gap the car behind can still stop for (lanechange.js gapFor's floor): so that car has to brake, hard.
      NO GAP: they push in. A car level with them in that lane, or too close behind their tail, sees them coming and brakes at GIVE to let them in (`nose`, `giveWay`), once it has noticed; behind one just ahead they
      ease off to its speed and slot in after it. The cars behind those have to brake too, as well as they can.
-     THE OVERREACTION: a poor driver (`nervesOf`: nobody sound) sometimes swerves without looking, whoever is there, and runs wide. Whether that ends in a wreck is the sim's: nothing here makes contact. Never a truck, never
+     THE OVERREACTION: a poor driver (`nervesOf`: nobody sound) sometimes swerves without looking, whoever is there, in as little as JERK[0] s, and runs wide. Whether that ends in a wreck is the
+     sim's: they hit whoever is beside them, or the swerve asks more sideways of the car than this driver can hold (corner.js lateralCapability, the measure of every bend) and they spin (`loses`, crossing.js, wreck.js), or neither. Never a truck, never
      into the player's own car, and never on a road of two lanes, where a wreck leaves no way past [Jay, 16 December, of the reckless drivers' wrecks: "keep them out of 2-lane sections"].
    Every number is in MAKE_WAY, [invented, for Jay] unless marked. Pure; it draws from the driver's own seed and the honk's time, so a run replays exactly.
    ===================================================================== */
@@ -20,6 +21,7 @@ import { deficitOf } from "../core/driver.js";
 import { REACTION_FLOOR } from "../core/perception.js";
 import { rng } from "../core/rng.js";
 import { vehicleOf } from "./traffic.js";
+import { lateralCapability } from "./corner.js";
 
 export const MAKE_WAY = Object.freeze({
   HEAR: REACTION_FLOOR, HEAR_POOR: 0.3,
@@ -29,8 +31,9 @@ export const MAKE_WAY = Object.freeze({
   GIVE: 4, GIVE_UNDER: 8, NOTICE_MOST: 1,
   /* Having made way, they stay out of it this long (an ordinary change settles for 6 s). */
   SETTLE: 12,
-  /* THE OVERREACTION: none up to NERVES_FROM, rising evenly to PANIC of honks at NERVES_TO; WIDE m past the new lane's centre, WIDE_EDGE where there is no lane beyond it; LANES lanes at least. */
-  NERVES_FROM: 0.2, NERVES_TO: 0.6, PANIC: 0.6, WIDE: 1.6, WIDE_EDGE: 0.6, LANES: 3,
+  /* THE OVERREACTION: none up to NERVES_FROM, rising evenly to PANIC of honks at NERVES_TO; WIDE m past the new lane's centre, WIDE_EDGE where there is no lane beyond it; LANES lanes at least.
+     JERK: how long the swerve takes, s, drawn between; one who cannot hold it loses the car LOST_AT of the way across, straightening up. */
+  NERVES_FROM: 0.2, NERVES_TO: 0.6, PANIC: 0.4, JERK: Object.freeze([1.5, 2.8]), LOST_AT: 0.6, WIDE: 1.6, WIDE_EDGE: 0.6, LANES: 3,
 });
 
 /* When a honked driver has heard it. */
@@ -65,9 +68,13 @@ export const giveWay = (world, me, who, since, cfg = MAKE_WAY) => (world.t - sin
 /* HOW POOR A DRIVER, for this: the mean deficit on the four axes a fright is handled with, 0 to 1. */
 export const nervesOf = (ratings) => ["observation", "confidence", "steering", "braking"].reduce((s, a) => s + (deficitOf(ratings ?? {}, a).deficit ?? 0), 0) / 4;
 export const panicChance = (ratings, cfg = MAKE_WAY) => cfg.PANIC * Math.max(0, Math.min(1, (nervesOf(ratings) - cfg.NERVES_FROM) / (cfg.NERVES_TO - cfg.NERVES_FROM)));
-/* Whether this honk is one they overreact to: { dir }, the side they swerve to (-1 or 1), or null. One draw a honk, so asked again it is the same answer. */
+/* Whether this honk is one they overreact to: { dir, T }, the side they swerve to (-1 or 1) and how long they take over it (s), or null. One draw a honk, so asked again it is the same answer. */
 export function panicOf(world, me, cfg = MAKE_WAY) {
   if ((me.kind ?? "car") !== "car" || me.hot) return null;
   const r = rng((world.seed ?? 1) * 6151 + (me.n ?? 0) * 104729 + Math.round(me.hornAt * 20) * 31 + 11);
-  return r() < panicChance(me.ratings, cfg) ? { dir: r() < 0.5 ? -1 : 1 } : null;
+  return r() < panicChance(me.ratings, cfg) ? { dir: r() < 0.5 ? -1 : 1, T: cfg.JERK[0] + (cfg.JERK[1] - cfg.JERK[0]) * r() } : null;
 }
+/* Whether a swerve of `sep` m across in T s is more than they, their car and the road have to give: the blend's steepest sideways acceleration, 6 sep / T^2 (core/motion.js changeTime), against their own capability. */
+export const loses = (world, me, sep, T) => (6 * sep) / (T * T) > lateralCapability(me, world.grip ?? 1);
+/* The ones who lose it on the tick to time `t`, from the cars as they are after it: [id]. */
+export const lostNow = (cars, t) => cars.filter((a) => a.lc?.lostAt != null && !a.crash && t >= a.lc.lostAt).map((a) => a.id);

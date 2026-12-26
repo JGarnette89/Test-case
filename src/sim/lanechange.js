@@ -57,7 +57,7 @@ import { exitRouteInto, exitAlong, approachAlong } from "./graph.js";
 import { fits } from "./corner.js";
 import { lcChecks } from "./checks.js";
 import { shoulderSide } from "./skirt.js";
-import { MAKE_WAY, panicOf } from "./makeway.js";
+import { MAKE_WAY, panicOf, loses } from "./makeway.js";
 
 /* THE LANE BESIDE, by place across the approach (graph.js `legAt`):
    `d` = -1 toward the centre line, +1 toward the curb. A turn bay sits
@@ -1026,9 +1026,9 @@ function makeWay(world, out, layout, path, leg) {
   const room = (o) => Math.min(100, o.nb.ahead ? clearBetween(o.nb.da, out, o.nb.ahead) : 100);
   options.sort((a, b) => room(b) - room(a) || b.dir - a.dir);
   /* Without looking: the side they swerve to is the draw's, if there is a lane there, and whoever is in it; but the player's own car beside them they see. */
-  if (panic) { const o = options.find((x) => x.dir === panic.dir) ?? options[0]; if (!o.nb.behind?.player && !o.nb.ahead?.player) options = [{ ...o, panic: true, wide: pos + 2 * o.dir >= 0 && pos + 2 * o.dir < lanes ? MAKE_WAY.WIDE : MAKE_WAY.WIDE_EDGE }]; }
+  if (panic) { const o = options.find((x) => x.dir === panic.dir) ?? options[0]; if (!o.nb.behind?.player && !o.nb.ahead?.player) options = [{ ...o, panic: true, T: panic.T, lost: loses(world, out, o.sep ?? LANE, panic.T), wide: pos + 2 * o.dir >= 0 && pos + 2 * o.dir < lanes ? MAKE_WAY.WIDE : MAKE_WAY.WIDE_EDGE }]; }
   for (const o of options) {
-    const moved = attempt(world, out, path, { ...o, horn: true }, T0);
+    const moved = attempt(world, out, path, { ...o, horn: true }, o.T ?? T0);
     if (moved.lc && moved.lc !== out.lc) return { ...moved, lc: { ...moved.lc, horn: true }, nose: null, hornDone: out.hornAt, hornMoves: (out.hornMoves ?? 0) + 1 };
   }
   /* NO GAP: they push in (makeway.js `nose`), on the side they began to, else the one whose cars have the least to do: how far the pair of them must move apart, or the car just ahead is off. */
@@ -1341,9 +1341,9 @@ function attempt(world, out, path, best, T0) {
       /* t0 is the blend's clock, which stands still with the car (above);
          `at` is when the change began, and does not move. */
       from: out.route, fromLeg: best.exit ? null : path.from, fromTo: path.to, t0: t, at: t,
-      T: T0 * (1 + 0.5 * steer),
+      T: best.panic ? T0 : T0 * (1 + 0.5 * steer),
       L0, ov: best.panic ? best.wide : weaveRoom(LANE) * steer,
-      missed, blind: !!inBlind, exit: !!best.exit, merge: !!best.merge, ...(lunge ? { lunge: true } : {}), ...(best.panic ? { panic: true } : {}),
+      missed, blind: !!inBlind, exit: !!best.exit, merge: !!best.merge, ...(lunge ? { lunge: true } : {}), ...(best.panic ? { panic: true, ...(best.lost ? { lostAt: t + MAKE_WAY.LOST_AT * T0 } : {}) } : {}),
       /* A late shoulder check finds the car missed when it is made, if that is sooner than noticing it anyway. */
       noticeAfter: plan?.late?.length ? Math.min(REACTION_FLOOR + obs * REGISTER_SPAN, 0.3 + (plan.late[0][2] - plan.late[0][1]) + REACTION_FLOOR) : REACTION_FLOOR + obs * REGISTER_SPAN,
       /* Who they missed: until they notice, they do not brake for that car
