@@ -327,10 +327,10 @@ export function buildPlaces(sc, ctx) {
         const y1 = top - y < 0.05 ? y : top, foot = y, lean = b.lean * rb(0.2, 1.8), D0 = Math.min(9, d); d = Math.min(9, d + Math.max(0, (y1 - foot) * lean + (y1 - foot > 0.8 ? rb(-0.45, 0.45) : 0))); row.push([D0, foot, d, y1]); y = y1; }
       pile = RB() < (pile ? 0.72 : 0.36) ? 0.35 * pile + rb(0.25, 0.95) : 0.3 * pile; const scree = pile > 0.12 ? Math.min(H * 0.4, pile) : 0;   /* it lies in heaps some way long, not in cones */ st.push({ uu, s, H, row, out, scree, reach: Math.max(1.6, out - 0.3 - scree * 1.35) });
     };
-    let out = rb(3.1, 4), lift = 1, s = 0;
+    let out = rb(3.1, 4), lift = 1, s = 0, since = 0;
     for (let uu = u0; ;) {
-      put(uu, out, lift, s); if (uu >= end) break; const step = Math.min(rb(3.7, 9.2), end - uu); let next = Math.max(3, Math.min(4.7, out + rb(-0.7, 0.7)));
-      if (RB() < 0.42 && step > 3.6 && uu > u0 + 6 && uu < end - 14) { put(uu + step - 0.3, next, lift * rb(0.95, 1.05), s + step); const by = rb(0.7, 1.5) * (next > 3.9 ? -1 : 1); next = Math.max(3, Math.min(4.8, next + by)); lift = rb(0.66, 1.26); s += Math.abs(by); }   // a corner: one side of the joint has gone
+      put(uu, out, lift, s); if (uu >= end) break; const step = Math.min(rb(3.6, 8.4), end - uu); let next = Math.max(3, Math.min(4.7, out + rb(-0.7, 0.7)));
+      since++; if ((RB() < 0.4 || since > 2) && step > 3.3 && uu > u0 + 6 && uu < end - 14) { put(uu + step - 0.3, next, lift * rb(0.95, 1.05), s + step); const by = rb(0.7, 1.5) * (next > 3.9 ? -1 : 1); since = 0; next = Math.max(3, Math.min(4.8, next + by)); lift = rb(0.66, 1.26); s += Math.abs(by); }   // a corner: one side of the joint has gone
       else lift = 1 + (lift - 1) * 0.5 + (RB() < 0.1 ? -0.34 : rb(-0.17, 0.17));   // and now and then a gully
       out = next; s += step; uu += step; if (end - uu < 1.5) uu = end;
     }
