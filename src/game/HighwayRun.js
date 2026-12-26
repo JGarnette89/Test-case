@@ -582,7 +582,7 @@ const sayAt = (skin, size) => Object.assign((ctx, words, x, y, colour, align, ba
    the centre to the wheel's deflection, -1 full left to +1 full right (iso/controls.js), ending in a knob. Night Raster's square panel and colours with the raster look, the rounded one without. */
 function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, null for the smooth one
   const s = Math.max(-1, Math.min(1, steer || 0)), pad = 18, cx = r.x + r.w / 2, half = r.w / 2 - pad, cy = r.y + r.h / 2 + 6, fill = skin ? skin.H.amber : AMBER;
-  if (skin) skin.box(ctx, r.x, r.y, r.w, r.h, skin.H.panel, skin.H.border, true);
+  if (skin) skin.box(ctx, r.x, r.y, r.w, r.h, skin.H.panel, skin.H.border);
   else { ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke(); }
   if (skin) skin.text(ctx, "STEER", cx, r.y + 7, { px: 1.5, colour: skin.H.ink, align: "center" });
   else { ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.font = `600 10px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText("STEER", cx, r.y + 6); }

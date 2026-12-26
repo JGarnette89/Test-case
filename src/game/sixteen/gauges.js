@@ -1,60 +1,56 @@
 /* =====================================================================
-   THE WORKING GAUGES of the 16-bit look's dashboards (skin.js; Jay, 25 December 2026, of three ways to bring the car's inside to the player's view: "Working gauges"): the speed and the revs, moving as the car does, in the place of the
-   km/h readout (layout.js gaugesRect). One set for each region's dashboard, all original drawing [invented, for Jay]:
-     round     America: two cream dials in chrome on walnut, red needles, the figures in little black windows;
-     sport     Europe: two black dials, fine white ticks, the needles and figures lit red-orange, the last of the revs marked red;
-     digital   Asia: a ramp of lit bars for the revs, the speed in big figures under it, the gear beside.
-   The speed is the car's; the revs and the gear are the engine's that is heard (audio.js `engine`). A vehicle with no engine of its own there, the truck, has the speed alone.
-   Drawn in squares of U px, as the consoles' dials were.
+   THE WORKING GAUGES of the 16-bit look's dashboards (skin.js; Jay, 25 December 2026, of three ways to bring the car's inside to the player's view: "Working gauges"), in the place of the km/h readout (layout.js gaugesRect). The first
+   build had round dials for America and Europe and one ramp of bars for Asia; Jay, 26 December: "The Asia meters stand out as the best, split the meter in half and show RPM and speed together, like on a real dashboard", and "Redo
+   America and Europe in the same style as Asias meters". So every region has the same instrument in its own colours [invented, for Jay]: two halves, the revs at the left and the speed at the right, each a ramp of lit bars with its
+   figure under it, the gear beside the revs.
+     America   amber bars in two dark windows set in walnut;
+     Europe    fine white bars and red-orange figures on black;
+     Asia      blue-green bars and figures on smoked glass.
+   The speed is the car's; the revs and the gear are the engine's that is heard (audio.js `engine`). A vehicle with no engine of its own there, the truck, has the speed alone, across the whole width.
    ===================================================================== */
 import { mix } from "../nightraster/palette.js";
+import { pixelWidth } from "../nightraster/pixelfont.js";
 
-const U = 2;
-export const SWEEP = Object.freeze({ from: 135, over: 270 });   // degrees, clockwise from the right as the screen has them: from the lower left round over the top to the lower right
-export const RED_FROM = 0.9;        // share of the redline where the red begins: under full throttle the box shifts up there (sound.js upAt)
-/* The end of a speed dial, km/h, for a car whose top is `top`: past it by a tenth, on a round twenty. */
-export const dialEnd = (top) => Math.ceil((top * 1.1) / 20 - 1e-9) * 20;
-/* Where a needle stands, 0 to 1: the speed's, and the revs' (its dial ends a little past the redline). */
-export const speedAt = (kmh, top) => Math.max(0, Math.min(1, kmh / dialEnd(top)));
-export const REV_END = 1.08;
+export const RED_FROM = 0.9;        // share of the redline where the red bars begin: under full throttle the box shifts up there (sound.js upAt)
+export const REV_END = 1.08;        // the revs' ramp ends a little past the redline
+/* The end of a speed ramp, km/h, for a car whose top is `top`: past it by a tenth, on a round twenty. */
+export const speedEnd = (top) => Math.ceil((top * 1.1) / 20 - 1e-9) * 20;
+/* How far up its ramp each stands, 0 to 1. */
+export const speedAt = (kmh, top) => Math.max(0, Math.min(1, kmh / speedEnd(top)));
 export const revsAt = ({ rpm, redline }) => Math.max(0, Math.min(1, rpm / (redline * REV_END)));
-/* The point at `f` of the sweep, `r` from the middle. */
-export const onDial = (f, r) => { const a = ((SWEEP.from + SWEEP.over * f) * Math.PI) / 180; return { x: Math.cos(a) * r, y: Math.sin(a) * r }; };
 /* How many of `n` bars are lit at `f`: none only at nothing, all only at the end. */
 export const barsLit = (f, n) => (f <= 0 ? 0 : Math.min(n, Math.max(1, Math.floor(f * n + 0.5))));
+/* The figures: the speed to the km/h, the revs to the hundred, so the last ones do not flicker. */
+export const speedFigure = (kmh) => String(Math.max(0, Math.round(kmh)));
+export const revsFigure = (rpm) => String(Math.max(0, Math.round(rpm / 100) * 100));
 
-const snap = (x) => Math.round(x / U) * U;
 const at = (ctx, c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
-function disc(ctx, c, cx, cy, r) { ctx.fillStyle = c; for (let y = -r; y < r; y += U) { const m = y + U / 2, w = snap(Math.sqrt(Math.max(0, r * r - m * m))); if (w > 0) ctx.fillRect(cx - w, cy + y, 2 * w, U); } }
-function needle(ctx, c, cx, cy, f, r0, r1) { ctx.fillStyle = c; let px = null, py = null; for (let r = r0; r <= r1; r += U / 2) { const p = onDial(f, r), x = cx + snap(p.x) - U / 2, y = cy + snap(p.y) - U / 2; if (x !== px || y !== py) ctx.fillRect(x, y, U, U); px = x; py = y; } }
+/* A region's meters: `bar`, the lit bars' colour; `hot`, the red ones'; `figure`; `step` px from bar to bar and `wide` px a bar; `frame`, what the windows are set in (null: one glass, a line between the halves). */
+export const METERS = Object.freeze({
+  america: Object.freeze({ bar: "#ffb42e", hot: "#ff4420", figure: "#ffd98a", step: 6, wide: 4, frame: "#6a3a1c" }),
+  europe: Object.freeze({ bar: "#eef0f3", hot: "#ff2a1c", figure: "#ff7e50", step: 4, wide: 2, frame: null }),
+  asia: Object.freeze({ bar: "#4cf4d4", hot: "#ff4c74", figure: "#4cf4d4", step: 6, wide: 4, frame: null }),
+});
 
-/* `kind`'s gauges in a skin: (ctx, r, { kmh, top (km/h), engine (audio.js) or null }). */
-export function gaugesOf(kind, { H, ink, box, text }) {
-  const figures = (n) => String(Math.max(0, Math.round(n)));
-  if (kind === "digital") return (ctx, r, { kmh, top, engine }) => {
-    box(ctx, r.x, r.y, r.w, r.h, H.panel, H.border);
-    const x = r.x + 8, w = r.w - 16, n = Math.floor((w + 2) / 8), f = engine ? revsAt(engine) : speedAt(kmh, top), lit = barsLit(f, n), hot = engine ? RED_FROM / REV_END : 2, foot = r.y + Math.round(r.h * 0.5), low = 6, high = foot - r.y - 7;
-    for (let i = 0; i < n; i++) { const q = (i + 1) / n, h = snap(low + (high - low) * Math.min(1, q * 1.35) ** 1.4), c = q > hot ? "#ff4c74" : H.amber; at(ctx, i < lit ? c : mix(H.panel, c, 0.2), x + i * 8, foot - h, 6, h); }
-    const y = foot + 6, px = r.h >= 70 ? 3 : 2, say = figures(kmh), fw = 17 * px;
-    text(ctx, say, x + fw, y, { px, colour: H.amber, align: "right" });
-    text(ctx, "KM/H", x + fw + 7, y + 7 * px - 10, { px: 1.5, colour: H.ink });
-    if (engine) { const gx = r.x + r.w - 8 - 7 * px; at(ctx, mix(H.panel, H.amber, 0.2), gx, y - 1, 7 * px, 7 * px + 2); text(ctx, String(engine.gear), gx + px, y, { px, colour: H.ink }); }
-  };
-  const S = kind === "round"
-    ? { face: "#f2e6c8", low: "#d8c8a0", ring: ["#f4f2ea", "#8a8882"], tick: "#3a2a1c", hot: "#c02a1c", needle: "#c8281c", hub: "#3a2a1c", window: "#1b130e", figure: H.ink }
-    : { face: "#0b0c0e", low: "#17191d", ring: ["#a4aab2", "#4a4e55"], tick: "#e8eaee", hot: "#ff2a1c", needle: H.amber, hub: "#3a3d43", window: "#0b0c0e", figure: H.amber };
-  const dial = (ctx, cx, cy, r, f, steps, hot, say) => {
-    disc(ctx, ink, cx, cy, r + U); disc(ctx, S.ring[1], cx, cy, r); disc(ctx, S.ring[0], cx, cy - U / 2, r - U / 2); disc(ctx, S.low, cx, cy, r - 2 * U); disc(ctx, S.face, cx, cy + U, r - 2 * U - U);
-    for (let i = 0; i <= steps * 2; i++) { const q = i / (steps * 2), big = i % 2 === 0, c = q >= hot ? S.hot : S.tick; if (!big && q < hot && steps > 9) continue; needle(ctx, c, cx, cy, q, r - (big ? 5 : 3.5) * U, r - 3 * U); }
-    needle(ctx, S.needle, cx, cy, f, 0, r - 4 * U); { const a = ((SWEEP.from + SWEEP.over * f) * Math.PI) / 180, up = Math.abs(Math.sin(a)) > 0.7; needle(ctx, S.needle, cx + (up ? U : 0), cy + (up ? 0 : U), f, 0, (r - 4 * U) * 0.7); }   // two squares thick, one at the tip
-    disc(ctx, S.hub, cx, cy, 2 * U);
-    const w = 6 * say.length * 2 - 2 + 6, y = cy + Math.round(r * 0.3); at(ctx, S.window, cx - w / 2, y, w, 18); text(ctx, say, cx, y + 2, { px: 2, colour: S.figure, align: "center" });
+/* The meters of `region` in its skin: (ctx, r, { kmh, top (km/h), engine (audio.js) or null }). */
+export function gaugesOf(region, { H, ink, box, text }) {
+  const S = METERS[region];
+  /* one half in `x`, `w`: its name over the low end of the ramp, the ramp, the figure under it */
+  const half = (ctx, x, w, y, h, f, hot, name, say, px, gear) => {
+    const n = Math.floor((w + S.step - S.wide) / S.step), lit = barsLit(f, n), foot = y + Math.round(h * 0.5), high = foot - y, low = 6;
+    for (let i = 0; i < n; i++) { const q = (i + 1) / n, b = Math.round((low + (high - low) * Math.min(1, q * 1.12) ** 1.55) / 2) * 2, c = q > hot ? S.hot : S.bar; at(ctx, i < lit ? c : mix(H.panel, c, 0.2), x + i * S.step, foot - b, S.wide, b); }
+    text(ctx, name, x, y, { px: w < 62 ? 1 : 1.25, colour: H.ink });
+    const fy = foot + Math.round((y + h - foot - 7 * px) / 2) + 1; text(ctx, say, x, fy, { px, colour: S.figure });
+    if (gear != null && w >= 62) {   // the smallest phones held sideways have no room for it
+      const g = 2, gw = 7 * g, gx = x + w - gw; at(ctx, mix(H.panel, S.bar, 0.22), gx, foot + 4, gw, y + h - foot - 3); text(ctx, String(gear), gx + g, foot + 4 + Math.round((y + h - foot - 3 - 7 * g) / 2), { px: g, colour: H.ink }); }
   };
   return (ctx, r, { kmh, top, engine }) => {
-    box(ctx, r.x, r.y, r.w, r.h, kind === "round" ? "#5a3018" : H.panel, H.border);
-    const R = Math.floor(Math.min(r.h - 8, r.w / 2 - 8) / 2 / U) * U, cy = snap(r.y + r.h / 2), end = dialEnd(top);
-    const cx = engine ? [snap(r.x + r.w * 0.27), snap(r.x + r.w * 0.73)] : [snap(r.x + r.w / 2)];
-    dial(ctx, cx[0], cy, R, speedAt(kmh, top), end / (end > 260 ? 40 : 20), 2, figures(kmh));
-    if (engine) dial(ctx, cx[1], cy, R, revsAt(engine), Math.round((engine.redline * REV_END) / 1000), RED_FROM / REV_END, String(engine.gear));
+    box(ctx, r.x, r.y, r.w, r.h, S.frame ?? H.panel, H.border);
+    const edge = S.frame ? 6 : 3, inX = S.frame ? 5 : 6, x0 = r.x + edge, w0 = r.w - 2 * edge, y0 = r.y + edge, h0 = r.h - 2 * edge, mid = S.frame ? 5 : 2, ws = engine ? Math.floor((w0 - mid) / 2) : w0, x1 = x0 + w0 - ws, y = y0 + 4, h = h0 - 7;
+    if (S.frame) for (const x of engine ? [x0, x1] : [x0]) { at(ctx, ink, x - 1, y0 - 1, ws + 2, h0 + 2); at(ctx, H.panel, x, y0, ws, h0); }
+    else if (engine) at(ctx, mix(H.panel, H.border, 0.45), x0 + ws, y0 + 2, mid, h0 - 4);
+    const big = pixelWidth("888", 3) <= ws - 2 * inX && h >= 54 ? 3 : 2;
+    if (engine) half(ctx, x0 + inX, ws - 2 * inX, y, h, revsAt(engine), RED_FROM / REV_END, "RPM", revsFigure(engine.rpm), pixelWidth("8888", 2) + 16 <= ws - 2 * inX ? 2 : 1.25, engine.gear);
+    half(ctx, x1 + inX, ws - 2 * inX, y, h, speedAt(kmh, top), 2, "KM/H", speedFigure(kmh), big, null);
   };
 }
