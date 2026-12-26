@@ -41,6 +41,7 @@ import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires, onTires, comparingTires } fro
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
 import { pointsText, multText } from "./chain.js";
+import { STATS_KEY } from "./stats.js";
 import { ghostKeyOf, GHOST_ON_KEY, unpackGhost } from "./runghost.js";
 import { driveLabel, driveFeel, COMPARE, comparing } from "./drivetrain.js";
 import { roadOf, roadFromCode, roadFromSearch, roadOfRun, condOfRoad, dailyRoad, isDaily, keepRoadGhost, roadGhostKeyOf, roadWords, ROAD_GHOSTS_KEY } from "./seedrace.js";
@@ -616,7 +617,7 @@ const CarShape = () => (
 /* THE CAR CHOICE IS A GARAGE (Jay, 22 December: "I want the player to choose a region, and then see all the cars from that region"; cars bought with credits, garage.js). With no `region`
    it asks for one (America, Europe, Asia, each with how many of its cars are owned, and the truck below); with one it shows all that region's cars, cheapest first: an owned car as it is
    fitted, its numbers, bars and best, which opens it in the garage (Showcase); a locked one as a black silhouette with its price and a Buy button, on only when the purse can pay. */
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, region = null, onRegion = () => {}, owned = null, all = false, onBuyCar = null, onShop = null, open = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, dash = false, onDash = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, region = null, onRegion = () => {}, owned = null, all = false, onBuyCar = null, onShop = null, open = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, dash = false, onDash = null, stats = false, onStats = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
   const has = (id) => (isRig(id) ? (open ? open(id) : true) : owns(owned ?? FREE_IDS, id, all));
   const cardOf = (id) => {
     const ups = upsOf(upgrades, id), tuned = !isStock(ups), c = tuned ? tunedCar(id, ups) : CARS[id], b = bests[id] ?? 0, bars = tuned ? tunedBars(c) : barsOf(c);
@@ -663,6 +664,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, regi
       {shop}
       {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
       {onLowCam && lowCam && onRaster && onDash && (() => { const lk = lookOf(raster, dash); return <button style={lk !== "smooth" ? S.btn : S.btnGhost} onClick={() => { const n = nextLook(lk); onRaster(n.raster); onDash(n.dash); }}>Look: {LOOK_LABEL[lk]}</button>; })()}
+      {onLowCam && lowCam && onStats && <button style={stats ? S.btn : S.btnGhost} onClick={() => onStats(!stats)} aria-pressed={stats}>Show stats: {stats ? "on" : "off"}</button>}
       {onCond && <ConditionsPicker lock={cond} onLock={onCond} open={condOpen} onOpen={onCondOpen} />}
       {onRoad && <RoadPicker road={road} onRoad={onRoad} />}
       {/* SLICE 34: the truck's own row, "Truck: 53-ft rig", on the same bars' scales (cars.js barsOf, BAR_FLOOR) and with its own best (scoreKeyOf("rig")). It is not bought: a Hard Learn to drive set opens it. */}
@@ -928,6 +930,10 @@ export default function Game() {
     CAR_IDS.forEach((id) => readJSON(ghostKeyOf(id), null).then((v) => { const g = unpackGhost(v, id); if (!off && g) ghostsRef.current[id] = g; }).catch(() => {}));
     return () => { off = true; };
   }, []);
+  /* THE STATS (stats.js; Jay, 24 December): off until turned on, here or on the pause screen, and remembered. */
+  const [stats, setStats] = useState(false), [statsNote, setStatsNote] = useState(null), statsRef = useRef(false);
+  useEffect(() => { let off = false; readJSON(STATS_KEY, false).then((v) => { if (!off && v === true) { statsRef.current = true; setStats(true); } }).catch(() => {}); return () => { off = true; }; }, []);
+  const pickStats = (v) => { statsRef.current = v; setStats(v); writeJSON(STATS_KEY, v).catch(() => {}); };
   const pickGhostOn = (v) => { ghostOnRef.current = v; writeJSON(GHOST_ON_KEY, v).catch(() => {}); };
   /* SEED RACES (seedrace.js; Jay, 20 December): `road` is the road pinned for the next runs (from a link, a typed code, the daily road or SAME ROAD), null for a new road every run. Each car keeps
      its best ghost on each road it has raced (roadGhostsRef, by roadGhostKeyOf), read on mount; `lastRoad` is the road the run just built was on, for SAME ROAD and SHARE ROAD. */
@@ -1121,7 +1127,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
-      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, onEnd: (v, run) => {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, statsOn: statsRef.current, onStatsOn: pickStats, onEnd: (v, run) => {
         /* THE RUN'S CREDITS (upgrades.js): every run's score earns them, a test drive's too. */
         const earned = creditsFor(v.score);
         bank(v.score);
@@ -1156,7 +1162,7 @@ export default function Game() {
         /* AGAIN from the watch after a crash (watch.js): the best is kept as above, and a fresh run starts at once, with no end card. */
         if (opened.length) v = { ...v, again: false };   // a run that opened a tier shows its card first
         if (v.again) { playEndless(car); return; }
-        setEndRes({ ...v, newBest: nb !== best && best > 0, opened }); setPhase("endresult");
+        setStatsNote(null); setEndRes({ ...v, newBest: nb !== best && best > 0, opened }); setPhase("endresult");
       } });
     }
     if (frozen.current.def?.highway) {
@@ -1234,7 +1240,7 @@ export default function Game() {
       {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} onBack={() => { setRegion(CARS[car]?.region ?? null); setPhase("carchoice"); }} gl={glOk === true} carLook={carModels} />}
       {phase === "shop" && <PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} onBuy={buyOn} onBack={() => setPhase(shopBack)} />}
 
-      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} dash={dash} onDash={glOk === true ? pickDash : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} road={road} onRoad={setRoad} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
+      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} dash={dash} onDash={glOk === true ? pickDash : null} stats={stats} onStats={glOk === true ? pickStats : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} road={road} onRoad={setRoad} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>
@@ -1267,6 +1273,12 @@ export default function Game() {
           </div>
           {compare && <DriveCompare onDrive={(id, r) => playEndless(id, r)} />}
           {compareTires && !isRig(car) && <TireCompare car={car} onDrive={(t, r) => playEndless(car, r, t)} />}
+          {/* THE RUN'S STATS (stats.js), where they are on: to read out or copy */}
+          {endRes.stats && (<div style={{ ...S.dim, textAlign: "left", display: "flex", flexDirection: "column", gap: 2 }}>
+            {endRes.stats.map((l, i) => <div key={i} style={i < 3 ? { fontWeight: 700 } : undefined}>{l}</div>)}
+            <button style={S.btnGhost} onClick={() => { const t = endRes.stats.join("\n"); copyText(t).then((how) => setStatsNote(how === "selected" ? "Copy the lines above." : "Stats copied.")).catch(() => setStatsNote("Copy the lines above.")); }}>Copy stats</button>
+            {statsNote && <div style={S.hint}>{statsNote}</div>}
+          </div>)}
           {/* SEED RACES (seedrace.js): race this road again with its ghost, send it to a friend, or go back to a new road every run. */}
           {!endRes.test && endRes.road && (<>
             <div style={S.dim}>Road {endRes.road.code}{isDaily(endRes.road) ? " (today's daily road)" : ""} · {roadWords(endRes.road)}{endRes.roadBest != null ? ` · your best here ${pointsText(endRes.roadBest)}` : ""}</div>
