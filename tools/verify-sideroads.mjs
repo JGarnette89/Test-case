@@ -23,6 +23,8 @@
      17. STEERING ON SNOW: the same thumb moves across a clear road, worn tracks and loose snow: the tracks hold like a road, and loose snow slides and tugs.
          And the drivetrains on it (joined 23 December): front-wheel drive still runs wide, the big V8's tail still steps out, all-wheel drive stays planted, and each can still be steered across with the throttle on.
      18. DEEP SNOW: the tracks hardly help there, the car slides farther still, it says so on the signs and pays more, and the traffic gets through.
+     20. WIDE PAST THE EXITS (Jay, 26 December: "we should try to keep the main highway wide when possible"): at least four lanes go on past every exit and none of them closes; a road code keeps its exits; an old ghost is not drawn on a
+         side road that has moved.
    Usage: node tools/verify-sideroads.mjs [sections, e.g. 2 3]
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
@@ -31,6 +33,7 @@ import { readFileSync } from "node:fs";
 import { layoutOf, CLASSIC, sectionsLoop, sideSigns, offLoop, uOf, LAP } from "../src/game/sections.js";
 import { cardOf, cardRect, payOf, roadLooks, exitsAhead, buryLines, saysOf, EXTRAS } from "../src/game/sideroads.js";
 import { newEndless, enTick, endlessMap, sideCard, bareOf, trackUnder } from "../src/game/endless.js";
+import { packTape, unpackGhost } from "../src/game/runghost.js";
 import { raceOff, newRaceState } from "../src/game/race.js";
 import { loadMap } from "../src/map/load.js";
 import { groundFor } from "../src/map/load.js";
@@ -639,6 +642,35 @@ if (on(19)) {
   check([...calm, ...fast].every((r) => r.n > 60 && r.lanes === 4 && !r.crash.length), `traffic drives in all four lanes and nobody crashes${[...calm, ...fast].flatMap((r) => r.crash).slice(0, 2).join("; ")}`);
   check(mean(calm) > 85 && mean(fast) > mean(calm) + 10, "it is a fast road, and faster still with fast drivers");
   check(fast.some((r) => r.back != null) && [...calm, ...fast].every((r) => r.back == null || r.back === 1), "and the highway's traffic is its own again after it");
+}
+
+if (on(20)) {
+  console.log("20. WIDE PAST THE EXITS");
+  /* restated from the lap's own roads, as built and loaded: how many lanes go on past every point where roads leave, all the way to where the first comes back */
+  const past = [], before = [], closed = [];
+  for (const s of SEEDS.slice(0, 12)) {
+    const lay = layoutOf(s, { sides: true }), roads = sectionsLoop(lay).roads.filter((r) => /^lanes-\d\d?-/.test(r.id)), W = (u) => ((u % LAP) + LAP) % LAP;
+    const at = roads.map((r) => ({ u: W(uOf(r.points[0].x, r.points[0].y)), lanes: r.lanes })).sort((a, b) => a.u - b.u), L = (u) => (at.filter((q) => q.u <= W(u) + 1).pop() ?? at[at.length - 1]).lanes;
+    for (const r of roads) if (r.accel) closed.push(`${s}: ${r.id}`);
+    lay.sides.forEach((q, i) => {
+      if (!q.exits) return;
+      const last = q.exits === 2 ? lay.sides[i + 1] : q, takes = LANES[q.kind] + (q.exits === 2 ? LANES[last.kind] : 0), n = [];
+      for (let d = 10; d < W(last.join - last.fork) - 5; d += 25) n.push(L(last.fork + d));
+      before.push(L(q.fork - 5)); past.push({ least: Math.min(...n), most: Math.max(...n), takes });
+    });
+  }
+  console.log(`     case arose: ${past.length} points, exits taking ${[...new Set(past.map((p) => p.takes))].sort().join(", ")} lanes; past them ${[4, 5, 6, 7].map((k) => `${k} lanes at ${past.filter((p) => p.least === k).length}`).join(", ")}`);
+  check(new Set(past.map((p) => p.takes)).size === 4 && past.every((p) => p.least >= 4), `whoever stays on the highway has at least four lanes, all the way past every exit (least ${Math.min(...past.map((p) => p.least))}; it was two at a third of them)`);
+  check(past.every((p) => p.least === p.most) && closed.length === 0, `and no lane closes on them there (${closed.length} closing)`);
+  check(before.every((n) => n === 9) && past.every((p) => p.least === 9 - p.takes), "the highway is nine lanes up to every exit, and only the exit's own leave it");
+  /* a road code keeps its road: these are the exits and names seeds 1, 7 and 22 had before the highway was widened, read from commit eb7f25a */
+  const WAS = { 1: "2726-4580 Drizzle Peak Scramble,2886-4280 Stormy Truck Drive,5309-6662 Flooded Express Drive,9236-11063 Whiteout Ridge Stroll,9396-10763 Buried Freeway Cruise,11701-13509 Downpour Summit Chaos,11861-13209 Hilly Freeway Mayhem,14190-15546 Plowed Strip Cruise,342-1697 Rolling Freeway Chaos",
+    7: "2695-4501 Plowed Peak Chaos,2855-4201 Hilly Freight Cruise,5297-6650 Stormy Strip Gamble,9217-11017 Towering Ridge Drive,9377-10717 Rolling Freeway Chaos,11673-13038 Racer Express Stroll,14203-15547 Flooded Strip Mayhem,340-1681 Rival Speedway Cruise",
+    22: "2723-4543 Snowdrift Peak Drive,2883-4243 Hilly Cargo Chaos,5299-6642 Rolling Strip Stroll,9242-11042 Sheer Ridge Cruise,9402-10742 Cleared Truck Drive,11685-13488 Stormy Summit Gamble,11845-13188 Hilly Freight Mayhem,14183-15536 Wet Express Scramble,382-1716 Snowed In Ridge Chaos" };
+  check(Object.entries(WAS).every(([s, w]) => layoutOf(+s, { sides: true }).sides.map((q) => `${q.fork}-${q.join} ${q.name}`).join() === w), "a road code still has the exits it had, by place and by name");
+  /* a ghost from before has its side roads where they were, so it is drawn on the highway only */
+  const src = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8"), tape = { x: [0, 1], y: [0, 1], z: [0, 0], h: [0, 0], m: [0, 1] };
+  check(unpackGhost(packTape(tape, "a", 1, 5, true, true), "a").wide === true && unpackGhost(packTape(tape, "a", 1, 5, true), "a").wide === false && /\|\| !best\.wide\) && offLoop/.test(src), "a ghost says whether its road was a wide one, and one from before is not drawn beside a side road that has moved out");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

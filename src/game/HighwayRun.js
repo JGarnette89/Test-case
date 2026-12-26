@@ -68,7 +68,7 @@ const EDGE_PX = 10;   // the fog of war outside the view: dark, cool, grey, with
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const AMBER = "#F2B84B";
 /* The rival race's line and the ghost's readout, px from the top, are layout.js hudRows' `race` and `gap` (upright 180 and 150 as before, sideways up in the sky). */
-const GHOST_OFF = 40;   // m off the loop a ghost from another road may be and still be drawn: farther, it is on a side road this lap does not have (sideroads.js), so it is not drawn till it is back; its line goes on
+const GHOST_OFF = 40;   // m off the loop a ghost from another road may be and still be drawn: farther, it is on a side road this lap does not have (sideroads.js), or has a little farther out (runghost.js `wide`), so it is not drawn till it is back; its line goes on
 const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
 /* THE FOLLOW MARK on the throttle (slice 21; MapRoad.jsx's own line): the sim's followTarget for the car ahead in the player's lane, none where there is a stop to make or nobody ahead. */
@@ -134,7 +134,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const taping = racesGhost(hs0), tape = taping ? newTape() : null, best = taping ? ghost : null, bestLay = best?.winds && best.road != null ? (best.road === hs0.lay?.seed ? hs0.lay : layoutNamed(best.road)) : CLASSIC;   // no ghost for the truck or a test drive (runghost.js)
   let ghostShown = !!ghostOn;
   if (tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
-  const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0, hs0.lay?.seed ?? null, !!hs0.lay?.winds?.length) : null);
+  const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0, hs0.lay?.seed ?? null, !!hs0.lay?.winds?.length, !!hs0.lay?.sides) : null);
   const flipGhost = () => { ghostShown = !ghostShown; onGhostOn?.(ghostShown); };
   let looksOn = !!looks;   // the look buttons shown (glance.js THE TOGGLE): hidden unless the player turned them on; kept by Game.jsx through onLooks
   let paused = false, pauseLeave = null, askedFull = false;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
@@ -234,7 +234,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (hs.me.body) all = withRigDrawn(all, hs.me, owed, hs.world.course);   // slice 34: the rig's tractor and trailer (rigdraw.js)
     const shown0 = carriedPlayer(me, owed), p = driverPose(shown0, world.course);   // the camera follows the way the car travels, so a tail that steps out (drivetrain.js) is seen to
     /* THE GHOST (runghost.js): where the best run was at this moment of its own run, as a see-through copy of the car, fading as it overlaps the player's own; gone once the run has ended. Never in the world. */
-    const gRaw = best && ghostShown && !hs.end ? ghostAt(best, t - hs.t0) : null, gAt0 = gRaw && hs.sections && (best.road ?? null) !== (hs.lay?.seed ?? null) && offLoop(gRaw.x, gRaw.y, bestLay) > GHOST_OFF ? null : gRaw, mineA = gAt0 ? all.find((a) => a.player) : null;
+    const gRaw = best && ghostShown && !hs.end ? ghostAt(best, t - hs.t0) : null, gAt0 = gRaw && hs.sections && ((best.road ?? null) !== (hs.lay?.seed ?? null) || !best.wide) && offLoop(gRaw.x, gRaw.y, bestLay) > GHOST_OFF ? null : gRaw, mineA = gAt0 ? all.find((a) => a.player) : null;
     /* THE GHOST IS SET ON THIS ROAD'S OWN HEIGHT where it is: its path is where it drove, but a ghost from another road (sections.js layoutOf: a different road every run), or from this one before its
        hills changed (the climbs, 23 December), would float or sink where the height differs; and through a forest one road winds where the other does not (places.js), so it keeps its lane there (poseOn). On a side road
        of this same road it keeps the height it drove at */
