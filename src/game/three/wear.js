@@ -44,6 +44,16 @@ function cells(N, n, m, seed, warp = null, amp = 0) {
   }
   return { d1, gap, id };
 }
+/* rock's blocks, n across and m up: how far it is to the next block's edge, and how high each face stands, which is flat and tilts its own way */
+function blocks(N, n, m, seed, warp, amp) {
+  const r = rnd(seed), P = Array.from({ length: n * m }, () => [r(), r(), r(), r() - 0.5, r() - 0.5]), gap = new Float32Array(N * N), high = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const o = y * N + x, w = (warp[o] - 0.5) * amp, u = (x / N) * n + w, v = (y / N) * m + w * 0.6, i = Math.floor(u), j = Math.floor(v); let a = 9, b = 9, k = null, X = 0, Y = 0;
+    for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const c = P[((((j + q) % m) + m) % m) * n + (((i + p) % n) + n) % n], dx = i + p + 0.1 + 0.8 * c[0] - u, dy = j + q + 0.1 + 0.8 * c[1] - v, d = Math.max(Math.abs(dx), Math.abs(dy)) * 0.8 + 0.2 * (Math.abs(dx) + Math.abs(dy)); if (d < a) { b = a; a = d; k = c; X = dx; Y = dy; } else if (d < b) b = d; }
+    gap[o] = b - a; high[o] = clamp(0.2 + 0.6 * k[2] + X * k[3] * 0.9 + Y * k[4] * 0.9);
+  }
+  return { gap, high };
+}
 /* a wandering line stamped into `out`, soft at its sides, meeting itself at the edges */
 function line(out, N, x, y, dx, dy, len, wide, k, r, wander) {
   let a = Math.atan2(dy, dx); const a0 = a, R = Math.ceil(wide + 1.5);
@@ -72,8 +82,8 @@ export function sheetNumbers(N = SHEET) {
     for (let i = 0; i < 4; i++) line(open, N, (i + r()) * (N / 4), 0, 0.1 * (r() - 0.5), 1, N, 0.55, 1, r, 0.55);   // across
     for (let i = 0; i < 3; i++) line(open, N, r() * N, (i + r()) * (N / 3), 1, 0.05 * (r() - 0.5), N * (0.4 + 0.5 * r()), 0.6, 1, r, 0.4);   // along
     for (let i = 0; i < 26; i++) line(open, N, r() * N, r() * N, r() - 0.5, r() - 0.5, 20 + r() * 70, 0.3, 0.8, r, 0.7);
-    for (let i = 0; i < 3; i++) { const x = (i + 0.2 + 0.6 * r()) * (N / 3); line(tar, N, x, 0, 0.12 * (r() - 0.5), 1, N, 2.3, 1, r, 0.42); if (r() < 0.7) line(tar, N, x, r() * N, 1, 0.5 * (r() - 0.5), 40 + r() * 120, 2, 1, r, 0.4); }
-    for (let i = 0; i < 2; i++) line(tar, N, r() * N, (i + 0.25 + 0.5 * r()) * (N / 2), 1, 0, N * (0.6 + 0.4 * r()), 2.4, 1, r, 0.34);
+    for (let i = 0; i < 3; i++) { const x = (i + 0.2 + 0.6 * r()) * (N / 3); line(tar, N, x, 0, 0.12 * (r() - 0.5), 1, N, 1.5, 1, r, 0.24); if (r() < 0.7) line(tar, N, x, r() * N, 1, 0.5 * (r() - 0.5), 40 + r() * 120, 1.3, 1, r, 0.22); }
+    for (let i = 0; i < 2; i++) line(tar, N, r() * N, (i + 0.25 + 0.5 * r()) * (N / 2), 1, 0, N * (0.6 + 0.4 * r()), 1.6, 1, r, 0.16);
     for (let i = 0; i < n2; i++) al[i] = 1 - ease(0.02, 0.11, net.gap[i]);
     put(data, N, CRACK, [open, tar, al, mid]);
   }
@@ -85,11 +95,11 @@ export function sheetNumbers(N = SHEET) {
     for (let i = 0; i < n2; i++) { run[i] = clamp((run[i] - 0.5) * 2.6 + 0.42); chip[i] = ease(0.73, 0.79, ch[i]); }
     put(data, N, SCUFF, [rub, scr, run, chip]);
   }
-  {   /* ROCK, x along a face, y up it. r: tone, in beds; g: how far it stands out; b: its cracks and joints; a: moss and lichen */
-    const warp = field(N, [[4, 4, 1], [9, 9, 0.6], [22, 22, 0.3]], 91), bed = field(N, [[3, 26, 1], [5, 60, 0.7], [11, 120, 0.4]], 93), big = cells(N, 7, 6, 95, warp, 1.8), small = cells(N, 26, 20, 97, warp, 2.6), fine = field(N, [[60, 60, 1], [130, 130, 0.8]], 99), m = field(N, [[8, 6, 1], [19, 17, 0.7], [50, 50, 0.6]], 101), tone = zero(), high = zero(), crk = zero(), moss = zero();
+  {   /* ROCK, x along a face, y up it. r: tone, in beds; g: how far it stands out: blocks with flat, tilted faces, as rock breaks; b: its joints, open here and closed there; a: moss and lichen */
+    const warp = field(N, [[3, 3, 1], [8, 8, 0.5]], 91), bed = field(N, [[2, 34, 1], [4, 78, 0.7], [9, 150, 0.4]], 93), fine = field(N, [[52, 60, 1], [120, 130, 0.8]], 99), m = field(N, [[8, 6, 1], [19, 17, 0.7], [50, 50, 0.6]], 101), show = field(N, [[6, 6, 1], [15, 15, 0.6]], 103), tone = zero(), high = zero(), crk = zero(), moss = zero(), big = blocks(N, 5, 9, 95, warp, 0.9), small = blocks(N, 15, 30, 97, warp, 1.4);
     for (let i = 0; i < n2; i++) {
-      const c = Math.max(1 - ease(0.015, 0.07, big.gap[i]), 0.55 * (1 - ease(0.02, 0.12, small.gap[i])));
-      crk[i] = c; high[i] = clamp(0.2 + 0.36 * big.id[i] + 0.2 * small.id[i] + 0.22 * fine[i] + 0.16 * bed[i] - 0.35 * c); tone[i] = clamp(0.5 + (bed[i] - 0.5) * 0.9 + (small.id[i] - 0.5) * 0.24 + (fine[i] - 0.5) * 0.55 + (big.id[i] - 0.5) * 0.2); moss[i] = ease(0.56, 0.7, m[i]);
+      const c = Math.max((1 - ease(0.01, 0.05, big.gap[i])) * ease(0.35, 0.55, show[i]), 0.5 * (1 - ease(0.01, 0.06, small.gap[i])) * ease(0.5, 0.66, show[i]));
+      crk[i] = c; high[i] = clamp(0.12 + 0.46 * big.high[i] + 0.2 * small.high[i] + 0.12 * fine[i] + 0.12 * bed[i] - 0.12 * c); tone[i] = clamp(0.5 + (bed[i] - 0.5) * 1.1 + (small.high[i] - 0.5) * 0.22 + (fine[i] - 0.5) * 0.6 + (big.high[i] - 0.5) * 0.3); moss[i] = ease(0.56, 0.7, m[i]);
     }
     put(data, N, ROCK, [tone, high, crk, moss]);
   }
@@ -115,8 +125,10 @@ vec4 hash4(vec2 p) { vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 
 /* a surface turned by a height that is not in its shape: h in m, seen from \`at\` (view space) */
 vec3 bumped(vec3 n, vec3 at, float h) {
   vec3 sx = dFdx(at), sy = dFdy(at), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
-  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * n - g);
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); vec3 v = abs(det) * n - g; float q = dot(v, v); return q > 1e-24 && q < 1e12 ? v * inversesqrt(q) : n;
 }
+/* which way a face looks, in the world, from the picture alone */
+vec3 faceOf(vec3 at) { vec3 c = cross(dFdx(at), dFdy(at)); return abs((c / max(length(c), 1e-12)) * mat3(viewMatrix)); }
 /* 1 inside a shape whose signed distance is d (m), soft over a pixel w */
 float inside(float d, float w) { return clamp(0.5 - d / max(w, 1e-4), 0.0, 1.0); }
 /* a line of half width t round d = 0, thinner than a pixel fading out instead of breaking into dots */
@@ -150,7 +162,7 @@ void wearRoad(float depth) {
   float slow = wearOf(p / vec2(61.0, 23.0), 0.0).b, slower = wearOf(vec2(p.x / 211.0 + 0.2, p.y / 97.0), 0.0).b, mid = wearOf(p / 9.3, 1.0).a, near = 1.0 - smoothstep(18.0, 60.0, depth);
   /* THE LOTS: the pavement was laid, and laid again, in lengths; each has its own age, so its own grey and its own cracks */
   float lot = s / 150.0 + 0.35 * hash1(vec2(floor(lane * 0.5), 3.0)), lotAt = floor(lot), L = hash1(vec2(lotAt, floor(lane * 0.5) + 11.0)), age = clamp(L * 0.75 + (slower - 0.5) * 1.3 + 0.12, 0.0, 1.0);
-  rTone = mix(0.80, 1.16, age) * (0.80 + 0.40 * slow) * (0.93 + 0.14 * mid); rRough = 0.0; rTint = mix(vec3(0.985, 1.0, 1.02), vec3(1.035, 1.0, 0.95), age);
+  rTone = mix(0.86, 1.30, age) * (0.80 + 0.40 * slow) * (0.93 + 0.14 * mid); rRough = 0.0; rTint = mix(vec3(0.985, 1.0, 1.02), vec3(1.035, 1.0, 0.95), age);
   rTone *= 1.0 + near * ((g.r - 0.47) * 0.62 + (g2.r - 0.47) * 0.3);
   rHigh = near * (g.g * 0.0045 + mid * 0.004);
   float fresh = 1.0;
@@ -164,10 +176,10 @@ void wearRoad(float depth) {
   float ds = (lot - floor(lot + 0.5)) * 150.0 + (mid - 0.5) * 0.10, dj = o - 3.6 * floor(o / 3.6 + 0.5) + (mid - 0.5) * 0.12, tar = seam(ds, 0.05, w);
   if (own) tar = max(tar, seam(dj, 0.03, w) * smoothstep(0.42, 0.62, slow) * on);
   /* CRACKS: two sizes of the same picture that never come round together, shown where the pavement is old; the sealed ones where someone has been to seal them */
-  vec4 c1 = wearOf(p / vec2(13.0, 11.7), 1.0), c2 = wearOf(vec2(p.x / 21.7 + 0.31, -p.y / 18.9 + 0.17), 1.0);
-  float m1 = smoothstep(0.44, 0.60, slow + (age - 0.5) * 0.34), m2 = smoothstep(0.50, 0.66, slower * 0.6 + mid * 0.4 + (age - 0.5) * 0.3);
+  vec4 c1 = wearOf(p / vec2(13.0, 11.7), 1.0), c2 = wearOf(vec2(p.x / 17.7 + 0.31, -p.y / 15.9 + 0.17), 1.0);
+  float m1 = smoothstep(0.50, 0.62, slow + (age - 0.5) * 0.34), m2 = smoothstep(0.54, 0.66, slower * 0.6 + mid * 0.4 + (age - 0.5) * 0.3);
   float net = wearOf(p / vec2(5.1, 4.3), 1.0).b * smoothstep(0.60, 0.72, slow * 0.7 + mid * 0.3) * smoothstep(0.45, 0.8, age);
-  tar = max(tar, max(c1.g * m1, c2.g * m2)); float open = max(max(c1.r * m2, c2.r * m1) * 0.9, net * 0.7);
+  tar = max(tar, smoothstep(0.38, 0.62, max(c1.g * m1, c2.g * m2))); float open = max(max(c1.r * m2, c2.r * m1) * 0.9, net * 0.7);
   /* PATCHES: small ones, long ones a lane wide, and a trench cut right across for a pipe */
   if (own && off < 0.2) {
     float wob = (mid - 0.5) * 0.10 + (g.g - 0.4) * 0.03;
@@ -185,7 +197,7 @@ void wearRoad(float depth) {
     /* a line that was ground off when the lanes were moved */
     float gl = seam(dj - (L < 0.5 ? 0.42 : -0.38), 0.07, w) * step(0.62, hash1(vec2(lotAt, 29.0))) * step(fract(s / 9.0 + 0.3), 0.5); rTone *= 1.0 + 0.13 * gl * (0.5 + mid);
   }
-  rTone = mix(rTone, 0.44, tar * 0.86); rRough -= tar * 0.42; rHigh += near * tar * 0.004;
+  rTone = mix(rTone, 0.50, tar * 0.82); rRough -= tar * 0.42; rHigh += near * tar * 0.004;
   rTone *= 1.0 - open * 0.55; rHigh -= near * open * 0.012;
   if (own) {
     /* THE CITY'S DECK: concrete slabs end to end, a steel joint between each and the next, in a strip of paler concrete that has been broken out and poured again */
@@ -239,7 +251,7 @@ export const LAND_GLSL = /* glsl */ `
 vec3 landWear(vec2 p, vec3 c, float depth) {
   float a = wearOf(p / 83.0, 0.0).b, b = wearOf(p.yx / 27.0 + 0.4, 0.0).b, d = wearOf(p / 11.0, 1.0).a, f = wearOf(p / 2.3, 0.0).r, near = 1.0 - smoothstep(25.0, 90.0, depth);
   float lum = dot(c, vec3(0.3, 0.6, 0.1)), bare = smoothstep(0.60, 0.74, b * 0.6 + d * 0.4), dry = smoothstep(0.42, 0.72, a);
-  vec3 q = c * (0.72 + 0.56 * (0.55 * b + 0.45 * d)) * (1.0 + near * (f - 0.47) * 0.75);
+  c = mix(c, vec3(1.02, 1.0, 0.62) * lum, 0.30); float e = wearOf(p / vec2(5.3, 1.7) + 0.2, 2.0).b; vec3 q = c * (0.62 + 0.70 * (0.55 * b + 0.45 * d)) * (1.0 + near * ((f - 0.47) * 0.9 + (e - 0.42) * 0.5));
   q = mix(q, vec3(1.35, 1.12, 0.52) * lum * (0.8 + 0.4 * d), dry * 0.42); return mix(q, vec3(1.02, 0.80, 0.56) * lum * (0.75 + 0.5 * f), bare * 0.62);
 }
 `;
@@ -260,10 +272,10 @@ export function wornThing(m, { rock = false } = {}) {
       .replace("#include <color_fragment>", `#include <color_fragment>
 tHigh = 0.0;
 if (uWear > 0.0) {
-  vec3 nv = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))) * mat3(viewMatrix), a = abs(nv); float up = a.y, near = 1.0 - smoothstep(20.0, 70.0, vViewPosition.z);
-  vec2 q = up > 0.72 ? vSpot.xz : vec2(a.x > a.z ? vSpot.z : vSpot.x, vSpot.y); float slow = wearOf(q / 19.0, 0.0).b, mid = wearOf(q / 3.7, 1.0).a, f = wearOf(q / 1.4, 0.0).r, run = up > 0.72 ? 0.0 : wearOf(q / vec2(5.3, 9.0), 2.0).b;
-  float t = (0.80 + 0.40 * slow) * (1.0 + near * (f - 0.47) * 0.35) * (1.0 - 0.24 * run * smoothstep(0.4, 0.7, slow)); vec4 k = wearOf(q / 6.0, 3.0); float lum = dot(diffuseColor.rgb, vec3(0.34)), grey = 1.0 - smoothstep(0.10, 0.28, (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(lum * 3.0, 0.02));
-  t *= mix(1.0, (0.62 + 0.76 * k.r) * (1.0 - 0.5 * k.b), ${rock ? "1.0" : "grey * 0.55"}); tHigh = near * (mid * 0.02 + ${rock ? "1.0" : "grey * 0.35"} * k.g * 0.35);
+  vec3 a = faceOf(vViewPosition); float up = a.y, near = 1.0 - smoothstep(20.0, 70.0, vViewPosition.z);
+  vec2 q = up > 0.72 ? vSpot.xz : vec2(a.x > a.z ? vSpot.z : vSpot.x, vSpot.y); float slow = wearOf(q / 19.0, 0.0).b, mid = wearOf(q / 3.7, 1.0).a, f = wearOf(q / 1.4, 0.0).r, run = up > 0.72 ? 0.0 : wearOf(q / vec2(5.3, 9.0), 2.0).b, t;
+${rock ? `  vec4 k = wearOf(q / vec2(11.0, 9.0), 3.0), k2 = wearOf(q / 3.7 + 0.3, 3.0); t = (0.62 + 0.82 * k.r) * (1.0 - 0.45 * k.b) * (1.0 + near * ((k2.r - 0.5) * 0.55 - k2.b * 0.16)) * (0.86 + 0.28 * slow); tHigh = (1.0 - smoothstep(40.0, 110.0, vViewPosition.z)) * (k.g * 0.42 + near * k2.g * 0.10);
+  if (up > 0.6) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.14, 0.055), k.a * 0.6 * uWear * (1.0 - smoothstep(0.35, 0.6, dot(diffuseColor.rgb, vec3(0.33)))));` : `  vec4 c = wearOf(q / 8.3, 1.0), s = wearOf(q / vec2(5.7, 2.3), 2.0); t = (0.78 + 0.44 * slow) * (1.0 + near * (f - 0.47) * 0.35) * (1.0 - 0.32 * run * smoothstep(0.35, 0.65, slow)) * (1.0 - 0.35 * c.r * smoothstep(0.42, 0.6, slow)) * (1.0 - 0.25 * s.a * smoothstep(0.5, 0.66, mid)); tHigh = near * mid * 0.012;`}
   diffuseColor.rgb *= mix(1.0, t, uWear);
 }`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) normal = bumped(normal, -vViewPosition, tHigh * uWear);");
   });

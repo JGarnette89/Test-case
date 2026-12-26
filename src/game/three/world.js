@@ -484,7 +484,7 @@ export function buildWorld(sc, opts = {}) {
     /* THE WORLD USED (wear.js; Jay, 26 December): a lap with places only, so every other map keeps the look it had */
     wayTheRoads(site, world, roads, group, { LAP, LEFT, OTHER, sideRoad: (id) => isSide(Number(/^lanes-(\d+)-/.exec(String(id))?.[1] ?? -1)) });
     WEAR.uPave.value.set(PAVE); WEAR.uPaveBy.value = mat.asphalt.color;   // the same colour object the weather wets (stage.js wetRoad)
-    wornRoad(mat.asphalt); wornPaint(mat.white); wornPaint(mat.yellow); wornLand(mat.ground); for (const m of world.surroundings.materials ?? []) wornThing(m); }
+    wornRoad(mat.asphalt); wornPaint(mat.white); wornPaint(mat.yellow); wornLand(mat.ground); for (const m of world.surroundings.materials ?? []) wornThing(m); if (world.surroundings.rocks) wornThing(world.surroundings.rocks, { rock: true }); }
 
   world.extent = { x0, y0, x1, y1 };
   world.stats = { roads: world.roads.length, junctions: world.junctions.length, heads: world.heads.length, props: world.props.length, trees: world.trees.length, ...world.surroundings.stats, signs: world.signs.length };

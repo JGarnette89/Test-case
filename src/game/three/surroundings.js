@@ -60,7 +60,7 @@ const worldOf = (F, lx, lz) => ({ x: F.cx + F.X.x * lx + F.Z.x * lz, y: F.cy + F
 
 class Cells {
   constructor() { this.cells = new Map(); }
-  of(x, y) { const k = `${Math.floor(x / 80)},${Math.floor(y / 80)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, c = { wall: [], plain: [], yard: [] }); return c; }
+  of(x, y) { const k = `${Math.floor(x / 80)},${Math.floor(y / 80)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, c = { wall: [], plain: [], yard: [], rock: [] }); return c; }
 }
 
 /* A road's half width at each of its points, from its own edges and the wider side, so a lane that opens beside it (an acceleration lane, a bay) counts: scenery is kept clear of the widest the road is there. */
@@ -276,7 +276,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   const cone1 = new THREE.ConeGeometry(1, 1, 6, 1, true), stem = new THREE.CylinderGeometry(0.2, 0.28, 1, 5, 1, true), rockG = new THREE.IcosahedronGeometry(1, 0);
   Object.assign(stats, { pines: 0, rocks: 0, rails: 0, depots: 0, barriers: 0, snow: 0 });
   const landAt = (x, y, z) => (ground ? ground(x, y) : z);
-  const put = (g, hex, x, y, z, turn, sx, sy, sz) => { const q = g.clone(); paint(q, hex); q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(sx, sy, sz))); cells.of(x, y).plain.push(ni(q)); };
+  const put = (g, hex, x, y, z, turn, sx, sy, sz) => { const q = g.clone(); paint(q, hex); q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(sx, sy, sz))); cells.of(x, y)[g === rockG ? "rock" : "plain"].push(ni(q)); };
   /* a pine as tall as it wishes or as its distance from the road allows; in snow its boughs are white over green */
   const pine = (x, y, z, wish, snow) => {
     const d = nearDist(x, y) - 2, h = Math.min(wish, capFor(d)); if (d < 2.5 || h < 3 || inProp(x, y) || !mine(x, y)) return;
@@ -405,13 +405,14 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   /* a yard laid on the hills is drawn a hair in front of the land by the depth test's own offset, not lifted off it: lifted, its edge was a step the post pass (nightraster/post.js) outlined in a dotted
      line that crawled as you drove (Jay, 18 December: "dots moving across the terrain") */
   const yardM = plainM.clone(); yardM.polygonOffset = true; yardM.polygonOffsetFactor = -1; yardM.polygonOffsetUnits = -4;
-  for (const c of cells.cells.values()) for (const [list, m, kind] of [[c.wall, wallM, "scenery-wall"], [c.plain, plainM, "scenery"], [c.yard, yardM, "scenery"]]) {
+  const rockM = plainM.clone();   // rock's own wear (wear.js), or a cut in it is as smooth as a wall
+  for (const c of cells.cells.values()) for (const [list, m, kind] of [[c.wall, wallM, "scenery-wall"], [c.plain, plainM, "scenery"], [c.yard, yardM, "scenery"], [c.rock, rockM, "scenery"]]) {
     if (!list.length) continue;
     const g = mergeGeometries(list, false);
     const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; o.userData = { kind }; add(o, group); out.meshes.push(o);
     for (const q of list) q.dispose();
   }
-  out.materials = [wallM, plainM, yardM];
+  out.materials = [wallM, plainM, yardM]; out.rocks = rockM;
   out.stats = { ...stats, lots: out.lots.length, continuations: out.continuations.length, ends: ends.length, tallest: out.lots.reduce((m, l) => Math.max(m, l.h), 0) };
   return out;
 }

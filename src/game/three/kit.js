@@ -101,7 +101,7 @@ export const SKINS = {
     lit.fillStyle = "#b0b0b0"; lit.fillRect(0, 0, PX, PX);
   } },
   /* the land's own cover on a bank or a verge: painted the ground's colour, whatever the season and the look make it (kitMaterial `ground`) */
-  turf: { w: 8, h: 8, stuff: "turf", paint(g, _, r) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(0,0,0,${r() * 0.16})`; g.fillRect(r() * PX, r() * PX, 3, 6); } } },
+  turf: { w: 8, h: 8, stuff: "turf", paint(g) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); } },
   /* THE GROUND'S OTHER COVERS AND THIN THINGS: a gravel verge, a concrete apron, and rails and wires. The Night Raster pass draws no line round them (kitMaterial `quiet`): a verge 4 cm under the road, or a wire a tenth of a pixel
      thick, came out as black dots running over the land (Jay, 23 December: "black lines and dots moving across the landscape") */
   gravel: { w: 1, h: 1, stuff: "gravel", paint(g) { g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX); } },
@@ -188,7 +188,7 @@ export function kitMaterial() {
 #endif
   kCol = diffuseColor.rgb; wearWall(int(k), kCol, air, vColor, abs(vUp)); diffuseColor.rgb = kCol; }`)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + kRough, 0.2, 1.0);")
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (kHigh != 0.0) normal = bumped(normal, -vViewPosition, kHigh * uWear);")
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nif (kHigh != 0.0) normal = bumped(normal, -vViewPosition, kHigh * uWear);\nif (int(vSkin.z + 0.5) == ${LAYER.turf} && uWear > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.55));`)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 { float k = floor(vSkin.z + 0.5);
   if (k == ${LAYER.thin}.0) gl_FragColor.a = ${THIN};

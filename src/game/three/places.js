@@ -71,7 +71,7 @@ export function buildPlaces(sc, ctx) {
     const a = spot(u, o0[0]), b = spot(v, o0[1]), c = spot(v, o1[1]), d = spot(u, o1[0]), za = Z(u), zb = Z(v), z = zAbs ?? [za + dz1, zb + dz1];
     of(u).quad(V(a, za + dz0), V(b, zb + dz0), V(c, z[1]), V(d, z[0]), hex, layer, u * rep, 0, (u + du) * rep, 1);
   };
-  const turf = (u) => mixHex(0xffffff, 0xbababf, share("forest", u));   // the land's own cover, darker under trees
+  const TC = new THREE.Color(), turf = (u) => { let W = 0; const c = [0, 0, 0]; for (const k in TINT) { const w = share(k, u); W += w; for (let i = 0; i < 3; i++) c[i] += TINT[k][0][i] * w; } return TC.setRGB(...c.map((v) => Math.min(1, v + (1 - W)))).getHex(); };   // the land's own cover, darker under trees
   const other = new Buf(S_ASPH), oWhite = new Buf(), oYellow = new Buf();
   for (const g of grid) {
     let u = g, v = g + du; const m0 = site.bore(u).m, m1 = site.bore(v).m;
@@ -316,11 +316,11 @@ export function buildPlaces(sc, ctx) {
      broken ground; and what has come down since lies along its foot. */
   const rockCut = (u0, len, side, tall, hex) => {
     const cols = [], H = (uu) => { const f = (uu - u0) / len; return tall * smooth(f * 5) * smooth((1 - f) * 5) * (0.86 + 0.2 * wave(uu * 9, site.seed + side)); };
-    for (let uu = u0; uu < u0 + len - 1;) { const w = Math.min(rb(2, 5.2), u0 + len - uu), rows = []; for (let y = 0; y < 14;) { const h = rb(1.1, 3.1); rows.push([y, y + h, rb(-0.55, 0.6) * (y > 0 ? 1 : 0.35), RB()]); y += h; } cols.push({ a: uu, b: uu + w, rows, lean: rb(-0.25, 0.35) }); uu += w; }
+    for (let uu = u0; uu < u0 + len - 1;) { const w = Math.min(rb(2, 5.2), u0 + len - uu), rows = [], cap = rb(0.86, 1.06); for (let y = 0; y < 14;) { const h = rb(1.1, 3.1); rows.push([y, y + h, rb(-0.75, 0.8) * (y > 0 ? 1 : 0.35), RB()]); y += h; } cols.push({ a: uu, b: uu + w, rows, cap, lean: rb(-0.25, 0.35) }); uu += w; }
     const out = (c, y) => 2.4 + y * 0.2 + c.lean, at = (uu, d, y) => { const q = beside(uu, side, d); return [q.x, Math.max(q.land - 0.5, Z(uu) - 0.5 + y), q.y]; }, S = SKINS.rock, L = LAYER.rock;
     const quad = (P, a, b, c, d, hx, U0, V0, U1, V1, y0, y1) => P.quad(a, b, c, d, hx, L, U0 / S.w, V0 / S.h, U1 / S.w, V1 / S.h, null, 0, 0, [y0, 3, y1, 1]);
     cols.forEach((c, i) => {
-      const P = of(c.a), h0 = H(c.a), h1 = H(c.b), m = (h0 + h1) / 2; if (m < 0.4) return; let prev = null;
+      const P = of(c.a), h0 = H(c.a) * c.cap + c.lean * 1.2, h1 = H(c.b) * c.cap - c.lean * 1.2, m = (h0 + h1) / 2; if (m < 0.4) return; let prev = null;
       for (const [y0, y1, d, t] of c.rows) {
         if (y0 >= m) break; const a0 = Math.min(y0, h0), b0 = Math.min(y0, h1), last = y1 >= m, a1 = last ? h0 : Math.min(y1, h0), b1 = last ? h1 : Math.min(y1, h1), D = out(c, y0) + d, hx = mixHex(hex, t < 0.5 ? 0x5f5a56 : 0xc9bcb0, 0.1 + 0.32 * RB()), E = 0.12, sk = (t - 0.5) * 0.5;   // E: the block's own edges, worn back
         const A = at(c.a + E, D + sk, a0), B = at(c.b - E, D - sk, b0), C = at(c.b - E, D - sk + 0.16, b1), F = at(c.a + E, D + sk + 0.16, a1); quad(P, A, B, C, F, hx, c.a, y0, c.b, y1, y0, y1);
@@ -357,7 +357,7 @@ export function buildPlaces(sc, ctx) {
     plant(q.x, q.y, range(h0, h1) * (0.7 + 0.3 * f), R() < 0.74 ? "spruce" : "maple", R() < 0.3 ? 1.25 : 0.95);
   }
   /* THE EDGE OF THE WOOD: boulders on the slope, a fallen trunk, long grass and scrub along the ditch; and weeds along every verge out of town */
-  for (const side of [1, -1]) for (let u = RB() * 3; u < LAP; u += rb(1.2, 3.4)) {
+  for (const side of [1, -1]) for (let u = RB() * 3; u < LAP; u += rb(0.7, 2.2)) {
     const fo = share("forest", u), op = share("country", u) + share("rural", u) + 0.6 * share("metro", u); if (RB() > 0.25 + 0.75 * fo) continue; if (fo + op < 0.4 || site.bore(u).m > -6) continue;
     const d = rb(1.3, fo > 0.5 ? 9 : 5), q = beside(u, side, d); if (site.ramp(q.x, q.y) < 3 || inCut(u, side, d)) continue;
     tuft(of(u), q.x, q.y, q.land, rb(0.28, 0.62) * (fo > 0.5 ? 1.25 : 1), RB, "turf", mixHex(0xe8e8d8, 0xb9c49a, RB()));

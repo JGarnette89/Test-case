@@ -89,11 +89,11 @@ void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
   if (S == ${STUFF.gravel}) {
     float a = wearOf(vSpot.xz / 31.0, 0.0).b, m = wearOf(vSpot.xz / 5.3, 1.0).a; vec4 g = wearOf(vSpot.xz / 1.5, 0.0), g2 = wearOf(vSpot.zx / 4.1, 0.0);
     float t = (0.74 + 0.52 * (0.5 * a + 0.5 * m)) * (1.0 + near * ((g.r - 0.45) * 1.5 + (g2.r - 0.45) * 0.7)); vec3 c = kCol * t; c = mix(c, c * vec3(1.18, 1.0, 0.76), smoothstep(0.45, 0.7, a) * 0.6);
-    c = mix(c, uGround * (0.55 + 0.6 * g.r), smoothstep(0.56, 0.70, m * 0.55 + a * 0.45) * 0.75); kCol = mix(kCol, c, uWear); kHigh = near * (g.g * 0.02 + m * 0.05); return;
+    c = mix(c, mix(uGround, vec3(dot(uGround, vec3(0.34))) * vec3(1.05, 1.0, 0.6), 0.45) * (0.45 + 0.7 * g.r), smoothstep(0.56, 0.70, m * 0.55 + a * 0.45) * 0.7); kCol = mix(kCol, c, uWear); kHigh = near * (g.g * 0.02 + m * 0.05); return;
   }
   if (S == ${STUFF.apron}) {
     float a = wearOf(vSpot.xz / 27.0, 0.0).b, m = wearOf(vSpot.xz / 6.3, 1.0).a; vec4 g = wearOf(vSpot.xz / 2.6, 0.0), c = wearOf(vSpot.xz / 9.7, 1.0); float w = pw.x, j = seam((fract(vSkin.x * 1.0) - 0.5) * 5.0, 0.03, w);
-    vec3 q = vCol * (0.66 + 0.40 * a) * (0.86 + 0.28 * m) * (1.0 + near * (g.r - 0.47) * 0.5); q *= 1.0 - 0.5 * j; q *= 1.0 - 0.45 * c.r * smoothstep(0.4, 0.6, a); q *= 1.0 - 0.38 * g.a; q = mix(q, vec3(0.13, 0.115, 0.095), smoothstep(0.55, 1.0, vSkin.y + (m - 0.5) * 0.5) * 0.62);
+    vec3 q = vCol * 0.62 * (0.66 + 0.60 * a) * (0.80 + 0.40 * m) * (1.0 + near * (g.r - 0.47) * 0.5); q *= 1.0 - 0.5 * j; q *= 1.0 - 0.45 * c.r * smoothstep(0.4, 0.6, a); q *= 1.0 - 0.16 * g.a; q = mix(q, vec3(0.13, 0.115, 0.095), smoothstep(0.55, 1.0, vSkin.y + (m - 0.5) * 0.5) * 0.62);
     kCol = mix(kCol, q, uWear); kHigh = near * (g.g * 0.004 - j * 0.012 - c.r * 0.008); return;
   }
   /* everything that stands: the slow stains, and the foot and the top */
@@ -105,11 +105,11 @@ void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
   } else if (S == ${STUFF.masonry}) {   // blocks of stone
     float px = max(pw.x, pw.y), y = M.y / 0.6, r0 = floor(y), x = M.x / 1.25 + 0.5 * mod(r0, 2.0), fine = 1.0 - smoothstep(0.05, 0.14, px); float j = max(seam((fract(x) - 0.5) * 1.25 - 0.625 * sign(fract(x) - 0.5), 0.012, px), seam((fract(y) - 0.5) * 0.6 - 0.3 * sign(fract(y) - 0.5), 0.012, px)); t *= mix(1.0, 0.9 + 0.2 * hash1(vec2(floor(x), r0)), fine) * (1.0 - 0.4 * j * fine); kHigh -= j * fine * near * 0.012;
   } else if (S == ${STUFF.concrete} || S == ${STUFF.barrier}) {
-    vec4 s = wearOf(vec2(M.x / 5.7, M.y / 2.3), 2.0), c = wearOf(M / 8.3, 1.0); t *= 1.0 - 0.45 * c.r * smoothstep(0.42, 0.6, slow); float chip = s.a * smoothstep(0.5, 0.66, mid * 0.6 + slow * 0.4); t *= mix(1.0, 0.62, chip); kHigh -= near * (chip * 0.02 + c.r * 0.01);
+    vec4 s = wearOf(vec2(M.x / 5.7, M.y / 2.3), 2.0), c = wearOf(M / 8.3, 1.0); t *= 1.0 - 0.45 * c.r * smoothstep(0.42, 0.6, slow); float chip = s.a * smoothstep(0.5, 0.66, mid * 0.6 + slow * 0.4); t *= mix(1.0, 0.62, chip); kHigh -= near * (chip * 0.006 + c.r * 0.002);
     if (S == ${STUFF.barrier}) {   // what has rubbed along it, at the height of a tire and of a door
       vec4 r1 = wearOf(vec2(M.x / 9.1, vRub.x / 1.5), 2.0), r2 = wearOf(vec2(M.x / 5.3 + 0.4, vRub.x / 1.1 + 0.3), 2.0); float where = smoothstep(0.40, 0.56, wearOf(vec2(M.x / 83.0, 0.31), 0.0).b), band = smoothstep(0.06, 0.2, vRub.x) * (1.0 - smoothstep(0.55, 0.95, vRub.x)), rub = max(r1.r, r2.r * 0.8) * band * (0.25 + 0.75 * where);
       kCol = mix(kCol * t, vec3(0.035), clamp(rub * 0.9, 0.0, 0.85) * uWear); kCol = mix(kCol, vec3(0.56, 0.54, 0.50), r2.g * band * where * near * 0.7); t = 1.0; kRough = -0.25 * rub; tint = mix(vec3(1.0), vec3(0.80, 0.72, 0.60), exp(-vRub.x / 0.16) * 0.8);
-      float jt = seam((fract(M.x / 6.0) - 0.5) * 6.0, 0.025, pw.x); t *= 1.0 - 0.75 * jt; kHigh -= near * (jt * 0.03 + r2.g * where * 0.006);
+      float jt = seam((fract(M.x / 6.0) - 0.5) * 6.0, 0.025, pw.x); t *= 1.0 - 0.75 * jt; kHigh -= near * (jt * 0.02 + r2.g * where * 0.002);
     }
   } else if (S == ${STUFF.metal}) { float seamy = wearOf(vec2(M.x / 7.7, M.y / 19.0), 2.0).b, rust = smoothstep(0.58, 0.85, seamy) * smoothstep(0.48, 0.66, slow); tint = mix(tint, vec3(0.86, 0.52, 0.30), rust * 0.6); t *= 1.0 - 0.2 * rust; kHigh += near * mid * 0.02; }
   else if (S == ${STUFF.rail}) {   // galvanized steel, gone dull, rubbed bright where it was hit and rusted where that was long ago
@@ -117,9 +117,9 @@ void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
   } else if (S == ${STUFF.wood}) { vec4 s = wearOf(vec2(M.y / 6.0, M.x / 1.5), 2.0); t *= 0.86 + 0.24 * s.r; tint = mix(tint, vec3(1.05, 1.0, 0.92), s.g); }
   else if (S == ${STUFF.roof}) { vec4 c = wearOf(vSpot.xz / 7.0, 1.0); t *= (0.8 + 0.4 * mid) * (1.0 - 0.4 * c.g); }
   else if (S == ${STUFF.rock}) {   // beds, joints, moss where the wet runs, by where it is on the face
-    vec2 q = flat_ ? vSpot.xz : vec2(M.x, vSpot.y); vec4 k = wearOf(q / 6.4, 3.0), k2 = wearOf(q / 2.3 + 0.3, 3.0), far = wearOf(q / vec2(23.0, 19.0), 3.0);
-    t = (0.52 + 0.96 * mix(far.r, k.r, 0.6)) * (1.0 - 0.62 * k.b) * (1.0 + near * ((k2.r - 0.5) * 0.7 - k2.b * 0.35)) * (1.0 - 0.30 * run * smoothstep(0.35, 0.6, slow)) * (1.0 - 0.45 * exp(-vRub.x / 0.9)); tint = mix(vec3(1.05, 0.99, 0.93), vec3(0.92, 0.97, 1.04), far.g);
-    kCol = mix(kCol, vec3(0.115, 0.14, 0.055), k.a * smoothstep(0.42, 0.62, slow) * (flat_ ? 0.85 : 0.5)); kHigh = (1.0 - smoothstep(40.0, 110.0, depth)) * (k.g * 0.55 + near * k2.g * 0.12);
+    vec2 q = flat_ ? vSpot.xz : vec2(M.x, vSpot.y); vec4 k = wearOf(q / vec2(11.0, 9.0), 3.0), k2 = wearOf(q / 3.7 + 0.3, 3.0), far = wearOf(q / vec2(31.0, 27.0), 3.0);
+    t = (0.62 + 0.82 * mix(far.r, k.r, 0.6)) * (1.0 - 0.45 * k.b) * (1.0 + near * ((k2.r - 0.5) * 0.55 - k2.b * 0.16)) * (1.0 - 0.30 * run * smoothstep(0.35, 0.6, slow)) * (1.0 - 0.45 * exp(-vRub.x / 0.9)); tint = mix(vec3(1.05, 0.99, 0.93), vec3(0.92, 0.97, 1.04), far.g);
+    kCol = mix(kCol, vec3(0.115, 0.14, 0.055), k.a * smoothstep(0.42, 0.62, slow) * (flat_ ? 0.85 : 0.5)); kHigh = (1.0 - smoothstep(40.0, 110.0, depth)) * (k.g * 0.42 + near * k2.g * 0.10);
   }
   kCol *= mix(vec3(1.0), t * tint, uWear); kHigh += near * g.g * 0.003;
   openings(K, M, pw, kCol, sky, vCol, depth);

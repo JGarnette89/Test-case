@@ -74,5 +74,5 @@ export function boulder(P, x, y, z, r, hex, R, { layer = "rock", flat = 0.72, si
 }
 /* A TUFT of long grass or weeds: a few blades leaning apart, dark at the root */
 export function tuft(P, x, y, z, h, R, layer = "turf", hex = 0xffffff) {
-  const n = 3 + Math.floor(R() * 3), root = mixHex(hex, 0x000000, 0.55), L = LAYER[layer]; for (let i = 0; i < n; i++) { const a = R() * 6.28, b = a + 1.57, w = h * (0.16 + 0.14 * R()), d = h * (0.25 + 0.5 * R()), t = h * (0.7 + 0.5 * R()), ox = Math.cos(a) * h * 0.15, oy = Math.sin(a) * h * 0.15; P.tri([x + ox - Math.cos(b) * w, z - 0.05, y + oy - Math.sin(b) * w], [x + ox + Math.cos(b) * w, z - 0.05, y + oy + Math.sin(b) * w], [x + ox + Math.cos(a) * d, z + t, y + oy + Math.sin(a) * d], i % 2 ? hex : mixHex(hex, root, 0.4), L); }
+  const n = 3 + Math.floor(R() * 3), root = mixHex(hex, 0x000000, 0.35), L = LAYER[layer]; for (let i = 0; i < n; i++) { const a = R() * 6.28, b = a + 1.57, w = h * (0.16 + 0.14 * R()), d = h * (0.25 + 0.5 * R()), t = h * (0.7 + 0.5 * R()), ox = Math.cos(a) * h * 0.15, oy = Math.sin(a) * h * 0.15; P.tri([x + ox - Math.cos(b) * w, z - 0.05, y + oy - Math.sin(b) * w], [x + ox + Math.cos(b) * w, z - 0.05, y + oy + Math.sin(b) * w], [x + ox + Math.cos(a) * d, z + t, y + oy + Math.sin(a) * d], i % 2 ? hex : mixHex(hex, root, 0.4), L); }
 }
