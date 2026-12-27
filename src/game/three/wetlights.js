@@ -44,7 +44,7 @@ void main() {
 }`;
 const FRAG = /* glsl */ `
 #include <common>
-uniform sampler2D tPuddle; uniform float uWet, uT; uniform vec2 uFade;
+uniform sampler2D tPuddle; uniform float uWet, uT, uK; uniform vec2 uFade;
 varying vec3 vP; varying vec3 vL; varying vec3 vN; varying vec3 vC; varying float vE; varying vec2 vS;
 void main() {
   if (vE > 0.4) discard;
@@ -55,7 +55,7 @@ void main() {
   float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.02), g = 1.0 - max(dot(v, normalize(h)), 0.0); g *= g * g * g * g;
   float s = exp(-m2 / (a * a)) / (12.57 * a * a) * (${WATER.f0.toFixed(2)} + 0.98 * g) / max(nv, 0.05) * nl / (dl * dl + 0.5);   // the microfacet sum, its shadowing left out
   s *= (0.55 + 0.9 * grain) * mix(0.7, 1.0, q.r) * (1.0 - smoothstep(0.7, 1.0, abs(vS.x))) * smoothstep(1.0, 0.82, vS.y) * smoothstep(0.0, 0.16, vS.y) * (1.0 - smoothstep(-0.2, 0.4, vE)) * (1.0 - smoothstep(uFade.x, uFade.y, dv));
-  gl_FragColor = vec4(vC * s * uWet, 1.0);
+  gl_FragColor = vec4(vC * s * uWet * uK, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -66,7 +66,7 @@ export function newWetLights(scene) {
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix);
   const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(MOST * n), n).setUsage(THREE.DynamicDrawUsage);
   const aL = attr(4), aG = attr(4), aC = attr(4), aE = attr(4); g.setAttribute("aL", aL); g.setAttribute("aG", aG); g.setAttribute("aC", aC); g.setAttribute("aE", aE);
-  const U = { uEye: { value: new THREE.Vector3() }, uFade: { value: new THREE.Vector2(100, 300) }, uT: { value: 0 }, uWet: GLOSS.uWet, tPuddle: GLOSS.tPuddle };
+  const U = { uEye: { value: new THREE.Vector3() }, uFade: { value: new THREE.Vector2(100, 300) }, uT: { value: 0 }, uK: { value: 1 }, uWet: GLOSS.uWet, tPuddle: GLOSS.tPuddle };
   /* added onto the picture; its alpha, which is Night Raster's mark of what a pixel is, left alone */
   const m = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
@@ -74,8 +74,8 @@ export function newWetLights(scene) {
   let n = 0, G = null, ex = 0, ey = 0, ez = 0;
   const api = {
     mesh, get count() { return n; },
-    /* A frame: `on` 0 to 1 how wet; `eye` the camera's place; `ground` (x, y) -> the road's height; `fade` { near, far } m the haze hides them over. */
-    begin(on, eye, ground, fade, t) { n = 0; G = on > 0.01 ? ground : null; ex = eye.x; ey = eye.y; ez = eye.z; U.uEye.value.copy(eye); U.uFade.value.set(fade.near, fade.far); U.uT.value = t % 100; },
+    /* A frame: `on` 0 to 1 how wet; `eye` the camera's place; `ground` (x, y) -> the road's height; `fade` { near, far } m the haze hides them over, and `k` how strong they are drawn (1). */
+    begin(on, eye, ground, fade, t) { n = 0; G = on > 0.01 ? ground : null; ex = eye.x; ey = eye.y; ez = eye.z; U.uEye.value.copy(eye); U.uFade.value.set(fade.near, fade.far); U.uT.value = t % 100; U.uK.value = fade.k ?? 1; },
     get open() { return !!G; },
     /* A lamp at (x, y up, z) in three's frame, facing (fx, fz) (0, 0: every way), `half` m its own half width; `edge` (x, z) -> m past the pavement's edge, for one beside the road;
        `most` the share of the way to the eye the strip may go, where a wall or snow stands across it;
