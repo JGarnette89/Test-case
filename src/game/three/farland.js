@@ -249,7 +249,7 @@ export function newFarLand(scene, world) {
   const dots = new THREE.Points(lg, lm); dots.frustumCulled = false; dots.renderOrder = 2; dots.visible = false; dots.userData.kind = "far-lamps"; if (lamps.length) group.add(dots);
 
   const FWD = new THREE.Vector3(), api = {
-    group, land, sets, dots, strip: S, trees: [0, 0],
+    group, land, sets, dots, strip: S, trees: [0, 0], all: trees,   // `all`: every tree, near and far (sixteen/sprites.js draws its own)
     setLook({ time, season }) {
       const winter = season === "winter"; dark = time !== "day"; bare = winter;
       pals = [palette("spruce", season), palette("maple", season)]; g.attributes.color.array.set(winter ? S.snow : S.col); g.attributes.color.needsUpdate = true; packed = null;

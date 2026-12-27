@@ -117,7 +117,7 @@ function probe({ FPS, EVERY }) {
   P.asked = () => queue.length;   // frames the page is waiting for: none means it has stopped drawing
   const G = window.WebGL2RenderingContext?.prototype;
   if (!G) return;
-  const count = (name, n, copies) => { const was = G[name]; G[name] = function (...a) { calls++; if (a[0] === 4) tris += (a[n] / 3) * (copies ? a[copies] : 1); if (fill) was.apply(this, a); }; };
+  const count = (name, n, copies) => { const was = G[name]; G[name] = function (...a) { calls++; if (a[0] === 4) tris += (a[n] / 3) * (copies ? a[copies] : 1); if (fill || this.isEnabled(3089)) was.apply(this, a); }; };   // 3089, the scissor test: what is drawn into a corner of a sheet to be kept (sixteen/photo.js) is drawn whatever the frame, or it is kept blank
   count("drawElements", 1); count("drawArrays", 2); count("drawElementsInstanced", 1, 4); count("drawArraysInstanced", 2, 3);
   const param = G.getProgramParameter;
   G.getProgramParameter = function (p, k) { const v = param.call(this, p, k); if (k === 0x8b82 && v === false) P.unlinked.push(String(this.getProgramInfoLog(p)).slice(0, 400)); return v; };

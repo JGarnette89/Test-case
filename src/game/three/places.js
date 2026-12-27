@@ -167,7 +167,7 @@ export function buildPlaces(sc, ctx) {
   const board = (x, y, z, h, w, t, lines, kind) => {   // a sign's face, facing the traffic
     const key = kind + lines.join("|"); let m = texts.get(key);
     if (!m) { const tx = TX.roadBoard(lines, w / t, kind); m = tx ? new THREE.MeshBasicMaterial({ map: tx }) : new THREE.MeshStandardMaterial({ color: kind === "blue" ? 0x1d4f91 : 0x0b6b3a }); m.userData.board = true; texts.set(key, m); }
-    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, t), m); o.position.set(x, z, y); o.rotation.y = Math.atan2(-Math.cos(h), -Math.sin(h)); o.userData = { kind: "board", far: BOARD_FAR }; group.add(o); stats.signs++;
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, t), m); o.position.set(x, z, y); o.rotation.y = Math.atan2(-Math.cos(h), -Math.sin(h)); o.userData = { kind: "board", far: BOARD_FAR, ...(kind === "chevron" ? {} : { panel: { lines, at: [x, z - t / 2, y], side: 0 } }) }; group.add(o); stats.signs++;
   };
   /* WHAT THE SIGNS SAY IS TRUE (Jay, 23 December: the real towns came in no real order, and "the names should be generated and descriptive of the parameters you'll face on that route"): the next two kinds of road ahead, the nearer
      first, each with how far it is to where it begins, to the half kilometre. The side roads' own names are the road choice's, and go here when the two are joined. */

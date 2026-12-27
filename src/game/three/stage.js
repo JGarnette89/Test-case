@@ -19,6 +19,8 @@ import { newPlowStrip } from "./plowstrip.js";
 import { tintBeams, newBeams, updateBeams, packBeams, DRAW_M } from "./beams.js";
 import { newScenery } from "./scenery.js";
 import { newRaster } from "../nightraster/post.js";
+import { newSprites } from "../sixteen/sprites.js";
+import { internalSize } from "../nightraster/dither.js";
 import { newSixteen, lightOn, lumOf } from "../sixteen/pass.js";
 import { PICTURE, sixteenLook } from "../sixteen/palette.js";
 import { newDashcam } from "./dashpost.js";
@@ -111,6 +113,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   scene.add(sun, sun.target);
   let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null, bright = 1;   // `bright`: LIT where the 16-bit look is drawn
+  let sprites = null;   // THE 16-BIT LOOK's vehicles, trees and signs (sixteen/sprites.js)
   let sixteen = false;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
   let life = null;   // what moves in the places (placelife.js), where the lap has them
   let farland = null, sight = 0;   // WHAT IS COMING, FAR OFF (farland.js), where the lap has places; and the air it is seen through, m
@@ -128,9 +131,18 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   const size = { w: 0, h: 0 };
   /* m past the highway's pavement (x, y) is, by its right edge and by its left, for the light of a street lamp beside that one on the wet road */
   const pastRight = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return q.off - s.edge(q.u); }, pastLeft = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return -q.off - s.left(q.u); };
+  /* THE 16-BIT LOOK's sprites laid for this frame, and what they stand for left out of the main picture; answers what puts it back, for the mirror. */
+  const layFlat = (p, low, air, place) => {
+    scene.updateMatrixWorld(); const { nw, nh } = internalSize(w, h, renderer.getPixelRatio(), PICTURE.shortSide), k = place?.lit ?? 0, off = [];
+    const oncoming = life ? life.group.children.filter((o) => o.userData.kind === "oncoming" && o.visible) : [], woods = world.places?.woods.group;
+    sprites.update({ cam: lowCamera, nw, nh, world, key, actors: p.actors, byId: actors.byId, oncoming, all: (world.everyTree ??= [...(farland?.all ?? world.places?.trees ?? []), ...(world.surroundings?.pines ?? [])]), air, carNear: low.fogNear, carFar: low.fogFar, dim: 1 - 0.45 * k * (1 - (place?.lamp ?? 0)) * (time === "day" ? 1 : 0.6), steer: low.steer ?? 0 });
+    const hide = (o) => { if (o?.visible) { o.visible = false; off.push(o); } };
+    for (const o of oncoming) hide(o); hide(woods); for (const m of farland?.sets ?? []) hide(m); for (const m of sprites.signMeshes()) hide(m);
+    actors.fleet.without(true); sprites.group.visible = true;
+    return () => { for (const o of off) o.visible = true; actors.fleet.without(false); sprites.group.visible = false; };
+  };
   const api = {
-    get lowCamera() { return lowCamera; },
-    renderer, scene, camera, fx,
+    renderer, scene, camera, fx, get sprites() { return sprites; }, get lowCamera() { return lowCamera; },
     get world() { return world; },
     get actors() { return actors; },
     get beams() { return beams; },
@@ -209,12 +221,14 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const nr = !!(low && low.raster), dc = !!(low && low.dash && !nr);
       if (dc && !dash) dash = newDashcam(renderer);
       const six = nr && !!low.sixteen;
-      if (nr && raster && six !== sixteen) { raster.dispose(); raster = null; if (dressGroup) undress(world, dressGroup); dressGroup = dressed = null; }   // a stage that changes its look
-      WEAR.uSoft.value = six ? 0.7 : nr ? SOFTER : 0;   // and softer still where everything is painted in six tones
+      if (nr && raster && six !== sixteen) { raster.dispose(); raster = null; sprites?.dispose(); sprites = null; if (dressGroup) undress(world, dressGroup); dressGroup = dressed = null; }   // a stage that changes its look
+      WEAR.uSoft.value = six ? 1.2 : nr ? SOFTER : 0; WEAR.uWear.value = six ? 0.6 : 1;   // softer still, and less of it, where a pixel is bigger and everything is painted in a few tones
       sixteen = six; bright = six ? LIT[time] : 1; if (!six) setGlow(1); tintBeams(six ? BEAM_TINT[time] : null);
       if (nr && !raster) { raster = six ? newSixteen(renderer) : newRaster(renderer); trails ??= newTrails(scene); far ??= newFarCars(scene); }
       if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, six ? sixteenLook : undefined); dressed = world; points = null; }   // dressed again for another time of day
-      if (trails) { far.points.visible = nr && raster.ok; trails.mesh.visible = far.points.visible && !six; }
+      if (six && raster.ok) sprites ??= newSprites(renderer, scene);
+      const flat = !!sprites && six && raster.ok && !!actors.fleet;   // the main picture's vehicles and trees are sprites
+      if (trails) { far.points.visible = nr && raster.ok && !flat; trails.mesh.visible = nr && raster.ok && !six; }
       const air = low && farland ? Math.max(low.fogFar, sight) : low ? low.fogFar : 0, seen = !!(low && farland && air > low.fogFar);   // the land's haze and the traffic's (farland.js); one and the same where there is no far view
       CAR_HAZE.uCar.value.set(...(seen ? [low.fogNear, low.fogFar] : [1e6, 1e6 + 1])); CAR_HAZE.uSolid.value = nr && raster?.ok ? 1 : 0;
       if (low) {
@@ -239,7 +253,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const redraw = mirrorOn && mirror.due(p.mirror);   // its picture is drawn again every MIRROR.every-th frame, and laid on the screen every one
       const eyes = [low ? lowCamera : camera, ...(p.eyes ?? []), ...(redraw ? [mirror.camera] : [])];   // `p.eyes`: any other camera this frame's scene will be drawn through, so what only it sees is there too
       scenery?.show(low ? eyes : null, sun.target.position);
-      if (wetLights) { wetLights.begin(low && fx.wet ? wetNow : 0, eyes[0].position, world.groundAt, { near: low?.fogNear ?? 100, far: low?.fogFar ?? 300 }, p.t); if (actors.fleet) actors.fleet.lights = wetLights; }
+      if (wetLights) { wetLights.begin(low && fx.wet ? wetNow : 0, eyes[0].position, world.groundAt, { near: low?.fogNear ?? 100, far: low?.fogFar ?? 300, of: six ? PICTURE.shineOf : 1, most: six ? PICTURE.shine[time] : 0 }, p.t); if (actors.fleet) actors.fleet.lights = wetLights; }
       const glowK = lean && low && !low.dash && fx.glow ? BLOOM.strength[time] : 0; if (actors.fleet) actors.fleet.soft = glowK > 0;
       const place = low && life ? life.update(eyes, low.fogFar, p.t, scene.background, veil, !(nr && raster.ok), air, wetLights) : null;   // the woods, the other carriageway's cars, the turbines, the horizon
       if (farland) { if (low) farland.update(lowCamera, low.fogFar + 100, air, nr && raster.ok ? 240 : h * renderer.getPixelRatio(), nr && raster.ok); else farland.group.visible = false; }
@@ -268,7 +282,12 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (lean) packBeams(beams);
       if (lean) points ??= pointsIn(scene);
       setLights(world, p.t, p.lights);
-      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: air, cars: seen ? [low.fogNear, low.fogFar] : null, airy: AIRY_RASTER[time], points, time: key, place, glow: glowK, ...(six ? { light: { ...COL[time], hemi: LOOKS[time].hemi * bright, sunI: sunI * bright } } : {}) }); }
+      if (nr && raster.ok) {
+        if (!six) { trails.update(p.actors, p.t, lowCamera, key); }  if (!flat) far.update(p.actors, lowCamera, key);
+        const back = flat ? layFlat(p, low, air, place) : null;
+        raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: air, cars: seen ? [low.fogNear, low.fogFar] : null, airy: AIRY_RASTER[time], points, time: key, place, veil, glow: glowK, ...(six ? { light: { ...COL[time], hemi: LOOKS[time].hemi * bright, sunI: sunI * bright } } : {}) });
+        back?.();
+      }
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
       if (glowK > 0 && !(nr && raster.ok)) { const pr = renderer.getPixelRatio(); (bloom ??= newBloom(renderer)).overScreen(Math.floor(w * pr), Math.floor(h * pr), glowK); }   // Night Raster lays its own, above
@@ -279,7 +298,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
         mirror.render(scene, { ...p.mirror, ...(six && raster.ok ? { glass: raster.glass } : {}), fog: p.mirror.fog ?? { near: low.fogNear, far: low.fogFar } }, size, redraw); if (redraw) actors.fleet?.glass(false); if (farland) farland.group.visible = far0;
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
     },
-    dispose() { mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
