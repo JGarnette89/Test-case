@@ -556,7 +556,7 @@ export function updateActors(A, actors, t, limit = actors.length) {
     breakCar(A, e, a, other && best < 100 ? other : null);
   }
   if (A.fleet) {
-    for (const id of A.ids) { const e = A.byId.get(id); if (e?.fleet) A.fleet.add(e, e.show); }
+    for (const id of A.ids) { const e = A.byId.get(id); if (e?.fleet) A.fleet.add(e, e.show, A.lit?.get(id) ?? null); }   // `lit`: the headlights on each (carlight.js)
     for (const p of A.debris) if (p.obj.userData.fleet) { const u = p.obj.userData; if (u.from?.show) u.tail = u.from.show.tail; A.fleet.addPiece(p.obj); }
   }
   for (const [id, e] of A.byId) {
