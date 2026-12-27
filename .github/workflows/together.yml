@@ -1,0 +1,39 @@
+# The two-phone proof, on its own branch only: two browsers on one shared
+# highway (tools/together-play.mjs), with pictures. The live game's own
+# tests (play.yml) are untouched.
+name: together
+
+on:
+  push:
+    branches: [two-phones]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: together-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  two-phones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          BASE_PATH: ./
+      - run: npm install --no-save --no-package-lock playwright@1.66.1
+      - run: npx playwright install chromium
+      - run: node tools/together-play.mjs --out shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: together-shots
+          path: shots
+          retention-days: 14

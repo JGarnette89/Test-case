@@ -11,7 +11,7 @@ import { newLive } from "./live.js";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".glb": "model/gltf-binary", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2" };
 const MOST = 65536, BACKED_UP = 131072;
 
-export function serve({ port = 8787, folder = null, late = 0, uneven = 0, live = newLive(), log = () => {} } = {}) {
+export function serve({ port = 8787, folder = null, late = 0, uneven = 0, pace = 1, live = newLive(), log = () => {} } = {}) {
   const http = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
     if (path === "/status") { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ people: live.names, ...live.stats })); return; }
@@ -20,7 +20,7 @@ export function serve({ port = 8787, folder = null, late = 0, uneven = 0, live =
     if (file !== root && !file.startsWith(root + "/")) { res.writeHead(403).end(); return; }
     try { const b = await readFile(file); res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }); res.end(b); } catch { res.writeHead(404).end(); }
   });
-  const open = new Set();
+  const open = new Set(), clock = () => performance.now() * pace;   // `pace`: the road's own time against the wall's, for a check on a computer too slow to draw it live
   http.on("upgrade", (req, tcp) => {
     const key = req.headers["sec-websocket-key"];
     if (new URL(req.url, "http://x").pathname !== "/road" || !key) { tcp.destroy(); return; }
@@ -36,7 +36,7 @@ export function serve({ port = 8787, folder = null, late = 0, uneven = 0, live =
     const down = line(), up = line();
     const sock = { send(d) { const text = typeof d === "string"; if (!text && tcp.writableLength > BACKED_UP) return; down(() => write(text ? 1 : 2, text ? Buffer.from(d) : Buffer.from(d))); }, close() { write(8, Buffer.alloc(0)); tcp.end(); } };
     let held = Buffer.alloc(0), parts = [], partOp = 0, done = false;
-    const end = () => { if (done) return; done = true; open.delete(tcp); live.close(sock, performance.now()); };
+    const end = () => { if (done) return; done = true; open.delete(tcp); live.close(sock, clock()); };
     live.open(sock);
     tcp.on("data", (b) => {
       held = held.length ? Buffer.concat([held, b]) : b;
@@ -55,12 +55,12 @@ export function serve({ port = 8787, folder = null, late = 0, uneven = 0, live =
         parts.push(body);
         if (!fin) { if (parts.length > 64) { tcp.destroy(); return; } continue; }
         const whole = parts.length === 1 ? parts[0] : Buffer.concat(parts), data = partOp === 1 ? whole.toString("utf8") : whole;
-        up(() => live.message(sock, data, performance.now()));
+        up(() => live.message(sock, data, clock()));
       }
     });
     tcp.on("close", end); tcp.on("error", end);
   });
-  const beat = setInterval(() => { const t0 = performance.now(); live.beat(t0); live.stats.worst = Math.max(live.stats.worst, performance.now() - t0); }, 10);
+  const beat = setInterval(() => { const t0 = performance.now(); live.beat(clock()); live.stats.worst = Math.max(live.stats.worst, performance.now() - t0); }, 10);
   return new Promise((ok) => http.listen(port, () => { log(`the shared highway: http://localhost:${http.address().port}/`); ok({ port: http.address().port, live, stop: () => new Promise((r) => { clearInterval(beat); for (const t of open) t.destroy(); http.close(r); }) }); }));
 }
 

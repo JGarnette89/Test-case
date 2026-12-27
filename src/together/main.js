@@ -70,7 +70,7 @@ function drive() {
   screen?.remove(); screen = null; root.append(box);
   flash.onpointerdown = (e) => { e.preventDefault(); say(link, { flash: true }); flash.style.background = AMBER; setTimeout(() => { flash.style.background = button.background; }, 250); };
   solid.onclick = () => { link.solid = !link.solid; say(link, { solid: link.solid }); };
-  let stage = null, shownFor = "", honks = new Map(), v3 = new THREE.Vector3();
+  let last = null, stage = null, shownFor = "", honks = new Map(), v3 = new THREE.Vector3();
   const setAt = (b, r) => Object.assign(b.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
   const project = (size) => (x, y, z) => { const c = stage?.lowCamera; if (!c) return null; v3.set(x, z, y).applyMatrix4(c.matrixWorldInverse); const ahead = v3.z < -0.5; v3.applyMatrix4(c.projectionMatrix); return { x: ((v3.x + 1) / 2) * size.w, y: ((1 - v3.y) / 2) * size.h, ahead }; };
   const dress = (a) => { const id = typeof a.id === "string" && a.id.startsWith("person-") ? Number(a.id.slice(7)) : null, p = id && link.people.get(id); if (!p) return a; const c = CARS[p.car]; return { ...a, human: true, colour: c.colour, shape: c.lead, tier: c.tier, carId: c.id, name: undefined, crashed: false, ...(p.slide ? { wrecked: true } : {}), solidNow: link.solid }; };
@@ -92,9 +92,9 @@ function drive() {
     out.onclick = () => leaveRoad();
     show(head(v.why === "contact" ? "Crashed" : "Off the road"), note(`${(v.m / 1000).toFixed(1)} km, ${Math.round(v.score).toLocaleString("en-CA")} points.`), go, out);
   };
-  const off = runHighwayDrive({ canvas, gl, hs0: run, low: true, onEnd: end, makeStage: (g, o) => (stage = createStage(g, o)), together: { tick: (es, inp) => togetherTick(link, es, inp, clock()), dress, draw } });
+  const off = runHighwayDrive({ canvas, gl, hs0: run, low: true, onEnd: end, makeStage: (g, o) => (stage = createStage(g, o)), together: { tick: (es, inp) => (last = togetherTick(link, es, inp, clock())), dress, draw } });
   stop = () => { off?.(); box.remove(); };
-  if (new URLSearchParams(location.search).has("test")) window.__together = { link, get stage() { return stage; }, run: () => run };   // for the browser check
+  if (new URLSearchParams(location.search).has("test")) window.__together = { link, last: () => last };   // for the browser check
 }
 import("../game/three/carmodels.js").then((m) => m.pickCarModels(true)).catch(() => {});
 first();
