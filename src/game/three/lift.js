@@ -355,8 +355,8 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     shake(k) { rpmShake = k; },
     puff(kind, size_ = 1) {
       const S = SHEETS[carId], m = parts.muffler, at = m ? v3(S.tip[0] - 0.04, S.tip[1], S.tip[2]) : parts.mid ? v3(S.rear[0], S.rear[1], S.rear[2]) : v3(S.front[0], S.front[1], S.front[2]), fire = kind === "flame";
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffT, color: fire ? (size_ > 0.7 ? 0x9fc4ff : 0xffa040) : 0xaab0b6, transparent: true, depthWrite: false, depthTest: fire, blending: fire ? THREE.AdditiveBlending : THREE.NormalBlending })); s.position.copy(at); sc.add(s);
-      puffs.push(fire ? { s, v: v3(-1.6 - size_, 0, 0), rise: 0, r0: 0.07, r1: 0.2 + 0.14 * size_, a: 0.95, life: 0.12, t: 0 } : { s, v: v3(-0.5 - 0.6 * Math.random(), 0.02, 0.1 * (Math.random() - 0.5)), rise: 0.12, r0: 0.05, r1: 0.3, a: 0.032 * size_, life: 1.3, t: 0 });
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffT, color: fire ? (size_ > 0.7 ? 0x9fc4ff : 0xffa040) : 0xaab0b6, transparent: true, opacity: 0, depthWrite: false, depthTest: fire, blending: fire ? THREE.AdditiveBlending : THREE.NormalBlending })); s.position.copy(at); sc.add(s);
+      puffs.push(fire ? { s, v: v3(-1.6 - size_, 0, 0), rise: 0, r0: 0.07, r1: 0.2 + 0.14 * size_, a: 0.95, life: 0.12, t: 0 } : { s, v: v3(-0.5 - 0.6 * Math.random(), 0.02, 0.1 * (Math.random() - 0.5)), rise: 0.12, r0: 0.05, r1: 0.3, a: 0.2 * size_, life: 1.3, t: 0 });
     },
     stop() { alive = false; cancelAnimationFrame(raf); for (const [t, fn] of [["pointerdown", down], ["pointermove", move], ["pointerup", release], ["pointercancel", release]]) canvas.removeEventListener(t, fn); sc.traverse((o) => { if (o.isMesh && !hero?.getObjectById(o.id)) o.geometry?.dispose?.(); }); env.dispose(); ringT.dispose(); puffT.dispose(); if (!renderer) r.dispose(); },
     /* For a check or a picture: jump the camera and the lift to where they are going. */
