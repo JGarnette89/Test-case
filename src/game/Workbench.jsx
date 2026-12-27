@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronLeft, Gauge, Play } from "lucide-react";
 import { CARS } from "./cars.js";
-import { SECTIONS, SECTION_NAMES, PIPE, pipesOf, STOCK_SYSTEM, isStockSystem, cleanSystem, nextAt, finished, isFree, heldBy, holding } from "./exhaust.js";
+import { JOINTS, SECTIONS, SECTION_NAMES, PIPE, pipesOf, STOCK_SYSTEM, isStockSystem, cleanSystem, nextAt, finished, isFree, heldBy, holding } from "./exhaust.js";
 import { tunedCar } from "./upgrades.js";
 import { benchEngine, shopSounds } from "./benchsound.js";
 
@@ -65,7 +65,7 @@ export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift 
   const goTo = (s) => { setSection(s); liftRef.current?.look(s); };
   const at = st && SECTIONS.includes(st.focus) ? st.focus : section;
   useEffect(() => { if (st && SECTIONS.includes(st.focus)) setSection(st.focus); }, [st]);
-  const next = job ? nextAt(job, at, st.going[at]) : null, begun = job && (job.on[at] == null || heldBy(job, at).length < holding(at).length), dirty = job && !whole;
+  const next = job ? nextAt(job, at, st.going[at]) : null, begun = job && (job.on[at] == null || heldBy(job, at).length < holding(at).length || JOINTS.some((j) => j.id === st.focus && j.joins.includes(at))), dirty = job && !whole;
   const leave = () => { onBack?.(); };
 
   /* the shelf: a card is tapped, or carried up on to the car by the finger */

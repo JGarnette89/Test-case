@@ -285,7 +285,7 @@ async function swap({ page, bad, shoot }, size) {
   await page.evaluate(() => { window.__play.quick = true; }); const wait = (n) => frames(page, n);   // the page is held between waits, and only its last frames are filled in
   await wait(20); await shoot("menu-2-shop", "on its wheels", true); await page.locator("[data-start]").click(); await wait(15); await shoot("menu-3-running", "the engine running", true);
   await page.locator("[data-up]").click(); await wait(90); await shoot("menu-4-lifted", "on the lift", true);
-  await page.locator("[data-begin]").click(); await wait(50); await shoot("menu-5-bolts", "at the bolts", true);
+  await page.locator("[data-begin]").click(); await wait(50); if (!(await page.locator('[data-next="undo"]').count())) bad.push("at the bolts, nothing says how to work them"); await shoot("menu-5-bolts", "at the bolts", true);
   const spot = (f) => page.evaluate((k) => { const p = document.querySelector("[data-lift]").lift.pressAt(k); return [p.x, p.y]; }, f), state = (f) => page.evaluate((k) => document.querySelector("[data-lift]").lift.job.done[k], f);
   const work = async (f, pic = null) => { const [x, y] = await spot(f), was = await state(f); await page.mouse.move(x, y); await page.mouse.down(); await wait(10); if (pic) await shoot(...pic, true); for (let k = 0; k < 40 && (await state(f)) === was; k++) await wait(5); await page.mouse.up(); if ((await state(f)) === was) bad.push(`${f} could not be worked by touch`); await wait(45); };
   await work("rear:0", ["menu-6-ratchet", "the ratchet on a bolt"]); await work("rear:1"); await work("hangrear:0"); await work("hangrear:1"); await wait(30); await shoot("menu-7-free", "nothing holds it", true);
