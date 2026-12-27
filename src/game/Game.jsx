@@ -623,10 +623,22 @@ function FreshCard({ children }) {
   const pressed = useRef(false);
   return <div style={S.card} onPointerDownCapture={() => { pressed.current = true; }} onClickCapture={(e) => { if (!pressed.current && e.detail > 0) { e.preventDefault(); e.stopPropagation(); } }}>{children}</div>;
 }
+/* HOW THE NEXT DRIVE LOOKS AND WHERE IT GOES: the camera, the look, the stats, the conditions and the road. In the garage, folded, and on the car choice. */
+export function DriveSettings({ lowCam = false, onLowCam = null, raster = false, onRaster = null, sixteen = false, onSixteen = null, dash = false, onDash = null, stats = false, onStats = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, road = null, onRoad = null }) {
+  return (
+    <>
+      {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
+      {onLowCam && lowCam && onRaster && onDash && (() => { const lk = lookOf(raster, dash, sixteen); return <button style={lk !== "smooth" ? S.btn : S.btnGhost} onClick={() => { const n = nextLook(lk); onRaster(n.raster); onSixteen?.(n.sixteen); onDash(n.dash); }}>Look: {LOOK_LABEL[lk]}</button>; })()}
+      {onLowCam && lowCam && onStats && <button style={stats ? S.btn : S.btnGhost} onClick={() => onStats(!stats)} aria-pressed={stats}>Show stats: {stats ? "on" : "off"}</button>}
+      {onCond && <ConditionsPicker lock={cond} onLock={onCond} open={condOpen} onOpen={onCondOpen} />}
+      {onRoad && <RoadPicker road={road} onRoad={onRoad} />}
+    </>
+  );
+}
 /* THE CAR CHOICE IS A GARAGE (Jay, 22 December: "I want the player to choose a region, and then see all the cars from that region"; cars bought with credits, garage.js). With no `region`
    it asks for one (America, Europe, Asia, each with how many of its cars are owned, and the truck below); with one it shows all that region's cars, cheapest first: an owned car as it is
    fitted, its numbers, bars and best, which opens it in the garage (Showcase); a locked one as a black silhouette with its price and a Buy button, on only when the purse can pay. */
-export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, region = null, onRegion = () => {}, owned = null, all = false, onBuyCar = null, onShop = null, open = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, sixteen = false, onSixteen = null, dash = false, onDash = null, stats = false, onStats = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
+export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, backTo = "Title", region = null, onRegion = () => {}, owned = null, all = false, onBuyCar = null, onShop = null, open = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, sixteen = false, onSixteen = null, dash = false, onDash = null, stats = false, onStats = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
   const has = (id) => (isRig(id) ? (open ? open(id) : true) : owns(owned ?? FREE_IDS, id, all));
   const cardOf = (id) => {
     const ups = upsOf(upgrades, id), tuned = !isStock(ups) || !!ups.exhaust, c = tuned ? tunedCar(id, ups) : CARS[id], b = bests[id] ?? 0, bars = tuned ? tunedBars(c) : barsOf(c);
@@ -671,11 +683,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, regi
         return <button key={r.id} data-region={r.id} style={{ ...S.btn, minHeight: 64, justifyContent: "space-between", fontSize: 20 }} onClick={() => onRegion(r.id)}><span>{r.name}</span><span style={{ fontSize: 13, fontWeight: 600, opacity: 0.85 }}>{n} of {list.length} owned</span></button>;
       })}
       {shop}
-      {onLowCam && <button style={lowCam ? S.btn : S.btnGhost} onClick={() => onLowCam(!lowCam)} aria-pressed={lowCam}>Low cam: {lowCam ? "on" : "off (top-down)"}</button>}
-      {onLowCam && lowCam && onRaster && onDash && (() => { const lk = lookOf(raster, dash, sixteen); return <button style={lk !== "smooth" ? S.btn : S.btnGhost} onClick={() => { const n = nextLook(lk); onRaster(n.raster); onSixteen?.(n.sixteen); onDash(n.dash); }}>Look: {LOOK_LABEL[lk]}</button>; })()}
-      {onLowCam && lowCam && onStats && <button style={stats ? S.btn : S.btnGhost} onClick={() => onStats(!stats)} aria-pressed={stats}>Show stats: {stats ? "on" : "off"}</button>}
-      {onCond && <ConditionsPicker lock={cond} onLock={onCond} open={condOpen} onOpen={onCondOpen} />}
-      {onRoad && <RoadPicker road={road} onRoad={onRoad} />}
+      <DriveSettings {...{ lowCam, onLowCam, raster, onRaster, sixteen, onSixteen, dash, onDash, stats, onStats, cond, onCond, condOpen, onCondOpen, road, onRoad }} />
       {/* SLICE 34: the truck's own row, "Truck: 53-ft rig", on the same bars' scales (cars.js barsOf, BAR_FLOOR) and with its own best (scoreKeyOf("rig")). It is not bought: a Hard Learn to drive set opens it. */}
       <div key="truck" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: DIM, textAlign: "left", letterSpacing: 0.5 }}>TRUCK</div>
@@ -684,7 +692,7 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, regi
         {onCarModels && <button style={carModels ? S.btn : S.btnGhost} onClick={() => onCarModels(!carModels)} aria-pressed={carModels}>Car look: {carModels ? "Blender models" : "simple boxes"}</button>}
         {onTruckModel && <button style={truckModel ? S.btn : S.btnGhost} onClick={() => onTruckModel(!truckModel)} aria-pressed={truckModel}>Truck look: {truckModel ? "Blender model" : "simple boxes"}</button>}
       </div>
-      <button style={S.btnGhost} onClick={onBack}>Title</button>
+      <button style={S.btnGhost} onClick={onBack}>{backTo}</button>
     </div>
   );
   const list = carsOf(region);
@@ -750,7 +758,9 @@ function partRow(id, slot, p, parts, car, u) {
 }
 /* THE GARAGE (Jay, 22 December: "The car select screen should feel more like a garage, where the player can make adjustments and fit parts"): the car turning, its numbers as fitted, and its
    three slots, each with the part in it and the parts the player owns that fit it; parts are bought in the parts shop (PartsShop), not here. */
-export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null, onExhaust = null, onFit, onTakeOff, onShop = null, onDrive, onBack, gl = false, carLook = true }) {
+/* THE GARAGE (Jay, 27 December: "Perhaps we have users buy and equip an owned car, rather than choose from the list each time. Car now sits in the garage (upgradable) and the user continually works on it"): the equipped car stays
+   here from one visit to the next, and Endless opens on it. `mine` the cars the player owns, to put another one in (onEquip); onCars the regions, where cars are bought; `settings` the next drive's. */
+export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null, onExhaust = null, onFit, onTakeOff, onShop = null, onDrive, onBack, backTo = "Cars", mine: cars = null, onEquip = null, onCars = null, thumbs = {}, settings = null, gl = false, carLook = true }) {
   const base = CARS[id], u = { ...upsOf(upgradesOf(parts), id), ...(exhaust ? { exhaust } : {}) }, car = tunedCar(id, u), st = statsOf(car);
   const canvasRef = useRef(null), roomRef = useRef(null);
   /* the turntable: started once, given the car again whenever its parts change */
@@ -761,13 +771,27 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null
     return () => { off = true; roomRef.current?.stop(); roomRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, carLook, id]);
-  const key = `${u.engine}${u.brakes}${u.handling}`;
+  const key = `${u.engine}${u.brakes}${u.handling}${exhaust?.muffler ?? ""}`, [setOpen, setSetOpen] = useState(false);
   useEffect(() => { roomRef.current?.show(id, u, base.colour); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
   return (
     <div style={{ ...S.card, maxWidth: 460, gap: 10 }}>
-      <div style={S.dim}>Garage · {base.regionName}{base.kind ? ` ${base.kind}` : ""}</div>
+      <div style={S.dim}>{cars ? "Your garage" : "Garage"} · {base.regionName}{base.kind ? ` ${base.kind}` : ""}</div>
       <div style={{ ...S.big, fontSize: 30, marginTop: -6 }}>{base.name}</div>
-      {gl && <canvas ref={canvasRef} style={{ width: "100%", height: 220, display: "block", touchAction: "pan-y", borderRadius: 12, background: "radial-gradient(ellipse at 50% 65%, #3a404c 0%, #1f2228 70%)" }} aria-label={`${base.name}, turning`} />}
+      {gl && <canvas ref={canvasRef} style={{ width: "100%", height: "clamp(210px, 38dvh, 330px)", display: "block", touchAction: "pan-y", borderRadius: 12, background: "#23262a" }} aria-label={`${base.name} in the garage`} />}
+      {cars && <button style={S.btn} onClick={onDrive}><Play size={18} /> Drive</button>}
+      {cars && (
+        <div data-cars="" style={{ display: "flex", flexDirection: "column", gap: 6, textAlign: "left" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}><span style={{ fontSize: 12, fontWeight: 700, color: DIM, letterSpacing: 0.5 }}>YOUR CARS</span>{onCars && <button style={{ ...S.btnGhost, minHeight: 44, padding: "0 12px", fontSize: 13 }} onClick={onCars}>Buy a car · {credits.toLocaleString("en-US")} credits</button>}</div>
+          <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4, touchAction: "pan-x pan-y" }}>
+            {cars.map((c) => (
+              <button key={c} data-equip={c} aria-pressed={c === id} onClick={() => { if (c !== id) onEquip?.(c); }} style={{ ...S.btnGhost, flex: "none", width: 104, minHeight: 78, padding: "4px 6px", flexDirection: "column", gap: 2, fontSize: 12, borderColor: c === id ? AMBER : "rgba(255,255,255,0.2)", color: c === id ? AMBER : TEXT }}>
+                {thumbs[c] ? <img src={thumbs[c]} alt="" style={{ width: "100%", aspectRatio: "240 / 132", objectFit: "contain" }} /> : <span style={{ width: 24, height: 12, borderRadius: 3, background: CARS[c].colour }} />}
+                <span style={{ fontWeight: 700, lineHeight: 1.1 }}>{CARS[c].name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6 }}>
         {[["Top speed", `${st.top} km/h`], ["0-100", `${st.t100.toFixed(1)} s`], ["Stop from 100", `${st.stop.toFixed(1)} m`], ["Grip", `${st.grip.toFixed(2)} g`]].map(([k, v]) => (
           <div key={k} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "6px 4px", borderRadius: 8, background: "rgba(255,255,255,0.06)" }}>
@@ -817,9 +841,11 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null
       {upgradable(id) && <TireRack id={id} parts={parts} car={car} onFit={onFit} onTakeOff={onTakeOff} />}
       {upgradable(id) && <div style={{ ...S.dim, fontSize: 12 }}>A part you own fits any car it suits, one car at a time, and moving it is free. Each bar starts at this car as it came and ends fully fitted.</div>}
       {upgradable(id) && onShop && <button style={S.btnGhost} onClick={onShop}><Wrench size={18} /> Parts shop · {credits.toLocaleString("en-US")} credits</button>}
+      {settings && <button style={S.btnGhost} aria-expanded={setOpen} onClick={() => setSetOpen(!setOpen)}>Drive settings {setOpen ? "\u25B4" : "\u25BE"}</button>}
+      {settings && setOpen && settings}
       <div style={S.row}>
-        <button style={S.btnGhost} onClick={onBack}><ChevronLeft size={18} /> Cars</button>
-        <button style={S.btn} onClick={onDrive}><Play size={18} /> Drive</button>
+        <button style={S.btnGhost} onClick={onBack}><ChevronLeft size={18} /> {backTo}</button>
+        {!cars && <button style={S.btn} onClick={onDrive}><Play size={18} /> Drive</button>}
       </div>
     </div>
   );
@@ -1133,21 +1159,22 @@ export default function Game() {
   /* THE CAR CHOICE'S PICTURES (three/showroom.js thumbsOf): each car drawn as upgraded, when the choice opens and the 3D cars are on. */
   const [thumbs, setThumbs] = useState({});
   useEffect(() => {
-    if (phase !== "carchoice" || glOk !== true || !carModels) return undefined;
+    if ((phase !== "carchoice" && phase !== "showcase") || glOk !== true || !carModels) return undefined;
     let off = false;
     const h = setTimeout(() => {
-      import("./three/showroom.js").then((m) => m.thumbsOf(CAR_IDS.map((id) => ({ id, ups: upsOf(upgrades, id), colour: CARS[id].colour })), carModels)).then((t) => { if (!off) setThumbs(t); }).catch(() => {});
+      import("./three/showroom.js").then((m) => m.thumbsOf((phase === "showcase" ? CAR_IDS.filter(hasCar) : CAR_IDS).map((id) => ({ id, ups: upsOf(upgrades, id), colour: CARS[id].colour })), carModels)).then((t) => { if (!off) setThumbs((was) => ({ ...was, ...t })); }).catch(() => {});
     }, 50);
     return () => { off = true; clearTimeout(h); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, glOk, carModels, JSON.stringify(upgrades)]);
+  }, [phase, glOk, carModels, owned, unlocks.all, JSON.stringify(upgrades)]);
+  const [equipped, setEquipped] = useState(false);   // a car has been chosen on this device, so Endless opens on it in the garage; before that, on the choice
   const openFn = unlocksOk ? (id) => isOpen(id, bests, unlocks) : null;
   /* A stored last car that is still locked (a new player's default, or ?cars=locked after ?cars=all) gives way to the first open one. */
   const hasCar = (id) => (isRig(id) ? isOpen(id, bests, unlocks) : owns(owned, id, unlocks.all));
   useEffect(() => { if (unlocksOk && (phase === "title" || phase === "carchoice" || phase === "showcase") && !hasCar(car)) setCar(CAR_IDS.find(hasCar) ?? FREE_IDS[0]); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [unlocksOk, phase, car, bests, unlocks, owned]);
   useEffect(() => {
     let off = false;
-    readJSON(LAST_CAR_KEY, DEFAULT_CAR).then((v) => { if (!off && CARS[v]) setCar(v); }).catch(() => {});
+    readJSON(LAST_CAR_KEY, null).then((v) => { if (!off && CARS[v]) { setCar(v); setEquipped(!isRig(v)); } }).catch(() => {});
     CHOICE_IDS.forEach((id) => readJSON(scoreKeyOf(id), 0).then((v) => { if (!off && Number.isFinite(v)) setBests((b) => ({ ...b, [id]: v })); }).catch(() => {}));
     return () => { off = true; };
   }, []);
@@ -1248,9 +1275,11 @@ export default function Game() {
   const playEndless = (id = car, r = road, tires = r && r === road ? tryTiresRef.current : null) => { testRef.current = null; tryTiresRef.current = tires; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setRoad(r); setRoadNote(null); setEndSeed(r ? r.seed : (Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
   /* THE TEST DRIVE of tier `ti` in car `id` (unlocks.js): the run is held at the tier's gate wave and ends after TEST_S; the last car stays the one the player chose. */
   /* PICKING A CAR opens its showcase (the truck, which has no upgrades, goes straight to its run). */
-  const showcase = (id) => { if (isRig(id)) { playEndless(id); return; } testRef.current = null; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setPhase("showcase"); };
+  const showcase = (id) => { if (isRig(id)) { playEndless(id); return; } testRef.current = null; setEquipped(true); setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setPhase("showcase"); };
   const testDrive = (ti, id) => { testRef.current = ti; prevCarRef.current = car; setTestReady(false); setCar(id); setEndless(true); setEndSeed((Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
   const play = () => { setEndless(false); const p = drawLevelSet((Math.random() * 2 ** 31) >>> 0, level); setPlan(p); setIx(0); setStars([]); setVerdict(null); setAttempt((a) => a + 1); setPhase(p.length ? "building" : "learnmenu"); };
+
+  const driveSet = { lowCam, onLowCam: glOk === true ? pickLowCam : null, raster, onRaster: glOk === true ? pickRaster : null, sixteen, onSixteen: glOk === true ? pickSixteen : null, dash, onDash: glOk === true ? pickDash : null, stats, onStats: glOk === true ? pickStats : null, road, onRoad: setRoad, cond: condLock, onCond: pickCond, condOpen, onCondOpen: setCondOpen };   // what the garage and the car choice both set
 
   if (phase === "round" || phase === "replay") {
     return (
@@ -1269,7 +1298,7 @@ export default function Game() {
           {road && <div style={S.hint}>Road {road.code} is ready to race{isDaily(road) ? " (today's daily road)" : ""}. Pick a car in Endless.</div>}
           {compare && <DriveCompare onDrive={(id, r) => playEndless(id, r)} />}
           {compareTires && !isRig(car) && <TireCompare car={car} onDrive={(t, r) => playEndless(car, r, t)} />}
-          <button style={S.btn} onClick={() => { setRegion(null); setPhase("carchoice"); }}><InfinityIcon size={18} /> Endless</button>
+          <button style={S.btn} onClick={() => { setRegion(null); if (equipped && !isRig(car) && hasCar(car)) showcase(car); else setPhase("carchoice"); }}><InfinityIcon size={18} /> Endless</button>
           <div style={S.dim}>Swim through the traffic until you crash. Endless is not graded as driving.</div>
           <div style={S.row} role="group" aria-label="Look">
             {[["3d", "3D"], ["classic", "Classic"]].map(([v, name]) => <button key={v} style={{ ...(look === v ? S.btn : S.btnGhost), minWidth: 44, flex: 1 }} onClick={() => pickLook(v)} aria-pressed={look === v}>Look: {name}</button>)}
@@ -1299,10 +1328,10 @@ export default function Game() {
 
       {phase === "exhaust" && CARS[car] && <Workbench key={car} id={car} ups={upsOf(upgrades, car)} owned={pipes} onShop={() => setBenchShop(true)} onSave={(s) => keepExhaust(car, s)} onDrive={(s) => keepExhaust(car, s).then(() => playEndless(car))} onBack={() => setPhase("showcase")} />}
       {phase === "exhaust" && benchShop && <div data-benchshop="" style={{ ...S.fill, zIndex: 5, overflowY: "auto", display: "flex", justifyContent: "center", padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))", boxSizing: "border-box" }}><div style={{ width: "100%", maxWidth: 460, margin: "0 auto" }}><PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} exhaustFirst onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setBenchShop(false)} /></div></div>}
-      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} exhaust={exhausts[car] ?? null} onExhaust={carModels ? () => setPhase("exhaust") : null} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} onBack={() => { setRegion(CARS[car]?.region ?? null); setPhase("carchoice"); }} gl={glOk === true} carLook={carModels} />}
+      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} exhaust={exhausts[car] ?? null} onExhaust={carModels ? () => setPhase("exhaust") : null} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} backTo="Title" onBack={() => setPhase("title")} mine={CAR_IDS.filter(hasCar)} onEquip={showcase} onCars={() => { setRegion(null); setPhase("carchoice"); }} thumbs={carModels ? thumbs : {}} settings={<DriveSettings {...driveSet} />} gl={glOk === true} carLook={carModels} />}
       {phase === "shop" && <PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setPhase(shopBack)} />}
 
-      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} sixteen={sixteen} onSixteen={glOk === true ? pickSixteen : null} dash={dash} onDash={glOk === true ? pickDash : null} stats={stats} onStats={glOk === true ? pickStats : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} road={road} onRoad={setRoad} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
+      {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} backTo={equipped ? "Garage" : "Title"} onBack={() => (equipped ? showcase(car) : setPhase("title"))} {...driveSet} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
 
       {phase === "building" && endless && (
         <div style={S.card}>

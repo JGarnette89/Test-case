@@ -304,6 +304,11 @@ async function swap({ page, bad, shoot }, size) {
   const rev = await page.locator("[data-rev]").boundingBox(); await page.mouse.move(rev.x + rev.width / 2, rev.y + rev.height / 2); await page.mouse.down(); await wait(25); await shoot("menu-b-revving", "revved", true); await page.mouse.up();
   await page.evaluate(() => { window.__play.arm = true; }); await page.evaluate(() => { window.__play.go(Infinity); }); await page.locator("[data-drive]").click(); await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 });
   await frames(page, S(4)); await shoot("1-driving", "driving off with it");
+  /* the next visit: Endless opens on the car as it was left, in the garage, and another car can be put in */
+  await page.goto(`${HOST}/play.html?cars=all`); await button(page, /^\s*Endless/).click(); await page.locator("[data-cars]").waitFor({ timeout: 30000 }).catch(() => bad.push("Endless does not open on the car in the garage"));
+  if (!/Titanium big can/.test(await page.locator("[data-exhaust]").innerText())) bad.push("the garage forgot the muffler that was fitted");
+  await page.waitForFunction(() => document.querySelectorAll("[data-equip] img").length > 20, null, { polling: 200, timeout: 120000 }).catch(() => bad.push("the player's cars have no pictures")); await turned(page); await shoot("menu-c-home", "the garage, on the next visit", true);
+  await page.locator('[data-equip="hatch"]').click(); await turned(page); if ((await page.locator('[data-equip="hatch"]').getAttribute("aria-pressed")) !== "true") bad.push("another car cannot be put in the garage"); await shoot("menu-d-other", "another car in the garage");
 }
 const visits = [["exhaust-swap", UPRIGHT], ["exhaust-swap-sideways", SIDEWAYS]].map(([n, size]) => [n, size, (v) => swap(v, size)]);
 visits.push(...DRIVES.map((d) => [d.name, d.size, (v) => drive(d, v)]));

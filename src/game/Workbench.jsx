@@ -53,8 +53,8 @@ export default function Workbench({ id, ups = {}, owned = null, onShop = null, o
 
   const stopEngine = () => { engRef.current?.stop(); engRef.current = null; throttle.current = 0; setRunning(false); };
   const start = (stock = hearStock) => {
-    engRef.current?.stop();
-    const pipes = stock ? { ...STOCK_SYSTEM } : job?.on ?? fitted, e = benchEngine(base, pipes);
+    const from = Math.max(0.001, engRef.current?.revs ?? 0) * (engRef.current ? 1 : 0); engRef.current?.stop();   // changing over keeps the revs, so the two are heard back to back
+    const pipes = stock ? { ...STOCK_SYSTEM } : job?.on ?? fitted, e = benchEngine(base, pipes, from);
     if (e) { const missing = SECTIONS.some((s) => pipes[s] == null); e.open = missing || SECTIONS.reduce((n, s) => n * (PIPE[pipes[s]]?.note.pops ?? 1), 1) > 2; }
     engRef.current = e; setRunning(true);
   };
@@ -105,7 +105,7 @@ export default function Workbench({ id, ups = {}, owned = null, onShop = null, o
         {up && job && begun && next && (
           <div data-next={next.kind} style={{ ...PANEL, padding: "8px 14px", textAlign: "center", maxWidth: side ? 268 : 520, boxSizing: "border-box" }}>
             <div style={{ fontSize: 17, fontWeight: 700, color: next.kind === "done" ? GREEN : "#fff" }}>{next.say}</div>
-            {(next.kind === "undo" || next.kind === "tighten") && <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>Hold a ring to work it, or swing round it like a ratchet.</div>}
+            {(next.kind === "undo" || next.kind === "tighten") && <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>Hold a ring until it's done.</div>}
             {next.kind === "lower" && <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>Drag it, or tap it.</div>}
             {next.kind === "raise" && <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>Drag one up, or tap it.</div>}
           </div>

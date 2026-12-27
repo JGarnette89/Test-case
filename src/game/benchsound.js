@@ -30,10 +30,10 @@ export const shopSounds = {
 };
 
 /* THE ENGINE IN NEUTRAL: the car's own sound (audio.js), its revs free, with what is up on the car in its note (`car.pipes`, exhaust.js noteOf). `frame(throttle, dt)` once a drawn frame; it answers { rpm, idle, redline, pops }. */
-export function benchEngine(car, pipes) {
+export function benchEngine(car, pipes, from = 0) {
   const spec = { ...car, exhaust: undefined, pipes }, voice = voiceOf(spec); if (!voice) return null;
   const first = gearSpeeds({ ...voice, gears: 1 }, spec.top)[0], s = carSound(spec, { neutral: true });
-  let revs = 0, t = 0;   // 0 at idle, 1 at the redline
+  let revs = from, t = from > 0 ? 9 : 0;   // 0 at idle, 1 at the redline; `from`: the revs it takes over at, when the player changes over from the stock sound to their own
   return {
     frame(throttle, dt) {
       t += dt;
@@ -43,6 +43,7 @@ export function benchEngine(car, pipes) {
       const pops = s.frame({ v: (rpm / voice.redline) * first, throttle: throttle * start, dt, honkAt: null, paused: false, ended: false, inside: 0.25 }) ?? 0;
       return { rpm, idle: voice.idle, redline: voice.redline, u: revs, pops };
     },
+    get revs() { return revs; },
     stop() { s.dispose(); },
   };
 }

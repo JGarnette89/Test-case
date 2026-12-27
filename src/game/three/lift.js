@@ -1,8 +1,8 @@
 /* =====================================================================
    THE LIFT (Jay, 26 December 2026: "Really let people change the exhaust themselves"): the car up on a two-post lift, seen from below, and the player's hands on its exhaust. Browser only; Workbench.jsx imports it on demand.
    What may be done is game/exhaust.js's (a section comes down when nothing holds it); this file is the picture and the touch:
-   - a BOLT or a nut turns under a ratchet: hold it and the ratchet works, or swing the handle yourself, round and round or back and forth, as a real one goes (it drives one way and clicks the other);
-   - a RUBBER HANGER is pulled off its pin, or on to it, by the same press;
+   - a BOLT or a nut turns under a ratchet for as long as its ring is held (Jay, 27 December: "just have the user hold the ring with their finger rather than ratchet around"); the finger may wander, and nothing it does but let go changes the pace;
+   - a RUBBER HANGER stretches off its pin, or on to it, by the same hold;
    - a SECTION with nothing left holding it hangs loose, and is dragged down; a new one is dragged up from the shelf (or tapped) and seats itself when it is near.
    The camera goes to the joint that comes next, so the work is always in front of the player; a tap on another joint's ring goes there. Its frame loop is its own and touches no React state (CLAUDE.md).
    ===================================================================== */
@@ -18,7 +18,6 @@ const HIGH = 1.75;             // m the lift raises the car [invented: head heig
 const TURNS = 2.2;             // turns a bolt is seen to make, on or off [invented]
 const HOLD_S = 1.0;            // s a held press takes to run a bolt right out or in [invented, for the thumb: eleven of them make a whole system]
 const SEIZED = 0.2;             // share of an old bolt's way it is stuck for, at a third of the pace, until it cracks loose [invented]
-const SWING = 1 / (2 * Math.PI * 1.15);   // share of the way a radian of the player's own swing drives it [invented]
 const REACH_PX = 48;           // px round a fastener a press still takes it: a thumb's
 const OUT = 0.017;             // m a bolt backs out before it drops
 const HOME_M = 0.17;           // m from its place at which a part seats itself, or lets go [invented]
@@ -41,7 +40,7 @@ const FOV = 34, SIDE = 0.16;   // held sideways, the picture stands this share o
 
 const LIGHTS = { strip: new THREE.Color(9, 9.4, 10), warm: new THREE.Color(5, 3.6, 2.2), dark: new THREE.Color(0.035, 0.037, 0.042), wall: new THREE.Color(0.11, 0.115, 0.125) };
 /* What the metal reflects: a dark shop with strip lights, drawn once into an environment map. */
-function shopLight(r) {
+export function shopLight(r) {
   const sc = new THREE.Scene(), box = new THREE.BoxGeometry(1, 1, 1), mats = [], put = (c, x, y, z, sx, sy, sz, side = THREE.FrontSide) => { const mt = new THREE.MeshBasicMaterial({ color: c, side }); mats.push(mt); const m = new THREE.Mesh(box, mt); m.position.set(x, y, z); m.scale.set(sx, sy, sz); sc.add(m); };
   put(LIGHTS.wall, 0, 0, 0, 14, 7, 11, THREE.BackSide);
   for (const z of [-2.6, 0, 2.6]) put(LIGHTS.strip, 0, 3.2, z, 9, 0.05, 0.22);
@@ -62,13 +61,13 @@ function slabTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 /* The shop round the car, in the ground's own frame: the slab, the lift's posts, the roof with its lights. */
-function buildShop() {
+export function buildShop({ posts = true } = {}) {   // `posts`: the lift's own, left out where the car only stands (showroom.js)
   const g = new THREE.Group(), F = new Forge(), F2 = new Forge(), yellow = rgb("#c79a1e"), grey = rgb("#3a3f45");
-  for (const s of [-1, 1]) {
+  if (posts) for (const s of [-1, 1]) {
     F.box("paint", [0.15, 1.75, s * 1.62], [0.32, 3.5, 0.2], yellow, null, 0.01); F.box("coat", [0.15, 1.7, s * 1.52], [0.1, 3.3, 0.03], rgb("#17181a"));
     F.box("coat", [0.15, 0.03, s * 1.62], [0.6, 0.06, 0.5], grey);
   }
-  F.box("paint", [0.15, 3.52, 0], [0.24, 0.14, 3.4], yellow, null, 0.01);
+  if (posts) F.box("paint", [0.15, 3.52, 0], [0.24, 0.14, 3.4], yellow, null, 0.01);
   for (let x = -5; x <= 5; x += 1.7) F.box("coat", [x, 4.3, 0], [0.12, 0.26, 10], rgb("#202327"));
   g.add(F.pour({ cast: false }));
   const strip = new THREE.MeshBasicMaterial({ color: 0xf2f6ff }), roof = new THREE.MeshBasicMaterial({ color: 0x33383e, side: THREE.DoubleSide });
@@ -99,8 +98,12 @@ function buildArms() {
 const ringTexture = () => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); g.lineWidth = 9; g.strokeStyle = "#fff"; g.beginPath(); g.arc(64, 64, 52, 0, Math.PI * 2); g.stroke(); return new THREE.CanvasTexture(c); };
 const puffTexture = () => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, "rgba(255,255,255,1)"); q.addColorStop(0.4, "rgba(255,255,255,0.45)"); q.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); };
 const ease = (dt, k) => 1 - Math.exp(-dt * k);
-const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
+/* The dark under a car on its wheels. */
+export function groundShade() {
+  const c = document.createElement("canvas"); c.width = 128; c.height = 64; const g = c.getContext("2d"); g.filter = "blur(7px)"; g.fillStyle = "#000"; g.fillRect(14, 13, 100, 38); g.fillRect(16, 15, 96, 34);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 2.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.85 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; return m;
+}
 /* `opts`: carId, system (exhaust.js), colour, ups; `hear` the shop's sounds (benchsound.js), `onChange(state)` whenever the job, the place or the lift changes: { job, going, focus, up }. `renderer` is a check's own. */
 export function newLift(canvas, { carId = "citycar", system, colour, ups = null, hear = {}, onChange = () => {}, renderer = null, dpr = null } = {}) {
   let r;
@@ -144,8 +147,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
   const showGhost = (id) => { if (ghost?.userData.id === id) return; if (ghost) { hang.remove(ghost); ghost = null; } if (id) { ghost = pipe(id).clone(true); ghost.userData = { id }; ghost.traverse((o) => { if (o.isMesh) { o.material = ghostMat; o.castShadow = false; } }); hang.add(ghost); } };
 
   /* the dark under it when it stands on its wheels */
-  const c0 = document.createElement("canvas"); c0.width = 128; c0.height = 64; { const g = c0.getContext("2d"); g.filter = "blur(7px)"; g.fillStyle = "#000"; g.fillRect(14, 13, 100, 38); g.fillRect(16, 15, 96, 34); }
-  const shade = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 2.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c0), transparent: true, depthWrite: false, opacity: 0.85 })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.006; sc.add(shade);
+  const shade = groundShade(); sc.add(shade);
 
   /* THE HERO, once its model has loaded */
   let hero = null;
@@ -206,7 +208,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     if (f) {
       if (focus !== f.joint) { press = { kind: "look", id: e.pointerId, x, y, tap: f.joint }; return; }
       const b = bolts[f.id], off = job.done[f.id];
-      press = { kind: "turn", id: e.pointerId, f, off, x, y, p: 0, still: 0, ang: null, swing: 0, back: 0, saw: 0, cracked: !off || f.kind === "rubber" || !/stock/.test(job.on[f.joins[f.joins.length - 1]] ?? "") };
+      press = { kind: "turn", id: e.pointerId, f, off, x, y, p: 0, saw: 0, cracked: !off || f.kind === "rubber" || !/stock/.test(job.on[f.joins[f.joins.length - 1]] ?? "") };
       b.busy = true; hear.seat?.(f.kind); return;
     }
     const s = up ? partAt(x, y) : null;
@@ -218,12 +220,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     if (press.two && e.pointerId === press.two.id) { const d = Math.hypot(e.clientX - press.x, e.clientY - press.y); zoom = Math.max(0.55, Math.min(1.5, (press.two.z * press.two.d) / Math.max(20, d))); return; }
     if (e.pointerId !== press.id) return;
     const x = e.clientX, y = e.clientY;
-    if (press.kind === "turn") {
-      const c = toScreen(places[press.f.id].at), rad = Math.hypot(x - c.x, y - c.y), a = Math.atan2(-(y - c.y), x - c.x);
-      if (press.f.kind === "rubber") { press.pull = Math.hypot(x - press.x, y - press.y); return; }
-      if (Math.hypot(x - press.x, y - press.y) > 8) press.moved = true;
-      if (press.moved && rad > 14) { if (press.ang != null) { const d = angDiff(a, press.ang) * (press.off ? 1 : -1); press.swing += angDiff(a, press.ang); if (Math.abs(d) > 0.004) press.still = 0; if (d > 0) press.push = (press.push ?? 0) + d; else { press.back -= d; if (press.back > 0.22) { press.back = 0; hear.tick?.(); } } } press.ang = a; }
-    } else if (press.kind === "part") {
+    if (press.kind === "part") {
       const p = parts[press.s]; if (!p) { press = null; return; }
       const g = onPlane(x, y, Q.copy(p.group.userData.mid).add(p.off).clone()); if (g) { p.off.copy(g.sub(press.grip)); p.off.y = Math.min(0.01, p.off.y); p.off.clampLength(0, 0.6); }
       press.far = Math.max(press.far, Math.hypot(x - press.x, y - press.y));
@@ -242,7 +239,8 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     else if (press.kind === "look" && press.tap && !(press.moved > 12)) { const j = JOINTS.find((q) => q.id === press.tap); focus = j.id; if (!j.joins.includes(focusSection)) focusSection = j.joins[j.joins.length - 1]; yaw = pitch = 0; say(); }
     press = null;
   };
-  for (const [t, fn] of [["pointerdown", down], ["pointermove", move], ["pointerup", release], ["pointercancel", release]]) canvas.addEventListener(t, fn);
+  const noMenu = (e) => e.preventDefault?.();   // a long press is the work itself, not a phone's menu
+  for (const [t, fn] of [["pointerdown", down], ["pointermove", move], ["pointerup", release], ["pointercancel", release], ["contextmenu", noMenu]]) canvas.addEventListener(t, fn);
 
   /* THE CAMERA */
   const eye = { look: v3(...VIEWS.whole.look), pos: null, up: v3(0, 1, 0) }, want = { look: v3(), pos: v3(), up: v3() };
@@ -273,10 +271,9 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     shop.position.y = -HIGH * h; arms.visible = h > 0.01; shade.material.opacity = 0.85 * (1 - h); shade.visible = h < 0.98; shade.position.y = 0.006 - HIGH * h;
     /* the fastener in hand */
     if (press?.kind === "turn") {
-      const q = press, b = bolts[q.f.id]; q.still += dt;
-      let d = 0;
-      if (q.f.kind === "rubber") d = Math.max(q.still > 0.1 ? dt / 0.55 : 0, Math.max(0, (q.pull ?? 0) / 90 - q.p));
-      else { const pace = q.cracked ? 1 : 0.34; if (!q.moved || q.still > 0.25) { d = (dt / HOLD_S) * pace; q.saw += dt * 5.2; const c = Math.floor(q.saw / Math.PI); if (c !== q.sawN) { q.sawN = c; hear.tick?.(); } } else if (q.push) { d = q.push * SWING * pace; q.push = 0; } }
+      const q = press, b = bolts[q.f.id];
+      let d = dt / 0.55;   // a rubber, stretched
+      if (q.f.kind !== "rubber") { d = (dt / HOLD_S) * (q.cracked ? 1 : 0.34); q.saw += dt * 5.2; const c = Math.floor(q.saw / Math.PI); if (c !== q.sawN) { q.sawN = c; hear.tick?.(); } }
       q.p = Math.min(1, q.p + d);
       if (!q.cracked && q.p > SEIZED) { q.cracked = true; q.jolt = 1; hear.crack?.(); }
       q.jolt = Math.max(0, (q.jolt ?? 0) - dt * 5);
@@ -304,7 +301,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     /* the ratchet on the one being turned */
     if (press?.kind === "turn" && press.f.kind !== "rubber") {
       const q = press, b = bolts[q.f.id], saw = Math.abs(((q.saw / Math.PI) % 1) - 0.0), stroke = saw < 0.7 ? saw / 0.7 : 1 - (saw - 0.7) / 0.3, auto = (q.off ? 1 : -1) * 0.75 * (stroke - 0.5);
-      hand.visible = true; hand.position.copy(b.g.position); hand.quaternion.copy(b.quat).multiply(TQ.setFromAxisAngle(ZED, Math.PI - 0.25 + (q.moved ? 0.95 * Math.sin(q.swing) : auto) + 0.05 * (q.jolt ?? 0) * Math.sin(clock * 90)));
+      hand.visible = true; hand.position.copy(b.g.position); hand.quaternion.copy(b.quat).multiply(TQ.setFromAxisAngle(ZED, Math.PI - 0.25 + auto + 0.05 * (q.jolt ?? 0) * Math.sin(clock * 90)));
     } else hand.visible = false;
     /* the parts: seated, sagging free, in the hand, on their way up or away */
     for (const s of SECTIONS) {
@@ -358,7 +355,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffT, color: fire ? (size_ > 0.7 ? 0x9fc4ff : 0xffa040) : 0xaab0b6, transparent: true, opacity: 0, depthWrite: false, depthTest: fire, blending: fire ? THREE.AdditiveBlending : THREE.NormalBlending })); s.position.copy(at); sc.add(s);
       puffs.push(fire ? { s, v: v3(-1.6 - size_, 0, 0), rise: 0, r0: 0.07, r1: 0.2 + 0.14 * size_, a: 0.95, life: 0.12, t: 0 } : { s, v: v3(-0.5 - 0.6 * Math.random(), 0.02, 0.1 * (Math.random() - 0.5)), rise: 0.12, r0: 0.05, r1: 0.3, a: 0.2 * size_, life: 1.3, t: 0 });
     },
-    stop() { alive = false; cancelAnimationFrame(raf); for (const [t, fn] of [["pointerdown", down], ["pointermove", move], ["pointerup", release], ["pointercancel", release]]) canvas.removeEventListener(t, fn); sc.traverse((o) => { if (o.isMesh && !hero?.getObjectById(o.id)) o.geometry?.dispose?.(); }); env.dispose(); ringT.dispose(); puffT.dispose(); if (!renderer) r.dispose(); },
+    stop() { alive = false; cancelAnimationFrame(raf); for (const [t, fn] of [["pointerdown", down], ["pointermove", move], ["pointerup", release], ["pointercancel", release], ["contextmenu", noMenu]]) canvas.removeEventListener(t, fn); sc.traverse((o) => { if (o.isMesh && !hero?.getObjectById(o.id)) o.geometry?.dispose?.(); }); env.dispose(); ringT.dispose(); puffT.dispose(); if (!renderer) r.dispose(); },
     /* For a check or a picture: jump the camera and the lift to where they are going. */
     settle() { h = up ? 1 : 0; for (let k = 0; k < 90; k++) step(1 / 30); aim(0, true); },
     go(joint) { focus = joint; },

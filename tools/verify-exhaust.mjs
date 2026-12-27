@@ -11,6 +11,7 @@
 // check-input: ../src/game/exhaust.js
 // check-input: ../src/game/upgrades.js
 // check-input: ../src/game/sound.js
+import { compare, peak } from "./lib/phone-ear.mjs";
 import * as X from "../src/game/exhaust.js";
 import { CARS } from "../src/game/cars.js";
 import { tunedCar, MAX_TOP } from "../src/game/upgrades.js";
@@ -44,11 +45,15 @@ check(cars.every((c) => c.topKmh <= best.topKmh + 1e-9) && Math.abs(best.topKmh 
 check(X.onExhaust(CARS.longtail, race).topKmh <= MAX_TOP && tunedCar("citycar", { engine: 3, brakes: 0, handling: 0, exhaust: race }).topKmh > tunedCar("citycar", { engine: 3, brakes: 0, handling: 0 }).topKmh, "it adds to the engine's parts, and nothing passes the game's top speed");
 
 console.log("3. the note");
-const V = (on) => voiceOf({ ...c0, pipes: on }), v0 = voiceOf(c0), L = (v) => v.level.reduce((a, b) => a + b), B = (v) => v.lp.reduce((a, b) => a + b);
+const V = (on) => voiceOf({ ...c0, pipes: on }), v0 = voiceOf(c0), L = (v) => v.level.reduce((a, b) => a + b);
 check(V(X.STOCK_SYSTEM) === v0 && V(undefined) === v0, "the stock system is the car's own voice, untouched");
-check(X.SECTIONS.every((k) => X.pipesOf(k).slice(1).every((p, i) => { const a = V({ ...X.STOCK_SYSTEM, [k]: X.pipesOf(k)[i].id }), b = V({ ...X.STOCK_SYSTEM, [k]: p.id }); return L(b) > L(a) && B(b) > B(a); })), "each freer part is louder and brighter than the one before");
-check(X.SECTIONS.every((k) => { const open = L(V({ ...X.STOCK_SYSTEM, [k]: null })); return X.pipesOf(k).every((p) => L(V({ ...X.STOCK_SYSTEM, [k]: p.id })) < open); }), "a missing section is louder than any part in its place");
-check([...all, { header: null, mid: null, muffler: null }, { ...race, muffler: null }].every((s) => L(V(s)) <= X.LOUDEST * L(v0) + 1e-9 && V(s).pops.gain <= 0.5), `never over ${X.LOUDEST} times the car's own level`);
+/* as a phone's speaker plays it (lib/phone-ear.mjs). Jay, 27 December: "Does it actually change the sound?" It did, by 1 to 4 dB and a tone 1 to 3 away, mostly too low for a phone: these are the bounds that keep it heard */
+const swap = (k, id) => V({ ...X.STOCK_SYSTEM, [k]: id }), heard = X.SOLD.map((p) => ({ p, ...compare(v0, swap(p.section, p.id)) }));
+check(heard.every((h) => h.loud >= 3 && h.tone >= 3), `every part is heard on a phone, alone: 3 dB louder or more and 3 dB or more another tone (${heard.map((h) => `${h.p.id} +${h.loud.toFixed(1)}, ${h.tone.toFixed(1)}`).join("; ")})`);
+check(X.SECTIONS.every((k) => { const [, a, b] = X.pipesOf(k), q = compare(swap(k, a.id), swap(k, b.id)); return q.loud >= 1 && q.tone >= 4; }), "the race part of a section is louder than the sport one and another tone altogether");
+{ const st = compare(v0, V({ header: "header-421", mid: "mid-sport", muffler: "muffler-twin" })), ra = compare(v0, V(race)); check(st.loud > 6 && ra.loud > st.loud + 3 && ra.loud < 18, `a whole sport system is +${st.loud.toFixed(1)} dB, a race one +${ra.loud.toFixed(1)}`); }
+check(X.SECTIONS.every((k) => { const open = swap(k, null); return X.pipesOf(k).slice(1).every((p) => compare(swap(k, p.id), open).loud > 0); }), "a missing section is louder than any part in its place");
+check([...all, { header: null, mid: null, muffler: null }, { ...race, muffler: null }].every((s) => L(V(s)) <= X.LOUDEST * L(v0) + 1e-9 && peak(V(s)) < 1 && V(s).pops.gain <= 0.5), `never over ${X.LOUDEST} times the car's own level, nor over full scale`);
 
 console.log("4. the store");
 check(JSON.stringify(X.cleanExhausts({ citycar: { header: "header-41", mid: "nope", muffler: "mid-sport" }, hatch: race, x: 1 })) === JSON.stringify({ citycar: { header: "header-41", mid: "mid-stock", muffler: "muffler-stock" } }), "unknown and misplaced parts become stock ones; a car with no lift is dropped");
