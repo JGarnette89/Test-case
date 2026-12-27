@@ -6,7 +6,7 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { only: [sixteen-upright, sixteen-sideways, sixteen-exit, sixteen-dusk, night-raster-upright, "tunnel-sideways,developer-app"] } }
+    strategy: { fail-fast: false, matrix: { only: [sixteen-upright, sixteen-sideways, sixteen-dusk, smooth-upright] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,3 +20,15 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "shots-${{ strategy.job-index }}", path: shots }
+  pictures:
+    needs: browser
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "shots-*", path: shots, merge-multiple: true }
+      - run: bash tools/keep-pictures.sh shots "$BRANCH"
+        env: { BRANCH: "${{ github.ref_name }}" }
