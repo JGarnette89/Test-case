@@ -17,7 +17,7 @@ import { SECTIONS, JOINTS, FASTENERS, FASTENER, newJob, work, canWork, isFree, l
 const HIGH = 1.75;             // m the lift raises the car [invented: head height under it]
 const TURNS = 2.2;             // turns a bolt is seen to make, on or off [invented]
 const HOLD_S = 1.0;            // s a held press takes to run a bolt right out or in [invented, for the thumb: eleven of them make a whole system]
-const STUCK = 0.2;             // share of an old bolt's way it is stuck for, at a third of the pace, until it cracks loose [invented]
+const SEIZED = 0.2;             // share of an old bolt's way it is stuck for, at a third of the pace, until it cracks loose [invented]
 const SWING = 1 / (2 * Math.PI * 1.15);   // share of the way a radian of the player's own swing drives it [invented]
 const REACH_PX = 48;           // px round a fastener a press still takes it: a thumb's
 const OUT = 0.017;             // m a bolt backs out before it drops
@@ -278,7 +278,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
       if (q.f.kind === "rubber") d = Math.max(q.still > 0.1 ? dt / 0.55 : 0, Math.max(0, (q.pull ?? 0) / 90 - q.p));
       else { const pace = q.cracked ? 1 : 0.34; if (!q.moved || q.still > 0.25) { d = (dt / HOLD_S) * pace; q.saw += dt * 5.2; const c = Math.floor(q.saw / Math.PI); if (c !== q.sawN) { q.sawN = c; hear.tick?.(); } } else if (q.push) { d = q.push * SWING * pace; q.push = 0; } }
       q.p = Math.min(1, q.p + d);
-      if (!q.cracked && q.p > STUCK) { q.cracked = true; q.jolt = 1; hear.crack?.(); }
+      if (!q.cracked && q.p > SEIZED) { q.cracked = true; q.jolt = 1; hear.crack?.(); }
       q.jolt = Math.max(0, (q.jolt ?? 0) - dt * 5);
       if (!q.off && q.p > 0.72 && q.f.kind !== "rubber") hear.strain?.(q.p);
       b.p = q.off ? 1 - q.p : q.p;
