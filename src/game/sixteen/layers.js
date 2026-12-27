@@ -65,9 +65,12 @@ export function paintSheet(g, W, H, id, L, key) {
 }
 
 /* THE NEAREST OF A SET OF COLOURS to every 32-level one, as a sheet the pass reads: `n` levels a channel, blue by columns of `n`. The distance weighs green most and red against blue by how red the two are ("redmean", CompuPhase). */
-export function lookup(colours, n = 32) {
+export function lookup(colours, n = 32) { const w = lookupBy(colours, n); let q; do q = w.next(); while (!q.done); return q.value; }
+/* the same, a slice at a time, and `some`, which goes on with such work for `ms` a frame: { done, value }. The weather can turn part way through a run, and painting everything again at once was a frame a phone would drop. */
+export const some = (work, ms) => { const t = performance.now(); let q; do q = work.next(); while (!q.done && performance.now() - t < ms); return q; };
+export function* lookupBy(colours, n = 32) {
   const P = colours.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))), d = new Uint8Array(n * n * n * 4), s = 255 / (n - 1), m = P.length;
-  for (let b = 0; b < n; b++) for (let g = 0; g < n; g++) for (let r = 0; r < n; r++) {
+  for (let b = 0; b < n; b++, yield) for (let g = 0; g < n; g++) for (let r = 0; r < n; r++) {
     const R = r * s, G = g * s, B = b * s; let best = 0, at = Infinity;
     for (let i = 0; i < m; i++) { const p = P[i], k = (p[0] + R) / 512, x = p[0] - R, y = p[1] - G, w = p[2] - B, q = (2 + k) * x * x + 4 * y * y + (3 - k) * w * w; if (q < at) { at = q; best = i; } }
     const o = (g * n * n + b * n + r) * 4; d[o] = P[best][0]; d[o + 1] = P[best][1]; d[o + 2] = P[best][2]; d[o + 3] = 255;

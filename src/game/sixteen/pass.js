@@ -18,7 +18,7 @@ import { VERT } from "../nightraster/post.js";
 import { newBloom, MATTE } from "../three/bloom.js";
 import { PICTURE, coloursOf, sixteenLook } from "./palette.js";
 import { paintSky } from "./sky.js";
-import { SHEETS, lookup, nearLand, paintSheet, risen } from "./layers.js";
+import { SHEETS, lookupBy, some, nearLand, paintSheet, risen } from "./layers.js";
 
 const cut = (a, b) => ((a + b) / 2).toFixed(4), R = RASTER, F = (x) => x.toFixed(3);
 /* the screen's colour, with no film curve: a light too bright for the screen keeps its hue */
@@ -112,7 +112,7 @@ export function newSixteen(renderer) {
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const upU = { tSmall: v(null), res: v(new THREE.Vector2(1, 1)), flip: v(0) }, up = new THREE.ShaderMaterial({ uniforms: upU, vertexShader: VERT, fragmentShader: COPY, depthTest: false, depthWrite: false, toneMapped: false });
   const geo = new THREE.PlaneGeometry(2, 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sceneOf = (m) => { const q = new THREE.Mesh(geo, m), s = new THREE.Scene(); q.frustumCulled = false; s.add(q); return s; }, scene = sceneOf(mat), upScene = sceneOf(up);
-  let ok = true, bloom = null, key = "", sky = null, set = null, sheets = [], sz = [1, 1], L = null, lastP = null;
+  let ok = true, bloom = null, job = null, key = "", sky = null, set = null, sheets = [], sz = [1, 1], L = null, lastP = null;
   const main = { rt: null, small: null, w: 0, h: 0 }, mir = { rt: null, small: null, w: 0, h: 0 }, dir = new THREE.Vector3(), ahead = new THREE.Vector3(), eye0 = new THREE.Vector3(NaN, 0, 0), PV = new THREE.Matrix4(), TOWN = new THREE.Color();
   const before = renderer.debug?.onShaderError ?? null;
   if (renderer.debug) renderer.debug.onShaderError = (gl, program, vs, fs) => { ok = false; if (before) before(gl, program, vs, fs); else console.error("16-bit look: the picture pass did not compile; drawing the smooth look"); };
@@ -122,9 +122,15 @@ export function newSixteen(renderer) {
     T.rt = new THREE.WebGLRenderTarget(w, h, { minFilter: N, magFilter: N, depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h), generateMipmaps: false });
     T.small = new THREE.WebGLRenderTarget(w, h, { minFilter: N, magFilter: N, depthBuffer: false, generateMipmaps: false });
   };
-  const paper = (paintIt) => {
+  /* everything painted for a look, a piece at a time */
+  function* painted(sw, sh, k) {
+    const L = sixteenLook(k), sky = paper((g) => paintSky(g, sw, sh, L), sw, sh), sheets = []; yield;
+    for (const q of SHEETS) { sheets.push(paper((g) => paintSheet(g, sw, sh, q.id, L, k), sw, sh)); yield; }
+    const set = new THREE.DataTexture(yield* lookupBy(coloursOf(k)), 1024, 32, THREE.RGBAFormat); set.magFilter = set.minFilter = N; set.needsUpdate = true; return { L, sky, sheets, set };
+  }
+  const paper = (paintIt, w, h) => {
     if (typeof document === "undefined") return null;
-    const c = Object.assign(document.createElement("canvas"), { width: sz[0], height: sz[1] }); paintIt(c.getContext("2d"));
+    const c = Object.assign(document.createElement("canvas"), { width: w, height: h }); paintIt(c.getContext("2d"));
     const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = N; t.generateMipmaps = false; t.wrapS = THREE.RepeatWrapping; return t;
   };
 
@@ -152,9 +158,10 @@ export function newSixteen(renderer) {
     render(scene0, camera, p) {
       const { w, h, time = "day", place = null, light } = p, { nw, nh } = internalSize(w, h, renderer.getPixelRatio?.() ?? 1, PICTURE.shortSide), sw = skyWidth(nw, nh, camera.fov), sh = Math.max(8, Math.round(nh * R.skyShare)), k = `${sw}x${sh}x${time}`;
       target(main, nw, nh);
-      if (k !== key) {
-        key = k; L = sixteenLook(time); for (const t of [...sheets, sky, set]) t?.dispose(); sz = [sw, sh]; sky = paper((g) => paintSky(g, sw, sh, L)); sheets = SHEETS.map((q) => (U[NAME[q.id]].value = paper((g) => paintSheet(g, sw, sh, q.id, L, time))));
-        set = U.tSet.value = new THREE.DataTexture(lookup(coloursOf(time)), 1024, 32, THREE.RGBAFormat); set.magFilter = set.minFilter = N; set.needsUpdate = true;
+      if (k === key) job = null; else if (job?.k !== k) job = { k, work: painted(sw, sh, time) };
+      const now = job ? some(job.work, sheets.length && sz[0] === sw && sz[1] === sh ? PICTURE.paintMs : 1e9) : null;   // all at once at first, or for a screen turned round; a little a frame when only the weather turns
+      if (now?.done) {
+        key = k; job = null; for (const t of [...sheets, sky, set]) t?.dispose(); ({ L, sky, sheets, set } = now.value); sz = [sw, sh]; SHEETS.forEach((q, i) => { U[NAME[q.id]].value = sheets[i]; }); U.tSet.value = set;
         U.tSky.value = sky; U.hazeCol.value.copy(raw(L.haze)); U.edgeCol.value.copy(raw(L.outline)); U.lineCol.value.copy(raw(L.line)); U.snowCol.value.set(L.snow); U.band.value = L.band; U.stood.value = PICTURE.stood[L.time]; U.field.value = PICTURE.field[L.time];
       }
       const E = lightOn(light), l = lumOf(E);

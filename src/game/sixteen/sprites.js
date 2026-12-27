@@ -13,6 +13,7 @@ import { RASTER } from "../nightraster/palette.js";
 import { thinned, carShown } from "../three/farland.js";
 import { PICTURE, sixteenLook } from "./palette.js";
 import { TREE, TREE_KINDS, treeKind, treeSize, paintTree, paintSign, SIGN_SIZES } from "./art.js";
+import { some } from "./layers.js";
 import { newPhotos, PHOTO } from "./photo.js";
 
 export const POSE = Object.freeze({ az: 5, gain: 11, most: 2, el: 2 });                  // the player's car: degrees to a step, times the real turn, steps to a side, degrees of height to a step
@@ -113,22 +114,28 @@ void main() {   // aAt: where it stands and how tall, m; aAs: which kind, and wh
   };
 
   /* ---- the signs ---- */
-  let signs = [], meshes = [], signKey = null, world0 = null, artKey = "";
+  let signs = [], meshes = [], signKey = null, world0 = null, artKey = "", job = null;
   const readSigns = (world) => {
     signs = []; meshes = []; const all = new Map(), pics = [];
     world.group.traverse((o) => { const q = o.userData?.panel; if (q || o.userData?.kind === "big-sign-back") meshes.push(o); if (!q) return; const id = JSON.stringify([q.lines, q.pay ?? null]); if (!all.has(id)) { all.set(id, pics.length); for (let k = 0; k < SIGN_SIZES; k++) pics.push(paintSign(q, k)); } signs.push({ ...q, first: all.get(id) }); });
     for (const s of signs) if (s.over) s.beside = signs.find((q) => q.side && !q.over && q.at[0] === s.at[0] && q.at[2] === s.at[2]); boards.mat.uniforms.map.value?.dispose(); boards.mat.uniforms.map.value = null; if (!pics.length) return; const p = packed(pics, 512); boards.mat.uniforms.map.value = p.tex; signKey = p.at;
   };
 
+  /* every tree at every size, for a look, one at a time (layers.js some) */
+  function* planted(key) {
+    const season = String(key).split("|")[1] ?? "summer", pics = []; for (let v = 0; v < TREE_KINDS.length; v++) for (let k = 0; k < TREE.steps; k++) { pics.push(paintTree(v, treeSize(k), season, key)); yield; }
+    const p = packed(pics, 1024), T = new Float32Array(TREE.steps * TREE_KINDS.length * 4); p.at.forEach(([u, v, w, h], i) => T.set([u, v, w, h], i * 4));
+    const t = new THREE.DataTexture(T, TREE.steps, TREE_KINDS.length, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return { p, t };
+  }
+
   const FWD = new THREE.Vector3();
   const api = {
     group, photos, counts: { cars: 0, trees: 0, signs: 0, taken: 0, missing: 0 },
     /* The look's colours for `key` (sixteenLook's): the trees are painted again for another hour, season or weather, and the vehicles' pictures start afresh. */
     dress(key) {
-      photos.begin(key, sixteenLook(key)); if (key === artKey) return; artKey = key;
-      const season = String(key).split("|")[1] ?? "summer", pics = []; for (let v = 0; v < TREE_KINDS.length; v++) for (let k = 0; k < TREE.steps; k++) pics.push(paintTree(v, treeSize(k), season, key));
-      const p = packed(pics, 1024), T = new Float32Array(TREE.steps * TREE_KINDS.length * 4); p.at.forEach(([u, v, w, h], i) => T.set([u, v, w, h], i * 4)); tMap.value?.dispose(); tTab.value?.dispose(); tMap.value = p.tex;
-      const t = new THREE.DataTexture(T, TREE.steps, TREE_KINDS.length, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; tTab.value = t;
+      photos.begin(key, sixteenLook(key)); if (key === artKey) { job = null; return; }
+      if (job?.key !== key) job = { key, work: planted(key) };
+      const q = some(job.work, tMap.value ? PICTURE.paintMs : 1e9); if (!q.done) return; artKey = key; job = null; const { p, t } = q.value; tMap.value?.dispose(); tTab.value?.dispose(); tMap.value = p.tex; tTab.value = t;
     },
     /* One frame: through `cam` onto a picture nw by nh px; `actors` = [{ id, player }] and their built entries `byId` (three/actors.js), the other carriageway's `oncoming` meshes, `all` the trees of the lap, `air` m to where the haze hides
        the land, `carFar` m to where it hides a vehicle (from `carNear` on; as it comes out of it, it grows to its size, as nightraster/far.js has it), `dim` what a tunnel makes of a vehicle's colours. */

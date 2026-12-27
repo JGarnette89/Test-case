@@ -87,8 +87,9 @@ export function newPhotos(renderer) {
     texture: rt.texture, get made() { return made; }, get frame() { return frame; },
     /* A new frame, for the look's `k` (sixteenLook's key) and its colours: another hour's pictures are other pictures. */
     begin(k, L) {
-      frame++; const t = baseTime(k); if (k === key) return; key = k;
-      for (const s of shelves) for (const q of s.list) { q.map?.delete(q.key); q.map = null; q.key = null; q.used = -1; }
+      frame++; const t = baseTime(k); if (k === key) return; const fresh = !key || baseTime(key) !== t; key = k;
+      if (fresh)   // the weather alone changes only the shade under a car and its lamps by day: what is taken from now on has them
+        for (const s of shelves) for (const q of s.list) { q.map?.delete(q.key); q.map = null; q.key = null; q.used = -1; }
       D.hour.value.setRGB(...HOURS[t], THREE.LinearSRGBColorSpace); D.outline.value.copy(of255(L.outline)); D.under.value.copy(of255(L.asphalt)).multiplyScalar(0.62); D.beam.value.copy(of255(t === "day" ? grade("#e4ecf8", k) : "#fff6d0"));
     },
     get(map, k) { const q = map.get(k); if (q) q.used = frame; return q ?? null; },
