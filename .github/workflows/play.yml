@@ -33,7 +33,8 @@ jobs:
           - snow-plow-upright,night-raster-upright
           - side-road-upright,dashcam-upright,heavy-rain-raster
           - heavy-rain-exit,rain-tracks-raster
-          - racer-upright,sixteen-sideways,sixteen-upright
+          - racer-upright
+          - sixteen-sideways,sixteen-upright
           - smooth-upright,smooth-sideways
           - dashcam-sideways,heavy-rain-upright
     steps:
