@@ -93,7 +93,7 @@ const DRIVES = [
 
 /* Put in the page before its own code: the clock, the frames, and what is drawn in each. */
 function probe({ FPS, EVERY }) {
-  const P = window.__play = { frames: 0, until: Infinity, arm: false, start: null, drawn: [], unlinked: [], lost: 0 };
+  const P = window.__play = { frames: 0, until: Infinity, arm: false, start: null, drawn: [], unlinked: [], lost: 0, quick: false };
   let t = 0, calls = 0, tris = 0, seed = 12345, fill = true;
   const base = Date.UTC(2026, 5, 15, 17, 0, 0), RealDate = Date;
   performance.now = () => t;
@@ -105,7 +105,7 @@ function probe({ FPS, EVERY }) {
   function pump() {
     waiting = false;
     if (P.frames >= P.until) return;
-    const now = queue; queue = []; P.frames++; t += 1000 / FPS; calls = tris = 0; fill = P.start == null || P.frames % EVERY === 0 || P.until - P.frames < 3;
+    const now = queue; queue = []; P.frames++; t += 1000 / FPS; calls = tris = 0; fill = (P.start == null && !P.quick) || P.frames % EVERY === 0 || P.until - P.frames < 3;
     for (const c of now) { if (c.off) continue; c.off = true; try { c.cb(t); } catch (e) { window.reportError(e); } }
     if (calls) P.drawn.push([P.frames, calls, Math.round(tris)]);
     if (P.arm && calls && !document.querySelector("button")) { P.arm = false; P.start = P.until = P.frames; }   // the run's first picture: hold there, so every run is counted from the same frame
@@ -281,7 +281,7 @@ async function swap({ page, bad, shoot }, size) {
   await button(page, /^\s*Endless/).click(); await page.locator('[data-region="asia"]').click(); await cards(page).filter({ hasText: "Kestrel" }).first().click();
   await turned(page); await page.locator("[data-exhaust]").scrollIntoViewIfNeeded(); await shoot("menu-1-garage", "the garage", true);
   await page.locator("[data-exhaust] button").click(); await page.locator("[data-start]").waitFor({ timeout: 120000 });
-  const wait = async (n) => { await page.waitForFunction((k) => window.__play.frames > k, await page.evaluate((k) => window.__play.frames + k, n), { polling: 60, timeout: 240000 }); };
+  await page.evaluate(() => { window.__play.quick = true; }); const wait = (n) => frames(page, n);   // the page is held between waits, and only its last frames are filled in
   await wait(20); await shoot("menu-2-shop", "on its wheels", true); await page.locator("[data-start]").click(); await wait(15); await shoot("menu-3-running", "the engine running", true);
   await page.locator("[data-up]").click(); await wait(90); await shoot("menu-4-lifted", "on the lift", true);
   await page.locator("[data-begin]").click(); await wait(50); await shoot("menu-5-bolts", "at the bolts", true);
@@ -294,7 +294,7 @@ async function swap({ page, bad, shoot }, size) {
   for (const f of ["hangrear:0", "hangrear:1", "rear:0", "rear:1"]) await work(f); await shoot("menu-a-fitted", "the new one on", true);
   await page.getByRole("button", { name: /Start it up/ }).click(); await wait(80); await page.locator("[data-start]").click(); await wait(12);
   const rev = await page.locator("[data-rev]").boundingBox(); await page.mouse.move(rev.x + rev.width / 2, rev.y + rev.height / 2); await page.mouse.down(); await wait(25); await shoot("menu-b-revving", "revved", true); await page.mouse.up();
-  await page.evaluate(() => { window.__play.arm = true; }); await page.locator("[data-drive]").click(); await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 });
+  await page.evaluate(() => { window.__play.arm = true; }); await page.evaluate(() => { window.__play.go(Infinity); }); await page.locator("[data-drive]").click(); await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 });
   await frames(page, S(4)); await shoot("1-driving", "driving off with it");
 }
 const visits = [["exhaust-swap", UPRIGHT], ["exhaust-swap-sideways", SIDEWAYS]].map(([n, size]) => [n, size, (v) => swap(v, size)]);

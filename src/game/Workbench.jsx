@@ -25,6 +25,8 @@ export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift 
   const [st, setSt] = useState(null);                        // the lift's own: { job, going, focus, up }
   const [section, setSection] = useState("muffler"), [thumbs, setThumbs] = useState({}), [failed, setFailed] = useState(false), [running, setRunning] = useState(false), [hearStock, setHearStock] = useState(false);
   const [fitted, setFitted] = useState(cleanSystem(ups.exhaust));   // the last whole system
+  const [side, setSide] = useState(() => typeof window !== "undefined" && window.innerWidth > window.innerHeight * 1.15), [came, setCame] = useState(null);   // held sideways, the words stand at the right and the car at the left; `came`: the system it went up with
+  useEffect(() => { const f = () => setSide(window.innerWidth > window.innerHeight * 1.15); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const base = CARS[id], job = st?.job, up = !!st?.up, whole = job ? finished(job) : fitted, system = whole ?? fitted;
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift 
     if (e) { const missing = SECTIONS.some((s) => pipes[s] == null); e.open = missing || SECTIONS.reduce((n, s) => n * (PIPE[pipes[s]]?.note.pops ?? 1), 1) > 2; }
     engRef.current = e; setRunning(true);
   };
-  const lift = (on) => { stopEngine(); setHearStock(false); liftRef.current?.raise(on); };
+  const lift = (on) => { stopEngine(); setHearStock(false); if (on && !dirty) setCame(system); liftRef.current?.raise(on); };
   const goTo = (s) => { setSection(s); liftRef.current?.look(s); };
   const at = st && SECTIONS.includes(st.focus) ? st.focus : section;
   useEffect(() => { if (st && SECTIONS.includes(st.focus)) setSection(st.focus); }, [st]);
@@ -88,10 +90,10 @@ export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift 
         <div style={{ display: "flex", alignItems: "center", gap: 8, pointerEvents: "auto" }}>
           <button style={{ ...GHOST, minHeight: 44, padding: "0 12px", fontSize: 14 }} onClick={leave}><ChevronLeft size={18} /> Garage</button>
           <span style={{ flex: 1 }} />
-          {up && <button style={{ ...(whole && !begun ? BTN : GHOST), minHeight: 44, padding: "0 12px", fontSize: 14 }} onClick={() => lift(false)}><ArrowDown size={18} /> {whole ? "Start it up" : "Hear it as it is"}</button>}
+          {up && <button style={{ ...(whole && !begun && !sameSystem(whole, came) ? BTN : GHOST), minHeight: 44, padding: "0 12px", fontSize: 14 }} onClick={() => lift(false)}><ArrowDown size={18} /> {whole ? "Start it up" : "Hear it as it is"}</button>}
         </div>
         {up && job && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6, pointerEvents: "auto", maxWidth: 520, width: "100%", alignSelf: "center" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6, pointerEvents: "auto", maxWidth: side ? 460 : 520, width: "100%", alignSelf: side ? "flex-start" : "center" }}>
             {SECTIONS.map((s) => { const on = job.on[s], tight = on && heldBy(job, s).length === holding(s).length; return (
               <button key={s} data-section={s} aria-pressed={at === s} onClick={() => goTo(s)} style={{ ...PANEL, minHeight: 46, padding: "4px 6px", color: TEXT, fontFamily: FONT, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1, borderColor: at === s ? AMBER : "rgba(255,255,255,0.14)", cursor: "pointer" }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: at === s ? AMBER : TEXT }}>{SECTION_NAMES[s]}</span>
@@ -101,10 +103,10 @@ export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift 
         )}
       </div>
 
-      <div style={{ position: "absolute", bottom: "max(12px, env(safe-area-inset-bottom))", left: "max(10px, env(safe-area-inset-left))", right: "max(10px, env(safe-area-inset-right))", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, pointerEvents: "none" }}>
+      <div style={{ position: "absolute", bottom: "max(12px, env(safe-area-inset-bottom))", left: "max(10px, env(safe-area-inset-left))", right: "max(10px, env(safe-area-inset-right))", display: "flex", flexDirection: "column", alignItems: side ? "flex-end" : "center", gap: 8, pointerEvents: "none" }}>
         {!st && <div style={{ ...PANEL, padding: "10px 16px", fontSize: 15 }}>Rolling it in…</div>}
         {up && job && begun && next && (
-          <div data-next={next.kind} style={{ ...PANEL, padding: "8px 14px", textAlign: "center", maxWidth: 520 }}>
+          <div data-next={next.kind} style={{ ...PANEL, padding: "8px 14px", textAlign: "center", maxWidth: side ? 268 : 520, boxSizing: "border-box" }}>
             <div style={{ fontSize: 17, fontWeight: 700, color: next.kind === "done" ? GREEN : "#fff" }}>{next.say}</div>
             {(next.kind === "undo" || next.kind === "tighten") && <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>Hold a ring to work it, or swing round it like a ratchet.</div>}
             {next.kind === "lower" && <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>Drag it, or tap it.</div>}
@@ -112,24 +114,23 @@ export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift 
           </div>
         )}
         {up && job && job.on[at] == null && (
-          <div data-shelf={at} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6, width: "100%", maxWidth: 560, pointerEvents: "auto" }}>
+          <div data-shelf={at} style={{ display: "grid", gridTemplateColumns: side ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 6, width: "100%", maxWidth: side ? 268 : 560, pointerEvents: "auto" }}>
             {pipesOf(at).map((p) => (
-              <div key={p.id} data-pipe={p.id} role="button" tabIndex={0} {...grab(p.id)} onKeyDown={(e) => { if (e.key === "Enter") liftRef.current?.fetch(p.id); }} style={{ ...PANEL, padding: "6px 6px 8px", display: "flex", flexDirection: "column", gap: 3, textAlign: "center", touchAction: "none", cursor: "grab", minWidth: 0 }}>
-                {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" draggable={false} style={{ width: "100%", aspectRatio: "3 / 2", objectFit: "contain", pointerEvents: "none" }} /> : <span style={{ aspectRatio: "3 / 2" }} />}
-                <span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}>{p.name}</span>
-                <span style={{ fontSize: 11, color: DIM, lineHeight: 1.2 }}>{soundWords(p)}</span>
+              <div key={p.id} data-pipe={p.id} role="button" tabIndex={0} {...grab(p.id)} onKeyDown={(e) => { if (e.key === "Enter") liftRef.current?.fetch(p.id); }} style={{ ...PANEL, padding: side ? "4px 8px 4px 4px" : "6px 6px 8px", display: "flex", flexDirection: side ? "row" : "column", alignItems: side ? "center" : "stretch", gap: side ? 8 : 3, textAlign: side ? "left" : "center", touchAction: "none", cursor: "grab", minWidth: 0 }}>
+                {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" draggable={false} style={{ width: side ? 108 : "100%", flex: "none", aspectRatio: "3 / 2", objectFit: "contain", pointerEvents: "none" }} /> : <span style={{ width: side ? 108 : "auto", aspectRatio: "3 / 2" }} />}
+                <span style={{ display: "flex", flexDirection: "column", gap: 3 }}><span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}>{p.name}</span><span style={{ fontSize: 11, color: DIM, lineHeight: 1.2 }}>{soundWords(p)}</span></span>
               </div>
             ))}
           </div>
         )}
         {up && job && !begun && (
-          <div style={{ ...PANEL, padding: "10px 14px", width: "100%", maxWidth: 440, display: "flex", alignItems: "center", gap: 12, pointerEvents: "auto", boxSizing: "border-box" }}>
+          <div style={{ ...PANEL, padding: "10px 14px", width: "100%", maxWidth: side ? 340 : 440, display: "flex", alignItems: "center", gap: 12, pointerEvents: "auto", boxSizing: "border-box" }}>
             <span style={{ flex: 1, textAlign: "left", lineHeight: 1.25 }}><span style={{ display: "block", fontSize: 16, fontWeight: 700 }}>{PIPE[job.on[at]].name}</span><span style={{ fontSize: 12.5, color: DIM }}>{PIPE[job.on[at]].say}</span></span>
             <button data-begin="" style={{ ...BTN, fontSize: 15 }} onClick={() => liftRef.current?.begin(at)}>Take it off</button>
           </div>
         )}
         {!up && st && (
-          <div style={{ ...PANEL, padding: 12, width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", gap: 10, pointerEvents: "auto", boxSizing: "border-box" }}>
+          <div style={{ ...PANEL, padding: 12, width: "100%", maxWidth: side ? 380 : 440, display: "flex", flexDirection: "column", gap: 10, pointerEvents: "auto", boxSizing: "border-box" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
               <span style={{ fontSize: 17, fontWeight: 700 }}>{dirty ? "Exhaust not finished" : isStockSystem(system) ? "Stock exhaust" : "Your exhaust"}</span>
               <span style={{ fontSize: 13, color: DIM }}>{Math.round(now.topKmh)} km/h · 0-100 in {now.t100.toFixed(1)} s{!isStockSystem(system) ? ` (was ${Math.round(was.topKmh)}, ${was.t100.toFixed(1)} s)` : ""}</span>

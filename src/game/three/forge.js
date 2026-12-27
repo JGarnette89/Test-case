@@ -28,6 +28,7 @@ const FINISH = {
   coat: { metalness: 0.04, roughness: 0.82 },         // underseal, primer
   paint: { metalness: 0.1, roughness: 0.42 },
   rubber: { metalness: 0, roughness: 0.92 },
+  soot: { metalness: 0, roughness: 1 },               // the inside of a pipe, a dark opening: never dusted (wear.js)
 };
 const made = {};
 export const finish = (name) => (made[name] ??= Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, ...FINISH[name] }), { name: `forge-${name}` }));

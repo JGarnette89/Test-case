@@ -164,8 +164,8 @@ const tipOf = (F, S, y, z, r, len, wall, color, mat, { slash = 0, roll = false, 
   const x0 = from, L = x0 - end, cut = (s, th) => 0; void cut; void slash; void len;
   const runs = [[[0, r], [L - (roll ? 0.012 : 0.001), r]], roll ? [[L - 0.012, r], [L - 0.004, r + 0.0045], [L, r + 0.003], [L, r - wall * 0.2], [L - 0.004, r - wall]] : [[L - 0.001, r], [L, r - 0.0006], [L, r - wall]], [[L - (roll ? 0.004 : 0), r - wall], [L - 0.12, r - wall]]];
   F.turn(mat, runs.slice(0, 2), [x0, y, z], BACK, color, { seg });
-  F.turn("rust", [runs[2]], [x0, y, z], BACK, (s) => mix(SOOT, rgb("#3a332c"), smooth(L - 0.04, L, s)), { seg });
-  F.turn("rust", [[[L - 0.12, r - wall], [L - 0.12, 0]]], [x0, y, z], BACK, SOOT, { seg });
+  F.turn("soot", [runs[2]], [x0, y, z], BACK, (s) => mix(SOOT, rgb("#3a332c"), smooth(L - 0.04, L, s)), { seg });
+  F.turn("soot", [[[L - 0.12, r - wall], [L - 0.12, 0]]], [x0, y, z], BACK, SOOT, { seg });
 };
 const MUFFLERS = {
   "muffler-stock"(F, S) {
@@ -188,7 +188,7 @@ const MUFFLERS = {
     const len = S.can[0] - S.can[1], r = 0.09, brushed = (s, v, p) => mix(rgb("#d9d9d6"), rgb("#bfc1c1"), 0.8 * noise(s * 900, v * 9, 1) + 0.2 * noise(p.x * 9, 3, 1));
     F.turn("polish", [[[0.012, r], [len / 2, r + 0.0012], [len - 0.012, r]]], [S.can[0], y, S.tip[2]], BACK, brushed, { seg, oval: [1.3, 0.8] });
     for (const [a, b, d] of [[0, 0.012, 1], [len, len - 0.012, -1]]) { void d; F.turn("metal", [a < b ? [[a, 0.02], [a, r - 0.004]] : [[a, r - 0.004], [a, 0.02]], a < b ? [[a, r - 0.004], [a - 0.001, r + 0.003], [a + 0.008, r + 0.0045], [b, r]] : [[b, r], [a - 0.008, r + 0.0045], [a + 0.001, r + 0.003], [a, r - 0.004]]], [S.can[0], y, S.tip[2]], BACK, INOX, { seg, oval: [1.3, 0.8] }); }
-    for (const s of [-1, 1]) { tipOf(F, S, S.tip[1], S.tip[2] + s * 0.044, 0.035, 0.1, 0.004, (q) => heat(0.16 * smooth(0.1, 0.16, q), rgb("#e6e6e4")), "polish", { roll: true, end: S.tip[0] - 0.012, seg }); if (!o.tail) F.weld("dull", [S.can[1] - 0.001, S.tip[1], S.tip[2] + s * 0.044], BACK, 0.035, heat(0.3, WELD), 0.0026); }
+    for (const s of [-1, 1]) { tipOf(F, S, S.tip[1], S.tip[2] + s * 0.044, 0.035, 0.1, 0.004, (q) => heat(0.16 * smooth(0.1, 0.16, q), rgb("#e6e6e4")), "polish", { roll: true, end: S.tip[0] - 0.03, seg }); if (!o.tail) F.weld("dull", [S.can[1] - 0.001, S.tip[1], S.tip[2] + s * 0.044], BACK, 0.035, heat(0.3, WELD), 0.0026); }
   },
   "muffler-can"(F, S, o = {}) {
     const y = S.canY + 0.006, seg = o.seg ?? 40, r = 0.084, len = S.can[0] - S.can[1];
@@ -203,7 +203,7 @@ const MUFFLERS = {
     F.turn("metal", [[[0, 0.034], [0.028, r]], [[0.028, r], [len / 2, r], [len - 0.02, r]], [[len - 0.02, r], [len - 0.004, r - 0.004], [len, r - 0.012]], [[len, r - 0.012], [len, 0.05]]], [S.can[0], y, S.tip[2]], BACK, shell, { seg });
     if (!o.tail) { F.box("metal", [S.can[0] - len * 0.55, y - r - 0.0006, S.tip[2]], [0.1, 0.0016, 0.034], rgb("#e8e6e0"), null, 0.0006); for (const s of [-1, 1]) F.turn("dull", [[[0, 0], [0, 0.003], [0.002, 0]]], [S.can[0] - len * 0.55 + s * 0.044, y - r - 0.0014, S.tip[2]], [0, -1, 0], STEEL, { seg: 10 }); }
     /* the burnt tip */
-    tipOf(F, S, y, S.tip[2], 0.054, 0.16, 0.0035, (q) => heat(0.18 + 0.78 * smooth(0.02, 0.175, q), rgb("#dcd6cd")), "metal", { end: S.tip[0] - 0.04, seg });
+    tipOf(F, S, y, S.tip[2], 0.054, 0.16, 0.0035, (q) => heat(0.18 + 0.78 * smooth(0.02, 0.175, q), rgb("#dcd6cd")), "metal", { end: S.tip[0] - 0.055, seg });
     if (!o.tail) F.weld("dull", [S.can[1] - 0.001, y, S.tip[2]], BACK, 0.054, heat(0.5, WELD));
   },
 };
@@ -246,8 +246,8 @@ export function buildRatchet() {
 /* THE TAIL SEEN FROM THE ROAD: only what stands out behind the car, light enough to drive (three/actors.js). null for the stock muffler, whose tip is the model's own. */
 export function buildTail(id, carId = "citycar") {
   const S = SHEETS[carId]; if (!S || id === "muffler-stock" || !MUFFLERS[id]) return null;
-  const F = new Forge(); MUFFLERS[id](F, S, { tail: true, seg: 14 }); cutout(F, S, id); const g = F.pour({ cast: false }); g.userData.triangles = F.triangles; return g;
+  const F = new Forge(); MUFFLERS[id](F, S, { tail: true, seg: 14 }); cutout(F, S, id, true); const g = F.pour({ cast: false }); g.userData.triangles = F.triangles; return g;
 }
-/* The bumper's cut-out round the tips, dark, with its lip. */
-export function cutout(F, S, id) { const w = id === "muffler-twin" ? 0.1 : id === "muffler-can" ? 0.075 : 0.062, h = id === "muffler-can" ? 0.072 : 0.058; F.add("coat", new THREE.ShapeGeometry(ovalShape(w, h), 20), facing([-2.0765, S.tip[1], S.tip[2]], BACK), rgb("#060606")); F.plate("coat", ovalShape(w + 0.006, h + 0.006, 0.007), 0.005, [-2.077, S.tip[1], S.tip[2]], BACK, rgb("#1b1c1e")); }
+/* The bumper's cut-out round the tips, dark, with its lip. On the road (`tail`) it stands over the model's own small tip. */
+export function cutout(F, S, id, tail = false) { const w = id === "muffler-twin" ? 0.1 : id === "muffler-can" ? 0.075 : 0.062, h = id === "muffler-can" ? 0.072 : 0.058; F.add("soot", new THREE.ShapeGeometry(ovalShape(w, h), 20), facing([tail ? -2.1015 : -2.0765, S.tip[1], S.tip[2]], BACK), rgb("#050505")); F.plate("coat", ovalShape(w + 0.006, h + 0.006, 0.007), tail ? 0.026 : 0.005, [tail ? -2.0895 : -2.077, S.tip[1], S.tip[2]], BACK, rgb("#1b1c1e")); }
 void endOf;
