@@ -204,7 +204,7 @@ console.log("8. the sprites, the colours and the backdrop");
     for (const [what, L, W] of [["car", 4.5, 1.8], ["truck", 9, 2.55], ["bus", 12.2, 2.6]]) check(off(L, from(L)) * 160 < 0.5 * (W / from(L)) * 160 && from(L) > 7 + L / 2 + 3, `a ${what} is its own model from ${from(L).toFixed(0)} m in: before that its flat picture's near corner is out by less than half its width`);
     const bits = (a) => Math.round(a * 255); check(bits(PICTURE.flatMark) - bits(PICTURE.nearMark) >= 2 && PICTURE.nearMark > (PICTURE.treeMark + RASTER.spriteAlpha) / 2 && PICTURE.nearMark > PICTURE.dull[0] && PICTURE.nearMark < PICTURE.dull[1], "its paint is told apart from the flat ones' in eight bits, takes the traffic's haze and does not glow");
     check(/if \(!mine && flat < NEAR_BY\.of \* L \+ NEAR_BY\.and/.test(sprites) && /if \(near \|\| \(!lamp && !sprite && !ground\)\)/.test(pass), "the model stands in there for all but your own car, with its line round it");
-    check([...sprites.matchAll(/^ {4}const v = \(stood\[up\].*$/gm)].length === 1 && /^ {4}const v = \(stood\[up\][^/]*v\.of\.lit\.set\(tail, blink\); v\.of\.H = H;$/m.test(sprites), "it has its lamps and its height"); }
+    check([...sprites.matchAll(/^ {4}const v = \(stood\[up\].*$/gm)].length === 1 && /^ {4}const v = \(stood\[up\][^/]*v\.of\.lit\.set\(tail, blink\); v\.of\.H = H;/m.test(sprites), "it has its lamps and its height"); }
   check(!/Math\.random|readPixels/.test(sprites + photo), "nothing is left to chance or read back from the GPU");
 }
 

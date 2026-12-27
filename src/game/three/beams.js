@@ -48,23 +48,24 @@ export function newBeams(parent) {
   const group = new THREE.Group();
   group.userData.kind = "beams";
   parent.add(group);
-  return { group, meshes: [], byId: new Map(), shown: 0 };
+  return { group, meshes: [], byId: new Map(), shown: 0, list: [] };   // `list`: this frame's beams and what cuts them, for the vehicles they land on (carlight.js)
 }
 
 /* One frame's beams. `world` is the sim's, `poses` the drawn poses of EVERY vehicle (they all cast shadows), `strength` BEAM_STRENGTH's, `cam` { x, y } the camera's place on the ground, `reach` the distance within which a beam is
    built, `only` the ids drawn (a hidden vehicle throws no light but still casts a shadow). Returns the number of beams shown. */
 /* `eyes` (the stage, on a phone): the cameras; a beam whose road is outside all their pictures is not filled. */
 export function updateBeams(B, world, poses, strength, cam, reach = DRAW_M, only = null, eyes = null) {
-  B.byId.clear();
+  B.byId.clear(); B.list.length = 0;
   if (eyes) FR = eyes.map((c) => new THREE.Frustum().setFromProjectionMatrix(PV.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
   let used = 0;
   if (strength > 0) {
     const near = poses.filter((p) => !p.ped && (!only || only.has(p.id)) && Math.hypot(p.x - cam.x, p.y - cam.y) <= reach), fps = footprints(poses);
     for (const b of beamsOf(world, near)) {
       if (eyes && !inPicture(b)) continue;
+      const poly = litPolygon(b, fps); B.list.push({ beam: b, poly });
       let m = B.meshes[used];
       if (!m) { m = newMesh(); B.group.add(m); B.meshes.push(m); }
-      fill(m, b, litPolygon(b, fps), strength);
+      fill(m, b, poly, strength);
       B.byId.set(b.id, m); used++;
     }
   }
