@@ -760,7 +760,7 @@ function partRow(id, slot, p, parts, car, u) {
    three slots, each with the part in it and the parts the player owns that fit it; parts are bought in the parts shop (PartsShop), not here. */
 /* THE GARAGE (Jay, 27 December: "Perhaps we have users buy and equip an owned car, rather than choose from the list each time. Car now sits in the garage (upgradable) and the user continually works on it"): the equipped car stays
    here from one visit to the next, and Endless opens on it. `mine` the cars the player owns, to put another one in (onEquip); onCars the regions, where cars are bought; `settings` the next drive's. */
-export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null, onExhaust = null, onFit, onTakeOff, onShop = null, onDrive, onBack, backTo = "Cars", mine: cars = null, onEquip = null, onCars = null, thumbs = {}, settings = null, gl = false, carLook = true }) {
+export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null, onExhaust = null, onFit, onTakeOff, onShop = null, onDrive, onBack, backTo = "Cars", mine: cars = null, onEquip = null, onCars = null, thumbs = {}, settings = null, settingsOpen = false, onSettings = () => {}, gl = false, carLook = true }) {
   const base = CARS[id], u = { ...upsOf(upgradesOf(parts), id), ...(exhaust ? { exhaust } : {}) }, car = tunedCar(id, u), st = statsOf(car);
   const canvasRef = useRef(null), roomRef = useRef(null);
   const showRef = useRef(null); showRef.current = () => roomRef.current?.show(id, u, base.colour);   // the car as it is now, for a picture that comes up late
@@ -772,7 +772,7 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null
     return () => { off = true; roomRef.current?.stop(); roomRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, carLook]);   // one picture for every car put in here: a second renderer on the same canvas would take over a used context
-  const key = `${id}${u.engine}${u.brakes}${u.handling}${exhaust?.muffler ?? ""}`, [setOpen, setSetOpen] = useState(false);
+  const key = `${id}${u.engine}${u.brakes}${u.handling}${exhaust?.muffler ?? ""}`;
   useEffect(() => { roomRef.current?.show(id, u, base.colour); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
   return (
     <div style={{ ...S.card, maxWidth: 460, gap: 10 }}>
@@ -842,8 +842,8 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null
       {upgradable(id) && <TireRack id={id} parts={parts} car={car} onFit={onFit} onTakeOff={onTakeOff} />}
       {upgradable(id) && <div style={{ ...S.dim, fontSize: 12 }}>A part you own fits any car it suits, one car at a time, and moving it is free. Each bar starts at this car as it came and ends fully fitted.</div>}
       {upgradable(id) && onShop && <button style={S.btnGhost} onClick={onShop}><Wrench size={18} /> Parts shop · {credits.toLocaleString("en-US")} credits</button>}
-      {settings && <button style={S.btnGhost} aria-expanded={setOpen} onClick={() => setSetOpen(!setOpen)}>Drive settings {setOpen ? "\u25B4" : "\u25BE"}</button>}
-      {settings && setOpen && settings}
+      {settings && <button style={S.btnGhost} aria-expanded={settingsOpen} onClick={() => onSettings(!settingsOpen)}>Drive settings {settingsOpen ? "\u25B4" : "\u25BE"}</button>}
+      {settings && settingsOpen && settings}
       <div style={S.row}>
         <button style={S.btnGhost} onClick={onBack}><ChevronLeft size={18} /> {backTo}</button>
         {!cars && <button style={S.btn} onClick={onDrive}><Play size={18} /> Drive</button>}
@@ -1168,7 +1168,7 @@ export default function Game() {
     return () => { off = true; clearTimeout(h); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, glOk, carModels, owned, unlocks.all, JSON.stringify(upgrades)]);
-  const [equipped, setEquipped] = useState(false);   // a car has been chosen on this device, so Endless opens on it in the garage; before that, on the choice
+  const [settingsOpen, setSettingsOpen] = useState(false), [equipped, setEquipped] = useState(false);   // a car has been chosen on this device, so Endless opens on it in the garage; before that, on the choice
   const openFn = unlocksOk ? (id) => isOpen(id, bests, unlocks) : null;
   /* A stored last car that is still locked (a new player's default, or ?cars=locked after ?cars=all) gives way to the first open one. */
   const hasCar = (id) => (isRig(id) ? isOpen(id, bests, unlocks) : owns(owned, id, unlocks.all));
@@ -1329,7 +1329,7 @@ export default function Game() {
 
       {phase === "exhaust" && CARS[car] && <Workbench key={car} id={car} ups={upsOf(upgrades, car)} owned={pipes} onShop={() => setBenchShop(true)} onSave={(s) => keepExhaust(car, s)} onDrive={(s) => keepExhaust(car, s).then(() => playEndless(car))} onBack={() => setPhase("showcase")} />}
       {phase === "exhaust" && benchShop && <div data-benchshop="" style={{ ...S.fill, zIndex: 5, overflowY: "auto", display: "flex", justifyContent: "center", padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))", boxSizing: "border-box" }}><div style={{ width: "100%", maxWidth: 460, margin: "0 auto" }}><PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} exhaustFirst onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setBenchShop(false)} /></div></div>}
-      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} exhaust={exhausts[car] ?? null} onExhaust={carModels ? () => setPhase("exhaust") : null} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} backTo="Title" onBack={() => setPhase("title")} mine={CAR_IDS.filter(hasCar)} onEquip={showcase} onCars={() => { setRegion(null); setPhase("carchoice"); }} thumbs={carModels ? thumbs : {}} settings={<DriveSettings {...driveSet} />} gl={glOk === true} carLook={carModels} />}
+      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} exhaust={exhausts[car] ?? null} onExhaust={carModels ? () => setPhase("exhaust") : null} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} backTo="Title" onBack={() => setPhase("title")} mine={CAR_IDS.filter(hasCar)} onEquip={showcase} onCars={() => { setRegion(null); setPhase("carchoice"); }} thumbs={carModels ? thumbs : {}} settings={<DriveSettings {...driveSet} />} settingsOpen={settingsOpen} onSettings={setSettingsOpen} gl={glOk === true} carLook={carModels} />}
       {phase === "shop" && <PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setPhase(shopBack)} />}
 
       {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} backTo={equipped ? "Garage" : "Title"} onBack={() => (equipped ? showcase(car) : setPhase("title"))} {...driveSet} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
