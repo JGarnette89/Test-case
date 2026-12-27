@@ -36,6 +36,9 @@ const joinAs = async (p, name, car) => {
 const drawn = (p) => p.page.evaluate(() => { const es = window.__together.last(), l = window.__together.link; return { t: es.world.t, me: { k: es.me.k, route: es.me.route, s: es.me.s, off: es.me.off, psi: es.me.psi, v: es.me.v }, end: es.end?.why ?? null, rtt: l.rtt, solid: l.solid, at: l.at, dist: es.dist, actors: es.world.actors.filter((a) => !a.player).map(({ id, k, route, s, off, psi, v, a, lc, human, solid, slide, crash, kind, weave, weavePhase }) => ({ id, k, route, s, off, psi, v, a, lc, human, solid, slide, crash, kind, weave, weavePhase })) }; });
 const course = roadOf(ROAD).world.course;
 
+/* Back on the road first, for a bot that has driven into something of its own accord. */
+const driving = async (p) => { if (!(await drawn(p)).end) return; await game(1); await p.page.keyboard.press("Enter"); await p.page.waitForFunction(() => window.__together.last()?.end == null, null, { polling: 200 }); };
+
 try {
   const A = await phone("upright", { width: 360, height: 740 });
   await A.page.getByText(/Nobody is driving/).waitFor(); await A.shot("1-first");
@@ -48,12 +51,13 @@ try {
   for (let i = 0; i < 6; i++) { const [a, b] = await Promise.all([drawn(A), drawn(B)]); const wa = { t: a.t, course, actors: a.actors }, wb = { t: b.t, course, actors: b.actors }; for (const x of a.actors) if (!x.human) { const d = apart(wa, wb, x.id); if (d) all.push(d.d); } await game(0.5); }
   all.sort((x, y) => x - y);
   check(all.length > 50 && all[Math.floor(all.length * 0.95)] < 1, `the same car is in the same place on both phones: 95 in 100 within ${all[Math.floor(all.length * 0.95)]?.toFixed(2)} m (${all.length} looks)`);
+  await driving(A); await driving(B); await game(0.8);
   const a1 = await drawn(A), b1 = await drawn(B);
   check(a1.actors.some((x) => x.human) && b1.actors.some((x) => x.human), "each phone has the other person's car");
   console.log("delays", a1.rtt, b1.rtt, "driven", a1.dist, b1.dist, "ends", a1.end, b1.end);
   await A.shot("3-together"); await B.shot("3-together");
-  await B.page.getByRole("button", { name: "Flash your headlights" }).tap(); await B.page.keyboard.press("h"); await game(0.25); await A.shot("4-flashed"); await game(0.12); await A.shot("5-flashed");
-  await A.page.getByRole("button", { name: "Flash your headlights" }).tap(); await game(0.2); await B.shot("4-flashed");
+  await driving(B); await B.page.getByRole("button", { name: "Flash your headlights" }).tap(); await B.page.keyboard.press("h"); await game(0.25); await A.shot("4-flashed"); await game(0.12); await A.shot("5-flashed");
+  await driving(A); await A.page.getByRole("button", { name: "Flash your headlights" }).tap(); await game(0.2); await B.shot("4-flashed");
   await B.page.getByRole("button", { name: /CARS: SOLID/ }).tap();
   await A.page.getByRole("button", { name: /CARS: GHOSTS/ }).waitFor(); check((await drawn(A)).solid === false, "one phone turns solid cars off and the other follows"); await A.shot("6-ghosts");
   /* Alex crashes: off flat out until something is in the way */

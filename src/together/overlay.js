@@ -2,6 +2,7 @@
    HUD's canvas after the HUD (HighwayRun.js `together.draw`). `placeOf`, the words and the button places are pure, so a check reads them in Node. */
 import { signalRowY, hornRect } from "../game/signalbuttons.js";
 import { sideways } from "../game/layout.js";
+import { mirrorRect } from "../game/mirror.js";
 import { STALE_S } from "./client.js";
 
 export const FLASH_S = 0.7, HONK_S = 1.2;   // s a flash and a horn are shown [invented]
@@ -9,6 +10,8 @@ export const LATE = { fair: 100, poor: 200 };   // ms there and back: the proof'
 /* The headlight button: beside the horn, clear of the speed and of the signals. The switch for solid cars: at the left, under the score's lines. Each over the 44 px floor (GAME.md rule 7). */
 export const flashRect = (size) => (sideways(size) ? { x: hornRect(size).x - 8 - 84, y: hornRect(size).y, w: 84, h: 56 } : { x: 100, y: signalRowY(size), w: 84, h: 56 });
 export const solidRect = (size) => ({ x: 12, y: sideways(size) ? 164 : 190, w: 116, h: 44 });
+/* Where the delay stands, and the first line about somebody who is out of the picture, clear of the score and the speed: sideways in the sky between LOOK and the mirror, upright under LOOK and under the switch. */
+export const lineSpots = (size) => (sideways(size) ? { delay: { x: 96, y: 10 }, who: { x: 96, y: 34 }, w: mirrorRect(size).x - 96 - 8 } : { delay: { x: 12, y: 58 }, who: { x: 12, y: 240 }, w: size.w - 90 });
 /* How late the line is, in words. */
 export function lineWords(link, t) {
   if (link.at != null && t - link.at > STALE_S) return { text: "Line lost, traffic is a guess", tone: "bad" };
@@ -36,7 +39,7 @@ const star = (ctx, x, y, r, a) => { ctx.save(); ctx.globalAlpha = a; ctx.fillSty
 export function drawTogether(ctx, link, { size, all, t, project, paused }) {
   if (paused) return;
   const mine = all.find((a) => a.player), words = lineWords(link, t);
-  const line = pill(ctx, words.text, 12, 52, { align: "left", size: 12, colour: TONE[words.tone] });
+  const at0 = lineSpots(size), line = pill(ctx, words.text, at0.delay.x, at0.delay.y, { align: "left", size: 12, colour: TONE[words.tone], w: at0.w });
   if (t < link.soft) pill(ctx, "Just joined, nothing can hit you yet", size.w / 2, size.h * 0.34, { size: 13 });
   let row = 0;
   for (const p of link.people.values()) {
@@ -48,8 +51,8 @@ export function drawTogether(ctx, link, { size, all, t, project, paused }) {
       const at = pill(ctx, say, Math.max(60, Math.min(size.w - 60, s.x)), Math.max(130, s.y - 26), { colour: honk ? "#1a1c20" : a.solidNow === false ? "rgba(255,255,255,0.65)" : "#ffffff", back: honk ? "#F2B84B" : undefined });
       if (flash && on) for (const k of [-1, 1]) star(ctx, at.x + at.w / 2 + k * (at.w / 2 + 12), at.y + at.h / 2, 13, 1);
     } else {
-      const where = placeOf(mine, a), y = 52 + (line.h + 6) * ++row;
-      pill(ctx, `${say} ${flash ? "flashing lights" : where.text}`, 12, y, { align: "left", size: 12, colour: flash && on ? "#1a1c20" : "#ffffff", back: honk ? "#a8720f" : flash && on ? "#fffbe0" : undefined });
+      const where = placeOf(mine, a), y = at0.who.y + (line.h + 4) * row++;
+      pill(ctx, `${say} ${flash ? "flashing lights" : where.text}`, at0.who.x, y, { align: "left", size: 12, w: at0.w, colour: flash && on ? "#1a1c20" : "#ffffff", back: honk ? "#a8720f" : flash && on ? "#fffbe0" : undefined });
     }
   }
 }

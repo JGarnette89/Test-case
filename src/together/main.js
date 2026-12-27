@@ -38,7 +38,7 @@ async function first(why = null) {
   const now = note("Looking for the road..."), go = el("button", BIG, { textContent: "DRIVE" });
   go.onclick = () => { const n = who.value.trim() || "Driver"; writeJSON(NAME_KEY, n).catch(() => {}); writeJSON(CAR_KEY, car.value).catch(() => {}); audioContext(true); start(n, car.value); };
   who.onkeydown = (e) => { if (e.key === "Enter") go.click(); };
-  show(head("Shared highway"), note("One road, one lot of traffic. Everybody here sees the same cars, and the other names are real people."), ...(why ? [el("p", { margin: "0", color: "#ff9a8f" }, { textContent: why })] : []), el("label", { display: "grid", gap: "6px" }, {}, ["Name", who]), el("label", { display: "grid", gap: "6px" }, {}, ["Car", car]), go, now);
+  show(head("Shared highway"), note("One road, one lot of traffic. Everybody here sees the same cars, and the other names are real people."), ...(why ? [el("p", { margin: "0", color: "#ff9a8f" }, { textContent: why })] : []), el("div", { display: "grid", gap: "14px", gridTemplateColumns: innerWidth > innerHeight ? "1fr 1fr" : "1fr" }, {}, [el("label", { display: "grid", gap: "6px" }, {}, ["Name", who]), el("label", { display: "grid", gap: "6px" }, {}, ["Car", car])]), go, now);
   try { const s = await (await fetch(new URL("status", document.baseURI))).json(); now.textContent = s.people.length ? `Driving now: ${s.people.join(", ")}` : "Nobody is driving right now."; } catch { now.textContent = "The road isn't answering. Try again in a moment."; }
 }
 
