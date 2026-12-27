@@ -118,6 +118,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   const size = { w: 0, h: 0 };
   const api = {
     renderer, scene, camera,
+    get lowCamera() { return lowCamera; },
     get world() { return world; },
     get actors() { return actors; },
     get beams() { return beams; },

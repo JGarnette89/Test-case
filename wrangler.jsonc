@@ -1,0 +1,9 @@
+/* The two-phone proof's home (server/worker.js), on its own branch only. Cloudflare reads this when it builds the branch. */
+{
+  "name": "shared-highway",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "html_handling": "none", "run_worker_first": ["/", "/road", "/status"] },
+  "durable_objects": { "bindings": [{ "name": "ROAD", "class_name": "Road" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Road"] }]
+}

@@ -86,6 +86,7 @@ const closingSpeed = (me, mine, q, v) => {
 /* After a tick: { world, hit, fresh, solids }. `hit` is true only on the tick
    of a new contact. A world nobody has touched is the same world. */
 export function playerContact(w, me) {
+  if (w.through) return { world: w, hit: false, fresh: [], solids: [] };   // the two-phone proof (src/together/client.js): just put on the road, or the traffic not heard of for a while
   /* SLICE 34: the player's solid is every part of its body (sim/rig.js): a rig's cab at its own size and its trailer at its own pose, the cab first. With no body, the car's pose alone, as before. */
   const parts = me.body ? bodyParts(me, w.course) : null, mine = parts ? parts[0] : driverPose(me, w.course), halfW = me.body ? me.body.tractor.width / 2 : HALF_W;
   const was = w.touches ?? null, now = {};
@@ -93,6 +94,11 @@ export function playerContact(w, me) {
   const seen = (id) => was && was[id] != null && w.t - was[id] < REARM;
   for (const a of w.actors) {
     if (a.player) continue;
+    /* ANOTHER PERSON'S CAR (src/together/, the two-phone proof): never the end of a run. Solid, it is something to be moved out of, and its velocity goes with it (`vel`, afterContact below); passed through, nothing at all. */
+    if (a.human) {
+      if (a.solid) { const p = poseOf(w, a), q = { x: p.x, y: p.y, z: p.z ?? 0, heading: p.rot, length: p.length, width: p.width }; if (touching(mine, q)) { const h = (p.rot * Math.PI) / 180, v = a.v ?? 0; solids.push({ ...q, vel: { x: v * Math.cos(h), y: v * Math.sin(h) } }); } }
+      continue;
+    }
     const p = poseOf(w, a);
     const q = { x: p.x, y: p.y, z: p.z ?? 0, heading: p.rot, length: p.length, width: p.width };
     const part = parts ? parts.find((m) => touching(m, q)) : touching(mine, q) ? mine : null;
@@ -159,7 +165,9 @@ export function afterContact(me, c, world) {
       const off = out.off - px * Math.sin(h) + py * Math.cos(h);
       const f = (mine.heading * Math.PI) / 180, fn = Math.cos(f) * sep.nx + Math.sin(f) * sep.ny;
       /* Only speed going INTO the thing: being struck from behind pushes forward and takes nothing. */
-      const v = fn < 0 ? (out.v ?? 0) * Math.sqrt(Math.max(0, 1 - fn * fn)) : out.v ?? 0;
+      let v = fn < 0 ? (out.v ?? 0) * Math.sqrt(Math.max(0, 1 - fn * fn)) : out.v ?? 0;
+      /* A solid that MOVES (`vel`: another person's car) is a bump between equals: along the line between them each ends at the mean of the two speeds, so the one behind loses half the difference and the one in front is given it. Each phone works out its own car's half. */
+      if (q.vel) { const vn = (out.v ?? 0) * fn, theirs = q.vel.x * sep.nx + q.vel.y * sep.ny; v = Math.max(0, (out.v ?? 0) + (i === 0 && vn < theirs ? ((theirs - vn) / 2) * fn : 0)); }
       out = { ...out, s, off, v };
     }
   }

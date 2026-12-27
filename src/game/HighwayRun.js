@@ -103,8 +103,9 @@ export function exitSigns(world, ex) {
 /* THE GHOST OF YOUR BEST RUN (runghost.js): `ghost` is this car's best run (unpacked), drawn while `ghostOn`; the switch on the pause screen and G flip it and onGhostOn keeps it. Every regular Endless run records its own path,
    handed to onEnd as `ghost` (packed), and Game.jsx keeps it when the run is the car's new best. */
 /* THE 16-BIT LOOK (sixteen/, Jay's pick of 24 December): with `sixteen` as well as the low camera, everything Night Raster does on the canvas is done the same way in the look's own skin (`skin`), and the stage is told (`low.sixteen`). */
+/* SEVERAL PEOPLE ON ONE ROAD (src/together/, the two-phone proof): `together` = { tick, dress, draw }: the run is stepped by its tick in enTick's place, another person's car is dressed as the car it is, and its words are drawn over the HUD. Absent, one player's run as ever. */
 /* THE DASHCAM (dashcam.js): with `dash` as well as the low camera (and not Night Raster, which wins), the low camera is on the windshield, fixed to the car, the stage draws dashpost.js's picture, and the stamp is drawn at the top. */
-export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, together = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   if (sixteen) raster = true;   // it is drawn the raster's way: the small picture, the pixel HUD
   const small = !!(low && endless && car && (raster || dash));   // Night Raster and the dashcam draw the scene into a target of their own and lay it over the screen, so the screen itself needs no smoothed edges (they had none in the picture, and the phone paid for them)
@@ -226,9 +227,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const watching = watchAt != null;
     for (let steps = 0; !paused && (!hs.end || watching) && pageMore(owed, steps, performance.now() - sp0); steps++) {
       owed -= DT;
-      if (watching) { hs = enTick(hs, HANDS_OFF); continue; }   // after the crash the world goes on with the player's hands off (watch.js); the score is already settled
+      if (watching) { hs = (together?.tick ?? enTick)(hs, HANDS_OFF); continue; }   // after the crash the world goes on with the player's hands off (watch.js); the score is already settled
       const sent = ctl.state.signal;
-      hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent, ...(hornQ ? { horn: true } : {}) }); hornQ = false;   // a horn press is one tick's input
+      hs = (together?.tick ?? (endless ? enTick : hwTick))(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent, ...(hornQ ? { horn: true } : {}) }); hornQ = false;   // a horn press is one tick's input
       if (sent && !hs.me.signal) ctl.state.signal = null;   // a lane change cancels the stalk, as a car's does
       if (tape && dueAt(tape, hs.world.t - hs.t0)) recordAt(tape, hs.world.t - hs.t0, driverPose(hs.me, hs.world.course), hs.dist);
       if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }
@@ -243,6 +244,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
 
     const me = hs.me, world = hs.world, t = world.t + owed;
     let all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(car.ups ? { ups: car.ups } : {}), ...(endless && watched(hs.end) ? { wrecked: true } : {}) } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks, and its id for its Blender model (three/actors.js carModelIdOf); after a crash it is `wrecked`, so its parts come off (three/actors.js breakCar)
+    if (together) all = all.map(together.dress);
     if (hs.me.body) all = withRigDrawn(all, hs.me, owed, hs.world.course);   // slice 34: the rig's tractor and trailer (rigdraw.js)
     const shown0 = carriedPlayer(me, owed), p = driverPose(shown0, world.course);   // the camera follows the way the car travels, so a tail that steps out (drivetrain.js) is seen to
     /* THE GHOST (runghost.js): where the best run was at this moment of its own run, as a see-through copy of the car, fading as it overlaps the player's own; gone once the run has ended. Never in the world. */
@@ -493,6 +495,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       }
     }
     if (lane.accel && hs.n === 0) { ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.font = `13px ${FONT}`; ctx.textBaseline = "top"; ctx.fillText("Signal, and move over when there is room.", size.w / 2, 120); }
+    if (together) together.draw(ctx, { size, all, t, stage, hs, paused, watching: watchAt != null });
     /* PAUSE (pause.js): the button in the top right while the run can be paused; paused, the picture is dimmed under the menu. */
     if (!paused && canPause(endless, hs.end, watchAt != null)) {
       const r = pauseRect(size);

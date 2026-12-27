@@ -71,7 +71,7 @@ export const PLAYER_PAINT = "#f4f4f2";
 const idHash = (a) => { const s = String(a.id ?? a.n ?? 0); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
 /* The player keeps theirs and a wreck keeps its hazard flash (both carry meaning); every other car is painted from the palette. A rival's own colour (sim/rivals.js; Brenda's is a pale pink) is not used: the game strips rivals' names, so the colour would be an anonymous pale car beside the player. */
 /* A reckless driver (game/hothead.js) is painted HOT_PAINT, so it can be told from the traffic it weaves through, and a challenger (game/race.js) their own colour (sim/rivals.js); a wreck still flashes first. */
-export const paintOf = (a) => (a.kind === "plow" && !a.crashed ? PLOW_PAINT : a.player || a.crashed ? a.colour ?? PLAYER_PAINT : a.hot ? a.colour ?? HOT_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
+export const paintOf = (a) => (a.kind === "plow" && !a.crashed ? PLOW_PAINT : a.player || a.human || a.crashed ? a.colour ?? PLAYER_PAINT : a.hot ? a.colour ?? HOT_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
 
 /* THE BLENDER RIG (Jay, 14 December: "Model the truck"). The rig's tractor ("rigcab") and trailer can be drawn from a model made in Blender (tools/blender/build_rig.py ->
    src/game/three/models/rig.glb, loaded in the browser by rigmodel.js) in place of the boxes below. The model is built to rig.js RIG's own sizes, its origin at the centre on the
@@ -117,7 +117,7 @@ export function setCarModelsOn(on) { CAR_MODELS_ON = !!on; }
 /* THE GARAGE'S CARS (Jay, 22 December: "Test build first"): a player's car that has its own model built to CAR-DESIGN.md (tools/blender/export_heroes.py -> models/heroes.glb,
    named hero_<car id>) is drawn with it once it has loaded; any other car, and every car before then, with its body as before. */
 const playerModelId = (a) => { const id = CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR; return CAR_MODELS && CAR_MODELS[`hero_${id}`] ? `hero_${id}` : CARS[id].body; };
-export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player || a.runGhost ? playerModelId(a) : a.drives ? a.drives : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
+export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player || a.human || a.runGhost ? playerModelId(a) : a.drives ? a.drives : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
 export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return null; const id = carModelIdOf(a); return id ? CAR_MODELS[id] ?? null : null; };
 /* THE PARTS THAT COME OFF (Jay, 16 December: "some body damage/lost parts on impact"; he picked the parts built in Blender, a test on the Economy hatch first). A damage car's
    model (tools/blender/build_cars.py DAMAGE) comes with its core and its parts (bumpers, hood, boot, roof, doors, mirrors, wing, wheels) as well as the whole car, handed in by carmodels.js. A car is drawn
@@ -219,7 +219,7 @@ function breakCar(A, e, a, other) {
   e.broken = true;
   if (P && e.fleet) unfuse(A, e, a);   // drawn by the fleet until now: built whole again, to come apart
   if (!P || !e.look) return;
-  const steady = matOf(new THREE.Color(a.player ? a.colour ?? PLAYER_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]).getHex());
+  const steady = matOf(new THREE.Color(a.player || a.human ? a.colour ?? PLAYER_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]).getHex());
   const now = e.paintParts[0]?.material ?? steady;
   e.body.remove(e.look);
   e.paintParts = []; e.lamps.tail = [];

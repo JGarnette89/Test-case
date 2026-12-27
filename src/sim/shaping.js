@@ -105,7 +105,21 @@ function reach(g, road, c, way, lims) {
 
 /* The player's window this tick, or null with no player (or one inside a box). */
 export function windowOf(world, actors) {
-  const pl = actors.find((a) => a.player);
+  if (world.people) return windowsOf(world, actors);
+  return windowRound(world, actors.find((a) => a.player));
+}
+/* SEVERAL PEOPLE ON ONE ROAD (`world.people`, src/together/room.js). Each has a window, and the cars wanted are wanted in EACH (their own `want`, or `world.target`), not on the map: together two people share one lot of traffic, apart each has their own. The tick's
+   shaping looks after one of them, those short of what they want by turns, and the rest are kept on the answer (`all`): nobody's window is emptied for another's, and no car comes or goes in anybody's sight. `full`: that one has what they want. */
+function windowsOf(world, actors) {
+  const folk = actors.filter((a) => a.player && !a.shadow), all = [], boxed = [];
+  for (const a of folk) { const win = windowRound(world, a); if (win) all.push(win); else boxed.push(a); }   // inside an intersection's box there is no lane to measure from: for that moment nothing near them is touched (`boxed`)
+  if (!all.length) return null;
+  const at = actors.map((a) => (a.player ? null : placeOf(world.course, a.k ?? 0, a.route, a.s)));
+  for (const win of all) { let held = 1; for (const q of at) if (q && inOne(win, q.lane, q.c)) held++; win.full = held >= (win.pl.want ?? world.target ?? 0); }
+  const short = all.filter((win) => !win.full), one = short.length ? short[(world.tick ?? 0) % short.length] : all[0];
+  return { ...one, all, boxed };
+}
+function windowRound(world, pl) {
   if (!pl) return null;
   const at = placeOf(world.course, pl.k ?? 0, pl.route, pl.s);
   if (!at) return null;
@@ -135,7 +149,8 @@ function aheadBy(win, lane, c) {
   const d = win.ahead.get(r);
   return d != null && d + c <= win.lims.ahead ? d + c : null;
 }
-export function inWindow(win, lane, c) {
+export const inWindow = (win, lane, c) => (win.all ? win.all.some((one) => inOne(one, lane, c)) : inOne(win, lane, c));
+function inOne(win, lane, c) {
   if (aheadBy(win, lane, c) != null) return true;
   const r = roadOf(lane);
   if (r === win.road && c < win.at.c) return win.at.c - c <= win.lims.behind;
@@ -152,7 +167,7 @@ export function admits(world, win, car) {
 
 /* `world.shapeSight` (Endless, 4 December): a screen whose camera never zooms out shows less than SIGHT, and says how far it does show; unset, SIGHT. */
 const sightOf = (world) => world.shapeSight ?? SIGHT;
-const far = (poseOf, w, a, from) => { const p = poseOf(w, a); return Math.hypot(p.x - from.x, p.y - from.y) > sightOf(w); };
+const far = (poseOf, w, a, from) => { const p = poseOf(w, a); return from.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > (q.keep ?? sightOf(w))); };
 
 /* THE TICK'S SHAPING of `next` (the actors as they will be): the cars to
    retire gone, and at most one car placed. `make(n, k, route, want, kind)`
@@ -167,14 +182,15 @@ export function shape(world, next, { n: n0, make, settle = (c) => c, wantAt, pos
      ago, sideways: a car placed 10.04 m from a merging car was 9.98 m from it
      in the world it joined (verify-promotion, checks on, 27 October). */
   const w = { ...world, t: world.t + DT, actors: next };
-  const me = poseOf(w, win.pl);
+  const me = [...(win.all ?? [win]).map((one) => poseOf(w, one.pl)), ...(win.boxed ?? []).map((a) => ({ ...poseOf(w, a), keep: win.lims.ahead }))];   // everybody a car must be out of sight of
+  const full = world.target != null && (win.full ?? next.length >= world.target);   // with several people, the window this tick looks after (windowsOf)
   /* Retire: outside the window and out of sight -- ONE A TICK, AND ONLY WITH
      THE MAP AT ITS TARGET, so every car retired is followed by a place for
      one (below). Retiring every car outside the window at once drained a map
      where nothing could be placed (test map 1, 22 October); as a swap, a map
      that has nowhere to put a car keeps the ones it has. */
   let retired = 0;
-  if (world.target != null && next.length >= world.target) {
+  if (full || (win.all && next.length > world.target)) {
     for (let i = 0; i < next.length; i++) {
       const a = next[i];
       if (a.player || a.crash || a.parked) continue;
@@ -186,7 +202,7 @@ export function shape(world, next, { n: n0, make, settle = (c) => c, wantAt, pos
     }
   }
   /* Insert: one car a tick while under the target. */
-  if (world.target == null || next.length >= world.target) return { next, win, retired, placed: null };
+  if (world.target == null || (win.all ? full : next.length >= world.target)) return { next, win, retired, placed: null };
   const r = rng(world.seed * 6151 + (world.tick ?? 0) * 7 + 3);
   /* FAST CARS BEHIND, SLOW CARS AHEAD (`side`, DECISIONS 10.102): with the rule on, a car may also be placed behind the player (out of sight, SIGHT to BEHIND metres back), and which side a car takes is decided by its wanted speed against the player's. */
   const lanes = [...new Set([...win.ahead.keys(), win.road, ...(side ? win.behind.keys() : [])])].flatMap((r) => win.g.lanes.get(r) ?? []).filter((l) => !win.g.special.has(l));
@@ -205,17 +221,7 @@ export function shape(world, next, { n: n0, make, settle = (c) => c, wantAt, pos
     const by = aheadBy(win, lane, c), bh = canBehind ? behindBy(win, lane, c) : null;
     const where = by != null && by >= sight ? "ahead" : bh != null && bh >= sight ? "behind" : null;
     if (!where) continue;
-    /* Where on a path that is: an approach well short of its line, or an exit well past its box. */
-    let spot = null;
-    for (const ap of win.g.approach.get(lane) ?? []) {
-      const p = world.course.at[ap.k].layout.paths[ap.route], lo = world.course.at[ap.k].layout.legs[p.from].inLane;
-      const s = interpBack(lo, c) - p.laneIn.at0;
-      if (s >= 0 && s <= p.stopAt - NEAR_BOX) { spot = { k: ap.k, side: ap.side, s }; break; }
-    }
-    if (!spot) for (const ex of win.g.exit.get(lane) ?? []) {
-      const p = world.course.at[ex.k].layout.paths[ex.route], s = exitSAt(world.course, ex.k, ex.route, c);
-      if (s != null && s >= p.clearAt + NEAR_BOX && s <= p.length - 5) { spot = { k: ex.k, route: ex.route, s }; break; }
-    }
+    const spot = spotOn(world.course, win.g, lane, c);
     if (!spot) continue;
     const n = n0;
     const kind = kindOf(n);
@@ -251,6 +257,28 @@ export function shape(world, next, { n: n0, make, settle = (c) => c, wantAt, pos
     return { next: [...next, car], win, retired, placed: car };
   }
   return { next, win, retired, placed: null };
+}
+
+/* Where on a path a place on a lane is: an approach well short of its line, or an exit well past its box; null where nothing may be placed. */
+function spotOn(course, g, lane, c) {
+  for (const ap of g.approach.get(lane) ?? []) {
+    const p = course.at[ap.k].layout.paths[ap.route], lo = course.at[ap.k].layout.legs[p.from].inLane;
+    const s = interpBack(lo, c) - p.laneIn.at0;
+    if (s >= 0 && s <= p.stopAt - NEAR_BOX) return { k: ap.k, side: ap.side, s };
+  }
+  for (const ex of g.exit.get(lane) ?? []) {
+    const p = course.at[ex.k].layout.paths[ex.route], s = exitSAt(course, ex.k, ex.route, c);
+    if (s != null && s >= p.clearAt + NEAR_BOX && s <= p.length - 5) return { k: ex.k, route: ex.route, s };
+  }
+  return null;
+}
+/* EVERY LANE'S PLACE `d` METRES ALONG THE ROAD FROM A CAR (negative: behind it), on the road it is on or the next one: where a person who joins is put beside the others (src/together/room.js). */
+export function placesBy(course, car, d) {
+  const at = placeOf(course, car.k ?? 0, car.route, car.s);
+  if (!at) return [];
+  const g = laneGraph(course), road = roadOf(at.lane), len = g.len.get(road) ?? 0, c = at.c + d;
+  const on = c < 0 ? (g.prev.get(road) ?? []).map((r) => [r, (g.len.get(r) ?? 0) + c]) : c > len ? (g.next.get(road) ?? []).map((r) => [r, c - len]) : [[road, c]];
+  return on.flatMap(([r, x]) => (g.lanes.get(r) ?? []).filter((l) => !g.special.has(l)).map((lane) => ({ lane, own: lane === at.lane, spot: spotOn(course, g, lane, x) }))).filter((q) => q.spot);
 }
 
 /* The arc length on a lane at a centreline place (graph.js keeps the pair as `at` and `along`). */

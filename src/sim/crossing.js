@@ -40,7 +40,7 @@ import {
   radiusFor,
 } from "./course.js";
 import { onRightOf, oncoming, graphOf, edgesOfGraph, poseOnGraph, postedAt, postedOutAt, kindAt , exitAlong, lanePlacesOf } from "./graph.js";
-import { playerPoseOn } from "./pose.js";
+import { playerPoseOn, carriedPlayer } from "./pose.js";
 import { slidePose } from "./slidepose.js";
 import { stepLights, LOOP } from "./actuated.js";
 import { HONK_AGAIN } from "./horn.js";
@@ -1257,14 +1257,14 @@ export function asNoticed(world, me, them) {
       if (ahead > 0 && ahead / me.v > world.lateAfterCrash.see - T) return { ...them, v: me.v, unnoticed: 0 };
     }
   }
-  const on = world.brakeReaction, o = them.player ? world.playerLamp : them.lampOnset;
+  const on = world.brakeReaction, o = them.player && !world.people ? world.playerLamp : them.lampOnset;   // with several people on the road (`world.people`, src/together/room.js) each carries their own
   if (!on || !o || me.player || them.crash) return them;
   const T = typeof on === "number" ? on : me.notices ?? REACTION_FLOOR, since = (world.t ?? 0) - o.t;
   if (since >= T) return them;
   return { ...them, s: them.s + o.behind, v: o.v, unnoticed: o.behind };
 }
 /* The lamp's onset, kept while the lamp stays on. */
-const lampOnsetOf = (raw, lamp, v0, v, t) => {
+export const lampOnsetOf = (raw, lamp, v0, v, t) => {
   if (!lamp) return null;
   const o = raw.lampOnset ?? { t, v: v0, behind: 0 };
   return { t: o.t, v: o.v, behind: o.behind + Math.max(0, o.v - v) * DT };
@@ -1903,8 +1903,8 @@ export function step(world) {
   /* THE SKILL DIAL MOVED: everybody on the map redrawn at it, before anybody decides (skill.js). */
   world = applySkill(world);
   /* THE PLAYER'S HORN AS A REQUEST (courtesy.js hornWanted; opt-in, absent changes nothing): the honk's time goes on the car it is aimed at, once. */
-  if (world.hornYield) {
-    const hp = world.actors.find((a) => a.player);
+  /* SEVERAL PEOPLE ON ONE ROAD (`world.people`, src/together/room.js; the two-phone proof): every place below that asks for "the player" asks for each of them. Absent, there is one and nothing changes. */
+  if (world.hornYield) for (const hp of world.people ? world.actors.filter((a) => a.player && !a.shadow) : [world.actors.find((a) => a.player)]) {
     if (hp?.honkTo != null && hp.honkAt != null && (world.t ?? 0) - hp.honkAt < DT * 1.5) world = { ...world, actors: world.actors.map((a) => (a.id === hp.honkTo && a.hornAt !== hp.honkAt ? { ...a, hornAt: hp.honkAt, hornV: hp.v ?? 0 } : a)) };
   }
   const parkedNow = [];   // cars that pulled into a slot this tick (parking.js)
@@ -1932,6 +1932,10 @@ export function step(world) {
      lane -- goes to the one driver whose space it needs; a driver asked
      twice answers the first. */
   const asks = ask ? [{ ask, who: pl }] : [];
+  if (world.people && world.courtesy !== false) {
+    asks.length = 0;
+    for (const p of world.actors) if (p.player && !p.shadow && p.signal) { const one = askOf({ ...world, signalOn: { dir: p.signal, since: p.signalAt ?? world.t } }, p); if (one) asks.push({ ask: one, who: p }); }
+  }
   if (world.courtesy !== false && world.course.graph) {
     for (const a of world.actors) {
       if (a.player || a.crash || a.lc) continue;
@@ -1946,7 +1950,7 @@ export function step(world) {
   const pushedIn = givers(world);   // the player's horn: who a honked driver is pushing in on (makeway.js); null for everybody else's world
   const isFreeStop = (c) => {
     if (!c.player) return !!c.freeStop;
-    return playerFree;
+    return playerFree && !world.people;
   };
   let next = world.actors
     .map((raw) => {
@@ -3298,7 +3302,7 @@ export function poseOf(world, actor) {
      and heading are their own, kept on them, not the weave and lane change
      below. Without this case every reader here had them on their route's
      centreline, pointing along it. */
-  if (actor.player && world.course.graph && actor.route != null) {
+  if ((actor.player || actor.human) && world.course.graph && actor.route != null) {   // `human`: another person's car, as a phone holds it (src/together/client.js)
     const q = playerPoseOn(world.course, actor), { length, width, height } = vehicleOf(actor);
     return { x: q.x, y: q.y, z: q.z, rot: q.heading, length, width, height };
   }
@@ -3368,6 +3372,7 @@ export function poseOf(world, actor) {
 export const carriedWorld = (world, carry) => (carry ? { ...world, t: world.t + carry } : world);
 export function carriedPose(carried, a, carry) {
   if (a.slide) return slidePose(a.slide, carry);   // a sliding wreck is carried along its own motion (sim/wreck.js)
+  if (a.human) return poseOf(carried, carriedPlayer(a, carry));   // another person's car is carried as one's own is
   return poseOf(carried, { ...a, s: Math.min(a.s + a.v * carry, carried.course.at[a.k].layout.paths[a.route].length) });
 }
 

@@ -34,6 +34,7 @@ export default defineConfig(({ command }) => ({
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         play: fileURLToPath(new URL("./play.html", import.meta.url)),
+        together: fileURLToPath(new URL("./together.html", import.meta.url)),   // the two-phone proof (src/together/), on its own branch only
       },
     },
   },

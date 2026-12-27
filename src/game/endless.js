@@ -249,8 +249,9 @@ function stayLane(me, course, lay) {
 /* `vary` (sections.js layoutOf; Jay, 20 December: "I'd definitely like the highway to vary between runs"): on the lane sections' road, the lap is the one the run's seed draws, kept on the run as `lay`; absent, the classic lap, exactly as before. */
 /* `sides` (sideroads.js; Jay, 23 December: "Choose your road"): the lap has side roads to choose, one on each straight; only with `vary`. Absent, the run is exactly as before. */
 /* `sky` (conditions.js skyPlan; Jay, 20 December: "Dynamic weather within a run"): the weather's spells through the run; absent, the run's weather (cond.weather) holds all run, as before. */
+/* `preroll`: s of traffic run before the player has the wheel; a phone that is sent its traffic (src/together/) runs none. */
 /* `keep` (chain.js followStep; Jay, 23 December: "a way to preserve their chain when stuck behind a wall of traffic"): a close, steady follow holds the chain. Absent, the chain is exactly as before. */
-export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false, vary = false, reckless = false, pace = false, race = false, cond = null, sky = null, spec = null, sides = false, keep = false, swim = reckless } = {}) {
+export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, sections = false, vary = false, reckless = false, pace = false, race = false, cond = null, sky = null, spec = null, sides = false, keep = false, swim = reckless, preroll = START_PREROLL } = {}) {
   const lay = sections && vary ? layoutOf(seed, { sides }) : CLASSIC;
   const def = { ...endlessType({ sections, lay }), seed };
   const r = worldFor(...sceneArgs(def), false, false, { checks: false, mergeTolerance: DEFAULT_MERGE_TOLERANCE, preroll: 0 });
@@ -259,7 +260,7 @@ export function newEndless(seed, { wave = 1, car = DEFAULT_CAR, limit = null, se
   let world = { ...r.world, ...(lay.sides ? { beside: true, ...bareOf(lay) } : {}), hornYield: true, aroundWrecks: true, target: L.target, skill: L.skill, trucks: L.trucks, shapeAhead: L.ahead, shapeBehind: WINDOW_BEHIND, spawnSide: true, shapeSight: START_SIGHT, ...(wx ? { weather: wx } : {}) };
   let me = { ...(lay.sides ? stayLane(r.me, world.course, lay) : r.me), v: ROLL * (limitAt(world.course, r.me) ?? 27.8) };
   if (isRig(car)) me = withRig(me, world.course);   // SLICE 34: the rig's body (sim/rig.js), before the pre-roll, so the trailer settles behind the cab and the clear start clears the whole rig
-  for (let i = 0, n = Math.round(START_PREROLL / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
+  for (let i = 0, n = Math.round(preroll / DT); i < n; i++) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   const tuned = spec && spec !== CARS[car] ? spec : null;
   world = { ...placePlayer(world, me), shapeSight: sightFor(car, tuned ?? CARS[car]), shapeBehind: behindFor(sightFor(car, tuned ?? CARS[car])) };
   return { def, world, me, car, ...(tuned ? { spec: tuned } : {}), ...(cond ? { cond } : {}), horn: { n: HORN_MAX, acc: 0 }, t0: world.t, wave, fixedWave: wave > 1 ? wave : null, ...(limit != null ? { limit } : {}), ...(reckless ? { reckless: true } : {}), ...(swim ? { swim: null } : {}), ...(race ? { race: newRaceState() } : {}), ...(pace ? { pace: true } : {}), ...(keep ? { keep: true } : {}), dist: 0, end: null, events: [], ...newChainState(), ...(sections ? { sections: true, sec: sectionNow(world, me) ?? START_SECTION, workZones: zonesOf(lay), ...(lay !== CLASSIC ? { lay } : {}) } : {}), ...(sky ? { sky } : {}) };
@@ -464,7 +465,7 @@ export function enTick(es, inp) {
   }
   const tgt = inp.horn ? hornTargetOf(es.world, me) : null, ht = hornTick(es.horn ?? { n: HORN_MAX, acc: 0 }, DT, !!inp.horn, tgt);
   if (ht.honk) me = { ...me, honkAt: es.world.t, honkTo: tgt ? tgt.id : null };
-  const w = step(withDriver(es.world, me));
+  const w = (es.stepWorld ?? step)(withDriver(es.world, me));   // `stepWorld` (src/together/client.js): the traffic comes from a server that steps it for everybody; absent, this phone steps its own
   const c = playerContact(w, me);
   let world = c.world;
   /* AFTER THE END, WRECKS SLIDE AND SPIN (sim/wreck.js): the run is over, so the show can be bigger than the rules. While the run is
