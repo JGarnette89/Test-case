@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronLeft, Gauge, Play } from "lucide-react";
 import { CARS } from "./cars.js";
-import { JOINTS, SECTIONS, SECTION_NAMES, PIPE, pipesOf, STOCK_SYSTEM, isStockSystem, cleanSystem, nextAt, finished, isFree, heldBy, holding } from "./exhaust.js";
+import { JOINTS, SECTIONS, SECTION_NAMES, PIPE, pipesOf, STOCK_SYSTEM, isStockSystem, cleanSystem, nextAt, finished, isFree, heldBy, holding, hasPipe, soundWords } from "./exhaust.js";
 import { tunedCar } from "./upgrades.js";
 import { benchEngine, shopSounds } from "./benchsound.js";
 
@@ -17,10 +17,7 @@ const BTN = { minHeight: 48, padding: "0 16px", display: "inline-flex", alignIte
 const GHOST = { ...BTN, background: "rgba(16,18,22,0.7)", color: TEXT, border: "1px solid rgba(255,255,255,0.28)" };
 const sameSystem = (a, b) => SECTIONS.every((s) => a?.[s] === b?.[s]);
 
-/* What a part does to the car, against the one it came with, in a few words. */
-const soundWords = (p) => { const n = p.note; return p.flow === 0 ? "As it left the factory" : n.loud < 1.12 ? "A little louder" : n.loud < 1.2 ? "Louder" : "Much louder"; };
-
-export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift = null }) {
+export default function Workbench({ id, ups = {}, owned = null, onShop = null, onSave, onDrive, onBack, Lift = null }) {
   const canvasRef = useRef(null), liftRef = useRef(null), engRef = useRef(null), throttle = useRef(0), revRef = useRef(null), numRef = useRef(null), carried = useRef(null);
   const [st, setSt] = useState(null);                        // the lift's own: { job, going, focus, up }
   const [section, setSection] = useState("muffler"), [thumbs, setThumbs] = useState({}), [failed, setFailed] = useState(false), [running, setRunning] = useState(false), [hearStock, setHearStock] = useState(false);
@@ -115,12 +112,11 @@ export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift 
         )}
         {up && job && job.on[at] == null && (
           <div data-shelf={at} style={{ display: "grid", gridTemplateColumns: side ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 6, width: "100%", maxWidth: side ? 268 : 560, pointerEvents: "auto" }}>
-            {pipesOf(at).map((p) => (
-              <div key={p.id} data-pipe={p.id} role="button" tabIndex={0} {...grab(p.id)} onKeyDown={(e) => { if (e.key === "Enter") liftRef.current?.fetch(p.id); }} style={{ ...PANEL, padding: side ? "4px 8px 4px 4px" : "6px 6px 8px", display: "flex", flexDirection: side ? "row" : "column", alignItems: side ? "center" : "stretch", gap: side ? 8 : 3, textAlign: side ? "left" : "center", touchAction: "none", cursor: "grab", minWidth: 0 }}>
-                {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" draggable={false} style={{ width: side ? 108 : "100%", flex: "none", aspectRatio: "3 / 2", objectFit: "contain", pointerEvents: "none" }} /> : <span style={{ width: side ? 108 : "auto", aspectRatio: "3 / 2" }} />}
-                <span style={{ display: "flex", flexDirection: "column", gap: 3 }}><span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}>{p.name}</span><span style={{ fontSize: 11, color: DIM, lineHeight: 1.2 }}>{soundWords(p)}</span></span>
-              </div>
-            ))}
+            {pipesOf(at).map((p) => { const mine = owned == null || hasPipe(owned, p.id); return (   // a part not bought yet is on the shelf to be seen, with its price: a tap goes to the shop
+              <div key={p.id} data-pipe={p.id} data-mine={mine} role="button" tabIndex={0} {...(mine ? grab(p.id) : { onClick: onShop })} onKeyDown={(e) => { if (e.key === "Enter") { if (mine) liftRef.current?.fetch(p.id); else onShop?.(); } }} style={{ ...PANEL, padding: side ? "4px 8px 4px 4px" : "6px 6px 8px", display: "flex", flexDirection: side ? "row" : "column", alignItems: side ? "center" : "stretch", gap: side ? 8 : 3, textAlign: side ? "left" : "center", touchAction: mine ? "none" : "manipulation", cursor: mine ? "grab" : "pointer", minWidth: 0 }}>
+                {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" draggable={false} style={{ width: side ? 108 : "100%", flex: "none", aspectRatio: "3 / 2", objectFit: "contain", pointerEvents: "none", opacity: mine ? 1 : 0.45 }} /> : <span style={{ width: side ? 108 : "auto", aspectRatio: "3 / 2" }} />}
+                <span style={{ display: "flex", flexDirection: "column", gap: 3 }}><span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}>{p.name}</span><span style={{ fontSize: 11, color: DIM, lineHeight: 1.2 }}>{soundWords(p)}</span>{!mine && <span style={{ fontSize: 12, fontWeight: 700, color: AMBER, lineHeight: 1.2 }}>Shop · {p.price.toLocaleString("en-US")}</span>}</span>
+              </div>); })}
           </div>
         )}
         {up && job && !begun && (
