@@ -92,7 +92,8 @@ console.log("3. ONLY AFTER THE END");
   const walk = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.(js|jsx)$/.test(e.name) && /\bslideWrecks\s*\(/.test(fs.readFileSync(p, "utf8"))) callers.push(p); } };
   walk(new URL("../src", import.meta.url).pathname);
   const names = callers.map((p) => p.replace(/.*\/src\//, "src/")).sort();
-  check(names.join() === "src/game/endless.js,src/sim/wreck.js", `slideWrecks is called from endless.js only (${names.join(", ")})`);
+  /* REVISED 26 December 2026, on the two-phone proof's own branch: the shared road (src/together/room.js) steps Endless's traffic for several people, and its wrecks slide as Endless's do */
+  check(names.join() === "src/game/endless.js,src/sim/wreck.js,src/together/room.js", `slideWrecks is called for Endless only, its own run and the shared road (${names.join(", ")})`);
 }
 
 console.log("4. AT THE END, 5. PILEUPS IN VIEW, 6. THE LOG, 7. SEEN LATE");
