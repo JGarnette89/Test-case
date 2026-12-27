@@ -253,7 +253,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const redraw = mirrorOn && mirror.due(p.mirror);   // its picture is drawn again every MIRROR.every-th frame, and laid on the screen every one
       const eyes = [low ? lowCamera : camera, ...(p.eyes ?? []), ...(redraw ? [mirror.camera] : [])];   // `p.eyes`: any other camera this frame's scene will be drawn through, so what only it sees is there too
       scenery?.show(low ? eyes : null, sun.target.position);
-      if (wetLights) { wetLights.begin(low && fx.wet ? wetNow : 0, eyes[0].position, world.groundAt, { near: low?.fogNear ?? 100, far: low?.fogFar ?? 300, k: six ? PICTURE.shine : 1 }, p.t); if (actors.fleet) actors.fleet.lights = wetLights; }
+      if (wetLights) { wetLights.begin(low && fx.wet ? wetNow : 0, eyes[0].position, world.groundAt, { near: low?.fogNear ?? 100, far: low?.fogFar ?? 300, of: six ? PICTURE.shineOf : 1, most: six ? PICTURE.shine[time] : 0 }, p.t); if (actors.fleet) actors.fleet.lights = wetLights; }
       const glowK = lean && low && !low.dash && fx.glow ? BLOOM.strength[time] : 0; if (actors.fleet) actors.fleet.soft = glowK > 0;
       const place = low && life ? life.update(eyes, low.fogFar, p.t, scene.background, veil, !(nr && raster.ok), air, wetLights) : null;   // the woods, the other carriageway's cars, the turbines, the horizon
       if (farland) { if (low) farland.update(lowCamera, low.fogFar + 100, air, nr && raster.ok ? 240 : h * renderer.getPixelRatio(), nr && raster.ok); else farland.group.visible = false; }

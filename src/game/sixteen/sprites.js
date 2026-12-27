@@ -33,7 +33,7 @@ void lay(vec3 at, float pull, vec4 rect, vec2 foot, float scale, float flip) {  
   gl_Position = c.w > 0.5 && rect.z > 0.0 ? vec4(o / res * 2.0 - 1.0, q.z / max(q.w, 0.01), 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 /* the sheets hold the screen's own colours; the pass takes a scene's (pass.js plain), so they are given back to it that way */
-const FRAG = `uniform sampler2D map; uniform vec3 by; varying vec2 vAt; varying float vMark; void main() { vec4 t = texelFetch(map, ivec2(vAt), 0); if (t.a < 0.5) discard; vec3 c = min(t.rgb * by, vec3(1.0)); gl_FragColor = vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)), vMark); }`;
+const FRAG = `uniform sampler2D map; uniform vec3 by; varying vec2 vAt; varying float vMark; void main() { vec4 t = texelFetch(map, ivec2(vAt), 0); if (t.a < 0.5) discard; vec3 c = min(t.rgb * by, vec3(1.0)); gl_FragColor = vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)), t.a < 0.95 ? ${RASTER.spriteAlpha.toFixed(2)} : vMark); }`;
 const QUAD = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0; return g; };
 
 /* Pictures packed on one sheet: { tex, at: [[x, y, w, h, ax, ay]] in the order given } */
@@ -52,7 +52,7 @@ export function newSprites(renderer, scene) {
   const material = (vertexShader, uniforms) => new THREE.ShaderMaterial({ uniforms: { res, by: { value: white }, ...uniforms }, vertexShader, fragmentShader: FRAG, blending: THREE.NoBlending, side: THREE.DoubleSide, toneMapped: false, fog: false });
   const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; group.add(o); return o; };
   const fill = (g, name, n, w) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * w), w).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; }, sent = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; };
-  const flatMat = (tex, dim) => material(`attribute vec4 aAt, aRect, aFoot; ${LAY} void main() { vMark = ${RASTER.spriteAlpha.toFixed(2)}; lay(aAt.xyz, aAt.w, aRect, aFoot.xy, aFoot.z, 0.0); }`, { map: { value: tex }, ...(dim ? { by } : {}) });
+  const flatMat = (tex, dim) => material(`attribute vec4 aAt, aRect, aFoot; ${LAY} void main() { vMark = ${(dim ? PICTURE.flatMark : PICTURE.treeMark).toFixed(2)}; lay(aAt.xyz, aAt.w, aRect, aFoot.xy, aFoot.z, 0.0); }`, { map: { value: tex }, ...(dim ? { by } : {}) });
   /* ---- a list of pictures laid one by one: the vehicles', and the signs' ---- */
   const pile = (most, tex, dim) => {
     const g = QUAD(), A = ["aAt", "aRect", "aFoot"].map((k) => fill(g, k, most, 4)), m = flatMat(tex, dim), o = mesh(g, m); let n = 0;
@@ -117,7 +117,7 @@ void main() {   // aAt: where it stands and how tall, m; aAs: which kind, and wh
   const readSigns = (world) => {
     signs = []; meshes = []; const all = new Map(), pics = [];
     world.group.traverse((o) => { const q = o.userData?.panel; if (q || o.userData?.kind === "big-sign-back") meshes.push(o); if (!q) return; const id = JSON.stringify([q.lines, q.pay ?? null]); if (!all.has(id)) { all.set(id, pics.length); for (let k = 0; k < SIGN_SIZES; k++) pics.push(paintSign(q, k)); } signs.push({ ...q, first: all.get(id) }); });
-    boards.mat.uniforms.map.value?.dispose(); boards.mat.uniforms.map.value = null; if (!pics.length) return; const p = packed(pics, 512); boards.mat.uniforms.map.value = p.tex; signKey = p.at;
+    for (const s of signs) if (s.over) s.beside = signs.find((q) => q.side && !q.over && q.at[0] === s.at[0] && q.at[2] === s.at[2]); boards.mat.uniforms.map.value?.dispose(); boards.mat.uniforms.map.value = null; if (!pics.length) return; const p = packed(pics, 512); boards.mat.uniforms.map.value = p.tex; signKey = p.at;
   };
 
   const FWD = new THREE.Vector3();
@@ -148,7 +148,7 @@ void main() {   // aAt: where it stands and how tall, m; aAs: which kind, and wh
       boards.clear(); const reach = Math.sqrt(focal / 244);
       if (signKey) for (const s of signs) {
         Q.set(...s.at).applyMatrix4(cam.matrixWorldInverse); const d = -Q.z, k = SIGN.at.findIndex((m) => d < m * reach); if (d < 2 || k < 0 || Math.abs(Q.x) > d * cam.userData.wide + 14) continue;
-        const [u, v, w, h, ax, ay] = signKey[s.first + k], over = s.over ? 1 : 0; boards.add(s.at[0], s.at[1], s.at[2], 0, u, v, w, h, s.side ? w - 3 + (over && nw > nh ? w + 1 : 0) : ax, ay - (over && nw <= nh ? h : 0), 1);
+        const [u, v, w, h, ax, ay] = signKey[s.first + k], B = s.over ? signKey[(s.beside ?? s).first + k] : null; /* B: the board it stands beside, or over */ boards.add(s.at[0], s.at[1], s.at[2], Math.min(1.5, d * 0.1), u, v, w, h, s.side ? w - 3 + (B && nw > nh ? B[2] - 2 : 0) : ax, ay - (B && nw <= nh ? B[3] - 1 : 0), 1);
       }
       api.counts.signs = boards.done();
       return api.counts;

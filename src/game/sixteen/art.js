@@ -79,7 +79,7 @@ export const SIGN_SIZES = 4;
 /* A sign at one of SIGN_SIZES sizes, the nearest first: every word; what it pays and which lanes; what it pays; a green board. `sign` = { lines: what it says, pay (null: a plain board of the road's), kind }. */
 export function paintSign(sign, size, key) {
   const lit = (c) => pack(c), green = lit("#0b7a44"), deep = lit("#085a38"), white = lit("#ffffff"), amber = lit("#ffd23c"), line = pack("#101028");   // lit by itself, at any hour
-  const { lines, pay } = sign, words = (lines[1] ?? "").split(" "), P = pay != null ? `\u00d7${pay}` : "", head = pay != null ? lines[0].replace(" LANES", "") : "";
+  const { pay } = sign, lines = sign.lines.map((q) => String(q).toUpperCase()), words = (lines[1] ?? "").split(" "), P = pay != null ? `\u00d7${pay}` : "", head = pay != null ? lines[0].replace(" LANES", "") : "";
   void key;
   const make = (w, h) => { const S = sheet(w + 2, h + 2); for (let y = 1; y <= h; y++) S.row(y, 1, w, white); for (let y = 2; y < h; y++) S.row(y, 2, w - 1, y < h * 0.28 ? deep : green); S.ink(line); return S; }, done = (S) => ({ w: S.w, h: S.h, px: S.px, ax: Math.round(S.w / 2), ay: 1 });
   if (pay != null) {

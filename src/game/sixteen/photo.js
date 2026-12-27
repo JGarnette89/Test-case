@@ -63,7 +63,7 @@ void main() {
     if (small > 0.5) m = 0.18 + 0.86 * m;   // far off, no tone so dark that a car sinks into the road
     c = (c + (c - l) * 0.22) * m; c *= tone < 2.0 ? vec3(0.92, 0.94, 1.16) : vec3(1.0); if (tone > 3.5) c = mix(c, vec3(1.0), 0.28); c = mix(c * hour, shade, 0.0);
   }
-  gl_FragColor = vec4(floor(clamp(c, 0.0, 1.0) * 31.0 + 0.5) / 31.0, 1.0);
+  gl_FragColor = vec4(floor(clamp(c, 0.0, 1.0) * 31.0 + 0.5) / 31.0, kind == 4.0 || (kind > 1.5 && kind < 3.5 && tone > 0.5) ? 0.9 : 1.0);   // 0.9: a lamp that is on, which alone may glow (sprites.js)
 }`;
 const HOURS = { day: [1, 1, 1], dusk: [0.96, 0.8, 0.84], night: [0.5, 0.58, 0.82] };   // what the hour makes of paint
 const of255 = (h) => new THREE.Color().setRGB(...[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), THREE.LinearSRGBColorSpace);

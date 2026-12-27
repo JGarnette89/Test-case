@@ -31,7 +31,7 @@ uniform vec4 up, slide;   // how much of each sheet stands (layers.js risen), an
 uniform vec2 res, fwd;
 uniform vec3 eye, hazeCol, edgeCol, lineCol, snowCol, nearCol, gainG, gainO;
 uniform mat4 inv;
-uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, cloudU, veil, odo, band, tunnelGate, carNear, carFar, glowK, stood;
+uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, cloudU, veil, odo, band, tunnelGate, carNear, carFar, glowK, stood, field;
 varying vec2 vUv;
 float viewDist(float d) { return (cNear * cFar) / (cFar - (cFar - cNear) * d); }
 float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(127.1, 311.7))) * 43.7585); }
@@ -73,6 +73,7 @@ void main() {
       vec3 c = src.rgb * gainG; float m = max(c.r, max(c.g, c.b)), w = smoothstep(0.45, 0.7, m) * smoothstep(0.6, 0.78, min(c.r, min(c.g, c.b)) / max(m, 1e-4));
       col = plain(mix(c, snowCol * m * ${F(PICTURE.snow)}, w));   // snow, in the hour's own white and a little under the screen's, so the tracks in it and its shaded sides are seen
     } else col = plain(src.rgb * (line ? gainG : bored ? vec3(${F(PICTURE.tunnel)}) : gainO));
+    if (bored) col = mix(col, dot(col, vec3(0.3, 0.55, 0.15)) * vec3(${PICTURE.lampHue.map(F).join(", ")}), ${F(PICTURE.hued)});
     if (road || land || laid) {
       vec4 w4 = inv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); vec2 w = w4.xz / w4.w;
       bool odd = mod(floor((dot(w - eye.xz, fwd) + odo) / ${F(PICTURE.bandM)}), 2.0) > 0.5;
@@ -80,7 +81,7 @@ void main() {
       else if (land) { col *= odd ? band : 1.12; if (dist < 70.0 && hash(floor(w / 0.55)) > 0.9) col *= 0.88; }
       float m = max(col.r, max(col.g, col.b)); float n = m > 0.7 ? 28.0 : 16.0; col *= floor(m * n + 0.5) / n / max(m, 0.001);   // in tones too, so a lamp's light and a shadow come in steps
     } else if (line) { float m = min(1.0, max(col.r, max(col.g, col.b)) * 1.3); col = col.b > 0.62 * max(col.r, col.g) ? lineCol * m : min(vec3(1.0), col * 1.3); }   // white is the hour's white, in the shade too
-    else if (!lamp && !sprite) col = paint(abs(a - ${MATTE.toFixed(5)}) < 0.003 ? min(col * stood, vec3(1.0)) : col, leaf ? ${F(PICTURE.leafTones)} : ${F(PICTURE.tones)}, 1.13);
+    else if (!lamp && !sprite) col = paint(leaf ? col * field : abs(a - ${MATTE.toFixed(5)}) < 0.003 ? min(col * stood, vec3(1.0)) : col, leaf ? ${F(PICTURE.leafTones)} : ${F(PICTURE.tones)}, 1.13);
     vec2 hz = sprite && a > ${cut(PICTURE.treeMark, R.spriteAlpha)} && carFar > 0.0 ? vec2(carNear, carFar) : vec2(fogNear, fogFar);   // a far car in the traffic's own haze, which is shorter than the land's (three/farland.js)
     float f = clamp(((bored ? min(dist, tunnelGate) : dist) - hz.x) / (hz.y - hz.x), 0.0, 1.0);
     f = clamp(floor(f * ${F(PICTURE.steps)} + 0.5) / ${F(PICTURE.steps)}, 0.0, 1.0);
@@ -106,7 +107,7 @@ export const lumOf = ([r, g, b]) => 0.3 * r + 0.55 * g + 0.15 * b;
 
 export function newSixteen(renderer) {
   const v = (x) => ({ value: x }), U = { tColor: v(null), tDepth: v(null), tSky: v(null), tGlow: v(null), tSet: v(null), up: v(new THREE.Vector4()), slide: v(new THREE.Vector4()), res: v(new THREE.Vector2(1, 1)), fwd: v(new THREE.Vector2(1, 0)), eye: v(new THREE.Vector3()), hazeCol: v(new THREE.Color()), edgeCol: v(new THREE.Color()), lineCol: v(new THREE.Color()), snowCol: v(new THREE.Color()), nearCol: v(new THREE.Color()), gainG: v(new THREE.Vector3(1, 1, 1)), gainO: v(new THREE.Vector3(1, 1, 1)), inv: v(new THREE.Matrix4()) };
-  for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "skyH", "skyW", "skyU0", "cloudU", "veil", "odo", "band", "tunnelGate", "carNear", "carFar", "glowK", "stood"]) U[k] = v(0);
+  for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "skyH", "skyW", "skyU0", "cloudU", "veil", "odo", "band", "tunnelGate", "carNear", "carFar", "glowK", "stood", "field"]) U[k] = v(0);
   const NAME = Object.fromEntries(SHEETS.map((q) => [q.id, `t${q.id[0].toUpperCase()}${q.id.slice(1)}`])); for (const k of Object.values(NAME)) U[k] = v(null);
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const upU = { tSmall: v(null), res: v(new THREE.Vector2(1, 1)), flip: v(0) }, up = new THREE.ShaderMaterial({ uniforms: upU, vertexShader: VERT, fragmentShader: COPY, depthTest: false, depthWrite: false, toneMapped: false });
@@ -140,7 +141,7 @@ export function newSixteen(renderer) {
     U.cNear.value = camera.near; U.cFar.value = camera.far; U.fogNear.value = p.fogNear; U.fogFar.value = p.fogFar; U.carNear.value = p.cars?.[0] ?? 0; U.carFar.value = p.cars?.[1] ?? 0; U.veil.value = Math.round((p.veil ?? 0) * 5) / 5;
     U.skyW.value = sz[0] * zoom; U.skyH.value = sz[1] * zoom; { const turn = (heading / 360) * R.skyRepeat, at = (rate) => (((turn * rate) % 1) + 1) % 1; U.skyU0.value = at(1); U.cloudU.value = at(SHEETS[0].rate); U.slide.value.set(...SHEETS.slice(1).map((q) => at(q.rate))); }
     U.glowK.value = 0;
-    if (p.glow > 0 && T === main) { bloom ??= newBloom(renderer, { first: 2, tone: (c) => `plain(${c})`, head: PLAIN }); const tex = bloom.of(T.rt.texture, T.w, T.h); if (bloom.ok) { U.tGlow.value = tex; U.glowK.value = p.glow * PICTURE.halo; } }   // as Night Raster has it (nightraster/post.js)
+    if (p.glow > 0 && T === main) { bloom ??= newBloom(renderer, { first: 2, dull: PICTURE.dull, tone: (c) => `plain(${c})`, head: PLAIN }); const tex = bloom.of(T.rt.texture, T.w, T.h); if (bloom.ok) { U.tGlow.value = tex; U.glowK.value = p.glow * PICTURE.halo; } }   // as Night Raster has it (nightraster/post.js)
     renderer.setRenderTarget(T.small); renderer.render(scene, cam);
   };
   const show = (T, flip) => { upU.tSmall.value = T.small.texture; upU.res.value.set(T.w, T.h); upU.flip.value = flip; renderer.render(upScene, cam); };
@@ -154,7 +155,7 @@ export function newSixteen(renderer) {
       if (k !== key) {
         key = k; L = sixteenLook(time); for (const t of [...sheets, sky, set]) t?.dispose(); sz = [sw, sh]; sky = paper((g) => paintSky(g, sw, sh, L)); sheets = SHEETS.map((q) => (U[NAME[q.id]].value = paper((g) => paintSheet(g, sw, sh, q.id, L, time))));
         set = U.tSet.value = new THREE.DataTexture(lookup(coloursOf(time)), 1024, 32, THREE.RGBAFormat); set.magFilter = set.minFilter = N; set.needsUpdate = true;
-        U.tSky.value = sky; U.hazeCol.value.copy(raw(L.haze)); U.edgeCol.value.copy(raw(L.outline)); U.lineCol.value.copy(raw(L.line)); U.snowCol.value.set(L.snow); U.band.value = L.band; U.stood.value = PICTURE.stood[L.time];
+        U.tSky.value = sky; U.hazeCol.value.copy(raw(L.haze)); U.edgeCol.value.copy(raw(L.outline)); U.lineCol.value.copy(raw(L.line)); U.snowCol.value.set(L.snow); U.band.value = L.band; U.stood.value = PICTURE.stood[L.time]; U.field.value = PICTURE.field[L.time];
       }
       const E = lightOn(light), l = lumOf(E);
       const out = (k, of) => E.map((e) => k / (e ** of * l ** (1 - of)));
