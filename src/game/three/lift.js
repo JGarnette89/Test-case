@@ -367,7 +367,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     /* For a check or a picture: jump the camera and the lift to where they are going. */
     settle() { h = up ? 1 : 0; for (let k = 0; k < 90; k++) step(1 / 30); aim(0, true); },
     go(joint) { focus = joint; },
-    pressAt(f) { const s = toScreen(places[f].at); return s; },
+    pressAt(f) { const s = toScreen(places[f].at); return s; }, partSpot(s) { const p = parts[s]; return toScreen(Q.copy(p.group.userData.mid).add(p.off)); },
   };
   void home; void bend; void section0; void loose; void FASTENER;
   return api;
