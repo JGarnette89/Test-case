@@ -615,6 +615,12 @@ const CarShape = () => (
     <circle cx="62" cy="94" r="16" fill="#000" stroke="rgba(230,232,236,0.6)" strokeWidth="1.5" /><circle cx="186" cy="94" r="16" fill="#000" stroke="rgba(230,232,236,0.6)" strokeWidth="1.5" />
   </svg>
 );
+/* The end card. QUIT and SCORE are taken as the finger comes down on the run's canvas (HighwayRun.js), so this card can be up before the finger is off the glass, and the browser then gives the lifted finger's click to whatever button of the
+   card lies under it: QUIT started a new run [seen 27 December 2026, the browser's racer drive, on the live game too]. A click counts here only if its press began on the card; one from the keyboard has no press (`detail` 0) and always counts. */
+function FreshCard({ children }) {
+  const pressed = useRef(false);
+  return <div style={S.card} onPointerDownCapture={() => { pressed.current = true; }} onClickCapture={(e) => { if (!pressed.current && e.detail > 0) { e.preventDefault(); e.stopPropagation(); } }}>{children}</div>;
+}
 /* THE CAR CHOICE IS A GARAGE (Jay, 22 December: "I want the player to choose a region, and then see all the cars from that region"; cars bought with credits, garage.js). With no `region`
    it asks for one (America, Europe, Asia, each with how many of its cars are owned, and the truck below); with one it shows all that region's cars, cheapest first: an owned car as it is
    fitted, its numbers, bars and best, which opens it in the garage (Showcase); a locked one as a black silhouette with its price and a Buy button, on only when the purse can pay. */
@@ -1254,7 +1260,7 @@ export default function Game() {
       )}
 
       {phase === "endresult" && endRes && (
-        <div style={S.card}>
+        <FreshCard>
           <div style={S.dim}>{endRes.test ? "Test drive" : "Endless"} · {CARS[endRes.test?.car ?? car].regionName ?? CARS[endRes.test?.car ?? car].tierName} {CARS[endRes.test?.car ?? car].name}</div>
           <div style={S.big}>{pointsText(endRes.score)}</div>
           <div style={S.sub}>{kmOf(endRes.m).toFixed(1)} km · best multiplier {multText(endRes.bestMult)}</div>
@@ -1293,7 +1299,7 @@ export default function Game() {
             </div>
             {roadNote && <div style={{ ...S.hint, wordBreak: "break-all" }}>{roadNote}</div>}
           </>)}
-        </div>
+        </FreshCard>
       )}
 
       {phase === "building" && !endless && def && (
