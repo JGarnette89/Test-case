@@ -53,5 +53,13 @@ check([...all, { header: null, mid: null, muffler: null }, { ...race, muffler: n
 console.log("4. the store");
 check(JSON.stringify(X.cleanExhausts({ citycar: { header: "header-41", mid: "nope", muffler: "mid-sport" }, hatch: race, x: 1 })) === JSON.stringify({ citycar: { header: "header-41", mid: "mid-stock", muffler: "muffler-stock" } }), "unknown and misplaced parts become stock ones; a car with no lift is dropped");
 check(Object.keys(X.cleanExhausts({ citycar: X.STOCK_SYSTEM })).length === 0 && Object.keys(X.cleanExhausts("junk")).length === 0 && Object.keys(X.cleanExhausts(null)).length === 0, "the stock system is not kept, nor is junk");
+console.log("5. the shop: one by one");
+{ const buyAll = X.SOLD.reduce((r, p) => X.buyPipe(r.owned, r.credits, p.id), { owned: [], credits: 10000 }), sum = X.SOLD.reduce((n, p) => n + p.price, 0), m = X.buyPipe([], 400, "muffler-twin");
+  check(X.SOLD.length === 6 && X.PIPES.every((p) => (p.price === 0) === (X.STOCK_SYSTEM[p.section] === p.id)), "the six swaps have a price and the car's own three none");
+  check(m && m.credits === 0 && m.owned.join() === "muffler-twin" && X.buyPipe([], 399, "muffler-twin") === null && X.buyPipe(m.owned, 9999, "muffler-twin") === null && X.buyPipe([], 9999, "nope") === null && X.buyPipe([], 9999, "mid-stock") === null, "bought to the credit, one part at a time: not a credit short, not twice, not an unknown part nor the car's own");
+  check(buyAll.owned.length === 6 && buyAll.credits === 10000 - sum, `all six come to ${sum.toLocaleString("en-US")} credits`);
+  check(X.SECTIONS.every((k) => X.pipesOf(k).every((p, i, a) => i === 0 || (p.price > a[i - 1].price && p.flow > a[i - 1].flow))), "in each section the freer part costs more");
+  check(Object.keys(X.cleanExhausts({ citycar: race }, [])).length === 0 && JSON.stringify(X.cleanExhausts({ citycar: race }, ["muffler-can"])) === JSON.stringify({ citycar: { header: "header-stock", mid: "mid-stock", muffler: "muffler-can" } }) && JSON.stringify(X.cleanExhausts({ citycar: race }, Object.values(race))) === JSON.stringify({ citycar: race }), "a stored exhaust keeps only the parts that were bought");
+  check(X.cleanPipes(["muffler-can", "x", "muffler-can", "mid-stock", 3]).join() === "muffler-can" && X.cleanPipes(null).length === 0 && X.cleanPipes({}).length === 0, "the stored list is cleaned: known, sold, once each"); }
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);

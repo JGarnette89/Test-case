@@ -22,6 +22,7 @@
 // check-input: ../src/game/three/carmodels.js
 // check-input: ../src/game/three/models/cars.glb.js
 // check-input: ../src/game/Game.jsx
+import { SOLD } from "../src/game/exhaust.js";
 import * as THREE from "three";
 import path from "node:path";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -142,8 +143,10 @@ check([...offs, ...fitB].every((b) => b.h >= 44) && gb.some((b) => b.text === "D
 const shopPoor = renderToStaticMarkup(createElement(mod.PartsShop, { parts: hatchParts, credits: 100, owned: ["hatch", "wagon", "citycar"], onBuy() {}, onBack() {} }));
 const shopRich = renderToStaticMarkup(createElement(mod.PartsShop, { parts: hatchParts, credits: 5000, owned: ["hatch", "wagon", "citycar"], onBuy() {}, onBack() {} }));
 const sp = btns(shopPoor).filter((b) => /^Buy/.test(b.text)), sr = btns(shopRich).filter((b) => /^Buy/.test(b.text));
-check(sp.length === P.PARTS.length && sp.every((b) => b.off) && sr.every((b) => !b.off && b.h >= 44), `the parts shop sells all ${P.PARTS.length} parts: with 100 credits every Buy is off, with 5,000 every one is on, 44 px or more`);
+check(sp.length === P.PARTS.length + SOLD.length && sr.length === sp.length && sp.every((b) => b.off) && sr.every((b) => !b.off && b.h >= 44), `the parts shop sells all ${P.PARTS.length} parts and the exhaust's ${SOLD.length}: with 100 credits every Buy is off, with 5,000 every one is on, 44 px or more`);
 check(/Fits every car/.test(shopRich) && shopRich.includes(`${CARS.hatch.name} (yours)`) && /1 owned/.test(shopRich), "each part lists the cars it fits, the player's own marked, and how many the player owns");
+const shopPipes = renderToStaticMarkup(createElement(mod.PartsShop, { parts: hatchParts, credits: 5000, owned: ["citycar"], pipes: ["muffler-can"], exhaustFirst: true, onBuy() {}, onBack() {} }));
+check(btns(shopPipes).filter((b) => /^Buy/.test(b.text)).length === sp.length - 1 && (shopPipes.match(/>Owned</g) ?? []).length === 1 && shopPipes.indexOf(">EXHAUST<") < shopPipes.indexOf(">ENGINE<") && shopRich.indexOf(">EXHAUST<") > shopRich.indexOf(">TIRES<"), "an exhaust part is sold once: owned, it says so and has no Buy; opened from the lift, the exhaust stands first");
 const choice = renderToStaticMarkup(createElement(mod.CarChoice, { bests: {}, last: "hatch", region: "america", upgrades: { hatch: { engine: 3, brakes: 0, handling: 0 } }, credits: 1234, onPick() {}, onBack() {} }));
 const card = btns(choice).find((b) => b.text.startsWith(`${CARS.hatch.name} `));
 check(!!card && card.text.includes(`${Math.round(U.tunedCar("hatch", { engine: 3, brakes: 0, handling: 0 }).topKmh)} km/h`) && /Upgraded 3 of 9/.test(card.text) && /Credits: 1,234/.test(choice), "the car choice shows a car as upgraded, and the purse");

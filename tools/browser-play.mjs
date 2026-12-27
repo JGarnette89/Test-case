@@ -278,7 +278,7 @@ async function drive(d, { page, bad, res, shoot }) {
 /* THE EXHAUST SWAP (game/exhaust.js): the Kestrel on the lift, its muffler taken off and another fitted by touch, revved, and driven off. */
 async function swap({ page, bad, shoot }, size) {
   const side = size.width > size.height, midX = size.width * (side ? 0.34 : 0.5);   // held sideways the car stands to the left of the words
-  await page.goto(`${HOST}/play.html?cars=all&road=${roadOf({ sky: false, seed: 7, time: "day", season: "summer", weather: "clear" }).code}`);
+  await page.goto(`${HOST}/play.html?cars=all&credits=1000&road=${roadOf({ sky: false, seed: 7, time: "day", season: "summer", weather: "clear" }).code}`);
   await button(page, /^\s*Endless/).click(); await page.locator('[data-region="asia"]').click(); await cards(page).filter({ hasText: "Kestrel" }).first().click();
   await turned(page); await page.locator("[data-exhaust]").scrollIntoViewIfNeeded(); await shoot("menu-1-garage", "the garage", true);
   await page.locator("[data-exhaust] button").click(); await page.locator("[data-start]").waitFor({ timeout: 120000 });
@@ -291,6 +291,13 @@ async function swap({ page, bad, shoot }, size) {
   await work("rear:0", ["menu-6-ratchet", "the ratchet on a bolt"]); await work("rear:1"); await work("hangrear:0"); await work("hangrear:1"); await wait(30); await shoot("menu-7-free", "nothing holds it", true);
   await page.mouse.move(midX, size.height * (side ? 0.32 : 0.5)); await page.mouse.down(); await page.mouse.up(); await page.locator("[data-shelf]").waitFor({ timeout: 30000 }).catch(() => bad.push("the muffler did not come down")); await wait(40); await shoot("menu-8-shelf", "the shelf", true);
   const seen = await page.evaluate(() => [...document.querySelectorAll("[data-shelf] img")].filter((i) => i.naturalWidth > 0).length); if (seen !== 3) bad.push(`the shelf shows ${seen} pictures for 3 parts`);
+  /* the race muffler is not owned yet: its card goes to the shop, over the lift, where 1,000 credits buy it (900) and not the header (1,500); back on the shelf it can be carried */
+  const can = page.locator('[data-pipe="muffler-can"]'), buy = (id) => page.locator(`[data-benchshop] [data-shop="${id}"] button`);
+  if ((await can.getAttribute("data-mine")) !== "false") bad.push("the shelf gives away a part that was not bought");
+  await can.click(); await buy("muffler-can").waitFor({ timeout: 30000 }); if (await buy("header-41").isEnabled()) bad.push("the shop sells a part the purse is too short for");
+  await shoot("menu-8b-shop", "the exhaust in the parts shop", true); await buy("muffler-can").click(); await page.locator('[data-benchshop] [data-shop="muffler-can"]').getByText("Owned").waitFor({ timeout: 30000 });
+  if (!/Credits: 100\b/.test(await page.locator("[data-benchshop]").innerText())) bad.push("the purse is not 900 lighter");
+  await shoot("menu-8c-bought", "bought", true); await page.locator("[data-benchshop]").getByRole("button", { name: /Back/ }).click(); await wait(5);
   const box = await page.locator('[data-pipe="muffler-can"]').boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + 30); await page.mouse.down(); await page.mouse.move(midX, size.height * 0.6, { steps: 8 }); await wait(4); await shoot("menu-9-carried", "carried up", true); await page.mouse.move(midX, size.height / 2 + 40, { steps: 6 }); await wait(3); await page.mouse.up(); await wait(60);
   for (const f of ["hangrear:0", "hangrear:1", "rear:0", "rear:1"]) await work(f); await shoot("menu-a-fitted", "the new one on", true);
   await page.getByRole("button", { name: /Start it up/ }).click(); await wait(80); await page.locator("[data-start]").click(); await wait(12);

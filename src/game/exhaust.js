@@ -18,18 +18,19 @@ export const SECTIONS = Object.freeze(["header", "mid", "muffler"]);
 export const SECTION_NAMES = Object.freeze({ header: "Header", mid: "Mid pipe", muffler: "Muffler" });
 
 /* THE PARTS. `flow` is the share of EXHAUST_GAIN the part brings (the three best add to 1). The note: `loud` scales the engine's level, `bright` opens its filter, `rasp` hardens each firing's ring, `pops` the crackle on a
-   lift, and `boom` the can's own low resonance, in dB at `hz`. Every number [invented, for Jay]: his ear rules. */
-const part = (id, section, name, say, flow, note = {}) => Object.freeze({ id, section, name, say, flow, note: Object.freeze({ loud: 1, bright: 1, rasp: 1, pops: 1, boom: 0, ...note }) });
+   lift, and `boom` the can's own low resonance, in dB at `hz`. Every number [invented, for Jay]: his ear rules.
+   `price` in game credits (Jay, 26 December: "Buy one by one"): a muffler first, under a street part's price, and a whole race system a little under one race part (parts.js GRADE_PRICE) [invented, for Jay]. The car's own parts cost nothing. */
+const part = (id, section, name, say, flow, price, note = {}) => Object.freeze({ id, section, name, say, flow, price, note: Object.freeze({ loud: 1, bright: 1, rasp: 1, pops: 1, boom: 0, ...note }) });
 export const PIPES = Object.freeze([
-  part("header-stock", "header", "Cast manifold", "What the factory fitted: heavy iron, short ports.", 0),
-  part("header-421", "header", "4-2-1 header", "Long stainless tubes that pair up. Better pull and a smoother note.", 0.28, { loud: 1.06, bright: 1.12, rasp: 1.04 }),
-  part("header-41", "header", "4-1 race header", "Four equal tubes into one collector. Best at the top, with a hard edge.", 0.4, { loud: 1.1, bright: 1.25, rasp: 1.14, pops: 1.25 }),
-  part("mid-stock", "mid", "Stock mid pipe", "Narrow pipe, catalytic converter and a resonator.", 0),
-  part("mid-sport", "mid", "Sport mid pipe", "Wider pipe, a free-flowing cat and a slim resonator.", 0.2, { loud: 1.1, bright: 1.15, pops: 1.3 }),
-  part("mid-straight", "mid", "Straight pipe", "No cat and no resonator, for the track. It pops and crackles.", 0.3, { loud: 1.24, bright: 1.35, rasp: 1.1, pops: 2.1 }),
-  part("muffler-stock", "muffler", "Stock muffler", "A big quiet can with a small tip.", 0),
-  part("muffler-twin", "muffler", "Twin-tip muffler", "Polished oval can, two rolled tips. Deeper, and fine to live with.", 0.2, { loud: 1.16, bright: 1.12, pops: 1.2, boom: 5, hz: 150 }),
-  part("muffler-can", "muffler", "Titanium big can", "Straight through, with a burnt blue tip. Loud.", 0.3, { loud: 1.38, bright: 1.3, rasp: 1.08, pops: 1.6, boom: 8, hz: 115 }),
+  part("header-stock", "header", "Cast manifold", "What the factory fitted: heavy iron, short ports.", 0, 0),
+  part("header-421", "header", "4-2-1 header", "Long stainless tubes that pair up. Better pull and a smoother note.", 0.28, 700, { loud: 1.06, bright: 1.12, rasp: 1.04 }),
+  part("header-41", "header", "4-1 race header", "Four equal tubes into one collector. Best at the top, with a hard edge.", 0.4, 1500, { loud: 1.1, bright: 1.25, rasp: 1.14, pops: 1.25 }),
+  part("mid-stock", "mid", "Stock mid pipe", "Narrow pipe, catalytic converter and a resonator.", 0, 0),
+  part("mid-sport", "mid", "Sport mid pipe", "Wider pipe, a free-flowing cat and a slim resonator.", 0.2, 300, { loud: 1.1, bright: 1.15, pops: 1.3 }),
+  part("mid-straight", "mid", "Straight pipe", "No cat and no resonator, for the track. It pops and crackles.", 0.3, 600, { loud: 1.24, bright: 1.35, rasp: 1.1, pops: 2.1 }),
+  part("muffler-stock", "muffler", "Stock muffler", "A big quiet can with a small tip.", 0, 0),
+  part("muffler-twin", "muffler", "Twin-tip muffler", "Polished oval can, two rolled tips. Deeper, and fine to live with.", 0.2, 400, { loud: 1.16, bright: 1.12, pops: 1.2, boom: 5, hz: 150 }),
+  part("muffler-can", "muffler", "Titanium big can", "Straight through, with a burnt blue tip. Loud.", 0.3, 900, { loud: 1.38, bright: 1.3, rasp: 1.08, pops: 1.6, boom: 8, hz: 115 }),
 ]);
 export const PIPE = Object.freeze(Object.fromEntries(PIPES.map((p) => [p.id, p])));
 export const pipesOf = (section) => PIPES.filter((p) => p.section === section);
@@ -37,11 +38,24 @@ export const STOCK_SYSTEM = Object.freeze({ header: "header-stock", mid: "mid-st
 export const isStockSystem = (s) => !s || SECTIONS.every((k) => s[k] === STOCK_SYSTEM[k]);
 /* A stored system, cleaned: a missing or unknown part is the stock one. */
 export const cleanSystem = (s) => Object.fromEntries(SECTIONS.map((k) => [k, PIPE[s?.[k]]?.section === k ? s[k] : STOCK_SYSTEM[k]]));
-export function cleanExhausts(v) {
+export function cleanExhausts(v, owned = null) {
   const out = {};
-  if (v && typeof v === "object") for (const id of EXHAUST_CARS) { const s = cleanSystem(v[id]); if (!isStockSystem(s)) out[id] = s; }
+  if (v && typeof v === "object") for (const id of EXHAUST_CARS) { const c = cleanSystem(v[id]), s = owned ? Object.fromEntries(SECTIONS.map((k) => [k, hasPipe(owned, c[k]) ? c[k] : STOCK_SYSTEM[k]])) : c; if (!isStockSystem(s)) out[id] = s; }
   return out;
 }
+
+/* WHAT THE PLAYER HAS BOUGHT, one part at a time in the parts shop and once each: `owned` is a list of part ids. A car's own parts are always there. */
+export const PIPES_KEY = "yourturn.pipes";   // [part id], through src/storage.js
+export const SOLD = Object.freeze(PIPES.filter((p) => p.price > 0));
+export const cleanPipes = (v) => (Array.isArray(v) ? SOLD.filter((p) => v.includes(p.id)).map((p) => p.id) : []);
+export const hasPipe = (owned, id) => !!PIPE[id] && (PIPE[id].price === 0 || !!owned?.includes(id));
+/* Buy one: the new purse and list, or null when the purse is short, the part is unknown or it is owned already. */
+export function buyPipe(owned, credits, id) {
+  const p = PIPE[id];
+  return !p || hasPipe(owned, id) || !(credits >= p.price) ? null : { credits: credits - p.price, owned: cleanPipes([...owned, id]) };
+}
+/* How loud a part is against the one the car came with, in a few words (the shelf and the shop). */
+export const soundWords = (p) => { const n = p.note; return p.price === 0 ? "As it left the factory" : n.loud < 1.12 ? "A little louder" : n.loud < 1.2 ? "Louder" : "Much louder"; };
 
 /* ---------------------------------------------------------------- the joints */
 /* `joins` the sections a joint holds (the engine and the floor are always there); `kind` how it is undone: a nut or a bolt turns, a rubber hanger stretches off its pin. */
