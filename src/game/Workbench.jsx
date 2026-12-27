@@ -33,7 +33,7 @@ export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift 
       if (off || !canvasRef.current) return;
       const l = m.newLift(canvasRef.current, { carId: id, system: fitted, colour: base.colour, ups, hear: shopSounds, onChange: (s) => { if (!off) setSt(s); } });
       if (!l) { setFailed(true); return; }
-      liftRef.current = l; l.raise(false);
+      liftRef.current = canvasRef.current.lift = l; l.raise(false);   // on the element too, for the browser's own play (tools/browser-play.mjs)
       let breath = 0;
       l.run((dt) => {
         const e = engRef.current; if (!e) return;
