@@ -56,6 +56,7 @@ export const PICTURE = Object.freeze({
   field: { day: 1, dusk: 0.88, night: 0.46 },          // and a field of corn or wheat, and gravel: a ripe one shone yellow at midnight
   shine: { day: 0.1, dusk: 0.07, night: 0.035 }, shineOf: 0.12,                                    // the most of a lamp's light a wet road gives back, 0 to 1 before the screen's curve, and what share of it to begin with: in a few colours a whole one was a flat red patch
   treeMark: 0.42,                                    // the alpha a painted tree writes (sprites.js): a sprite, like nightraster/palette.js spriteAlpha, but in the land's haze and not the traffic's
+  nearMark: 0.47,                                    // the alpha a vehicle close by writes, whose model is drawn and not its picture: it gets its ink line from the pass
   flatMark: 0.48, dull: [0.4, 0.49],                 // and a sprite's paint, against its lamps that are on, which keep spriteAlpha: a white truck glowed at dusk as if it were lit
   paintMs: 2.5,                                      // ms a frame for painting it all again when the weather turns in a run
   mirrorPx: 2,                                       // CSS px to a pixel in the rear-view mirror
