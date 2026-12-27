@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronLeft, Gauge, Play } from "lucide-react";
 import { CARS } from "./cars.js";
-import { JOINTS, SECTIONS, SECTION_NAMES, PIPE, pipesOf, STOCK_SYSTEM, isStockSystem, cleanSystem, nextAt, finished, isFree, heldBy, holding, hasPipe, soundWords } from "./exhaust.js";
+import { JOINTS, SECTIONS, SECTION_NAMES, PIPE, pipeOn, pipesOf, STOCK_SYSTEM, isStockSystem, cleanSystem, nextAt, finished, isFree, heldBy, holding, hasPipe, soundWords } from "./exhaust.js";
 import { tunedCar } from "./upgrades.js";
 import { benchEngine, shopSounds } from "./benchsound.js";
 
@@ -43,7 +43,7 @@ export default function Workbench({ id, ups = {}, owned = null, onShop = null, o
         if (revRef.current) { revRef.current.style.width = `${Math.round((100 * o.rpm) / o.redline)}%`; revRef.current.style.background = o.u > 0.86 ? "#ff5a4a" : AMBER; }
         if (numRef.current) numRef.current.textContent = `${(Math.round(o.rpm / 50) * 50).toLocaleString("en-US")} rpm`;
       });
-      setTimeout(() => { if (!off) setThumbs(t.pipeThumbs()); }, 400);
+      setTimeout(() => { if (!off) setThumbs(t.pipeThumbs(id)); }, 400);
     }).catch(() => setFailed(true));
     return () => { off = true; engRef.current?.stop(); engRef.current = null; liftRef.current?.stop(); liftRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -94,7 +94,7 @@ export default function Workbench({ id, ups = {}, owned = null, onShop = null, o
             {SECTIONS.map((s) => { const on = job.on[s], tight = on && heldBy(job, s).length === holding(s).length; return (
               <button key={s} data-section={s} aria-pressed={at === s} onClick={() => goTo(s)} style={{ ...PANEL, minHeight: 46, padding: "4px 6px", color: TEXT, fontFamily: FONT, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1, borderColor: at === s ? AMBER : "rgba(255,255,255,0.14)", cursor: "pointer" }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: at === s ? AMBER : TEXT }}>{SECTION_NAMES[s]}</span>
-                <span style={{ fontSize: 11, color: tight ? DIM : "#ffb58a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{!on ? "Off the car" : tight ? PIPE[on].name : isFree(job, s) ? "Hanging loose" : "Not tight"}</span>
+                <span style={{ fontSize: 11, color: tight ? DIM : "#ffb58a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{!on ? "Off the car" : tight ? pipeOn(id, on).name : isFree(job, s) ? "Hanging loose" : "Not tight"}</span>
               </button>); })}
           </div>
         )}
@@ -112,7 +112,7 @@ export default function Workbench({ id, ups = {}, owned = null, onShop = null, o
         )}
         {up && job && job.on[at] == null && (
           <div data-shelf={at} style={{ display: "grid", gridTemplateColumns: side ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 6, width: "100%", maxWidth: side ? 268 : 560, pointerEvents: "auto" }}>
-            {pipesOf(at).map((p) => { const mine = owned == null || hasPipe(owned, p.id); return (   // a part not bought yet is on the shelf to be seen, with its price: a tap goes to the shop
+            {pipesOf(at).map((q) => pipeOn(id, q.id)).map((p) => { const mine = owned == null || hasPipe(owned, p.id); return (   // a part not bought yet is on the shelf to be seen, with its price: a tap goes to the shop
               <div key={p.id} data-pipe={p.id} data-mine={mine} role="button" tabIndex={0} {...(mine ? grab(p.id) : { onClick: onShop })} onKeyDown={(e) => { if (e.key === "Enter") { if (mine) liftRef.current?.fetch(p.id); else onShop?.(); } }} style={{ ...PANEL, padding: side ? "4px 8px 4px 4px" : "6px 6px 8px", display: "flex", flexDirection: side ? "row" : "column", alignItems: side ? "center" : "stretch", gap: side ? 8 : 3, textAlign: side ? "left" : "center", touchAction: mine ? "none" : "manipulation", cursor: mine ? "grab" : "pointer", minWidth: 0 }}>
                 {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" draggable={false} style={{ width: side ? 108 : "100%", flex: "none", aspectRatio: "3 / 2", objectFit: "contain", pointerEvents: "none", opacity: mine ? 1 : 0.45 }} /> : <span style={{ width: side ? 108 : "auto", aspectRatio: "3 / 2" }} />}
                 <span style={{ display: "flex", flexDirection: "column", gap: 3 }}><span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}>{p.name}</span><span style={{ fontSize: 11, color: DIM, lineHeight: 1.2 }}>{soundWords(p)}</span>{!mine && <span style={{ fontSize: 12, fontWeight: 700, color: AMBER, lineHeight: 1.2 }}>Shop · {p.price.toLocaleString("en-US")}</span>}</span>
@@ -121,7 +121,7 @@ export default function Workbench({ id, ups = {}, owned = null, onShop = null, o
         )}
         {up && job && !begun && (
           <div style={{ ...PANEL, padding: "10px 14px", width: "100%", maxWidth: side ? 340 : 440, display: "flex", alignItems: "center", gap: 12, pointerEvents: "auto", boxSizing: "border-box" }}>
-            <span style={{ flex: 1, textAlign: "left", lineHeight: 1.25 }}><span style={{ display: "block", fontSize: 16, fontWeight: 700 }}>{PIPE[job.on[at]].name}</span><span style={{ fontSize: 12.5, color: DIM }}>{PIPE[job.on[at]].say}</span></span>
+            <span style={{ flex: 1, textAlign: "left", lineHeight: 1.25 }}><span style={{ display: "block", fontSize: 16, fontWeight: 700 }}>{pipeOn(id, job.on[at]).name}</span><span style={{ fontSize: 12.5, color: DIM }}>{pipeOn(id, job.on[at]).say}</span></span>
             <button data-begin="" style={{ ...BTN, fontSize: 15 }} onClick={() => liftRef.current?.begin(at)}>Take it off</button>
           </div>
         )}

@@ -117,7 +117,7 @@ function probe({ FPS, EVERY }) {
   P.asked = () => queue.length;   // frames the page is waiting for: none means it has stopped drawing
   const G = window.WebGL2RenderingContext?.prototype;
   if (!G) return;
-  const count = (name, n, copies) => { const was = G[name]; G[name] = function (...a) { calls++; if (a[0] === 4) tris += (a[n] / 3) * (copies ? a[copies] : 1); if (fill) was.apply(this, a); }; };
+  const count = (name, n, copies) => { const was = G[name]; G[name] = function (...a) { calls++; if (a[0] === 4) tris += (a[n] / 3) * (copies ? a[copies] : 1); if (fill || this.isEnabled(3089)) was.apply(this, a); }; };   // 3089, the scissor test: what is drawn into a corner of a sheet to be kept (sixteen/photo.js) is drawn whatever the frame, or it is kept blank
   count("drawElements", 1); count("drawArrays", 2); count("drawElementsInstanced", 1, 4); count("drawArraysInstanced", 2, 3);
   const param = G.getProgramParameter;
   G.getProgramParameter = function (p, k) { const v = param.call(this, p, k); if (k === 0x8b82 && v === false) P.unlinked.push(String(this.getProgramInfoLog(p)).slice(0, 400)); return v; };
@@ -275,11 +275,11 @@ async function drive(d, { page, bad, res, shoot }) {
   if (d.menus) await shoot("6-end", "the end card", true);
 }
 
-/* THE EXHAUST SWAP (game/exhaust.js): the Kestrel on the lift, its muffler taken off and another fitted by touch, revved, and driven off. */
-async function swap({ page, bad, shoot }, size) {
+/* THE EXHAUST SWAP (game/exhaust.js): a car on the lift (the Kestrel; the Gust, a V8 with two pipes, on the sideways visit), its muffler taken off and another fitted by touch, revved, and driven off. */
+async function swap({ page, bad, shoot }, size, car) {
   const side = size.width > size.height, midX = size.width * (side ? 0.34 : 0.5);   // held sideways the car stands to the left of the words
   await page.goto(`${HOST}/play.html?cars=all&credits=1000&road=${roadOf({ sky: false, seed: 7, time: "day", season: "summer", weather: "clear" }).code}`);
-  await button(page, /^\s*Endless/).click(); await page.locator('[data-region="asia"]').click(); await cards(page).filter({ hasText: "Kestrel" }).first().click();
+  await button(page, /^\s*Endless/).click(); await page.locator('[data-region="' + car.region + '"]').click(); await cards(page).filter({ hasText: car.name }).first().click();
   await turned(page); await page.locator("[data-exhaust]").scrollIntoViewIfNeeded(); await shoot("menu-1-garage", "the garage", true);
   await page.locator("[data-exhaust] button").click(); await page.locator("[data-start]").waitFor({ timeout: 120000 });
   await page.evaluate(() => { window.__play.quick = true; }); const wait = (n) => frames(page, n);   // the page is held between waits, and only its last frames are filled in
@@ -289,7 +289,7 @@ async function swap({ page, bad, shoot }, size) {
   const spot = (f) => page.evaluate((k) => { const p = document.querySelector("[data-lift]").lift.pressAt(k); return [p.x, p.y]; }, f), state = (f) => page.evaluate((k) => document.querySelector("[data-lift]").lift.job.done[k], f);
   const work = async (f, pic = null) => { const [x, y] = await spot(f), was = await state(f); await page.mouse.move(x, y); await page.mouse.down(); await wait(10); if (pic) await shoot(...pic, true); for (let k = 0; k < 40 && (await state(f)) === was; k++) await wait(5); await page.mouse.up(); if ((await state(f)) === was) bad.push(`${f} could not be worked by touch`); await wait(45); };
   await work("rear:0", ["menu-6-ratchet", "the ratchet on a bolt"]); await work("rear:1"); await work("hangrear:0"); await work("hangrear:1"); await wait(30); await shoot("menu-7-free", "nothing holds it", true);
-  await page.mouse.move(midX, size.height * (side ? 0.32 : 0.5)); await page.mouse.down(); await page.mouse.up(); await page.locator("[data-shelf]").waitFor({ timeout: 30000 }).catch(() => bad.push("the muffler did not come down")); await wait(40); await shoot("menu-8-shelf", "the shelf", true);
+  const grab = await page.evaluate(() => { const p = document.querySelector("[data-lift]").lift.partSpot("muffler"); return [p.x, p.y]; }); await page.mouse.move(...grab); await page.mouse.down(); await page.mouse.up(); await page.locator("[data-shelf]").waitFor({ timeout: 30000 }).catch(() => bad.push("the muffler did not come down")); await wait(40); await shoot("menu-8-shelf", "the shelf", true);
   const seen = await page.evaluate(() => [...document.querySelectorAll("[data-shelf] img")].filter((i) => i.naturalWidth > 0).length); if (seen !== 3) bad.push(`the shelf shows ${seen} pictures for 3 parts`);
   /* the race muffler is not owned yet: its card goes to the shop, over the lift, where 1,000 credits buy it (900) and not the header (1,500); back on the shelf it can be carried */
   const can = page.locator('[data-pipe="muffler-can"]'), buy = (id) => page.locator(`[data-benchshop] [data-shop="${id}"] button`);
@@ -306,11 +306,12 @@ async function swap({ page, bad, shoot }, size) {
   await frames(page, S(4)); await shoot("1-driving", "driving off with it");
   /* the next visit: Endless opens on the car as it was left, in the garage, and another car can be put in */
   await page.goto(`${HOST}/play.html?cars=all`); await button(page, /^\s*Endless/).click(); await page.locator("[data-cars]").waitFor({ timeout: 30000 }).catch(() => bad.push("Endless does not open on the car in the garage"));
-  if (!/Titanium big can/.test(await page.locator("[data-exhaust]").innerText())) bad.push("the garage forgot the muffler that was fitted");
+  if (!(car.can).test(await page.locator("[data-exhaust]").innerText())) bad.push("the garage forgot the muffler that was fitted");
   await page.waitForFunction(() => document.querySelectorAll("[data-equip] img").length > 20, null, { polling: 200, timeout: 120000 }).catch(() => bad.push("the player's cars have no pictures")); await turned(page); await shoot("menu-c-home", "the garage, on the next visit", true);
-  await page.locator('[data-equip="hatch"]').click(); await turned(page); if ((await page.locator('[data-equip="hatch"]').getAttribute("aria-pressed")) !== "true") bad.push("another car cannot be put in the garage"); await shoot("menu-d-other", "another car in the garage");
+  await page.locator(`[data-equip="${car.other}"]`).click(); await turned(page); if ((await page.locator(`[data-equip="${car.other}"]`).getAttribute("aria-pressed")) !== "true") bad.push("another car cannot be put in the garage"); await shoot("menu-d-other", "another car in the garage");
 }
-const visits = [["exhaust-swap", UPRIGHT], ["exhaust-swap-sideways", SIDEWAYS]].map(([n, size]) => [n, size, (v) => swap(v, size)]);
+const KESTREL = { name: "Kestrel", region: "asia", can: /Titanium big can/, other: "hatch" }, GUST = { name: "Gust", region: "america", can: /Titanium big cans/, other: "quattro" };
+const visits = [["exhaust-swap", UPRIGHT, KESTREL], ["exhaust-swap-sideways", SIDEWAYS, GUST]].map(([n, size, car]) => [n, size, (v) => swap(v, size, car)]);
 visits.push(...DRIVES.map((d) => [d.name, d.size, (v) => drive(d, v)]));
 visits.push(["developer-app", SIDEWAYS, async ({ page, bad, shoot }) => {   // index.html, built beside the game
   await page.goto(`${HOST}/index.html`);

@@ -20,8 +20,8 @@ export const BLOOM = { sizes: 4, cut: 0.62, knee: 0.3, spread: 0.85, strength: {
 const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 const HEAD = "uniform sampler2D tMap; uniform vec2 px; varying vec2 vUv;\n";
 /* the bright part, a quarter (or half) the size: sixteen pixels to one through four reads, each weighted down the brighter it is, so that a lamp a pixel wide does not flash as it moves */
-const pickOf = (tone, head) => `${HEAD}uniform float cut, knee;\n${head}
-vec3 take(vec2 o) { vec4 q = texture2D(tMap, vUv + o * px); vec3 c = ${tone("q.rgb")}; float m = max(c.r, max(c.g, c.b)), k = abs(q.a - ${MATTE.toFixed(5)}) < 0.003 ? 0.0 : (q.a > ${GROUND.from.toFixed(3)} && q.a < ${GROUND.to.toFixed(3)}) || abs(q.a - ${GROUND.laid.toFixed(4)}) < 0.004 ? ${GROUND.share.toFixed(2)} : 1.0; return c * pow(c / max(m, 0.01), vec3(1.5)) * smoothstep(cut, cut + knee, m) * k; }   // a colored light's glow is more its own color than its burnt-out middle
+const pickOf = (tone, head, dull) => `${HEAD}uniform float cut, knee;\n${head}
+vec3 take(vec2 o) { vec4 q = texture2D(tMap, vUv + o * px); vec3 c = ${tone("q.rgb")}; float m = max(c.r, max(c.g, c.b)), k = abs(q.a - ${MATTE.toFixed(5)}) < 0.003 ? 0.0 : (q.a > ${GROUND.from.toFixed(3)} && q.a < ${GROUND.to.toFixed(3)}) || abs(q.a - ${GROUND.laid.toFixed(4)}) < 0.004 ? ${GROUND.share.toFixed(2)} : 1.0; ${dull ? `if (q.a > ${dull[0].toFixed(3)} && q.a < ${dull[1].toFixed(3)}) k = 0.0; ` : ""}return c * pow(c / max(m, 0.01), vec3(1.5)) * smoothstep(cut, cut + knee, m) * k; }   // a colored light's glow is more its own color than its burnt-out middle
 void main() {
   vec3 a = take(vec2(-1.0, -1.0)), b = take(vec2(1.0, -1.0)), c = take(vec2(-1.0, 1.0)), d = take(vec2(1.0, 1.0));
   vec4 w = 1.0 / (1.0 + vec4(dot(a, vec3(0.33)), dot(b, vec3(0.33)), dot(c, vec3(0.33)), dot(d, vec3(0.33))));
@@ -36,11 +36,12 @@ const UP = `${HEAD}uniform float k; void main() {
 /* over the screen: the glow, with half a step of noise so that a wide faint one has no rings in it */
 const LAY = `${HEAD}uniform float k; void main() { vec3 c = texture2D(tMap, vUv).rgb * k; float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); gl_FragColor = vec4(c + (n - 0.5) / 255.0 * step(0.002, max(c.r, max(c.g, c.b))), 0.0); }`;
 
-/* `tone`: a GLSL expression (text -> text) turning what is read into the screen's colour, and `head` what it needs; the screen's own picture needs none. `first`: how many of the picture's pixels to one of the first small one's. */
-export function newBloom(renderer, { tone = (c) => c, head = "", uniforms = {}, first = 4 } = {}) {
+/* `tone`: a GLSL expression (text -> text) turning what is read into the screen's colour, and `head` what it needs; the screen's own picture needs none. `first`: how many of the picture's pixels to one of the first small one's.
+   `dull`: [from, to], alphas a look gives to what shines but must not glow, a painted white board in particular. */
+export function newBloom(renderer, { tone = (c) => c, head = "", uniforms = {}, first = 4, dull = null } = {}) {
   const add = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true };
   const mat = (frag, u, more = {}) => new THREE.ShaderMaterial({ uniforms: { tMap: { value: null }, px: { value: new THREE.Vector2() }, ...u }, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false, toneMapped: false, ...more });
-  const pick = mat(pickOf(tone, head), { cut: { value: BLOOM.cut }, knee: { value: BLOOM.knee }, ...uniforms }), down = mat(DOWN, {}), up = mat(UP, { k: { value: BLOOM.spread } }, add), lay = mat(LAY, { k: { value: 1 } }, { ...add, blendDst: THREE.OneMinusSrcColorFactor });   // laid over as light on light: what is white already stays white
+  const pick = mat(pickOf(tone, head, dull), { cut: { value: BLOOM.cut }, knee: { value: BLOOM.knee }, ...uniforms }), down = mat(DOWN, {}), up = mat(UP, { k: { value: BLOOM.spread } }, add), lay = mat(LAY, { k: { value: 1 } }, { ...add, blendDst: THREE.OneMinusSrcColorFactor });   // laid over as light on light: what is white already stays white
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pick), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), at = new THREE.Vector2();
   quad.frustumCulled = false; scene.add(quad);
   let shot = null, rts = [], key = "", ok = true;

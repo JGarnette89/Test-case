@@ -199,7 +199,7 @@ console.log("9. the wiring");
 {
   const stage = src("../src/game/three/stage.js"), run = src("../src/game/HighwayRun.js"), game = src("../src/game/Game.jsx");
   check(/const nr = !!\(low && low\.raster\)/.test(stage), "the stage draws the look only for a low frame that asks for it");
-  check(/if \(nr && raster\.ok\) \{[^}]*raster\.render\(/.test(stage) && /else renderer\.render\(scene, low \? lowCamera : camera\)/.test(stage), "where the pass is not ok the frame is drawn as before");
+  check(/if \(nr && raster\.ok\) \{\s*if \(!six\)[^\n]*\n[^\n]*\n\s*raster\.render\(/.test(stage) && /else renderer\.render\(scene, low \? lowCamera : camera\)/.test(stage), "where the pass is not ok the frame is drawn as before");
   check(/scene\.fog\.near = nr && raster\.ok \? 1e6 : low\.fogNear/.test(stage), "three's fog stands aside only while the pass draws");
   check(/const nrOn = lowOn && !!raster;/.test(run) && /const time = cond \? cond\.time : timeOf\(def\.seed\), strength/.test(run), "with the look a round is still day, dusk or night from its seed, as every screen (Jay, 14 December); Endless takes the run's conditions (Jay, 17 December)");
   check(/dressGroup\?\.userData\.time !== key/.test(stage) && /undress\(world, dressGroup\)/.test(stage), "the stage dresses the world again when the time of day, season or weather changes, taking the old dressing away");

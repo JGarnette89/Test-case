@@ -128,7 +128,7 @@ export function voiceOf(car) {
   if (!car || car.rig || !VOICED_TIERS.includes(car.tierId) || !VOICES[key]) return null;
   if (!voices.has(car.id)) voices.set(car.id, tierVoice(key, VOICED_TIERS.indexOf(car.tierId), car.topKmh));
   /* through the exhaust it has (exhaust.js): `car.exhaust` the system it drives on, `car.pipes` what is up on it in the garage, which may be missing a section */
-  const note = noteOf(car.pipes ?? car.exhaust);
+  const note = noteOf(car.pipes ?? car.exhaust, car.id);
   if (!note) return voices.get(car.id);
   const key2 = `${car.id}:${note.key}`;
   if (!voices.has(key2)) voices.set(key2, throughPipe(voices.get(car.id), note));

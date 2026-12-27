@@ -140,7 +140,20 @@ export const UP_DROP = 0.045;   // m the body sits lower at Handling 1 and up [i
 const WHEELS = ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"];
 const centreOf = (node) => { const c = new THREE.Vector3(); new THREE.Box3().setFromObject(node).getCenter(c); return c; };
 /* The upgraded look of a car model, or null when the car is stock or its model carries no upgrade parts. */
-function upgradedLook(tpl, ups) {
+/* An engine part's shapes without its tailpipes: whatever is chrome or dark at the car's tail (made once a part). */
+const BARE = new WeakMap();
+function withoutTips(node) {
+  if (!node || BARE.has(node)) return node && BARE.get(node);
+  const out = node.clone(true), v = new THREE.Vector3(); out.updateMatrixWorld(true);
+  out.traverse((o) => {
+    if (!o.isMesh || !/^(Chrome|Gap)/.test(o.material?.name ?? "") || !o.geometry.index) return;
+    const g = o.geometry, ix = g.index, p = g.attributes.position, keep = [];
+    for (let k = 0; k < ix.count; k += 3) { let x = 0, y = 0; for (let j = 0; j < 3; j++) { v.fromBufferAttribute(p, ix.getX(k + j)).applyMatrix4(o.matrixWorld); x += v.x / 3; y += v.y / 3; } if (!(x < -1.9 && y < 0.55)) keep.push(ix.getX(k), ix.getX(k + 1), ix.getX(k + 2)); }
+    if (keep.length !== ix.count) { o.geometry = g.clone(); o.geometry.setIndex(keep); }
+  });
+  BARE.set(node, out); return out;
+}
+function upgradedLook(tpl, ups, ownTips = false) {   // `ownTips`: a muffler fitted by hand brings its own tips, so the engine parts' are left off
   const U = CAR_UPS.get(tpl), P = CAR_PARTS.get(tpl);
   if (!U || !ups || !(ups.engine || ups.brakes || ups.handling)) return null;
   const look = new THREE.Group(), body = new THREE.Group();
@@ -155,7 +168,7 @@ function upgradedLook(tpl, ups) {
       add(node);
     }
   } else add(tpl);
-  for (let n = 1; n <= Math.min(3, ups.engine ?? 0); n++) add(U[`engine${n}`]);
+  for (let n = 1; n <= Math.min(3, ups.engine ?? 0); n++) add(ownTips && n !== 2 ? withoutTips(U[`engine${n}`]) : U[`engine${n}`]);
   if (ups.brakes >= 3) add(U.brakes3);
   if (ups.handling >= 2) add(U.handling2);
   if (ups.handling >= 3) add(U.handling3);
@@ -331,8 +344,8 @@ function dressLook(look, paint, paintParts, lamps) {
 const TAILS = new Map(), tailOf = (id, carId) => { const k = `${carId}:${id}`; if (!TAILS.has(k)) TAILS.set(k, buildTail(id, carId)); return TAILS.get(k); };
 function dressCar(tpl, a, paint, L, W, root, body, paintParts, lamps) {
   const [l0, , w0] = tpl.userData.size ?? [L, 1.5, W];
-  const look = upgradedLook(tpl, a.ups) ?? tpl.clone(true);
   const tail = a.exhaust && a.kind !== "plow" && carModelIdOf(a) === `hero_${a.carId}` ? tailOf(a.exhaust.muffler, a.carId) : null;   // the muffler the player fitted (game/exhaust.js), where the road sees it
+  const look = upgradedLook(tpl, a.ups, !!tail) ?? tpl.clone(true);
   if (tail) look.add(tail.clone(true));
   look.scale.set(L / l0, 1, W / w0);
   dressLook(look, paint, paintParts, lamps);

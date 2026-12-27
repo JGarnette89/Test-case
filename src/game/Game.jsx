@@ -38,7 +38,7 @@ import { OWNED_KEY, FREE_IDS, carsOf, cleanOwned, ownedFromOld, owns, buyCar } f
 import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
 import { PARTS_KEY, PARTS, PART, GRADE_NAMES, FAMILY_WORDS, emptyParts, cleanParts, upgradesOf, migrate, partsFor, ownedOf, whereIs, fittedIn, fit, takeOff, buyPart, PART_SLOTS, TIRE_SLOT } from "./parts.js";
 import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires, onTires, comparingTires } from "./tires.js";
-import { EXHAUST_KEY, hasExhaust, cleanExhausts, cleanSystem, isStockSystem, SECTIONS as PIPE_SECTIONS, SECTION_NAMES as PIPE_SECTION_NAMES, PIPE, SOLD as PIPES_SOLD, PIPES_KEY, EXHAUST_CARS, cleanPipes, hasPipe, buyPipe, soundWords } from "./exhaust.js";
+import { EXHAUST_KEY, hasExhaust, cleanExhausts, cleanSystem, isStockSystem, SECTIONS as PIPE_SECTIONS, SECTION_NAMES as PIPE_SECTION_NAMES, pipeOn, SOLD as PIPES_SOLD, PIPES_KEY, cleanPipes, pipesFor, hasPipe, buyPipe, soundWords } from "./exhaust.js";
 import Workbench from "./Workbench.jsx";
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
@@ -760,7 +760,7 @@ function partRow(id, slot, p, parts, car, u) {
    three slots, each with the part in it and the parts the player owns that fit it; parts are bought in the parts shop (PartsShop), not here. */
 /* THE GARAGE (Jay, 27 December: "Perhaps we have users buy and equip an owned car, rather than choose from the list each time. Car now sits in the garage (upgradable) and the user continually works on it"): the equipped car stays
    here from one visit to the next, and Endless opens on it. `mine` the cars the player owns, to put another one in (onEquip); onCars the regions, where cars are bought; `settings` the next drive's. */
-export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null, onExhaust = null, onFit, onTakeOff, onShop = null, onDrive, onBack, backTo = "Cars", mine: cars = null, onEquip = null, onCars = null, thumbs = {}, settings = null, gl = false, carLook = true }) {
+export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null, onExhaust = null, onFit, onTakeOff, onShop = null, onDrive, onBack, backTo = "Cars", mine: cars = null, onEquip = null, onCars = null, thumbs = {}, settings = null, settingsOpen = false, onSettings = () => {}, gl = false, carLook = true }) {
   const base = CARS[id], u = { ...upsOf(upgradesOf(parts), id), ...(exhaust ? { exhaust } : {}) }, car = tunedCar(id, u), st = statsOf(car);
   const canvasRef = useRef(null), roomRef = useRef(null);
   const showRef = useRef(null); showRef.current = () => roomRef.current?.show(id, u, base.colour);   // the car as it is now, for a picture that comes up late
@@ -772,7 +772,7 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null
     return () => { off = true; roomRef.current?.stop(); roomRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, carLook]);   // one picture for every car put in here: a second renderer on the same canvas would take over a used context
-  const key = `${id}${u.engine}${u.brakes}${u.handling}${exhaust?.muffler ?? ""}`, [setOpen, setSetOpen] = useState(false);
+  const key = `${id}${u.engine}${u.brakes}${u.handling}${exhaust?.muffler ?? ""}`;
   useEffect(() => { roomRef.current?.show(id, u, base.colour); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
   return (
     <div style={{ ...S.card, maxWidth: 460, gap: 10 }}>
@@ -810,7 +810,7 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null
         <div data-exhaust="" style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", padding: "10px", borderRadius: 10, border: `1px solid ${AMBER}` }}>
           <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, lineHeight: 1.25 }}>
             <span style={{ fontSize: 15, fontWeight: 700, color: TEXT }}>Exhaust</span>
-            <span style={{ fontSize: 12, color: DIM }}>{isStockSystem(exhaust) ? "Stock. Put the car up and change it yourself." : PIPE_SECTIONS.map((k) => PIPE[cleanSystem(exhaust)[k]].name).join(", ")}</span>
+            <span style={{ fontSize: 12, color: DIM }}>{isStockSystem(exhaust) ? "Stock. Put the car up and change it yourself." : PIPE_SECTIONS.map((k) => pipeOn(id, cleanSystem(exhaust)[k]).name).join(", ")}</span>
           </span>
           <button style={{ ...S.btn, minHeight: 44, padding: "0 12px", fontSize: 14 }} onClick={onExhaust}><Wrench size={16} /> Work on it</button>
         </div>
@@ -842,8 +842,8 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null
       {upgradable(id) && <TireRack id={id} parts={parts} car={car} onFit={onFit} onTakeOff={onTakeOff} />}
       {upgradable(id) && <div style={{ ...S.dim, fontSize: 12 }}>A part you own fits any car it suits, one car at a time, and moving it is free. Each bar starts at this car as it came and ends fully fitted.</div>}
       {upgradable(id) && onShop && <button style={S.btnGhost} onClick={onShop}><Wrench size={18} /> Parts shop · {credits.toLocaleString("en-US")} credits</button>}
-      {settings && <button style={S.btnGhost} aria-expanded={setOpen} onClick={() => setSetOpen(!setOpen)}>Drive settings {setOpen ? "\u25B4" : "\u25BE"}</button>}
-      {settings && setOpen && settings}
+      {settings && <button style={S.btnGhost} aria-expanded={settingsOpen} onClick={() => onSettings(!settingsOpen)}>Drive settings {settingsOpen ? "\u25B4" : "\u25BE"}</button>}
+      {settings && settingsOpen && settings}
       <div style={S.row}>
         <button style={S.btnGhost} onClick={onBack}><ChevronLeft size={18} /> {backTo}</button>
         {!cars && <button style={S.btn} onClick={onDrive}><Play size={18} /> Drive</button>}
@@ -880,15 +880,15 @@ function TireRack({ id, parts, car, onFit, onTakeOff }) {
 
 /* THE PARTS SHOP (Jay, 22 December: "a specific part bought from a parts screen (that will show compatible vehicles) separate from the car selection screen"). Every part, by slot: its grade,
    price, how many the player owns, and the cars it fits, the owned ones first and marked. A part bought here goes on the shelf and is fitted in the garage. */
-export function PartsShop({ parts = emptyParts(), credits = 0, owned = null, all = false, pipes = [], exhaustFirst = false, onBuy, onBuyPipe, onBack }) {
+export function PartsShop({ parts = emptyParts(), credits = 0, owned = null, all = false, pipes = {}, exhaustCar = DEFAULT_CAR, exhaustFirst = false, onBuy, onBuyPipe, onBack }) {
   const has = (id) => owns(owned ?? FREE_IDS, id, all);
-  /* THE EXHAUST PARTS (exhaust.js; Jay, 26 December: "Buy one by one"): bought once each and fitted by hand on the lift. First in the list when the shop was opened from there. */
+  /* THE EXHAUST PARTS (exhaust.js; Jay, 26 December: "Buy one by one"): made for the car in the garage (`exhaustCar`), bought once each and fitted by hand on the lift. First in the list when the shop was opened from there. */
   const exhaust = (
     <div key="exhaust" style={{ display: "flex", flexDirection: "column", gap: 6, textAlign: "left" }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: DIM, letterSpacing: 0.5 }}>EXHAUST</div>
-      <div style={{ fontSize: 11, color: DIM, lineHeight: 1.35 }}>Fits {EXHAUST_CARS.map((id) => (has(id) ? `${CARS[id].name} (yours)` : CARS[id].name)).join(", ")}. You fit these yourself, with the car on the lift.</div>
-      {PIPES_SOLD.map((p) => {
-        const mine = hasPipe(pipes, p.id), can = credits >= p.price;
+      <div style={{ fontSize: 12, fontWeight: 700, color: DIM, letterSpacing: 0.5 }}>EXHAUST FOR YOUR {CARS[exhaustCar].name.toUpperCase()}</div>
+      <div style={{ fontSize: 11, color: DIM, lineHeight: 1.35 }}>Each car's exhaust is its own, and you fit it yourself with the car on the lift. Put another car in your garage to see its parts.</div>
+      {PIPES_SOLD.map((q) => pipeOn(exhaustCar, q.id)).map((p) => {
+        const mine = hasPipe(pipesFor(pipes, exhaustCar), p.id), can = credits >= p.price;
         return (
           <div key={p.id} data-shop={p.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)" }}>
             <span style={{ display: "flex", flexDirection: "column", flex: 1, lineHeight: 1.25 }}>
@@ -897,7 +897,7 @@ export function PartsShop({ parts = emptyParts(), credits = 0, owned = null, all
               <span style={{ fontSize: 11, color: DIM }}>{p.say}</span>
             </span>
             {mine ? <span style={{ fontSize: 13, fontWeight: 700, color: AMBER, padding: "0 10px" }}>Owned</span>
-              : <button style={{ ...(can ? S.btn : S.btnGhost), minHeight: 44, padding: "0 10px", fontSize: 13, ...(can ? {} : { opacity: 0.5 }) }} disabled={!can} onClick={() => onBuyPipe?.(p.id)}>Buy · {p.price.toLocaleString("en-US")}</button>}
+              : <button style={{ ...(can ? S.btn : S.btnGhost), minHeight: 44, padding: "0 10px", fontSize: 13, ...(can ? {} : { opacity: 0.5 }) }} disabled={!can} onClick={() => onBuyPipe?.(p.id, exhaustCar)}>Buy · {p.price.toLocaleString("en-US")}</button>}
           </div>
         );
       })}
@@ -1090,7 +1090,7 @@ export default function Game() {
   const [parts, setParts] = useState(emptyParts);
   /* THE EXHAUSTS fitted by hand (exhaust.js), a store of their own: read once, written whole. */
   const [exhausts, setExhausts] = useState({});
-  const [pipes, setPipes] = useState([]), [benchShop, setBenchShop] = useState(false);   // the exhaust parts bought; the parts shop open over the lift, the job behind it as it was
+  const [pipes, setPipes] = useState({}), [benchShop, setBenchShop] = useState(false);   // the exhaust parts bought; the parts shop open over the lift, the job behind it as it was
   const readPipes = () => readJSON(PIPES_KEY, null).then(cleanPipes);
   useEffect(() => { let off = false; Promise.all([readJSON(EXHAUST_KEY, null), readPipes()]).then(([v, o]) => { if (!off) { setPipes(o); setExhausts(cleanExhausts(v, o)); } }).catch(() => {}); return () => { off = true; }; }, []);
   const keepExhaust = (id, system) => Promise.all([readJSON(EXHAUST_KEY, null), readPipes()]).then(([v, o]) => { const n = cleanExhausts({ ...cleanExhausts(v), [id]: system }, o); setExhausts(n); return writeJSON(EXHAUST_KEY, n); }).catch(() => {});
@@ -1128,9 +1128,9 @@ export default function Game() {
     }).catch(() => {});
   };
   /* Buying an exhaust part: the stored list and purse read again first, as for parts. */
-  const buyPipeOn = (id) => {
+  const buyPipeOn = (id, carId) => {
     Promise.all([readPipes(), readJSON(CREDITS_KEY, 0)]).then(([o, c]) => {
-      const r = buyPipe(o, cleanCredits(c), id);
+      const r = buyPipe(o, cleanCredits(c), id, carId);
       if (!r) { setPipes(o); setCredits(cleanCredits(c)); return null; }
       setPipes(r.owned); setCredits(r.credits);
       return Promise.all([writeJSON(PIPES_KEY, r.owned), writeJSON(CREDITS_KEY, r.credits)]);
@@ -1168,7 +1168,7 @@ export default function Game() {
     return () => { off = true; clearTimeout(h); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, glOk, carModels, owned, unlocks.all, JSON.stringify(upgrades)]);
-  const [equipped, setEquipped] = useState(false);   // a car has been chosen on this device, so Endless opens on it in the garage; before that, on the choice
+  const [settingsOpen, setSettingsOpen] = useState(false), [equipped, setEquipped] = useState(false);   // a car has been chosen on this device, so Endless opens on it in the garage; before that, on the choice
   const openFn = unlocksOk ? (id) => isOpen(id, bests, unlocks) : null;
   /* A stored last car that is still locked (a new player's default, or ?cars=locked after ?cars=all) gives way to the first open one. */
   const hasCar = (id) => (isRig(id) ? isOpen(id, bests, unlocks) : owns(owned, id, unlocks.all));
@@ -1327,10 +1327,10 @@ export default function Game() {
         </div>
       )}
 
-      {phase === "exhaust" && CARS[car] && <Workbench key={car} id={car} ups={upsOf(upgrades, car)} owned={pipes} onShop={() => setBenchShop(true)} onSave={(s) => keepExhaust(car, s)} onDrive={(s) => keepExhaust(car, s).then(() => playEndless(car))} onBack={() => setPhase("showcase")} />}
-      {phase === "exhaust" && benchShop && <div data-benchshop="" style={{ ...S.fill, zIndex: 5, overflowY: "auto", display: "flex", justifyContent: "center", padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))", boxSizing: "border-box" }}><div style={{ width: "100%", maxWidth: 460, margin: "0 auto" }}><PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} exhaustFirst onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setBenchShop(false)} /></div></div>}
-      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} exhaust={exhausts[car] ?? null} onExhaust={carModels ? () => setPhase("exhaust") : null} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} backTo="Title" onBack={() => setPhase("title")} mine={CAR_IDS.filter(hasCar)} onEquip={showcase} onCars={() => { setRegion(null); setPhase("carchoice"); }} thumbs={carModels ? thumbs : {}} settings={<DriveSettings {...driveSet} />} gl={glOk === true} carLook={carModels} />}
-      {phase === "shop" && <PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setPhase(shopBack)} />}
+      {phase === "exhaust" && CARS[car] && <Workbench key={car} id={car} ups={upsOf(upgrades, car)} owned={pipesFor(pipes, car)} onShop={() => setBenchShop(true)} onSave={(s) => keepExhaust(car, s)} onDrive={(s) => keepExhaust(car, s).then(() => playEndless(car))} onBack={() => setPhase("showcase")} />}
+      {phase === "exhaust" && benchShop && <div data-benchshop="" style={{ ...S.fill, zIndex: 5, overflowY: "auto", display: "flex", justifyContent: "center", padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))", boxSizing: "border-box" }}><div style={{ width: "100%", maxWidth: 460, margin: "0 auto" }}><PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} exhaustCar={car} exhaustFirst onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setBenchShop(false)} /></div></div>}
+      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} exhaust={exhausts[car] ?? null} onExhaust={carModels ? () => setPhase("exhaust") : null} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} backTo="Title" onBack={() => setPhase("title")} mine={CAR_IDS.filter(hasCar)} onEquip={showcase} onCars={() => { setRegion(null); setPhase("carchoice"); }} thumbs={carModels ? thumbs : {}} settings={<DriveSettings {...driveSet} />} settingsOpen={settingsOpen} onSettings={setSettingsOpen} gl={glOk === true} carLook={carModels} />}
+      {phase === "shop" && <PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} exhaustCar={CARS[car] ? car : DEFAULT_CAR} onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setPhase(shopBack)} />}
 
       {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} backTo={equipped ? "Garage" : "Title"} onBack={() => (equipped ? showcase(car) : setPhase("title"))} {...driveSet} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}
 
