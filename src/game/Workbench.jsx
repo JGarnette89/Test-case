@@ -131,8 +131,8 @@ export default function Workbench({ id, ups = {}, onSave, onDrive, onBack, Lift 
         )}
         {!up && st && (
           <div style={{ ...PANEL, padding: 12, width: "100%", maxWidth: side ? 380 : 440, display: "flex", flexDirection: "column", gap: 10, pointerEvents: "auto", boxSizing: "border-box" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-              <span style={{ fontSize: 17, fontWeight: 700 }}>{dirty ? "Exhaust not finished" : isStockSystem(system) ? "Stock exhaust" : "Your exhaust"}</span>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "2px 8px" }}>
+              <span style={{ fontSize: 17, fontWeight: 700, whiteSpace: "nowrap" }}>{dirty ? "Exhaust not finished" : isStockSystem(system) ? "Stock exhaust" : "Your exhaust"}</span>
               <span style={{ fontSize: 13, color: DIM }}>{Math.round(now.topKmh)} km/h · 0-100 in {now.t100.toFixed(1)} s{!isStockSystem(system) ? ` (was ${Math.round(was.topKmh)}, ${was.t100.toFixed(1)} s)` : ""}</span>
             </div>
             {running && <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ flex: 1, height: 12, borderRadius: 6, background: "rgba(255,255,255,0.12)", overflow: "hidden" }}><span ref={revRef} style={{ display: "block", height: "100%", width: "10%", background: AMBER }} /></span><span ref={numRef} style={{ fontSize: 13, minWidth: 74, textAlign: "right", fontVariantNumeric: "tabular-nums" }} /></div>}

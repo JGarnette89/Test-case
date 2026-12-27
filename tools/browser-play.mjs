@@ -277,6 +277,7 @@ async function drive(d, { page, bad, res, shoot }) {
 
 /* THE EXHAUST SWAP (game/exhaust.js): the Kestrel on the lift, its muffler taken off and another fitted by touch, revved, and driven off. */
 async function swap({ page, bad, shoot }, size) {
+  const side = size.width > size.height, midX = size.width * (side ? 0.34 : 0.5);   // held sideways the car stands to the left of the words
   await page.goto(`${HOST}/play.html?cars=all&road=${roadOf({ sky: false, seed: 7, time: "day", season: "summer", weather: "clear" }).code}`);
   await button(page, /^\s*Endless/).click(); await page.locator('[data-region="asia"]').click(); await cards(page).filter({ hasText: "Kestrel" }).first().click();
   await turned(page); await page.locator("[data-exhaust]").scrollIntoViewIfNeeded(); await shoot("menu-1-garage", "the garage", true);
@@ -288,9 +289,9 @@ async function swap({ page, bad, shoot }, size) {
   const spot = (f) => page.evaluate((k) => { const p = document.querySelector("[data-lift]").lift.pressAt(k); return [p.x, p.y]; }, f), state = (f) => page.evaluate((k) => document.querySelector("[data-lift]").lift.job.done[k], f);
   const work = async (f, pic = null) => { const [x, y] = await spot(f), was = await state(f); await page.mouse.move(x, y); await page.mouse.down(); await wait(10); if (pic) await shoot(...pic, true); for (let k = 0; k < 40 && (await state(f)) === was; k++) await wait(5); await page.mouse.up(); if ((await state(f)) === was) bad.push(`${f} could not be worked by touch`); await wait(45); };
   await work("rear:0", ["menu-6-ratchet", "the ratchet on a bolt"]); await work("rear:1"); await work("hangrear:0"); await work("hangrear:1"); await wait(30); await shoot("menu-7-free", "nothing holds it", true);
-  await page.mouse.move(size.width / 2, size.height / 2); await page.mouse.down(); await page.mouse.up(); await page.locator("[data-shelf]").waitFor({ timeout: 30000 }).catch(() => bad.push("the muffler did not come down")); await wait(40); await shoot("menu-8-shelf", "the shelf", true);
+  await page.mouse.move(midX, size.height * (side ? 0.32 : 0.5)); await page.mouse.down(); await page.mouse.up(); await page.locator("[data-shelf]").waitFor({ timeout: 30000 }).catch(() => bad.push("the muffler did not come down")); await wait(40); await shoot("menu-8-shelf", "the shelf", true);
   const seen = await page.evaluate(() => [...document.querySelectorAll("[data-shelf] img")].filter((i) => i.naturalWidth > 0).length); if (seen !== 3) bad.push(`the shelf shows ${seen} pictures for 3 parts`);
-  const box = await page.locator('[data-pipe="muffler-can"]').boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + 30); await page.mouse.down(); await page.mouse.move(size.width / 2, size.height * 0.6, { steps: 8 }); await wait(4); await shoot("menu-9-carried", "carried up", true); await page.mouse.move(size.width / 2, size.height / 2 + 40, { steps: 6 }); await wait(3); await page.mouse.up(); await wait(60);
+  const box = await page.locator('[data-pipe="muffler-can"]').boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + 30); await page.mouse.down(); await page.mouse.move(midX, size.height * 0.6, { steps: 8 }); await wait(4); await shoot("menu-9-carried", "carried up", true); await page.mouse.move(midX, size.height / 2 + 40, { steps: 6 }); await wait(3); await page.mouse.up(); await wait(60);
   for (const f of ["hangrear:0", "hangrear:1", "rear:0", "rear:1"]) await work(f); await shoot("menu-a-fitted", "the new one on", true);
   await page.getByRole("button", { name: /Start it up/ }).click(); await wait(80); await page.locator("[data-start]").click(); await wait(12);
   const rev = await page.locator("[data-rev]").boundingBox(); await page.mouse.move(rev.x + rev.width / 2, rev.y + rev.height / 2); await page.mouse.down(); await wait(25); await shoot("menu-b-revving", "revved", true); await page.mouse.up();
