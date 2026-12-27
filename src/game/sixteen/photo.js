@@ -16,9 +16,9 @@ const O = PHOTO.over, SHOT = (PHOTO.most + 6) * O;
 /* what a point is: 0 paint, 1 glass, 2 a tail lamp, 3 an indicator, 4 a lamp that shines ahead, 5 anything else; and its tone, 0 dark to 4 bright */
 const SHOT_VERT = `attribute vec3 fCol, fEmi, fKind; varying vec3 vN, vC, vK, vE, vP; varying float vUp; uniform float H; void main() { vN = mat3(modelMatrix) * normal; vC = fCol; vE = fEmi; vK = fKind; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vUp = w.y / H; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const SIGHT = `varying vec3 vN, vC, vK, vE, vP; varying float vUp; uniform vec3 paint, eyeDir; uniform vec2 lit; uniform float tall;   // lit: the tail lamps (0 off, 1 running, 2 braking) and the indicators (-1, 0, 1)
+vec3 facing(vec3 toEye) { vec3 n = tall > 0.0 ? normalize(vN) : normalize(cross(dFdx(vP), dFdy(vP))); return dot(n, toEye) < 0.0 ? -n : n; }   // a truck is a box: its own flat faces, not the soft corners
 void sight(vec3 toEye, out float kind, out float tone, out vec3 c) {   // toEye: from the point to the eye, for which way its face looks; the light is by eyeDir, one for the whole vehicle
-  vec3 n = tall > 0.0 ? normalize(vN) : normalize(cross(dFdx(vP), dFdy(vP)));   // a truck is a box: its own flat faces, not the soft corners
-  if (dot(n, toEye) < 0.0) n = -n;
+  vec3 n = facing(toEye);
   float slot = floor(vK.z + 0.5), lum = dot(vC, vec3(0.3, 0.55, 0.15));
   vec3 e = normalize(vec3(eyeDir.x, 0.0, eyeDir.z));
   float t = dot(n, normalize(e * 0.62 + vec3(0.0, 0.8, 0.0) + vec3(e.z, 0.0, -e.x) * -0.34)) + tall * (vUp - 0.45) + (tall > 0.0 ? 0.0 : 0.09 * n.y);   // tall: darker toward the ground, but on the flat sides of a truck that was a line half way up
@@ -76,11 +76,14 @@ void main() {
 }`;
 const HOURS = { day: [1, 1, 1], dusk: [0.96, 0.8, 0.84], night: [0.5, 0.58, 0.82] };   // what the hour makes of paint
 /* how near a paint is to a tail lamp that is off, 0 to 1: on a red car the lamps are drawn darker, or they are not seen until it brakes */
+/* paint in another car's headlights (three/carlight.js), and in how many steps it comes up to that */
+export const HEADLIT = [1.08, 1, 0.84], STEPPED = "float stepped(float k) { return floor(clamp(k, 0.0, 1.0) * 4.0 + 0.5) / 4.0; }";
 export const tallOf = (H) => (H > 2.3 ? 0 : 0.16);
 export const redness = ({ r, g, b }) => (r > 0.3 && Math.max(g, b) < r * 0.12 ? 1 : 0);   // the paint as three keeps it, linear
 const of255 = (h) => new THREE.Color().setRGB(...[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), THREE.LinearSRGBColorSpace);
 
 export function newPhotos(renderer) {
+  const LIFT = { value: new THREE.Vector3(1, 1, 1) };
   const N = THREE.NearestFilter, rt = new THREE.WebGLRenderTarget(PHOTO.sheet, PHOTO.sheet, { minFilter: N, magFilter: N, depthBuffer: false, generateMipmaps: false }), film = new THREE.WebGLRenderTarget(SHOT, SHOT, { minFilter: N, magFilter: N, generateMipmaps: false });
   const U = { paint: { value: new THREE.Color() }, eyeDir: { value: new THREE.Vector3() }, lit: { value: new THREE.Vector2() }, H: { value: 1.4 }, tall: { value: 0.16 } }, shot = new THREE.ShaderMaterial({ uniforms: U, vertexShader: SHOT_VERT, fragmentShader: SHOT_FRAG, side: THREE.DoubleSide, blending: THREE.NoBlending, toneMapped: false, fog: false });
   const V = (x) => ({ value: x }), D = { tShot: V(film.texture), at: V(new THREE.Vector2()), size: V(new THREE.Vector2()), foot: V(new THREE.Vector2()), oval: V(new THREE.Vector2()), ink: V(1), small: V(0), red: V(0), hour: V(new THREE.Color()), under: V(new THREE.Color()), outline: V(new THREE.Color()), beam: V(new THREE.Color()) };
@@ -97,21 +100,21 @@ export function newPhotos(renderer) {
   const hullOf = (geo) => { let h = hulls.get(geo); if (h) return h; const p = geo.attributes.position, best = WAYS.map(() => -Infinity), at = WAYS.map(() => 0); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); for (let k = 0; k < 60; k++) { const d = x * WAYS[k][0] + y * WAYS[k][1] + z * WAYS[k][2]; if (d > best[k]) { best[k] = d; at[k] = i; } } } h = [...new Set(at)].map((i) => [p.getX(i), p.getY(i), p.getZ(i)]); hulls.set(geo, h); return h; };
   /* CLOSE BY, NO PICTURE (Jay, 27 December: "When passing a car, especially trucks, the model appears to veer into you"): one taken from a single point shows a truck as long as the camera is far off at a wrong angle, and laid flat it
      hung over the next lane. So the model itself is drawn there, in the same tones and colours, and pass.js puts the line round it (`near`, sprites.js NEAR_BY). `by` as the sheets' own. */
-  const nearU = (by) => ({ paint: V(new THREE.Color()), eyeDir: V(new THREE.Vector3()), lit: V(new THREE.Vector2()), H: V(1.4), tall: V(0.16), eyeAt: V(new THREE.Vector3()), small: V(0), red: V(0), hour: D.hour, beam: D.beam, by });
+  const nearU = (by) => ({ paint: V(new THREE.Color()), eyeDir: V(new THREE.Vector3()), lit: V(new THREE.Vector2()), H: V(1.4), tall: V(0.16), eyeAt: V(new THREE.Vector3()), small: V(0), red: V(0), lampAt: V(new THREE.Vector3()), lampK: V(0), lift: LIFT, hour: D.hour, beam: D.beam, by });
   const LINEAR = "vec4 out1(vec3 c, float a) { return vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)), a); }\n";
   const near = (by) => new THREE.ShaderMaterial({ uniforms: nearU(by), side: THREE.DoubleSide, blending: THREE.NoBlending, toneMapped: false, fog: false,
     vertexShader: `attribute vec3 fCol, fEmi, fKind; uniform mat4 own; uniform float H; varying vec3 vN, vC, vK, vE, vP; varying float vUp; void main() { vN = mat3(own) * normal; vC = fCol; vE = fEmi; vK = fKind; vP = (own * vec4(position, 1.0)).xyz; vUp = vP.y / H; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `${SIGHT}\n${INKS}\n${LINEAR}uniform vec3 eyeAt, by; void main() { float kind, tone; vec3 c; sight(eyeAt - vP, kind, tone, c); vec4 o = inked(kind, tone, c, mod((vP.y - vP.x * 0.4 + vP.z) * 30.0, 26.0)); gl_FragColor = out1(min(o.rgb * by, vec3(1.0)), o.a < 0.95 ? ${RASTER.spriteAlpha.toFixed(2)} : ${PICTURE.nearMark.toFixed(2)}); }` });
+    fragmentShader: `${SIGHT}\n${INKS}\n${LINEAR}${STEPPED}\nuniform vec3 eyeAt, by, lift, lampAt; uniform float lampK; void main() { float kind, tone; vec3 c; sight(eyeAt - vP, kind, tone, c); vec4 o = inked(kind, tone, c, mod((vP.y - vP.x * 0.4 + vP.z) * 30.0, 26.0)); if (lampK > 0.0 && o.a > 0.95) o.rgb *= mix(vec3(1.0), lift, stepped(lampK * max(dot(facing(eyeAt - vP), normalize(lampAt - vP)), 0.0) * mix(1.0, 0.5, smoothstep(0.5, 2.2, vP.y - lampAt.y)))); gl_FragColor = out1(min(o.rgb * by, vec3(1.0)), o.a < 0.95 ? ${RASTER.spriteAlpha.toFixed(2)} : ${PICTURE.nearMark.toFixed(2)}); }` });
   const shade = (by) => new THREE.ShaderMaterial({ uniforms: { under: D.under, by }, side: THREE.DoubleSide, blending: THREE.NoBlending, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
     vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `${LINEAR}uniform vec3 under, by; void main() { gl_FragColor = out1(min(under * by, vec3(1.0)), ${PICTURE.flatMark.toFixed(2)}); }` });
   return {
-    texture: rt.texture, near, shade, get made() { return made; }, get frame() { return frame; },
+    texture: rt.texture, near, shade, lift: LIFT, get made() { return made; }, get frame() { return frame; },
     /* A new frame, for the look's `k` (sixteenLook's key) and its colours: another hour's pictures are other pictures. */
     begin(k, L) {
       frame++; const t = baseTime(k); if (k === key) return; const fresh = !key || baseTime(key) !== t; key = k;
       if (fresh)   // the weather alone changes only the shade under a car and its lamps by day: what is taken from now on has them
         for (const s of shelves) for (const q of s.list) { q.map?.delete(q.key); q.map = null; q.key = null; q.used = -1; }
-      D.hour.value.setRGB(...HOURS[t], THREE.LinearSRGBColorSpace); D.outline.value.copy(of255(L.outline)); D.under.value.copy(of255(L.asphalt)).multiplyScalar(0.62); D.beam.value.copy(of255(t === "day" ? grade("#e4ecf8", k) : "#fff6d0"));
+      D.hour.value.setRGB(...HOURS[t], THREE.LinearSRGBColorSpace); LIFT.value.set(...HEADLIT.map((v, i) => Math.max(1, v / HOURS[t][i]))); D.outline.value.copy(of255(L.outline)); D.under.value.copy(of255(L.asphalt)).multiplyScalar(0.62); D.beam.value.copy(of255(t === "day" ? grade("#e4ecf8", k) : "#fff6d0"));
     },
     get(map, k) { const q = map.get(k); if (q) q.used = frame; return q ?? null; },
     /* THE PICTURE of `parts` = [{ geo, matrix (in the vehicle's own frame) }], seen from `az` and `el` degrees (0 is its nose, 180 its tail) at `s` px a metre at the point `off` m from its middle toward the eye (`dist` m off), where it will stand on the
