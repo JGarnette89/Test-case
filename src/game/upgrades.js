@@ -25,6 +25,7 @@
    ===================================================================== */
 import { CARS, CAR_IDS, deriveCar, downOf, t100Of } from "./cars.js";
 import { onTires } from "./tires.js";
+import { onExhaust } from "./exhaust.js";
 
 export const SLOTS = ["engine", "brakes", "handling"];
 export const SLOT_NAMES = { engine: "Engine", brakes: "Brakes", handling: "Handling" };
@@ -70,8 +71,8 @@ export const upsOf = (all, id) => (upgradable(id) && all?.[id] ? { ...noUps(), .
 export const isStock = (u) => !u || (!u.engine && !u.brakes && !u.handling);
 export const levelsOf = (u) => (u ? (u.engine ?? 0) + (u.brakes ?? 0) + (u.handling ?? 0) : 0);
 
-/* The car with its upgrades: the fields cars.js gives every car, re-derived where the engine changed, on the tires fitted (`u.tires`, tires.js). A stock car on its own all-seasons is cars.js's own object. */
-export const tunedCar = (id, u) => onTires(levelled(id, u), upgradable(id) ? u?.tires : null);
+/* The car with its upgrades: the fields cars.js gives every car, re-derived where the engine changed, with the exhaust fitted by hand (`u.exhaust`, exhaust.js), on the tires fitted (`u.tires`, tires.js). A stock car on its own all-seasons is cars.js's own object. */
+export const tunedCar = (id, u) => onTires(onExhaust(levelled(id, u), upgradable(id) ? u?.exhaust : null), upgradable(id) ? u?.tires : null);
 const memo = new Map();
 function levelled(id, u) {
   const base = CARS[id];

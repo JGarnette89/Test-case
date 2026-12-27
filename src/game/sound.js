@@ -19,6 +19,7 @@
    ===================================================================== */
 import { NEUTRAL } from "../sim/player.js";
 import { PAUSE_BUTTON } from "./pause.js";
+import { noteOf, throughPipe } from "./exhaust.js";
 
 /* The tiers that make a sound (17 December, Jay: "Use the plan" on the sound plan by tier: every tier now, each make's engine growing one layer a tier; the rig stays silent). */
 export const VOICED_TIERS = Object.freeze(["economy", "sedan", "tuner", "sports", "hyper"]);
@@ -126,7 +127,12 @@ export function voiceOf(car) {
   const key = car?.voice ?? car?.lead;   // the region's voice (cars.js REGIONS), at the car's hidden class
   if (!car || car.rig || !VOICED_TIERS.includes(car.tierId) || !VOICES[key]) return null;
   if (!voices.has(car.id)) voices.set(car.id, tierVoice(key, VOICED_TIERS.indexOf(car.tierId), car.topKmh));
-  return voices.get(car.id);
+  /* through the exhaust it has (exhaust.js): `car.exhaust` the system it drives on, `car.pipes` what is up on it in the garage, which may be missing a section */
+  const note = noteOf(car.pipes ?? car.exhaust);
+  if (!note) return voices.get(car.id);
+  const key2 = `${car.id}:${note.key}`;
+  if (!voices.has(key2)) voices.set(key2, throughPipe(voices.get(car.id), note));
+  return voices.get(key2);
 }
 
 /* The throttle the player holds, 0 to 1, from the slider (sim/player.js: throttle above the coasting band, the brake below it). */

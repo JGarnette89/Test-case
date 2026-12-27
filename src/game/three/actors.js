@@ -11,6 +11,7 @@ import { PLOW_PAINT } from "../sideroads.js";
 import { newFleet } from "./fleet.js";
 import { HOT_PAINT } from "../hothead.js";
 import * as THREE from "three";
+import { buildTail } from "./exhaustparts.js";
 import { ADD_LIGHT } from "./kit.js";
 import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
@@ -326,9 +327,12 @@ function dressLook(look, paint, paintParts, lamps) {
     o.castShadow = false; o.receiveShadow = true;
   });
 }
+const TAILS = new Map(), tailOf = (id, carId) => { const k = `${carId}:${id}`; if (!TAILS.has(k)) TAILS.set(k, buildTail(id, carId)); return TAILS.get(k); };
 function dressCar(tpl, a, paint, L, W, root, body, paintParts, lamps) {
   const [l0, , w0] = tpl.userData.size ?? [L, 1.5, W];
   const look = upgradedLook(tpl, a.ups) ?? tpl.clone(true);
+  const tail = a.exhaust && a.kind !== "plow" && carModelIdOf(a) === `hero_${a.carId}` ? tailOf(a.exhaust.muffler, a.carId) : null;   // the muffler the player fitted (game/exhaust.js), where the road sees it
+  if (tail) look.add(tail.clone(true));
   look.scale.set(L / l0, 1, W / w0);
   dressLook(look, paint, paintParts, lamps);
   body.add(look);

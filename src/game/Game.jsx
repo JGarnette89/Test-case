@@ -38,6 +38,8 @@ import { OWNED_KEY, FREE_IDS, carsOf, cleanOwned, ownedFromOld, owns, buyCar } f
 import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
 import { PARTS_KEY, PARTS, PART, GRADE_NAMES, FAMILY_WORDS, emptyParts, cleanParts, upgradesOf, migrate, partsFor, ownedOf, whereIs, fittedIn, fit, takeOff, buyPart, PART_SLOTS, TIRE_SLOT } from "./parts.js";
 import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires, onTires, comparingTires } from "./tires.js";
+import { EXHAUST_KEY, hasExhaust, cleanExhausts, cleanSystem, isStockSystem, SECTIONS as PIPE_SECTIONS, PIPE } from "./exhaust.js";
+import Workbench from "./Workbench.jsx";
 import { stopDistance, T_REACT } from "./lowcam.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
 import { pointsText, multText } from "./chain.js";
@@ -621,7 +623,7 @@ const CarShape = () => (
 export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, region = null, onRegion = () => {}, owned = null, all = false, onBuyCar = null, onShop = null, open = null, lowCam = false, onLowCam = null, raster = false, onRaster = null, sixteen = false, onSixteen = null, dash = false, onDash = null, stats = false, onStats = null, truckModel = true, onTruckModel = null, carModels = true, onCarModels = null, road = null, onRoad = null, cond = LOCK0, onCond = null, condOpen = false, onCondOpen = () => {}, upgrades = {}, credits = null, thumbs = {} }) {
   const has = (id) => (isRig(id) ? (open ? open(id) : true) : owns(owned ?? FREE_IDS, id, all));
   const cardOf = (id) => {
-    const ups = upsOf(upgrades, id), tuned = !isStock(ups), c = tuned ? tunedCar(id, ups) : CARS[id], b = bests[id] ?? 0, bars = tuned ? tunedBars(c) : barsOf(c);
+    const ups = upsOf(upgrades, id), tuned = !isStock(ups) || !!ups.exhaust, c = tuned ? tunedCar(id, ups) : CARS[id], b = bests[id] ?? 0, bars = tuned ? tunedBars(c) : barsOf(c);
     if (!has(id) && !isRig(id)) {
       const can = credits != null && credits >= c.price;
       return (
@@ -742,8 +744,8 @@ function partRow(id, slot, p, parts, car, u) {
 }
 /* THE GARAGE (Jay, 22 December: "The car select screen should feel more like a garage, where the player can make adjustments and fit parts"): the car turning, its numbers as fitted, and its
    three slots, each with the part in it and the parts the player owns that fit it; parts are bought in the parts shop (PartsShop), not here. */
-export function Showcase({ id, parts = emptyParts(), credits = 0, onFit, onTakeOff, onShop = null, onDrive, onBack, gl = false, carLook = true }) {
-  const base = CARS[id], u = upsOf(upgradesOf(parts), id), car = tunedCar(id, u), st = statsOf(car);
+export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null, onExhaust = null, onFit, onTakeOff, onShop = null, onDrive, onBack, gl = false, carLook = true }) {
+  const base = CARS[id], u = { ...upsOf(upgradesOf(parts), id), ...(exhaust ? { exhaust } : {}) }, car = tunedCar(id, u), st = statsOf(car);
   const canvasRef = useRef(null), roomRef = useRef(null);
   /* the turntable: started once, given the car again whenever its parts change */
   useEffect(() => {
@@ -771,6 +773,15 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, onFit, onTakeO
         <div data-drive={base.drive} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "8px 10px", borderRadius: 8, background: "rgba(255,255,255,0.06)", textAlign: "left" }}>
           <span style={{ fontSize: 15, fontWeight: 700, color: TEXT }}>{driveLabel(base)}</span>
           <span style={{ fontSize: 12, color: DIM }}>{driveFeel(base)}</span>
+        </div>
+      )}
+      {gl && onExhaust && hasExhaust(id) && (
+        <div data-exhaust="" style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", padding: "10px", borderRadius: 10, border: `1px solid ${AMBER}` }}>
+          <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, lineHeight: 1.25 }}>
+            <span style={{ fontSize: 15, fontWeight: 700, color: TEXT }}>Exhaust</span>
+            <span style={{ fontSize: 12, color: DIM }}>{isStockSystem(exhaust) ? "Stock. Put the car up and change it yourself." : PIPE_SECTIONS.map((k) => PIPE[cleanSystem(exhaust)[k]].name).join(", ")}</span>
+          </span>
+          <button style={{ ...S.btn, minHeight: 44, padding: "0 12px", fontSize: 14 }} onClick={onExhaust}><Wrench size={16} /> Work on it</button>
         </div>
       )}
       {upgradable(id) && SLOTS.map((slot) => {
@@ -1021,7 +1032,12 @@ export default function Game() {
   /* THE PARTS AND THE CREDITS (parts.js, upgrades.js), through src/storage.js. Both are read again from storage before each change is written, so a read that failed on mount never
      costs the player what they had: the stored value is the one the change is made to. A device with no parts yet but old bought levels (UPGRADES_KEY) has them turned into parts once. */
   const [parts, setParts] = useState(emptyParts);
+  /* THE EXHAUSTS fitted by hand (exhaust.js), a store of their own: read once, written whole. */
+  const [exhausts, setExhausts] = useState({});
+  useEffect(() => { let off = false; readJSON(EXHAUST_KEY, null).then((v) => { if (!off) setExhausts(cleanExhausts(v)); }).catch(() => {}); return () => { off = true; }; }, []);
+  const keepExhaust = (id, system) => readJSON(EXHAUST_KEY, null).then((v) => { const n = cleanExhausts({ ...cleanExhausts(v), [id]: system }); setExhausts(n); return writeJSON(EXHAUST_KEY, n); }).catch(() => {});
   const upgrades = upgradesOf(parts);
+  for (const [id, x] of Object.entries(exhausts)) upgrades[id] = { ...upsOf(upgrades, id), exhaust: x };
   const [credits, setCredits] = useState(0);
   const readParts = () => readJSON(PARTS_KEY, null).then((v) => (v != null ? cleanParts(v) : readJSON(UPGRADES_KEY, null).then((old) => migrate(old))));
   useEffect(() => {
@@ -1241,7 +1257,8 @@ export default function Game() {
         </div>
       )}
 
-      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} onBack={() => { setRegion(CARS[car]?.region ?? null); setPhase("carchoice"); }} gl={glOk === true} carLook={carModels} />}
+      {phase === "exhaust" && CARS[car] && <Workbench key={car} id={car} ups={upsOf(upgrades, car)} onSave={(s) => keepExhaust(car, s)} onDrive={(s) => keepExhaust(car, s).then(() => playEndless(car))} onBack={() => setPhase("showcase")} />}
+      {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} exhaust={exhausts[car] ?? null} onExhaust={carModels ? () => setPhase("exhaust") : null} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} onBack={() => { setRegion(CARS[car]?.region ?? null); setPhase("carchoice"); }} gl={glOk === true} carLook={carModels} />}
       {phase === "shop" && <PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} onBuy={buyOn} onBack={() => setPhase(shopBack)} />}
 
       {phase === "carchoice" && <CarChoice bests={bests} open={openFn} region={region} onRegion={setRegion} owned={owned} all={unlocks.all} onBuyCar={buyCarOn} onShop={() => { setShopBack("carchoice"); setPhase("shop"); }} last={car} onPick={showcase} onBack={() => setPhase("title")} lowCam={lowCam} onLowCam={glOk === true ? pickLowCam : null} raster={raster} onRaster={glOk === true ? pickRaster : null} sixteen={sixteen} onSixteen={glOk === true ? pickSixteen : null} dash={dash} onDash={glOk === true ? pickDash : null} stats={stats} onStats={glOk === true ? pickStats : null} truckModel={truckModel} onTruckModel={glOk === true ? pickTruckModel : null} carModels={carModels} onCarModels={glOk === true ? pickCarModels : null} road={road} onRoad={setRoad} cond={condLock} onCond={pickCond} condOpen={condOpen} onCondOpen={setCondOpen} upgrades={upgrades} credits={credits} thumbs={carModels ? thumbs : {}} />}

@@ -77,7 +77,7 @@ function pour(parts) {
     for (let i = 0; i < n; i++) {
       P.fromBufferAttribute(A.position, i).applyMatrix4(p.matrix).toArray(pos, (v + i) * 3);
       P.fromBufferAttribute(A.normal, i).applyMatrix3(N3).normalize().toArray(nor, (v + i) * 3);
-      col.set(p.col, (v + i) * 3); emi.set(p.emi, (v + i) * 3); kind[(v + i) * 3] = p.rough; kind[(v + i) * 3 + 1] = p.metal; kind[(v + i) * 3 + 2] = p.slot;
+      if (p.points) { col[(v + i) * 3] = p.col[0] * A.color.getX(i); col[(v + i) * 3 + 1] = p.col[1] * A.color.getY(i); col[(v + i) * 3 + 2] = p.col[2] * A.color.getZ(i); } else col.set(p.col, (v + i) * 3); emi.set(p.emi, (v + i) * 3); kind[(v + i) * 3] = p.rough; kind[(v + i) * 3 + 1] = p.metal; kind[(v + i) * 3 + 2] = p.slot;
     }
     const m = p.geo.index ? p.geo.index.count : n, at = (i) => v + (p.geo.index ? p.geo.index.getX(i) : i);
     for (let i = 0; i < m; i += 3) { idx[k++] = at(i); idx[k++] = at(flip ? i + 2 : i + 1); idx[k++] = at(flip ? i + 1 : i + 2); }   // a mirrored part's triangles turned back, as three turns the winding for a mirrored mesh
@@ -169,9 +169,9 @@ export function newFleet(parent, use) {
   /* A mesh as a part, or null where the fused material cannot carry it. */
   const partOf = (o, matrix, paint) => {
     const m = o.material;
-    if (Array.isArray(m) || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.map || m.emissiveMap || m.normalMap || m.vertexColors || m.flatShading || !o.geometry.attributes.normal) return null;
+    if (Array.isArray(m) || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.map || m.emissiveMap || m.normalMap || (m.vertexColors && !o.geometry.attributes.color) || m.flatShading || !o.geometry.attributes.normal) return null;
     const slot = use.tail.includes(m) ? TAIL : use.blink.includes(m) ? (o.userData.side > 0 ? RIGHT : LEFT) : paint.has(o) ? PAINT : FIXED, e = lit(m);
-    return { geo: o.geometry, matrix, col: [m.color.r, m.color.g, m.color.b], emi: [e.r, e.g, e.b], rough: m.roughness, metal: m.metalness, slot, side: m.side };
+    return { geo: o.geometry, matrix, col: [m.color.r, m.color.g, m.color.b], emi: [e.r, e.g, e.b], rough: m.roughness, metal: m.metalness, slot, side: m.side, points: !!m.vertexColors };
   };
   const gather = (node, paint, skip = null) => {
     const parts = []; let ok = true;
@@ -210,7 +210,7 @@ export function newFleet(parent, use) {
     group, kinds,
     /* The vehicle `a`, from its kind's fused parts: built by `build` (actors.js buildVehicle) the first time a kind is seen, and never again. Its own `build` where it cannot be fused. */
     vehicle(a, tpl, build) {
-      const u = a.ups, key = `${a.kind ?? "car"}|${idOf(tpl)}|${a.length}|${a.width}|${a.height}|${a.shape}|${u ? `${u.engine}.${u.brakes}.${u.handling}` : ""}|${a.kind === "bus" && a.crashed ? a.colour : ""}|${a.stripe ?? ""}`;
+      const u = a.ups, key = `${a.kind ?? "car"}|${idOf(tpl)}|${a.length}|${a.width}|${a.height}|${a.shape}|${u ? `${u.engine}.${u.brakes}.${u.handling}` : ""}|${a.kind === "bus" && a.crashed ? a.colour : ""}|${a.stripe ?? ""}|${a.exhaust?.muffler ?? ""}`;
       let k = kinds.get(key);
       if (!k) { const e = build(a), f = fuse(e); kinds.set(key, k = f ? { fused: track(f), L: e.L, W: e.W, H: e.H } : { fused: null }); if (!f) return e; else k.proto = { L: e.L, W: e.W, H: e.H, kind: e.kind, model: e.model, tpl: e.tpl }; }
       if (!k.fused) return build(a);

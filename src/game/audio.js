@@ -42,7 +42,7 @@ function noise(c) {
 }
 const cycles = new Map();   // a voice's cycle, drawn once a sample rate
 function cycleBuffer(c, voice) {
-  const key = `${voice.region} ${voice.engine}@${c.sampleRate}`;   // one loop per engine: a make has several (sound.js ENGINE_LADDER)
+  const key = `${voice.region} ${voice.engine}@${c.sampleRate}${voice.pipe ?? ""}`;   // one loop per engine: a make has several (sound.js ENGINE_LADDER)
   if (!cycles.has(key)) { const d = engineCycle(voice, c.sampleRate), b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d); cycles.set(key, b); }
   return cycles.get(key);
 }
@@ -66,8 +66,8 @@ export function playHorn(c, dest, horn, at = c.currentTime) {
 }
 
 /* A run's sound for `car` (cars.js). `frame(state)` once a drawn frame: { v (m/s), throttle (0 to 1), honkAt (the player's last honk, sim time, or null), paused, ended, dt (s, the frame's), inside (0 to 1, a tunnel) }. */
-export function carSound(car) {
-  const voice = voiceOf(car);
+export function carSound(car, { neutral = false } = {}) {   // `neutral`: one gear, for the garage's revving (benchsound.js)
+  const own = voiceOf(car), voice = own && neutral ? { ...own, gears: 1 } : own;
   const speeds = voice ? gearSpeeds(voice, car.top) : null;
   let eng = newEngine(), g = null, lastHonk, lastBump, dead = false, gone = false, pausedNow = false;
   /* INSIDE A TUNNEL (game/places.js tunnelsFor; `inside` 0 to 1 in frame's state): the car's sound comes back off the walls, by two short echoes fed round and dulled, and a low boom under it [invented, for Jay]. Built the first time
@@ -139,6 +139,7 @@ export function carSound(car) {
         if (e.kind === "pop") pop(c, e.size);
         else if (e.kind === "hiss") hiss(c, e.size, e.flutter);
       }
+      return st.events.reduce((n, e) => (e.kind === "pop" ? Math.max(n, e.size) : n), 0);   // the loudest pop of the frame, for the garage's flame
     },
     dispose() {
       if (gone) return;
@@ -187,7 +188,9 @@ export function carSound(car) {
     shaper.curve = clipCurve(1.2); shaper.oversample = "2x";
     lp.type = "lowpass"; lp.Q.value = 0.7; lp.frequency.value = voice.lp[0];
     pre.gain.value = voice.drive[0]; engine.gain.value = 0;
-    src.connect(pre); pre.connect(shaper); shaper.connect(lp); lp.connect(engine); engine.connect(master);
+    const can = voice.boom ? c.createBiquadFilter() : null;   // a big can's own low note (exhaust.js)
+    if (can) { can.type = "peaking"; can.frequency.value = voice.boom.hz; can.Q.value = 0.9; can.gain.value = voice.boom.db; lp.connect(can); can.connect(engine); } else lp.connect(engine);
+    src.connect(pre); pre.connect(shaper); shaper.connect(lp); engine.connect(master);
     Object.assign(g, { src, pre, lp, engine });
     g.loops.push(src);
     if (voice.roar || voice.scream) {   // the make's signature band, on the clipped engine
