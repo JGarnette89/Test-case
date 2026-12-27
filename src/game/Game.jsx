@@ -763,15 +763,16 @@ function partRow(id, slot, p, parts, car, u) {
 export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null, onExhaust = null, onFit, onTakeOff, onShop = null, onDrive, onBack, backTo = "Cars", mine: cars = null, onEquip = null, onCars = null, thumbs = {}, settings = null, gl = false, carLook = true }) {
   const base = CARS[id], u = { ...upsOf(upgradesOf(parts), id), ...(exhaust ? { exhaust } : {}) }, car = tunedCar(id, u), st = statsOf(car);
   const canvasRef = useRef(null), roomRef = useRef(null);
-  /* the turntable: started once, given the car again whenever its parts change */
+  const showRef = useRef(null); showRef.current = () => roomRef.current?.show(id, u, base.colour);   // the car as it is now, for a picture that comes up late
+  /* the garage's picture: started once, given the car again whenever it or its parts change */
   useEffect(() => {
     if (!gl || !canvasRef.current) return undefined;
     let off = false;
-    import("./three/showroom.js").then((m) => { if (off || !canvasRef.current) return; roomRef.current = m.newShowroom(canvasRef.current, carLook); roomRef.current?.show(id, u, base.colour); }).catch(() => {});
+    import("./three/showroom.js").then((m) => { if (off || !canvasRef.current) return; roomRef.current = m.newShowroom(canvasRef.current, carLook); showRef.current(); }).catch(() => {});
     return () => { off = true; roomRef.current?.stop(); roomRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gl, carLook, id]);
-  const key = `${u.engine}${u.brakes}${u.handling}${exhaust?.muffler ?? ""}`, [setOpen, setSetOpen] = useState(false);
+  }, [gl, carLook]);   // one picture for every car put in here: a second renderer on the same canvas would take over a used context
+  const key = `${id}${u.engine}${u.brakes}${u.handling}${exhaust?.muffler ?? ""}`, [setOpen, setSetOpen] = useState(false);
   useEffect(() => { roomRef.current?.show(id, u, base.colour); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key]);
   return (
     <div style={{ ...S.card, maxWidth: 460, gap: 10 }}>
@@ -782,8 +783,8 @@ export function Showcase({ id, parts = emptyParts(), credits = 0, exhaust = null
       {cars && (
         <div data-cars="" style={{ display: "flex", flexDirection: "column", gap: 6, textAlign: "left" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}><span style={{ fontSize: 12, fontWeight: 700, color: DIM, letterSpacing: 0.5 }}>YOUR CARS</span>{onCars && <button style={{ ...S.btnGhost, minHeight: 44, padding: "0 12px", fontSize: 13 }} onClick={onCars}>Buy a car · {credits.toLocaleString("en-US")} credits</button>}</div>
-          <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4, touchAction: "pan-x pan-y" }}>
-            {cars.map((c) => (
+          <div key={id} style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4, touchAction: "pan-x pan-y" }}>
+            {[id, ...cars.filter((c) => c !== id)].map((c) => (
               <button key={c} data-equip={c} aria-pressed={c === id} onClick={() => { if (c !== id) onEquip?.(c); }} style={{ ...S.btnGhost, flex: "none", width: 104, minHeight: 78, padding: "4px 6px", flexDirection: "column", gap: 2, fontSize: 12, borderColor: c === id ? AMBER : "rgba(255,255,255,0.2)", color: c === id ? AMBER : TEXT }}>
                 {thumbs[c] ? <img src={thumbs[c]} alt="" style={{ width: "100%", aspectRatio: "240 / 132", objectFit: "contain" }} /> : <span style={{ width: 24, height: 12, borderRadius: 3, background: CARS[c].colour }} />}
                 <span style={{ fontWeight: 700, lineHeight: 1.1 }}>{CARS[c].name}</span>
