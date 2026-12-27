@@ -78,7 +78,7 @@ function drive() {
   const draw = (ctx, f) => {
     hear();
     const key = `${f.size.w}x${f.size.h}|${f.watching}|${f.paused}|${link.solid}`;
-    if (key !== shownFor) { shownFor = key; setAt(flash, flashRect(f.size)); setAt(solid, solidRect(f.size)); solid.textContent = link.solid ? "CARS: SOLID" : "CARS: GHOSTS"; flash.style.display = f.watching || f.paused ? "none" : ""; solid.style.display = f.paused ? "none" : ""; }
+    if (key !== shownFor) { shownFor = key; setAt(flash, flashRect(f.size)); setAt(solid, solidRect(f.size)); solid.textContent = link.solid ? "CARS: SOLID" : "CARS: GHOST"; flash.style.display = f.watching || f.paused ? "none" : ""; solid.style.display = f.paused ? "none" : ""; }
     drawTogether(ctx, link, { ...f, t: serverNow(link, clock()) ?? f.t, project: project(f.size) });
   };
   keepAwake(true).catch(() => {});

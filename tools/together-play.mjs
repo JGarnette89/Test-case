@@ -59,7 +59,7 @@ try {
   await driving(B); await B.page.getByRole("button", { name: "Flash your headlights" }).tap(); await B.page.keyboard.press("h"); await game(0.25); await A.shot("4-flashed"); await game(0.12); await A.shot("5-flashed");
   await driving(A); await A.page.getByRole("button", { name: "Flash your headlights" }).tap(); await game(0.2); await B.shot("4-flashed");
   await B.page.getByRole("button", { name: /CARS: SOLID/ }).tap();
-  await A.page.getByRole("button", { name: /CARS: GHOSTS/ }).waitFor(); check((await drawn(A)).solid === false, "one phone turns solid cars off and the other follows"); await A.shot("6-ghosts");
+  await A.page.getByRole("button", { name: /CARS: GHOST/ }).waitFor(); check((await drawn(A)).solid === false, "one phone turns solid cars off and the other follows"); await A.shot("6-ghosts");
   /* Alex crashes: off flat out until something is in the way */
   if (!(await drawn(B)).end) { await B.page.keyboard.down("ArrowUp"); for (let i = 0; i < 40 && !(await drawn(B)).end; i++) await game(1); await B.page.keyboard.up("ArrowUp"); }
   const crash = (await drawn(B)).end; console.log("the second phone's drive ended:", crash);

@@ -16,9 +16,11 @@ Open `http://<this computer>:8787/` on two phones on the same wifi. `--late 60 -
 ## On Cloudflare, from a phone
 
 1. Open a free account at dash.cloudflare.com.
-2. Workers & Pages, Create, import a Git repository, and pick this one.
-3. Name it `shared-highway` and choose the branch `two-phones` as the production branch.
-4. Build command `npm run build`, deploy command `npx wrangler deploy`.
-5. Deploy. The address it gives is the one to open on both phones.
+2. Workers & Pages, Create application, GitHub, and pick this repository (only this one, when GitHub asks which).
+3. Name it exactly `shared-highway`: it has to match `wrangler.jsonc`.
+4. Build command `npm run build`, deploy command `npx wrangler deploy`, Git branch `two-phones`.
+5. Save and Deploy. The address ending in workers.dev is the one to open on both phones.
+
+If the form shows no branch to pick, it builds `main`, which has no settings for Cloudflare, so Cloudflare opens a pull request that adds some. Close it, don't merge it. Then Settings, Build, Branch control: pick `two-phones`, and the next push to the branch puts the proof up. [D: Cloudflare's own pages on builds, branches and automatic pull requests, read Dec 27; not tried on a real account]
 
 The free plan covers the proof: about 13 hours a day of two people driving, by its limit of 100,000 requests (20 messages to a phone's second, 20 of them to a request) [D]. Nothing is stored: no names, no scores.
