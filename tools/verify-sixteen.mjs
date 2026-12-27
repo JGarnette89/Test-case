@@ -25,7 +25,7 @@ import { coloursOf } from "../src/game/sixteen/palette.js";
 import { SHEETS, lookup, paintSheet, risen, standing } from "../src/game/sixteen/layers.js";
 import { TREE_KINDS, paintSign, paintTree, treeSize } from "../src/game/sixteen/art.js";
 import { redness } from "../src/game/sixteen/photo.js";
-import { stepOf } from "../src/game/sixteen/sprites.js";
+import { POSE, poseOf, stepOf } from "../src/game/sixteen/sprites.js";
 import { GLYPHS } from "../src/game/nightraster/pixelfont.js";
 import { DASHBOARDS, sixteenSkin } from "../src/game/sixteen/skin.js";
 import { NIGHT_SKIN } from "../src/game/nightraster/hud.js";
@@ -187,6 +187,12 @@ console.log("8. the sprites, the colours and the backdrop");
   check(JSON.stringify([...paintSign({ lines: ["DOWNTOWN   3.5 km"] }, 0).px]) === JSON.stringify([...paintSign({ lines: ["DOWNTOWN   3.5 KM"] }, 0).px]), "a distance keeps its unit: small letters are drawn as capitals");
   check(contrast("#ffffff", "#0b7a44") >= 4.5 && contrast("#ffd23c", "#0b7a44") >= 3.5, "white and amber stand out from the green");
   { let bad = 0, back = 0; for (let w = 2; w < 200; w += 0.25) { if (Math.abs(stepOf(w) - w) > Math.min(1.5, Math.max(0.5, w * 0.08)) + 1e-9) bad++; if (stepOf(w + 0.25) < stepOf(w)) back++; } check(bad === 0 && back === 0, `a vehicle is drawn within a pixel and a half of its width (${bad} not), never smaller as it comes nearer (${back})`); }
+  { /* THE CAR ANSWERS THE THUMB (Jay, 27 December: "There's a dead zone"): `turns`, how far the car had really turned 0.3 s into a drag of so many px of the 110, at 130 km/h [M, the picture rig] */
+    const turns = [[10, 0.11], [15, 0.17], [30, 0.69], [50, 2.18], [80, 4.65], [110, 7.59]], drawn = turns.map(([px, dev]) => poseOf(dev, px / 110)), steps = drawn.map((d) => Math.min(POSE.most, Math.round(d / POSE.az)));
+    check(steps[0] >= 1 && steps.every((s, i) => i < 2 || s > steps[i - 1]), `a drag of 10 px shows, and every longer one shows more (steps ${steps})`);
+    check(poseOf(0, 10 / 110) > 0.3 * POSE.az && poseOf(0, 0) === 0, "the wheel shows ahead of the turn, and a car that goes straight is drawn straight"); check([0.3, 1, 3, 8].every((d) => poseOf(-d, -0.4) === -poseOf(d, 0.4)), "left as right");
+    check(turns.every(([, dev], i) => drawn[i] - dev < 13) && POSE.az * POSE.most <= 25, `and it is never drawn so far round that it looks wider than its gap (${(drawn.at(-1) - 7.59).toFixed(1)} degrees over at full lock)`);
+    check(/steer: Math\.max\(-1, Math\.min\(1, ctl\.state\.steer/.test(src("../src/game/HighwayRun.js")) && /steer: low\.steer \?\? 0/.test(src("../src/game/three/stage.js")) && /poseOf\(dev, -steer\)/.test(src("../src/game/sixteen/sprites.js")), "the wheel reaches the picture"); }
   { const c = (h) => redness(new THREE.Color(h)), reds = ["#e01f1f", "#c8322b", "#ff2020"].map(c), rest = ["#ff8010", "#ffffff", "#7a30e0", "#ff8080", "#2060d0", "#78d89c", "#202020"].map(c); check(reds.every((v) => v === 1) && rest.every((v) => v === 0) && /D\.red\.value = redness\(paint\)/.test(src("../src/game/sixteen/photo.js")), `the tail lamps of a red car are drawn darker than its paint (${reds}), no other's are (${rest})`); }
   const stage = src("../src/game/three/stage.js"), sprites = src("../src/game/sixteen/sprites.js"), photo = src("../src/game/sixteen/photo.js"), pass = src("../src/game/sixteen/pass.js");
   check(/const flat = !!sprites && six && raster\.ok/.test(stage) && /const back = flat \? layFlat\(/.test(stage) && /back\?\.\(\);/.test(stage), "the 3D cars, trees and signs step aside for the main picture and come back for the mirror");

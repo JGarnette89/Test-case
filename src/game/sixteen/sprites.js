@@ -3,7 +3,9 @@
    pictures are made in code: the vehicles' from their own 3D models (photo.js), the trees' and the signs' painted (art.js). Three draws in all.
 
    A VEHICLE turns in steps, comes nearer in steps of a pixel or a few, and tips over a hill in steps, as such games' did. Where it stands, how wide it is and what its lamps say are the sim's own, to the pixel: nothing a player judges
-   a gap by is different. THE PLAYER'S OWN CAR turns by about a degree in a change of lane [M: a 30 s drive, 26 December], which no set of steps shows, so it is posed by the turn, POSE.gain times over.
+   a gap by is different. THE PLAYER'S OWN CAR answers the thumb (Jay, 27 December: "I feel out of control. There's a dead zone that just doesn't work with trying to steer"):
+   it had five poses, the same one for any drag under about 15 px and the last for any over about 30 of the 110 [M]. Now it is drawn in fine steps all the way to full lock: turned by more than it has really turned, most where that is
+   least (`poseOf`), a little ahead of the turn by the wheel itself, so the first movement of a thumb is seen in the same frame, and leaning out of the bend.
    A PICTURE NOT YET TAKEN waits its turn (BUDGET a frame) and the vehicle's last one stands in for it, sized to fit, so a crowd coming into view costs no long frame.
    THE TREES are chosen and sized by the GPU: the list of those in view is made again only as the camera moves.
    The mirror keeps the 3D models: these are the main picture's alone. Drawing only; nothing here is read by the sim. Every number [invented, for Jay] unless it says otherwise.
@@ -16,8 +18,10 @@ import { TREE, TREE_KINDS, treeKind, treeSize, paintTree, paintSign, SIGN_SIZES 
 import { some } from "./layers.js";
 import { newPhotos, PHOTO } from "./photo.js";
 
-export const POSE = Object.freeze({ az: 5, gain: 11, most: 2, el: 2 });                  // the player's car: degrees to a step, times the real turn, steps to a side, degrees of height to a step
-export const TURN = Object.freeze({ az: 15, near: 7.5, el: 3, hold: 0.62 });              // the others': degrees to a step, and once they are NEAR px a metre big; a step is left once it is this far wrong (0.5 would flicker between two)
+export const POSE = Object.freeze({ az: 2, show: 7, soft: 1.2, lead: 5, most: 12, lean: 0.14, el: 2 });   // the player's car: degrees to a step; degrees added to a real turn, and over how many of those; degrees at full lock from the wheel alone; steps to a side; degrees of lean to one of turn; degrees of height to a step. No more than this: turned further it looked wider than the gap it fits
+/* degrees the player's car is drawn turned by, for `dev` degrees that it is and `steer`, -1 to 1, that the wheel is, both the same way round */
+export const poseOf = (dev, steer) => dev + Math.sign(dev) * POSE.show * (1 - Math.exp(-Math.abs(dev) / POSE.soft)) + Math.sign(steer) * POSE.lead * Math.abs(steer) ** 0.8;
+export const TURN = Object.freeze({ az: 15, near: 5, el: 3, hold: 0.62 });              // the others': degrees to a step, and once they are NEAR px a metre big; a step is left once it is this far wrong (0.5 would flicker between two)
 export const BUDGET = 3, NEAR = 13;                                                      // pictures taken a frame at most, but for a vehicle that has none yet; px a metre
 const SIGN = Object.freeze({ at: [78, 135, 230, 420] }), TREES_TO = 2300, MOST = 5200, STEP = 18, SWING = 0.1;   // m out to which a sign is drawn at each of its sizes; m out to which trees stand; the most of them; m and radians moved before the list is made again
 
@@ -62,21 +66,22 @@ export function newSprites(renderer, scene) {
   const cars = pile(420, photos.texture, true), boards = pile(64, null, false);
 
   /* ---- the vehicles ---- */
-  const Ri = new THREE.Matrix4(), C = new THREE.Vector3(), Q = new THREE.Vector3(), I = new THREE.Matrix4(), partsOf = new WeakMap(), kept = new WeakMap(), M = new THREE.Matrix4(), tint = new THREE.Color();
+  const Ri = new THREE.Matrix4(), C = new THREE.Vector3(), Q = new THREE.Vector3(), I = new THREE.Matrix4(), I2 = new THREE.Matrix4(), I3 = new THREE.Matrix4(), leant = new THREE.Matrix4(), partsOf = new WeakMap(), kept = new WeakMap(), M = new THREE.Matrix4(), tint = new THREE.Color();
   let taken = 0, missing = 0, camera = null, focal = 1, far = 1e9, close = 1e9;
   /* a fused kind's shapes in the vehicle's own frame, at rest: its wheels as they are, its body where it sits on them, whatever way it leans now */
   const shapesOf = (f, B, R) => { let p = partsOf.get(f); if (!p) { const m = Ri.copy(R).invert().multiply(B).elements; p = [{ geo: f.body.geo, matrix: new THREE.Matrix4().makeTranslation(m[12], m[13], m[14]) }, ...(f.base ? [{ geo: f.base.geo, matrix: I }] : [])]; partsOf.set(f, p); } return p; };
   const albumOf = (f, hex) => { let a = kept.get(f); if (!a) kept.set(f, a = new Map()); let b = a.get(hex); if (!b) a.set(hex, b = new Map()); return b; };
   /* one vehicle: `R` its root's matrix; `was` what it was drawn as last, kept by the caller */
-  const vehicle = (R, f, parts, paint, tail, blink, L, W, H, was, mine) => {
+  const vehicle = (R, f, parts, paint, tail, blink, L, W, H, was, mine, steer = 0) => {
     const e = R.elements; C.copy(camera.position).applyMatrix4(Ri.copy(R).invert()); const flat = Math.hypot(C.x, C.z) || 1, d = -Q.set(e[12], e[13], e[14]).applyMatrix4(camera.matrixWorldInverse).z;
     if (d < -L || d > far) return false; const cx = C.x / flat, cz = C.z / flat, off = Math.min(0.34 * (Math.abs(cx) * L + Math.abs(cz) * W), flat * 0.4);
     Q.set(cx * off, 0, cz * off).applyMatrix4(R); const fx = Q.x, fy = Q.y, fz = Q.z, depth = -Q.applyMatrix4(camera.matrixWorldInverse).z; if (depth < 1.5) return false;
     if (Math.abs(Q.x) > depth * camera.userData.wide + L) return false;   // out of the picture, to a side
     const real = (focal / depth) * (close < far ? 0.3 + 0.7 * carShown(depth, close, far) : 1), raw = (Math.atan2(C.z, C.x) * 180) / Math.PI, up = (Math.atan2(C.y - 0.5, flat) * 180) / Math.PI; let az, el, s;
-    if (mine) { const dev = (((raw % 360) + 360) % 360) - 180, k = Math.abs(dev) > 25 ? null : Math.max(-POSE.most, Math.min(POSE.most, held((dev * POSE.gain) / POSE.az, 1, was.pose))); was.pose = k; az = k == null ? Math.round(raw / TURN.near) * TURN.near : 180 + k * POSE.az; was.el = held(up / POSE.el, 1, was.el); el = was.el * POSE.el; s = Math.max(1, Math.round(real * W)) / W; }
+    if (mine) { const dev = (((raw % 360) + 360) % 360) - 180, k = Math.abs(dev) > POSE.az * POSE.most ? null : Math.max(-POSE.most, Math.min(POSE.most, held(poseOf(dev, -steer) / POSE.az, 1, was.pose))); was.pose = k; az = k == null ? Math.round(raw / TURN.near) * TURN.near : 180 + k * POSE.az; was.el = held(up / POSE.el, 1, was.el); el = was.el * POSE.el; s = Math.max(1, Math.round(real * W)) / W; }
     else { const step = real > NEAR ? TURN.near : TURN.az; if (was.step !== step) { was.step = step; was.az = null; } was.az = held(raw / step, 1, was.az != null && Math.abs(raw / step - was.az) > 180 / step ? null : was.az); az = was.az * step; was.el = held(up / TURN.el, 1, was.el); el = was.el * TURN.el; s = stepOf(real * W) / W; }
     az = ((az % 360) + 360) % 360; el = Math.max(1, Math.min(60, el));
+    if (mine && Math.abs(az - 180) <= POSE.az * POSE.most) { const r = ((az - 180) * POSE.lean * Math.PI) / 180; leant.makeTranslation(0, 0.3, 0).multiply(I2.makeRotationX(r)).multiply(I3.makeTranslation(0, -0.3, 0)).multiply(parts[0].matrix); parts = [{ geo: parts[0].geo, matrix: leant }, ...parts.slice(1)]; }   // it leans out of the bend; a part of `az`, so of the picture's key
     const most = (PHOTO.most - 8) / ((Math.abs(cz) * L + Math.abs(cx) * W) * 1.25 + H * 0.5); let scale = 1; if (s > most) { scale = s / most; s = most; }   // too big for a square: blown up from the biggest that fits
     const album = albumOf(f, paint.getHex()), k = ((Math.round(az * 2) * 64 + Math.round(el)) * 4096 + Math.round(s * 24)) * 9 + tail * 3 + blink + 1; let q = photos.get(album, k);
     if (!q) {
@@ -138,12 +143,12 @@ void main() {   // aAt: where it stands and how tall, m; aAs: which kind, and wh
       const q = some(job.work, tMap.value ? PICTURE.paintMs : 1e9); if (!q.done) return; artKey = key; job = null; const { p, t } = q.value; tMap.value?.dispose(); tTab.value?.dispose(); tMap.value = p.tex; tTab.value = t;
     },
     /* One frame: through `cam` onto a picture nw by nh px; `actors` = [{ id, player }] and their built entries `byId` (three/actors.js), the other carriageway's `oncoming` meshes, `all` the trees of the lap, `air` m to where the haze hides
-       the land, `carFar` m to where it hides a vehicle (from `carNear` on; as it comes out of it, it grows to its size, as nightraster/far.js has it), `dim` what a tunnel makes of a vehicle's colours. */
-    update({ cam, nw, nh, world, key, actors, byId, oncoming, all, air, carNear = 1e6, carFar, dim = 1 }) {
+       the land, `carFar` m to where it hides a vehicle (from `carNear` on; as it comes out of it, it grows to its size, as nightraster/far.js has it), `dim` what a tunnel makes of a vehicle's colours, `steer` the player's wheel, -1 to 1. */
+    update({ cam, nw, nh, world, key, actors, byId, oncoming, all, air, carNear = 1e6, carFar, dim = 1, steer = 0 }) {
       camera = cam; focal = (cam.projectionMatrix.elements[5] * nh) / 2; cam.userData.wide = 1.15 / cam.projectionMatrix.elements[0]; far = carFar; close = carNear; res.value.set(nw, nh); by.value.setScalar(dim); taken = missing = 0;
       if (world !== world0) { world0 = world; readSigns(world); }
       api.dress(key); cars.clear();
-      for (const a of actors) { const e = byId.get(a.id); if (e?.fleet && e.show) vehicle(e.root.matrixWorld, e.fleet, shapesOf(e.fleet, e.body.matrixWorld, e.root.matrixWorld), e.show.colour, e.show.tail, e.show.blink, e.L ?? 4.5, e.W ?? 1.85, e.H ?? 1.4, e.six ??= {}, !!a.player); }
+      for (const a of actors) { const e = byId.get(a.id); if (e?.fleet && e.show) vehicle(e.root.matrixWorld, e.fleet, shapesOf(e.fleet, e.body.matrixWorld, e.root.matrixWorld), e.show.colour, e.show.tail, e.show.blink, e.L ?? 4.5, e.W ?? 1.85, e.H ?? 1.4, e.six ??= {}, !!a.player, a.wrecked ? 0 : steer); }
       for (const o of oncoming) { const p = asParts(o.geometry), b = o.geometry.boundingBox; let mine = passing.get(o); if (!mine) passing.set(o, mine = []); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); o.getColorAt(i, tint); vehicle(M, o.geometry, p, tint, 0, 0, b.max.x - b.min.x, b.max.z - b.min.z, b.max.y, mine[i] ??= {}, false); } }
       api.counts.cars = cars.done(); api.counts.taken = taken; api.counts.missing = missing;
       /* the trees in view, made again as the camera moves */
