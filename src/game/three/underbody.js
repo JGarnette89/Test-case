@@ -6,10 +6,10 @@
 import * as THREE from "three";
 import { Forge, bend, v3, rgb, mix, smooth, fbm, noise, facing } from "./forge.js";
 
-const SEAL = rgb("#34373a"), DUST = rgb("#6b6258"), CAST = rgb("#8b8d8c"), IRON = rgb("#4a4541"), BLACK = rgb("#222427"), RUST = rgb("#6e3b20"), STEEL = rgb("#9fa3a5"), ZINC = rgb("#b9b08c"), LINE = rgb("#8d8f88"), OIL = rgb("#17130f");
+const SEAL = rgb("#3f4346"), DUST = rgb("#5a534b"), CAST = rgb("#8b8d8c"), IRON = rgb("#4a4541"), BLACK = rgb("#222427"), RUST = rgb("#5a3a28"), STEEL = rgb("#9fa3a5"), ZINC = rgb("#b9b08c"), LINE = rgb("#8d8f88"), OIL = rgb("#17130f");
 const PT = new THREE.Color();
 /* Underseal: dark, stippled, dusty where the road throws dirt. */
-const seal = (p) => { const n = fbm(p, 9), g = noise(p.x * 240, p.y * 240, p.z * 240); return mix(mix(SEAL, rgb("#24272a"), g), DUST, 0.55 * smooth(0.45, 0.85, n) + 0.12 * g); };
+const seal = (p) => { const n = fbm(p, 3.5), g = noise(p.x * 60, p.y * 60, p.z * 60); return mix(mix(SEAL, rgb("#2c2f32"), 0.35 + 0.25 * g), DUST, 0.32 * smooth(0.45, 0.8, n) + 0.05 * g); };
 const dirty = (base, k = 0.35) => (p) => { const n = fbm(p, 22); return mix(base, mix(OIL, DUST, noise(p.x * 70, p.y * 70, p.z * 70)), k * smooth(0.35, 0.8, n)); };
 const rusty = (base, k = 0.6) => (p) => mix(base, RUST, k * smooth(0.45, 0.75, fbm(p, 30)));
 const by = (f) => (s, v, p) => f(p);
@@ -27,19 +27,21 @@ function floorAt(x, z) {
   const sill = smooth(0.66, 0.7, az) * (1 - front) * smooth(-0.82, -0.78, x);
   return y + (0.165 - y) * sill;
 }
-const sideOf = (x) => (x > 0.86 ? 0.6 : x < -0.82 ? 0.61 : 0.77);
+const sideOf = (x) => (x > 0.86 ? 0.6 : x < -0.82 ? 0.61 : 0.835);
 
 export function buildUnderbody() {
   const F = new Forge(), cast = dirty(CAST, 0.6), iron = rusty(IRON, 0.5), blk = dirty(BLACK, 0.5);
   /* the pressed floor, in three sheets so its width can follow the wheels */
-  for (const [x0, x1, nx] of [[0.86, -0.82, 96], [1.98, 0.86, 10], [-0.82, -2.06, 60]]) {
-    const w = Math.min(sideOf(x0 - 0.01), sideOf(x1 + 0.01));
-    F.surface("coat", nx, 72, (u, v) => { const x = x0 + (x1 - x0) * u, z = -w + 2 * w * v; return v3(x, floorAt(x, z), z); }, (u, v, p) => (p.x > 0.95 ? mix(seal(p), OIL, 0.75) : seal(p)));
+  for (const [x0, x1, nx] of [[0.88, -0.84, 96], [1.98, 0.86, 10], [-0.815, -2.06, 60]]) {   // they overlap a little, so no light comes through where they meet
+    const w = sideOf((x0 + x1) / 2);
+    F.surface("coat", nx, 72, (u, v) => { const x = x0 + (x1 - x0) * u, z = -w + 2 * w * v; return v3(x, floorAt(x, z), z); }, (u, v, p) => (p.x > 0.95 ? mix(seal(p), OIL, 0.6) : seal(p)), true);
   }
   /* the inner fenders, down to the arches */
   for (const s of [-1, 1]) {
-    F.surface("coat", 12, 6, (u, v) => v3(1.98 - 1.12 * u, 0.33 + 0.43 * v, s * 0.6), (u, v, p) => mix(seal(p), OIL, 0.4), s < 0);
-    F.surface("coat", 14, 5, (u, v) => v3(-0.82 - 1.24 * u, 0.3 + 0.19 * v, s * 0.61), (u, v, p) => seal(p), s < 0);
+    F.surface("coat", 12, 6, (u, v) => v3(1.98 - 1.12 * u, 0.33 + 0.43 * v, s * 0.6), (u, v, p) => mix(seal(p), OIL, 0.4), s > 0);
+    F.surface("coat", 14, 5, (u, v) => v3(-0.82 - 1.24 * u, 0.3 + 0.19 * v, s * 0.61), (u, v, p) => seal(p), s > 0);
+    /* the arches' liners over the wheels */
+    for (const x of [1.22, -1.18]) F.surface("coat", 26, 4, (u, v) => { const a = -0.25 + u * (Math.PI + 0.5); return v3(x + 0.35 * Math.cos(a), 0.3 + 0.35 * Math.sin(a), s * (0.59 + 0.25 * v)); }, (u, v, p) => mix(seal(p), DUST, 0.35 * noise(p.x * 40, p.y * 40, p.z * 40)), s > 0);
     /* the closing plate under each corner behind the bumper, and the sill's jacking seam */
     F.box("coat", [0.02, 0.15, s * 0.7], [1.5, 0.03, 0.004], (p) => mix(seal(p), DUST, 0.3));
     for (const x of [0.62, -0.62]) F.box("coat", [x, 0.146, s * 0.7], [0.14, 0.022, 0.012], (p) => rusty(SEAL, 0.7)(p), null, 0.003);
@@ -49,14 +51,16 @@ export function buildUnderbody() {
     F.box("coat", [-1.4, 0.445, s * 0.47], [1.18, 0.075, 0.07], (p) => seal(p), null, 0.007);
     for (let k = 0; k < 16; k++) F.turn("coat", [[[0, 0], [0.0008, 0.005], [0, 0.0075]]], [0.8 - k * 0.1, 0.2695, s * 0.405], [0, -1, 0], rgb("#26292b"), { seg: 8 });
     /* drain plugs in the floor */
-    for (const x of [0.52, -0.36]) F.turn("rubber", [[[0, 0], [0.004, 0.018], [0.002, 0.023], [0, 0.024]]], [x, floorAt(x, s * 0.29) - 0.001, s * 0.29], [0, -1, 0], rgb("#17181a"), { seg: 16 });
+    for (const x of [0.52, -0.36]) F.turn("rubber", [[[0, 0], [0.004, 0.018], [0.002, 0.023], [0, 0.024]]], [x, 0.292, s * 0.29], [0, -1, 0], rgb("#17181a"), { seg: 16 });
   }
+  /* the corners outside the bay, and behind the rear wheels, closed over */
+  for (const s of [-1, 1]) for (const [x0, x1, y] of [[2.0, 1.54, 0.5], [-1.5, -2.05, 0.46]]) F.surface("coat", 8, 6, (u, v) => v3(x0 + (x1 - x0) * u, y - 0.12 * Math.max(0, v - 0.6), s * (0.6 + 0.235 * v)), (u, v, p) => mix(seal(p), OIL, 0.45), s > 0);
   engine(F, cast, iron); gearbox(F, cast, iron); rear(F, iron, blk); front(F, iron, blk); tank(F, blk); lines(F);
   const g = F.pour(); g.userData.triangles = F.triangles; return g;
 }
 
 function engine(F, cast, iron) {
-  const x0 = 1.545, x1 = 1.09, xm = (x0 + x1) / 2;
+  const x0 = 1.605, x1 = 1.09, xm = (x0 + x1) / 2;
   /* the block, the head and the cam covers */
   F.box("rust", [xm, 0.44, 0.0], [x0 - x1, 0.2, 0.22], (p) => iron(p), null, 0.012);
   for (let k = 0; k < 5; k++) F.box("rust", [x1 + 0.03 + k * 0.1, 0.44, 0.113], [0.014, 0.17, 0.012], (p) => iron(p));
@@ -70,7 +74,7 @@ function engine(F, cast, iron) {
   for (let k = 0; k < 8; k++) for (const s of [-1, 1]) F.hex("dull", [x1 + 0.03 + k * 0.057, 0.344, s * 0.11], [0, -1, 0], 0.005, 0.006, ZINC, { washer: false });
   F.hex("dull", [x1 + 0.06, 0.1905, 0.04], [0, -1, 0], 0.0095, 0.009, ZINC);
   /* the oil filter, hung off the left side */
-  F.turn("paint", [[[0, 0], [0, 0.03], [0.006, 0.037]], [[0.006, 0.037], [0.08, 0.037]], [[0.08, 0.037], [0.083, 0.034], [0.083, 0]]], [1.33, 0.375, -0.13], [0, -0.55, -0.83], (s) => (s > 0.02 && s < 0.062 ? rgb("#e9e4d6") : rgb("#1f4f8f")), { seg: 24 });
+  F.turn("paint", [[[0, 0], [0, 0.03], [0.006, 0.037]], [[0.006, 0.037], [0.08, 0.037]], [[0.08, 0.037], [0.083, 0.034], [0.083, 0]]], [1.4, 0.375, -0.13], [0, -0.55, -0.83], (s) => (s > 0.02 && s < 0.062 ? rgb("#e9e4d6") : rgb("#1f4f8f")), { seg: 24 });
   /* pulleys and the belt at the nose */
   F.turn("dull", [[[0, 0], [0, 0.07], [0.006, 0.074], [0.011, 0.066], [0.016, 0.074], [0.024, 0.072], [0.024, 0.03], [0.024, 0]]], [x0 + 0.002, 0.4, 0], [1, 0, 0], (s, v, p) => cast(p), { seg: 30 });
   F.turn("dull", [[[0, 0], [0, 0.05], [0.02, 0.05], [0.02, 0]]], [x0 + 0.004, 0.56, -0.13], [1, 0, 0], (s, v, p) => cast(p), { seg: 24 });
@@ -99,7 +103,6 @@ function gearbox(F, cast, iron) {
   /* the driveshaft, its joints and a balance weight */
   F.turn("rust", [[[0, 0.024], [0.07, 0.024], [0.072, 0.034], [0.09, 0.034]], [[0.09, 0.034], [0.098, 0.031], [1.18, 0.031], [1.19, 0.034]], [[1.19, 0.034], [1.21, 0.034], [1.215, 0.024], [1.24, 0.024]]], [0.275, y - 0.004, 0], v3(-1.02, -0.315 + 0.24, 0), by(iron), { seg: 24 });
   for (const [x, yy] of [[0.225, 0.4], [-0.925, 0.32]]) { F.turn("dull", [[[-0.042, 0], [-0.042, 0.013], [0.042, 0.013], [0.042, 0]]], [x, yy, 0], [0, 0, 1], STEEL, { seg: 14 }); F.turn("dull", [[[-0.042, 0], [-0.042, 0.013], [0.042, 0.013], [0.042, 0]]], [x, yy, 0], [0, 1, 0], STEEL, { seg: 14 }); }
-  F.box("dull", [-0.1, 0.345, 0.0], [0.03, 0.004, 0.02], STEEL);
 }
 function rear(F, iron, blk) {
   const X = -1.18, Y = 0.3;
@@ -132,14 +135,14 @@ function rear(F, iron, blk) {
 function front(F, iron, blk) {
   const X = 1.22;
   /* the crossmember under the engine, the steering rack ahead of it */
-  F.box("coat", [X - 0.03, 0.245, 0], [0.12, 0.06, 0.62], (p) => dirty(BLACK, 0.45)(p), null, 0.014);
-  F.box("coat", [X - 0.03, 0.272, 0], [0.16, 0.012, 0.7], (p) => dirty(BLACK, 0.45)(p), null, 0.003);
-  F.turn("dull", [[[-0.3, 0.019], [0.3, 0.019]]], [X + 0.13, 0.275, 0], [0, 0, 1], by(dirty(CAST, 0.5)), { seg: 18 });
-  F.turn("dull", [[[0, 0.03], [0.09, 0.03], [0.095, 0.02], [0.13, 0.012]]], [X + 0.13, 0.27, -0.2], [-0.4, 0.85, 0], by(dirty(CAST, 0.5)), { seg: 18 });
+  F.box("coat", [X - 0.085, 0.245, 0], [0.105, 0.06, 0.62], (p) => dirty(BLACK, 0.45)(p), null, 0.014);
+  F.box("coat", [X - 0.085, 0.272, 0], [0.13, 0.012, 0.7], (p) => dirty(BLACK, 0.45)(p), null, 0.003);
+  F.turn("dull", [[[-0.3, 0.019], [0.3, 0.019]]], [X - 0.175, 0.275, 0], [0, 0, 1], by(dirty(CAST, 0.5)), { seg: 18 });
+  F.turn("dull", [[[0, 0.03], [0.09, 0.03], [0.095, 0.02], [0.13, 0.012]]], [X - 0.175, 0.27, -0.2], [-0.4, 0.85, 0], by(dirty(CAST, 0.5)), { seg: 18 });
   for (const s of [-1, 1]) {
-    F.turn("rubber", Array.from({ length: 1 }, () => Array.from({ length: 23 }, (_, k) => [0.3 + k * 0.0045, 0.021 + (k % 2 ? 0.011 : 0) - k * 0.0003])), [X + 0.13, 0.275, 0], [0, 0, s], rgb("#1b1b1c"), { seg: 20 });
-    F.tube("dull", bend([[X + 0.13, 0.275, s * 0.4], [X + 0.12, 0.27, s * 0.615]]), 0.0085, by(iron), { seg: 12 });
-    F.add("rust", new THREE.SphereGeometry(0.021, 16, 12), new THREE.Matrix4().setPosition(X + 0.12, 0.27, s * 0.62), (p) => iron(p));
+    F.turn("rubber", Array.from({ length: 1 }, () => Array.from({ length: 23 }, (_, k) => [0.3 + k * 0.0045, 0.021 + (k % 2 ? 0.011 : 0) - k * 0.0003])), [X - 0.175, 0.275, 0], [0, 0, s], rgb("#1b1b1c"), { seg: 20 });
+    F.tube("dull", bend([[X - 0.175, 0.275, s * 0.4], [X - 0.165, 0.27, s * 0.615]]), 0.0085, by(iron), { seg: 12 });
+    F.add("rust", new THREE.SphereGeometry(0.021, 16, 12), new THREE.Matrix4().setPosition(X - 0.165, 0.27, s * 0.62), (p) => iron(p));
     /* the lower arm: a pressed track arm and the tension rod to the front */
     const arm = new THREE.Shape(); arm.moveTo(0, -0.03); arm.lineTo(0.12, -0.036); arm.lineTo(0.33, -0.022); arm.absarc(0.335, 0, 0.022, -Math.PI / 2, Math.PI / 2, false); arm.lineTo(0.12, 0.036); arm.lineTo(0, 0.03); arm.absarc(0, 0, 0.03, Math.PI / 2, (3 * Math.PI) / 2, false);
     F.add("coat", new THREE.ExtrudeGeometry(arm, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 1 }), new THREE.Matrix4().makeBasis(v3(0, -0.02, s), v3(s, 0, 0), v3(0, 1, 0.02 * s)).setPosition(X, 0.222, s * 0.3), (p) => dirty(BLACK, 0.45)(p));
@@ -185,9 +188,11 @@ export function openBelly(node) {
     for (let k = 0; k < ix.count; k += 3) {
       const t = [ix.getX(k), ix.getX(k + 1), ix.getX(k + 2)]; a.fromBufferAttribute(p, t[0]).applyMatrix4(M); b.fromBufferAttribute(p, t[1]).applyMatrix4(M); c.fromBufferAttribute(p, t[2]).applyMatrix4(M);
       const m = a.clone().add(b).add(c).divideScalar(3); n.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+      const wide = name === "Under" && Math.min(Math.abs(a.z), Math.abs(b.z), Math.abs(c.z)) < 0.6 && m.x > -2.0 && m.x < 1.98;   // the plain bay over each pair of wheels
       const tip = m.x < -2.0 && Math.hypot(m.y - 0.365, Math.abs(m.z) - 0.34) < 0.05 && Math.max(a.distanceTo(b), b.distanceTo(c)) < 0.12;
       const belly = (name === "Under" || name === "Clad" || name === "Satin") && n.y < -0.6 && m.y < 0.27 && Math.abs(m.z) < 0.8 && m.x > -2.0 && m.x < 1.98;
-      if (!tip && !belly) keep.push(...t);
+      const wheel = Math.min(Math.hypot(m.x - 1.22, m.y - 0.3), Math.hypot(m.x + 1.18, m.y - 0.3)) < 0.17, rag = /^(Under|Clad|Satin|Gap)$/.test(name) && !wheel && m.y < 0.6 && Math.abs(m.z) < (name === "Under" ? 0.825 : 0.795) && m.x > -1.98 && m.x < 1.96;   // what the cut leaves hanging
+      if (!tip && !belly && !wide && !rag) keep.push(...t);
     }
     if (keep.length !== ix.count) { const q = g.clone(); q.setIndex(keep); o.geometry = q; }
   });

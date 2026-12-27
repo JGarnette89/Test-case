@@ -9,17 +9,17 @@ import * as THREE from "three";
 /* THE KESTREL'S SHEET (m, x forward from the car's middle, y up from the road, z right) [D: its model's own places, tools/blender/hero_asia.py: the engine at x 1.33, the axle at -1.18, the tip at -2.10, 0.365, 0.34]. */
 export const SHEETS = {
   citycar: {
-    ports: [1.47, 1.382, 1.294, 1.206], portY: 0.6, headZ: 0.15, nutDX: 0.044, nutY: 0.592,
+    ports: [1.53, 1.442, 1.354, 1.266], portY: 0.6, headZ: 0.15, nutDX: -0.044, nutY: 0.592,
     front: [0.6, 0.205, 0.17], rear: [-0.78, 0.205, 0.215], span: 0.094, spin: -0.5, flange: 0.011,
     over: [-1.18, 0.408, 0.262], can: [-1.49, -1.94], canY: 0.342, tip: [-2.1, 0.352, 0.34],
     hangmid: [[-0.6, 0.262, 0.262]], hangrear: [[-1.56, 0.4, 0.178], [-1.86, 0.4, 0.5]],
   },
 };
 
-const STEEL = rgb("#b9bcbd"), INOX = rgb("#d6d5d0"), TI = rgb("#c3b8a8"), ALU = rgb("#a9adae"), RUST = rgb("#6e3b20"), SCALE = rgb("#4a2c1c"), IRON = rgb("#584136"), SOOT = rgb("#151413"), ZINC = rgb("#b9b08c"), COPPER = rgb("#b5673a"), WELD = rgb("#9c958c");
+const STEEL = rgb("#b9bcbd"), INOX = rgb("#d6d5d0"), TI = rgb("#c3b8a8"), ALU = rgb("#a9adae"), RUST = rgb("#5a3a28"), SCALE = rgb("#3c2a20"), IRON = rgb("#4b403a"), SOOT = rgb("#151413"), ZINC = rgb("#b9b08c"), COPPER = rgb("#b5673a"), WELD = rgb("#9c958c");
 
 /* Old aluminized steel: dull, going brown where the road reaches it and near the welds. */
-const worn = (k = 0.5) => (p) => { const n = fbm(p, 26), m = fbm(p, 90), r = smooth(0.62 - 0.3 * k, 0.8 - 0.2 * k, n + 0.18 * (m - 0.5)); return mix(mix(ALU, rgb("#7c7a75"), 0.55 + 0.5 * (m - 0.5)), mix(RUST, SCALE, m), r); };
+const worn = (k = 0.5) => (p) => { const n = fbm(p, 17), m = fbm(p, 75), r = 0.85 * smooth(0.6 - 0.25 * k, 0.86 - 0.12 * k, n + 0.42 * (m - 0.5)); return mix(mix(ALU, rgb("#7c7a75"), 0.55 + 0.5 * (m - 0.5)), mix(RUST, SCALE, m), r); };
 const wornC = (k) => { const f = worn(k); return (s, v, p) => f(p); };
 /* Bare stainless or titanium pipe, tinted by the heat near `spots` ([length along the pipe, reach, strength]) and by `run`, how hot the whole pipe ran at its start and end. */
 const tinted = (base, spots = [], run = [0, 0]) => (s, v, p, L) => {
@@ -36,17 +36,17 @@ export const BACK = [-1, 0, 0];
 /* ---------------------------------------------------------------- the header */
 const HEADERS = {
   "header-stock"(F, S) {
-    const iron = (p) => { const n = fbm(p, 40), g = noise(p.x * 420, p.y * 420, p.z * 420); return mix(mix(IRON, RUST, smooth(0.35, 0.7, n)), rgb("#8a4a26"), 0.35 * smooth(0.5, 0.9, g)); }, ic = (s, v, p) => iron(p);
+    const iron = (p) => { const n = fbm(p, 40), g = noise(p.x * 420, p.y * 420, p.z * 420); return mix(mix(IRON, RUST, smooth(0.35, 0.7, n)), rgb("#74452b"), 0.3 * smooth(0.5, 0.9, g)); }, ic = (s, v, p) => iron(p);
     const z0 = S.headZ, logY = S.portY - 0.045, logZ = z0 + 0.085;
     for (const x of S.ports) {
-      F.plate("rust", ovalShape(0.036, 0.03, 0), 0.012, [x, S.portY, z0 + 0.006], [0, 0, 1], (p) => iron(p), { bevel: 0.002 });
+      F.plate("rust", ovalShape(0.046, 0.03, 0), 0.012, [x, S.portY, z0 + 0.006], [0, 0, 1], (p) => iron(p), { bevel: 0.002 });
       F.tube("rust", bend([[x, S.portY, z0 + 0.01], [x, S.portY, z0 + 0.05], [x - 0.02, logY, logZ]], 0.03, 0.25), (s) => 0.026 - 0.05 * Math.min(s, 0.05) , ic, { seg: 16 });
     }
     const a = S.ports[0] + 0.03, b = S.ports[3] - 0.03;
     F.tube("rust", bend([[a, logY, logZ], [(a + b) / 2, logY - 0.012, logZ + 0.006], [b, logY - 0.03, logZ]], 0.2), (s, L) => 0.026 + 0.008 * (s / L), ic, { seg: 20, caps: true });
     /* the ribs a casting has, and its part number's pad */
-    for (const x of [1.42, 1.34, 1.25]) F.box("rust", [x, logY - 0.03, logZ + 0.004], [0.006, 0.02, 0.05], (p) => iron(p));
-    F.box("rust", [1.3, logY + 0.002, logZ + 0.032], [0.07, 0.022, 0.006], (p) => iron(p), null, 0.002);
+    for (const x of [1.48, 1.4, 1.31]) F.box("rust", [x, logY - 0.03, logZ + 0.004], [0.006, 0.02, 0.05], (p) => iron(p));
+    F.box("rust", [1.36, logY + 0.002, logZ + 0.032], [0.07, 0.022, 0.006], (p) => iron(p), null, 0.002);
     /* the outlet flange and the pipe down */
     F.plate("rust", flangeShape(0.022, 0.09, 0.016), 0.012, [b + 0.006, logY - 0.055, logZ], [-0.15, -1, 0], (p) => iron(p), { bevel: 0.0012 });
     F.tube("dull", bend([[b + 0.01, logY - 0.03, logZ], [b - 0.02, 0.3, logZ - 0.02], [0.92, S.front[1], S.front[2] + 0.01], [S.front[0], S.front[1], S.front[2]]], 0.11), 0.022, wornC(0.75), { seg: 18 });
@@ -98,15 +98,18 @@ const HEADERS = {
 };
 /* The header's one long plate against the head, cut round its four ports. */
 function headPlate(F, S, color) {
-  const s = new THREE.Shape(), a = S.ports[3], b = S.ports[0], m = (a + b) / 2, h = 0.029, w = (b - a) / 2 + 0.034;
+  const s = new THREE.Shape(), a = S.ports[3], b = S.ports[0], m = (a + b) / 2, h = 0.029, w = (b - a) / 2 + 0.056;
   s.moveTo(-w, -h); s.lineTo(w, -h); s.lineTo(w, h); s.lineTo(-w, h); s.closePath();
   F.plate("metal", s, 0.01, [m, S.portY, S.headZ + 0.005], [0, 0, 1], (p) => heat(0.3 + 0.12 * noise(p.x * 40, p.y * 40, 2), color), { bevel: 0.0015 });
   for (const x of S.ports) F.turn("dull", [[[0, 0.02], [0, 0.026], [0.003, 0.026], [0.003, 0.02]]], [x, S.portY, S.headZ + 0.01], [0, 0, 1], heat(0.5, color), { seg: 20 });
 }
 
 /* ---------------------------------------------------------------- the mid pipe */
-const at = (S, x) => { const t = (S.front[0] - x) / (S.front[0] - S.rear[0]), k = smooth(0.35, 0.85, t); return v3(x, S.front[1] + (S.rear[1] - S.front[1]) * k, S.front[2] + (S.rear[2] - S.front[2]) * k); };
 const run = (S) => bend([[...S.front], [0.12, S.front[1], S.front[2]], [-0.42, S.rear[1], S.rear[2]], [...S.rear]], 0.5, 0.05);
+/* The pipe's middle at `x` along the car. */
+const at = (S, x) => { const p = (S.path ??= run(S)); let i = 1; while (i < p.length - 1 && p[i].x > x) i++; const a = p[i - 1], b = p[i]; return a.clone().lerp(b, Math.max(0, Math.min(1, (a.x - x) / (a.x - b.x)))); };
+/* The way it runs over the `len` behind `x`. */
+const way = (S, x, len) => at(S, x - len).sub(at(S, x)).normalize();
 const MIDS = {
   "mid-stock"(F, S) {
     const f = worn(0.8), c = (s, v, p) => f(p);
@@ -118,23 +121,23 @@ const MIDS = {
     const seam = new THREE.Shape(); seam.moveTo(0, -0.05); seam.lineTo(0.05, -0.088); seam.lineTo(0.25, -0.088); seam.lineTo(0.3, -0.05); seam.lineTo(0.3, 0.05); seam.lineTo(0.25, 0.088); seam.lineTo(0.05, 0.088); seam.lineTo(0, 0.05); seam.closePath();
     F.add("dull", new THREE.ExtrudeGeometry(seam, { depth: 0.003, bevelEnabled: false }), new THREE.Matrix4().makeBasis(v3(-1, 0, 0), v3(0, 0, 1), v3(0, 1, 0)).setPosition(k0.x, k0.y - 0.0015, k0.z), (p) => f(p));
     /* the resonator: a rolled can, its ends crimped over */
-    const r0 = at(S, -0.1); can(F, r0, 0.36, 0.05, [1, 1], 0.022, c, "dull", { crimp: true });
+    const r0 = at(S, -0.1); can(F, r0, 0.36, 0.05, [1, 1], 0.022, c, "dull", { crimp: true, dir: way(S, -0.1, 0.36) });
     band(F, at(S, -0.03), 0.024, f);
     hangPins(F, S, "hangmid", at(S, -0.5), 0.022, RUST);
     flangeAt(F, S, S.front, BACK, 0.022, 1, (p) => f(p)); flangeAt(F, S, S.rear, BACK, 0.022, -1, (p) => f(p));
     gasket(F, S, S.front, 0.022);
   },
   "mid-sport"(F, S) {
-    const L = 1.38; F.tube("metal", run(S), 0.029, tinted(INOX, [[0, 0.04, 0.4], [0.2, 0.07, 0.42], [0.46, 0.06, 0.36], [0.72, 0.04, 0.22], [1.1, 0.04, 0.2], [L, 0.04, 0.2]], [0.1, 0]), { seg: 24 });
+    const L = 1.38; F.tube("metal", run(S), 0.029, tinted(INOX, [[0, 0.04, 0.4], [0.2, 0.07, 0.42], [0.46, 0.06, 0.36], [0.72, 0.04, 0.22], [1.1, 0.04, 0.2], [L, 0.04, 0.2]], [0.05, 0]), { seg: 24 });
     const k0 = at(S, 0.4); can(F, k0, 0.24, 0.054, [1, 1], 0.029, (s) => heat(0.5 * (1 - smooth(0, 0.24, s)) + 0.08, INOX), "metal", { cone: 0.05 });
     for (const s of [0.05, 0.19]) F.weld("dull", v3(k0.x - s, k0.y, k0.z), BACK, 0.054, heat(0.45, WELD));
-    const r0 = at(S, -0.13); can(F, r0, 0.36, 0.045, [1, 1], 0.029, (s, v, p) => mix(INOX, rgb("#c2c4c4"), noise(4, v * 160, p.z * 30)), "metal", { cone: 0.03 });
-    for (const s of [0.03, 0.33]) F.weld("dull", v3(r0.x - s, r0.y, at(S, r0.x - s).z), BACK, 0.045, heat(0.3, WELD));
+    const r0 = at(S, -0.13); can(F, r0, 0.36, 0.045, [1, 1], 0.029, (s, v, p) => mix(INOX, rgb("#c2c4c4"), noise(4, v * 160, p.z * 30)), "metal", { cone: 0.03, dir: way(S, -0.13, 0.36) });
+    for (const s of [0.03, 0.33]) F.weld("dull", at(S, r0.x - s), way(S, -0.13, 0.36), 0.045, heat(0.3, WELD));
     hangPins(F, S, "hangmid", at(S, -0.53), 0.029, STEEL);
     ends(F, S, 0.029);
   },
   "mid-straight"(F, S) {
-    const cuts = [0.3, 0.68, 1.06]; F.tube("metal", run(S), 0.032, tinted(INOX, [[0, 0.06, 0.6], ...cuts.map((s, i) => [s, 0.055, 0.62 - 0.1 * i]), [1.38, 0.05, 0.4]], [0.2, 0.02]), { seg: 28 });
+    const cuts = [0.3, 0.68, 1.06]; F.tube("metal", run(S), 0.032, tinted(INOX, [[0, 0.06, 0.6], ...cuts.map((s, i) => [s, 0.055, 0.62 - 0.1 * i]), [1.38, 0.05, 0.4]], [0.12, 0]), { seg: 28 });
     for (const s of cuts) { const x = S.front[0] - s; F.weld("dull", at(S, x), at(S, x - 0.01).sub(at(S, x + 0.01)), 0.032, heat(0.5, WELD)); }
     hangPins(F, S, "hangmid", at(S, -0.53), 0.032, STEEL);
     ends(F, S, 0.032);
@@ -144,12 +147,12 @@ const ends = (F, S, r) => { flangeAt(F, S, S.front, BACK, r, 1, INOX, "metal"); 
 const gasket = (F, S, p, r) => F.plate("dull", flangeShape(r, S.span, 0.0178), 0.0022, p, BACK, COPPER, { spin: S.spin });
 const band = (F, p, r, f) => F.turn("dull", [[[0, r], [0, r + 0.004], [0.022, r + 0.004], [0.022, r]]], p, BACK, (s, v, q) => f(q), { seg: 20 });
 /* A CAN round its pipe, `len` back from `p`: straight sides, then ends rolled over the shell (`crimp`), or cones welded on (`cone` long). */
-function can(F, p, len, r, oval, pipe, color, mat, { crimp = false, cone = 0.02 } = {}) {
+function can(F, p, len, r, oval, pipe, color, mat, { crimp = false, cone = 0.02, dir = BACK } = {}) {
   const inn = pipe / Math.min(...oval), runs = crimp
     ? [[[0.002, inn], [0.002, r - 0.012]], [[0.002, r - 0.012], [-0.002, r - 0.006], [-0.003, r + 0.001], [0.001, r + 0.0045], [0.009, r + 0.0045], [0.011, r]], [[0.011, r], [len * 0.33, r], [len * 0.34, r - 0.0025], [len * 0.38, r - 0.0025], [len * 0.39, r], [len * 0.63, r], [len * 0.64, r - 0.0025], [len * 0.68, r - 0.0025], [len * 0.69, r], [len - 0.011, r]],
       [[len - 0.011, r], [len - 0.009, r + 0.0045], [len - 0.001, r + 0.0045], [len + 0.003, r + 0.001], [len + 0.002, r - 0.006], [len - 0.002, r - 0.012]], [[len - 0.002, r - 0.012], [len - 0.002, inn]]]
     : [[[0, inn], [cone * 0.15, inn + 0.001], [cone, r]], [[cone, r], [len / 2, r], [len - cone, r]], [[len - cone, r], [len - cone * 0.15, inn + 0.001], [len, inn]]];
-  F.turn(mat, runs, p, BACK, color, { seg: 36, oval });
+  F.turn(mat, runs, p, dir, color, { seg: 36, oval });
 }
 /* The pins of a section's hangers, each from the pipe or the can at `from` to its rubber. */
 function hangPins(F, S, joint, from, r, color) { for (const h of S[joint]) { const d = v3(0, h[1] - from.y, h[2] - from.z).normalize().multiplyScalar(r * 0.95); pin(F, [h[0] + 0.035, from.y + d.y, at(S, h[0] + 0.035).z + d.z], h, color); } }
@@ -171,8 +174,8 @@ const MUFFLERS = {
     can(F, v3(S.can[0], y, S.tip[2]), S.can[0] - S.can[1], 0.09, [1.28, 0.8], 0.022, c, "dull", { crimp: true });
     /* the spot-welded brackets */
     canPins(F, S, 0.115, y, RUST);
-    F.tube("dull", bend([[S.can[1] + 0.01, S.tip[1] + 0.006, S.tip[2]], [S.can[1] - 0.07, S.tip[1] + 0.006, S.tip[2]], [S.tip[0] + 0.02, S.tip[1] - 0.012, S.tip[2]]], 0.1), 0.0185, wornC(0.55), { seg: 18 });
-    F.add("rust", new THREE.CircleGeometry(0.0165, 18), facing([S.tip[0] + 0.0195, S.tip[1] - 0.012, S.tip[2]], [-1, -0.35, 0]), SOOT);
+    F.tube("dull", bend([[S.can[1] + 0.01, S.tip[1] + 0.006, S.tip[2]], [S.can[1] - 0.07, S.tip[1] + 0.006, S.tip[2]], [S.tip[0] - 0.012, S.tip[1] - 0.012, S.tip[2]]], 0.1), 0.0205, wornC(0.55), { seg: 18 });
+    F.add("rust", new THREE.CircleGeometry(0.018, 18), facing([S.tip[0] - 0.0125, S.tip[1] - 0.012, S.tip[2]], [-1, -0.35, 0]), SOOT);
     flangeAt(F, S, S.rear, BACK, 0.022, 1, (p) => f(p)); gasket(F, S, S.rear, 0.022);
   },
   "muffler-twin"(F, S, o = {}) {

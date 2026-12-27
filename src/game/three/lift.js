@@ -26,15 +26,15 @@ const HOME_M = 0.17;           // m from its place at which a part seats itself,
 /* WHERE THE CAMERA STANDS for a joint, a section, the whole system or the tail: what it looks at, the way back to the camera, and how much of the car (m) must fit across the screen's narrow side; `tall` how much along its long side. */
 const VIEWS = {
   all: { look: [-0.25, 0.25, 0.16], from: [-0.2, -1, 0.1], wide: 1.75, tall: 4.5 },
-  header: { look: [1.1, 0.42, 0.2], from: [-0.12, -0.9, 0.42], wide: 0.72, tall: 1.3 },
+  header: { look: [1.12, 0.42, 0.2], from: [-0.1, -0.93, 0.34], wide: 0.72, tall: 1.3 },
   mid: { look: [-0.12, 0.22, 0.2], from: [-0.34, -0.9, 0.16], wide: 0.62, tall: 1.75 },
   muffler: { look: [-1.5, 0.32, 0.3], from: [-0.62, -0.78, 0.12], wide: 0.78, tall: 1.5 },
-  head: { look: [1.31, 0.56, 0.18], from: [-0.06, -0.86, 0.5], wide: 0.4, tall: 0.6 },
+  head: { look: [1.354, 0.56, 0.18], from: [-0.03, -0.94, 0.3], wide: 0.4, tall: 0.6 },
   front: { look: [0.585, 0.205, 0.17], from: [-0.72, -0.68, 0.2], wide: 0.3, tall: 0.5 },
   hangmid: { look: [-0.6, 0.255, 0.25], from: [-0.7, -0.68, 0.3], wide: 0.3, tall: 0.5 },
   rear: { look: [-0.795, 0.205, 0.215], from: [-0.72, -0.68, 0.2], wide: 0.32, tall: 0.5 },
   hangrear: { look: [-1.71, 0.37, 0.34], from: [-0.7, -0.72, 0.02], wide: 0.56, tall: 0.8 },
-  tail: { look: [-2.0, 0.42, 0.14], from: [-0.92, 0.2, 0.42], wide: 1.05, tall: 1.4 },
+  tail: { look: [-1.95, 0.3, 0.16], from: [-0.9, 0.3, 0.5], wide: 1.75, tall: 1.9 },
   whole: { look: [-0.3, 0.55, 0], from: [-0.8, 0.28, 0.62], wide: 2.9, tall: 3.4 },
 };
 const FOV = 34;
@@ -51,9 +51,19 @@ function shopLight(r) {
   p.dispose(); box.dispose(); mats.forEach((m) => m.dispose());
   return t;
 }
+/* The concrete: troweled, saw-cut in squares, stained where cars have dripped. */
+function slabTexture() {
+  const n = 1024, c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d"); g.fillStyle = "#45474a"; g.fillRect(0, 0, n, n);
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 260; i++) { const x = rnd() * n, y = rnd() * n, r = 30 + rnd() * 120, q = g.createRadialGradient(x, y, 0, x, y, r), d = rnd() < 0.5; q.addColorStop(0, d ? "rgba(30,31,33,0.10)" : "rgba(150,150,146,0.07)"); q.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  for (let i = 0; i < 16000; i++) { g.fillStyle = rnd() < 0.5 ? "rgba(20,20,20,0.12)" : "rgba(200,200,196,0.10)"; g.fillRect(rnd() * n, rnd() * n, 1.5, 1.5); }
+  for (let i = 0; i < 40; i++) { const x = n * (0.3 + 0.4 * rnd()), y = n * (0.42 + 0.16 * rnd()), r = 2 + rnd() * rnd() * 11, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, "rgba(12,10,8,0.6)"); q.addColorStop(0.7, "rgba(12,10,8,0.35)"); q.addColorStop(1, "rgba(12,10,8,0)"); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  g.strokeStyle = "rgba(18,18,19,0.8)"; g.lineWidth = 2; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo((n * k) / 4, 0); g.lineTo((n * k) / 4, n); g.moveTo(0, (n * k) / 4); g.lineTo(n, (n * k) / 4); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
 /* The shop round the car, in the ground's own frame: the slab, the lift's posts, the roof with its lights. */
 function buildShop() {
-  const g = new THREE.Group(), F = new Forge(), yellow = rgb("#c79a1e"), grey = rgb("#3a3f45");
+  const g = new THREE.Group(), F = new Forge(), F2 = new Forge(), yellow = rgb("#c79a1e"), grey = rgb("#3a3f45");
   for (const s of [-1, 1]) {
     F.box("paint", [0.15, 1.75, s * 1.62], [0.32, 3.5, 0.2], yellow, null, 0.01); F.box("coat", [0.15, 1.7, s * 1.52], [0.1, 3.3, 0.03], rgb("#17181a"));
     F.box("coat", [0.15, 0.03, s * 1.62], [0.6, 0.06, 0.5], grey);
@@ -64,7 +74,16 @@ function buildShop() {
   const strip = new THREE.MeshBasicMaterial({ color: 0xf2f6ff }), roof = new THREE.MeshBasicMaterial({ color: 0x101215, side: THREE.DoubleSide });
   for (const z of [-2.6, 2.6]) { const m = new THREE.Mesh(new THREE.BoxGeometry(8, 0.05, 0.16), strip); m.position.set(0, 4.05, z); g.add(m); }
   const top = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), roof); top.rotation.x = Math.PI / 2; top.position.y = 4.6; g.add(top);
-  const slab = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshStandardMaterial({ color: 0x55585b, roughness: 0.62, metalness: 0.05 })); slab.rotation.x = -Math.PI / 2; slab.receiveShadow = true; g.add(slab);
+  /* the walls: block painted two colors, a roller door ahead */
+  F2.surface("coat", 1, 1, (u, v) => v3(-7 + 14 * u, 4.6 * v, -4.6), rgb("#3d434a")); F2.surface("coat", 1, 1, (u, v) => v3(-7 + 14 * u, 4.6 * v, 4.6), rgb("#3d434a"), true); F2.surface("coat", 1, 1, (u, v) => v3(6, 4.6 * v, -4.6 + 9.2 * u), rgb("#3d434a"));
+  for (const s of [-1, 1]) { F2.box("paint", [0, 0.6, s * 4.57], [14, 1.2, 0.04], rgb("#27405c")); F2.box("coat", [0, 1.22, s * 4.56], [14, 0.05, 0.05], rgb("#c9ccce")); }
+  for (let k = 0; k < 24; k++) F2.box("dull", [5.96, 0.07 + k * 0.135, 0], [0.05, 0.125, 3.6], rgb(k % 2 ? "#83888c" : "#7a7f83"));
+  /* the bench along the left wall, its drawers and the pegboard over it */
+  F2.box("paint", [2.2, 0.45, -4.2], [2.6, 0.9, 0.7], rgb("#8e1f1c"), null, 0.02); F2.box("coat", [2.2, 0.94, -4.2], [2.8, 0.06, 0.8], rgb("#6b5134")); F2.box("coat", [2.2, 1.75, -4.55], [2.6, 1.1, 0.03], rgb("#8a7a5c"));
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) F2.box("dull", [1.25 + i * 0.63, 0.18 + k * 0.2, -3.84], [0.5, 0.02, 0.02], rgb("#c9ccce"));
+  for (let i = 0; i < 9; i++) F2.box("dull", [1.15 + i * 0.26, 1.85 - 0.06 * (i % 3), -4.5], [0.045, 0.34 - 0.05 * (i % 3), 0.03], rgb("#b9bdc0"));
+  g.add(F2.pour({ cast: false }));
+  const slab = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: slabTexture(), roughness: 0.5, metalness: 0.02 })); slab.rotation.x = -Math.PI / 2; slab.receiveShadow = true; g.add(slab);
   return g;
 }
 /* The lift's four arms and their pads, which go up and down with the car. */
@@ -92,9 +111,9 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
   const sc = new THREE.Scene(); sc.background = new THREE.Color(0x0d0f12);
   const env = shopLight(r); sc.environment = env.texture;
   const cam = new THREE.PerspectiveCamera(FOV, 0.5, 0.05, 40);
-  const lamp = new THREE.DirectionalLight(0xfff3e2, 2.1); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0006; lamp.shadow.normalBias = 0.006; lamp.shadow.radius = 3;
+  const lamp = new THREE.DirectionalLight(0xfff3e2, 3.0); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0006; lamp.shadow.normalBias = 0.006; lamp.shadow.radius = 3;
   Object.assign(lamp.shadow.camera, { left: -1.1, right: 1.1, top: 1.1, bottom: -1.1, near: 0.1, far: 6 }); sc.add(lamp, lamp.target);
-  sc.add(new THREE.HemisphereLight(0xdfe8f5, 0x8a8074, 0.55));
+  sc.add(new THREE.HemisphereLight(0xdfe8f5, 0xb8b0a4, 1.7));
 
   /* the car stands still at the origin; the shop goes down as it goes up */
   const car = new THREE.Group(), shop = buildShop(), arms = buildArms(), under = buildUnderbody(), hang = new THREE.Group(), marks = new THREE.Group();
@@ -123,6 +142,10 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
   const ratchet = buildRatchet(), hand = new THREE.Group(); hand.add(ratchet); hand.visible = false; car.add(hand);
   const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.2, depthWrite: false }); let ghost = null;
   const showGhost = (id) => { if (ghost?.userData.id === id) return; if (ghost) { hang.remove(ghost); ghost = null; } if (id) { ghost = pipe(id).clone(true); ghost.userData = { id }; ghost.traverse((o) => { if (o.isMesh) { o.material = ghostMat; o.castShadow = false; } }); hang.add(ghost); } };
+
+  /* the dark under it when it stands on its wheels */
+  const c0 = document.createElement("canvas"); c0.width = 128; c0.height = 64; { const g = c0.getContext("2d"); g.filter = "blur(7px)"; g.fillStyle = "#000"; g.fillRect(14, 13, 100, 38); g.fillRect(16, 15, 96, 34); }
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 2.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c0), transparent: true, depthWrite: false, opacity: 0.85 })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.006; sc.add(shade);
 
   /* THE HERO, once its model has loaded */
   let hero = null;
@@ -225,7 +248,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
   const eye = { look: v3(...VIEWS.whole.look), pos: null, up: v3(0, 1, 0) }, want = { look: v3(), pos: v3(), up: v3() };
   function aim(dt, snap = false) {
     const w = canvas.clientWidth || 360, hh = canvas.clientHeight || 640, tall = hh >= w, view = up ? VIEWS[focus] ?? VIEWS.all : VIEWS[focus === "whole" ? "whole" : "tail"], a = w / hh, tv = Math.tan((FOV * Math.PI) / 360), th = tv * a;
-    want.look.set(...view.look); const dir = v3(...view.from).normalize(), upw = up ? (tall ? v3(1, 0.9, 0) : v3(0.55, 1, 0)).normalize() : v3(0, 1, 0);
+    want.look.set(...view.look); const dir = v3(...view.from).normalize(), upw = up ? (tall ? v3(1, 0, 0) : v3(0, 1, 0)) : v3(0, 1, 0);
     const right = upw.clone().cross(dir).normalize(), top = dir.clone().cross(right).normalize();
     dir.applyAxisAngle(top, yaw).applyAxisAngle(right, pitch).normalize();
     if (!up) dir.y = Math.max(0.04, dir.y);
@@ -247,7 +270,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
   function step(dt) {
     clock += dt;
     h += ((up ? 1 : 0) - h) * ease(dt, 2.6); if (Math.abs((up ? 1 : 0) - h) < 0.002) h = up ? 1 : 0;
-    shop.position.y = -HIGH * h; arms.visible = h > 0.01;
+    shop.position.y = -HIGH * h; arms.visible = h > 0.01; shade.material.opacity = 0.85 * (1 - h); shade.visible = h < 0.98; shade.position.y = 0.006 - HIGH * h;
     /* the fastener in hand */
     if (press?.kind === "turn") {
       const q = press, b = bolts[q.f.id]; q.still += dt;
@@ -281,7 +304,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     /* the ratchet on the one being turned */
     if (press?.kind === "turn" && press.f.kind !== "rubber") {
       const q = press, b = bolts[q.f.id], saw = Math.abs(((q.saw / Math.PI) % 1) - 0.0), stroke = saw < 0.7 ? saw / 0.7 : 1 - (saw - 0.7) / 0.3, auto = (q.off ? 1 : -1) * 0.75 * (stroke - 0.5);
-      hand.visible = true; hand.position.copy(b.g.position); hand.quaternion.copy(b.quat).multiply(TQ.setFromAxisAngle(ZED, Math.PI - 0.25 + (q.moved ? q.swing : auto) + 0.05 * (q.jolt ?? 0) * Math.sin(clock * 90)));
+      hand.visible = true; hand.position.copy(b.g.position); hand.quaternion.copy(b.quat).multiply(TQ.setFromAxisAngle(ZED, Math.PI - 0.25 + (q.moved ? 0.95 * Math.sin(q.swing) : auto) + 0.05 * (q.jolt ?? 0) * Math.sin(clock * 90)));
     } else hand.visible = false;
     /* the parts: seated, sagging free, in the hand, on their way up or away */
     for (const s of SECTIONS) {
@@ -338,6 +361,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     stop() { alive = false; cancelAnimationFrame(raf); for (const [t, fn] of [["pointerdown", down], ["pointermove", move], ["pointerup", release], ["pointercancel", release]]) canvas.removeEventListener(t, fn); sc.traverse((o) => { if (o.isMesh && !hero?.getObjectById(o.id)) o.geometry?.dispose?.(); }); env.dispose(); ringT.dispose(); puffT.dispose(); if (!renderer) r.dispose(); },
     /* For a check or a picture: jump the camera and the lift to where they are going. */
     settle() { h = up ? 1 : 0; for (let k = 0; k < 90; k++) step(1 / 30); aim(0, true); },
+    go(joint) { focus = joint; },
     pressAt(f) { const s = toScreen(places[f].at); return s; },
   };
   void home; void bend; void section0; void loose; void FASTENER;

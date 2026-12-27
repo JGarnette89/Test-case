@@ -41,7 +41,7 @@ export class Forge {
     const b = this._of(name), base = b.pos.length / 3, e = 1e-3, c0 = color?.isColor ? color : null;
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
       const u = i / nu, v = j / nv, p = P(u, v), a = P(Math.min(1, u + e), v).sub(P(Math.max(0, u - e), v)), d = P(u, v + e).sub(P(u, v - e)), n = a.cross(d);
-      if (n.lengthSq() < 1e-18) n.copy(P(Math.min(1, u + 0.02), v).sub(P(Math.max(0, u - 0.02), v)).cross(P(u, v + 0.02).sub(P(u, v - 0.02))));
+      if (n.lengthSq() < 1e-18) { const w = u < 0.5 ? u + 0.01 : u - 0.01; n.copy(P(w + 0.005, v).sub(P(w - 0.005, v)).cross(P(w, v + 0.02).sub(P(w, v - 0.02)))); }   // a point where the surface closes: the way it faces just beside it
       n.normalize(); if (flip) n.negate();
       const c = c0 ?? color(u, v, p);
       b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.col.push(c.r, c.g, c.b);
@@ -74,7 +74,8 @@ export class Forge {
   /* TURNED ON A LATHE: `runs` is a list of profiles, each a list of [s along the axis, r], smooth within a run and creased between runs; `oval` [a, b] stretches it across its axis (b up). */
   turn(name, runs, at, dir, color, { seg = 28, oval = [1, 1], spin = 0, wrap = null } = {}) {
     const M = facing(at, dir, spin);
-    for (const run of runs) {
+    for (const run0 of runs) {
+      const run = [run0[0]]; for (let i = 1; i < run0.length; i++) { const [a, b] = [run0[i - 1], run0[i]], n = Math.max(1, Math.ceil(Math.abs(b[0] - a[0]) / 0.016)); for (let k = 1; k <= n; k++) run.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }   // long straights cut up, so their color has points to sit on
       this.surface(name, run.length - 1, seg, (u, v) => {
         const k = u * (run.length - 1), i = Math.min(run.length - 2, Math.floor(k)), f = k - i, s = run[i][0] + (run[i + 1][0] - run[i][0]) * f, r = run[i][1] + (run[i + 1][1] - run[i][1]) * f, th = v * Math.PI * 2, q = wrap ? wrap(s, r, th) : r;
         return v3(q * oval[0] * Math.cos(th), q * oval[1] * Math.sin(th), s).applyMatrix4(M);
