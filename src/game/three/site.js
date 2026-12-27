@@ -57,6 +57,10 @@ export function newSite(lay, roads, junctions) {
   /* the other carriageway: how much it is there (1: beside the wall), and how far its nearer and outer edges stand left of the loop's line */
   const beside = (u) => Math.min(1, at("city", u) + at("metro", u) + at("country", u));
   const otherIn = (u) => LEFT + OTHER.lanes0 + APART * (1 - smooth(beside(u) * 1.15)), otherOut = (u) => otherIn(u) - OTHER.lanes0 + OTHER.edge;
+  /* the road's height abreast of (x, y), however far off it */
+  const roadBy = (x, y) => roadZ(unroll(x, y).u);
+  /* the share of the way from a point `off` m from the loop's line, over on the other carriageway, to one `to` m from it on this side, that is still on that side of the median's wall */
+  const acrossTo = (off, to) => { const w = -(LEFT + OTHER.wall); return off >= w ? 1 : to <= w ? 1 : (off - w) / (off - to); };
   /* the left side's own edge for whatever stands beyond the road there */
   const left = (u) => (beside(u) > 0.04 ? otherOut(u) + CLEAR * 0.5 : LEFT + SHOULDER + CLEAR);
 
@@ -120,6 +124,6 @@ export function newSite(lay, roads, junctions) {
     const inside = bore(p.u).m > 0, right = inside || at("city", p.u) > 0.5 ? solid(p.u) - half : Infinity, lft = inside ? left(p.u) - half : beside(p.u) > 0.5 ? LEFT + OTHER.wall - half : Infinity, to = p.off > right ? right : -p.off > lft ? -lft : null;
     return to == null ? null : spot(p.u, to);
   }
-  return { lay, surface, held, bore, top, share: at, unroll, spot, roadZ, edge, solid, left, beside, otherIn, otherOut, ramp, away, shape, hill, seed, ends: danglingEnds };
+  return { lay, surface, held, bore, top, share: at, unroll, spot, roadZ, edge, solid, left, beside, otherIn, otherOut, acrossTo, roadBy, ramp, away, shape, hill, seed, ends: danglingEnds };
 }
 export { smooth, wrap, wave };

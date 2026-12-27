@@ -8,6 +8,7 @@
    The light is a DRAW (slice 24, daynight.js timeOf): by day a high white sun with short shadows and a bright sky, by night a low cool moon, a dark sky, lit windows and street lamps. `stage.setTime`
    sets it once a round. Dusk is the third draw (slice 27).
    ===================================================================== */
+import { WEAR } from "./wear.js";
 import * as THREE from "three";
 import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.js";
 import { buildWorld, setLights } from "./world.js";
@@ -30,6 +31,9 @@ import { OVERCAST, timeLook } from "../nightraster/palette.js";
 import { newPlaceLife, AIRY_RASTER } from "./placelife.js";
 import { newFarLand, sightIn, CAR_HAZE } from "./farland.js";
 import { lookKey, isWet } from "../conditions.js";
+import { U as GLOSS, LAMPS_AHEAD, SKIES, setSky, setLamps, wetPavement } from "./gloss.js";
+import { newWetLights } from "./wetlights.js";
+import { newBloom, BLOOM } from "./bloom.js";
 
 export function hasWebGL() {
   try {
@@ -45,7 +49,7 @@ export function hasWebGL() {
 export const LOOKS = {
   day: { sky: 0xa9cdf0, hemiSky: 0xdfeaff, hemiGround: 0x6e6a55, hemi: 2.6, sun: 0xfff6e6, sunI: 6.4, at: new THREE.Vector3(-0.3, 0.92, -0.22).normalize(), exposure: 1.0, windows: 0 },
   /* DUSK (slice 27): a low, warm, orange-pink sun, long shadows, a sky between day's and night's, the lamps and the windows lit [invented, for Jay]. */
-  dusk: { sky: 0x8a6a86, hemiSky: 0xa88aa0, hemiGround: 0x3a2f35, hemi: 1.7, sun: 0xff9a5c, sunI: 4.4, at: new THREE.Vector3(-0.75, 0.3, -0.5).normalize(), exposure: 1.0, windows: 1 },
+  dusk: { sky: 0x8a6a86, hemiSky: 0xa88aa0, hemiGround: 0x3a2f35, hemi: 2.0, sun: 0xff9a5c, sunI: 4.4, at: new THREE.Vector3(-0.75, 0.3, -0.5).normalize(), exposure: 1.0, windows: 1 },
   night: { sky: 0x080c18, hemiSky: 0x3a4a7e, hemiGround: 0x0b0d14, hemi: 1.3, sun: 0x9db6ff, sunI: 2.2, at: new THREE.Vector3(-0.55, 0.62, -0.42).normalize(), exposure: 1.0, windows: 1 },
 };
 /* THE SEASONS AND THE WEATHER in the smooth 3D look (conditions.js; Jay, 17 December) [invented, for Jay]: the grass texture is tinted by the season (winter is snow, no grass); under rain, snow or fog the sky goes toward the
@@ -53,6 +57,8 @@ export const LOOKS = {
 export const GROUND_TINT = { spring: 0xe6ffd6, summer: 0xffffff, fall: 0xe0a060, winter: null };
 export const SNOW_GROUND = 0xe6ecf3;
 export const GREY_SKY = { day: 0x9aa3ae, dusk: 0x55485e, night: 0x0d1018 };
+export const SHADE = { day: 0.34, dusk: 0.08, night: 0 };   // the share of the sky's light the woods keep off a mountain road [invented, for Jay]
+export const SOFTER = 0.5;   // wear.js uSoft in the small-picture looks [instrument: how many pixels blink from one picture to the next as the car moves 0.7 m, against the same places before the wear]
 export const DIM_SUN = 0.6, WET_ROAD = { color: 0x8a8d95, roughness: 0.35 };
 /* THE FAR HORIZON'S COLOURS in the smooth look (horizon.js) at each time, and in winter, and how much of it rain, snow and fog hide [invented]. */
 const FAR_COLOURS = { day: { far: "#8fafcf", near: "#6d8aa9", window: null, red: null }, dusk: { far: "#735a7c", near: "#4d3f60", window: "#ffcf7a", red: "#ff3b30" }, night: { far: "#111a30", near: "#0b1020", window: "#e9b45c", red: "#ff3b30" } };
@@ -112,13 +118,19 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let dash = null, cockpit = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
   let plowStrip = null;    // the strip behind a snow plow (plowstrip.js)
   let snowTracks = null;   // THE TRACKS IN THE SNOW, and through the water of heavy rain (snowtracks.js)
+  /* LIGHT ON THINGS (Jay, 26 December 2026: "Build the first three"): lamps on a wet road (wetlights.js), the glow round bright lights (bloom.js), the sky in paint and glass (gloss.js); `fx` turns each off, and with all three off a
+     frame is the one it was, to a shade no eye can tell. Endless's low camera alone, and with a real WebGL2 renderer. */
+  const fx = { wet: true, glow: true, gloss: true };
+  let wetLights = null, bloom = null, wetNow = 0, grey = 0;
   let veil = 0;   // how much of the far horizon the weather hides
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
   let sunI = L0.sunI;
   const size = { w: 0, h: 0 };
+  /* m past the highway's pavement (x, y) is, by its right edge and by its left, for the light of a street lamp beside that one on the wet road */
+  const pastRight = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return q.off - s.edge(q.u); }, pastLeft = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return -q.off - s.left(q.u); };
   const api = {
-    renderer, scene, camera,
     get lowCamera() { return lowCamera; },
+    renderer, scene, camera, fx,
     get world() { return world; },
     get actors() { return actors; },
     get beams() { return beams; },
@@ -136,7 +148,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (actors) actors.time = time;
       snowTracks?.setTime(time);
       const L = LOOKS[time], o = cond ? OVERCAST[cond.weather] ?? 0 : 0;
-      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o);
+      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o); grey = o; wetNow = cond && isWet(cond.weather) ? 1 : 0;
       hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGround); hemi.intensity = L.hemi;
       sun.color.set(L.sun); sunI = sun.intensity = L.sunI * (1 - DIM_SUN * o); sunAt.copy(L.at);
       renderer.toneMappingExposure = L.exposure;
@@ -161,6 +173,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (beams) scene.remove(beams.group);
       world = buildWorld(sc);
       scene.add(world.group);
+      wetLights?.dispose(); wetLights = null;
+      if (lean && world.places && world.materials.asphalt) { wetPavement(world.materials.asphalt); wetLights = newWetLights(scene); }
       actors?.fleet?.dispose(); scenery = null; points = null;
       if (lean) scenery = newScenery(world);
       life?.dispose(); life = world.places ? newPlaceLife(scene, Object.assign(world.places, { tintLand: world.tintLand })) : null;
@@ -176,7 +190,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
     setWeather(k) {
       if (!k || !cond) return;
       const L = LOOKS[time], mix = (a, b) => a + (b - a) * k.f, o = mix(OVERCAST[k.from] ?? 0, OVERCAST[k.to] ?? 0), wet = mix(isWet(k.from) ? 1 : 0, isWet(k.to) ? 1 : 0);
-      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o);
+      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o); grey = o; wetNow = wet;
       sunI = sun.intensity = L.sunI * (1 - DIM_SUN * o);
       sight = sightIn(k);
       const A = world?.materials?.asphalt;
@@ -196,6 +210,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (dc && !dash) dash = newDashcam(renderer);
       const six = nr && !!low.sixteen;
       if (nr && raster && six !== sixteen) { raster.dispose(); raster = null; if (dressGroup) undress(world, dressGroup); dressGroup = dressed = null; }   // a stage that changes its look
+      WEAR.uSoft.value = six ? 0.7 : nr ? SOFTER : 0;   // and softer still where everything is painted in six tones
       sixteen = six; bright = six ? LIT[time] : 1; if (!six) setGlow(1); tintBeams(six ? BEAM_TINT[time] : null);
       if (nr && !raster) { raster = six ? newSixteen(renderer) : newRaster(renderer); trails ??= newTrails(scene); far ??= newFarCars(scene); }
       if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, six ? sixteenLook : undefined); dressed = world; points = null; }   // dressed again for another time of day
@@ -224,18 +239,28 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const redraw = mirrorOn && mirror.due(p.mirror);   // its picture is drawn again every MIRROR.every-th frame, and laid on the screen every one
       const eyes = [low ? lowCamera : camera, ...(p.eyes ?? []), ...(redraw ? [mirror.camera] : [])];   // `p.eyes`: any other camera this frame's scene will be drawn through, so what only it sees is there too
       scenery?.show(low ? eyes : null, sun.target.position);
-      const place = low && life ? life.update(eyes, low.fogFar, p.t, scene.background, veil, !(nr && raster.ok), air) : null;   // the woods, the other carriageway's cars, the turbines, the horizon
+      if (wetLights) { wetLights.begin(low && fx.wet ? wetNow : 0, eyes[0].position, world.groundAt, { near: low?.fogNear ?? 100, far: low?.fogFar ?? 300 }, p.t); if (actors.fleet) actors.fleet.lights = wetLights; }
+      const glowK = lean && low && !low.dash && fx.glow ? BLOOM.strength[time] : 0; if (actors.fleet) actors.fleet.soft = glowK > 0;
+      const place = low && life ? life.update(eyes, low.fogFar, p.t, scene.background, veil, !(nr && raster.ok), air, wetLights) : null;   // the woods, the other carriageway's cars, the turbines, the horizon
       if (farland) { if (low) farland.update(lowCamera, low.fogFar + 100, air, nr && raster.ok ? 240 : h * renderer.getPixelRatio(), nr && raster.ok); else farland.group.visible = false; }
       {   /* INSIDE A TUNNEL the cars are lit by its lamps, brighter under each: by day the hill's shadow has taken the sun already, and at dusk and by night, when nothing built casts one, the sun or the moon is put out */
         const L = LOOKS[time], k = place?.lit ?? 0;
         if (k > 0 || hemi.userData.in) { hemi.intensity = L.hemi + (0.75 + 1.1 * (place?.lamp ?? 0) - L.hemi) * k; hemi.color.set(L.hemiSky).lerp(LAMPLIGHT, k); hemi.groundColor.set(L.hemiGround).lerp(LAMPLIGHT, k * 0.5); sun.intensity = time === "day" ? sunI : sunI * (1 - k); hemi.userData.in = k > 0; }
         if (bright !== 1 || hemi.userData.lit) { if (!(k > 0)) hemi.intensity = L.hemi; hemi.intensity *= 1 + (bright - 1) * (1 - k); sun.intensity = sunI * bright * (time === "day" ? 1 : 1 - k); hemi.userData.lit = bright !== 1; }
+        const kept = SHADE[time] * (place?.shade ?? 0) * (1 - k);   // under the trees of a mountain road the sky is half hidden, and the light dimmer (Jay, 26 December: "a dim mountain trail")
+        if (kept > 0 || hemi.userData.woods) { if (!(k > 0) && bright === 1) { hemi.intensity = L.hemi; sun.intensity = sunI; } hemi.intensity *= 1 - kept; sun.intensity *= 1 - 0.5 * kept; hemi.userData.woods = kept > 0; }
         if (six) setGlow(PICTURE.glow[time] * (1 + (PICTURE.glowIn - 1) * k));
         if (six && k > 0) hemi.intensity *= 1 + (PICTURE.inTunnel * PICTURE.lit[time] - 1) * k;   // its lamps light a car as far as the hour would, whatever the hour is: the pass divides the hour out
       }
+      {   /* what paint, glass and a wet road reflect now */
+        const k = place?.inside ?? 0; setSky(time, { o: grey, grey: GREY_SKY[time], inside: k, on: lean && low && fx.gloss ? 1 : 0 }); GLOSS.uWet.value = low && fx.wet ? wetNow * (1 - k) : 0;
+        const near = time === "day" ? null : world.places?.lamps; { const h = low ? (low.heading * Math.PI) / 180 : 0; setLamps(near, c.x + Math.cos(h) * LAMPS_AHEAD, c.y + Math.sin(h) * LAMPS_AHEAD, SKIES[time].lamp); };
+        if (near && wetLights?.open) { const S = world.places.site, snowy = cond?.season === "winter", here = S.unroll(eyes[0].position.x, eyes[0].position.z).off;   // with snow on the median, a lamp across it shines on its own side alone
+          for (const l of near) if (Math.abs(l.x - c.x) < 150 && Math.abs(l.y - c.y) < 150) { const off = S.unroll(l.x, l.y).off; wetLights.add(l.mast ? "mast" : "lamp", l.x, l.z + l.h, l.y, 0, 0, l.mast ? 1.4 : 0.4, 1, off > 0 ? pastRight : pastLeft, snowy ? S.acrossTo(off, here) : 1, S.roadBy); } }
+      }
       actors.fleet?.begin(eyes, c.x, c.z ?? 0, c.y, SHADOW_REACH / Math.max(0.2, sunAt.y) + 10, redraw ? mirror.camera : null);
       actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null;
-      updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
+      updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end(); wetLights?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength * (six ? PICTURE.beam[time] : 1), p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);
       plowStrip?.update(p.tracks?.world ?? null, p.t, p.tracks?.poses ?? []);
@@ -243,9 +268,10 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (lean) packBeams(beams);
       if (lean) points ??= pointsIn(scene);
       setLights(world, p.t, p.lights);
-      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: air, cars: seen ? [low.fogNear, low.fogFar] : null, airy: AIRY_RASTER[time], points, time: key, place, ...(six ? { light: { ...COL[time], hemi: LOOKS[time].hemi * bright, sunI: sunI * bright } } : {}) }); }
+      if (nr && raster.ok) { trails.update(p.actors, p.t, lowCamera, key); far.update(p.actors, lowCamera, key); raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: air, cars: seen ? [low.fogNear, low.fogFar] : null, airy: AIRY_RASTER[time], points, time: key, place, glow: glowK, ...(six ? { light: { ...COL[time], hemi: LOOKS[time].hemi * bright, sunI: sunI * bright } } : {}) }); }
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
       else renderer.render(scene, low ? lowCamera : camera);
+      if (glowK > 0 && !(nr && raster.ok)) { const pr = renderer.getPixelRatio(); (bloom ??= newBloom(renderer)).overScreen(Math.floor(w * pr), Math.floor(h * pr), glowK); }   // Night Raster lays its own, above
       /* THE REAR-VIEW MIRROR (game/mirror.js): `p.mirror` = { rect, from, to, fov, far }, drawn last, into its strip, in the main picture's haze (not with a check's stand-in renderer, which cannot draw into a target). */
       if (mirrorOn) {
         if (redraw) actors.fleet?.glass(true);
@@ -253,7 +279,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
         mirror.render(scene, { ...p.mirror, ...(six && raster.ok ? { glass: raster.glass } : {}), fog: p.mirror.fog ?? { near: low.fogNear, far: low.fogFar } }, size, redraw); if (redraw) actors.fleet?.glass(false); if (farland) farland.group.visible = far0;
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
     },
-    dispose() { mirror?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }

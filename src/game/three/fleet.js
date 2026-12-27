@@ -14,6 +14,9 @@
 import * as THREE from "three";
 import { ADD_LIGHT } from "./kit.js";
 import { hazed, CAR_HAZE, AFTER } from "./farland.js";
+import { U as GLOSS, COAT, glossed } from "./gloss.js";
+import { MATTE } from "./bloom.js";
+import { wornCars } from "./wear.js";
 
 const FIXED = 0, PAINT = 1, TAIL = 2, LEFT = 3, RIGHT = 4;   // what a vertex takes from its instance
 const M = new THREE.Matrix4(), INV = new THREE.Matrix4(), N3 = new THREE.Matrix3(), P = new THREE.Vector3(), S = new THREE.Sphere();
@@ -22,27 +25,28 @@ const M = new THREE.Matrix4(), INV = new THREE.Matrix4(), N3 = new THREE.Matrix3
 function fusedMaterial(side, lamps) {
   const m = new THREE.MeshStandardMaterial({ side });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, lamps);
+    Object.assign(s.uniforms, lamps, GLOSS);
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
 attribute vec3 fCol; attribute vec3 fEmi; attribute vec3 fKind; attribute vec3 iPaint; attribute vec2 iLamp;
 uniform vec3 tailCol[3]; uniform vec3 tailEmi[3]; uniform vec3 blinkCol[2]; uniform vec3 blinkEmi[2];
-flat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM;`)
+flat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM; flat varying float vFCoat;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
 vFCol = fCol; vFEmi = fEmi; vFRM = fKind.xy;
 int slot = int(fKind.z + 0.5);
+vFCoat = slot == ${PAINT} ? ${COAT.paint.toFixed(2)} : fKind.x <= 0.2 ? ${COAT.glass.toFixed(2)} : 0.0;   // the clear coat (gloss.js coatOf): paint and glass
 if (slot == ${PAINT}) vFCol = iPaint;
 else if (slot == ${TAIL}) { int k = int(iLamp.x + 0.5); vFCol = tailCol[k]; vFEmi = tailEmi[k]; }
 else if (slot == ${LEFT}) { int k = iLamp.y < -0.5 ? 1 : 0; vFCol = blinkCol[k]; vFEmi = blinkEmi[k]; }
 else if (slot == ${RIGHT}) { int k = iLamp.y > 0.5 ? 1 : 0; vFCol = blinkCol[k]; vFEmi = blinkEmi[k]; }`);
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nflat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM;")
+    s.fragmentShader = glossed(s.fragmentShader, "vFCoat")
+      .replace("#include <common>", "#include <common>\nflat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM; flat varying float vFCoat;")
       .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = vFEmi;")
       .replace("#include <color_fragment>", "diffuseColor.rgb = vFCol;")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vFRM.x;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vFRM.y;");
   };
-  return hazed(m, "fleet");   // in the traffic's own haze (farland.js)
+  return hazed(m, "fleet", `(dot(vFEmi, vec3(1.0)) > 0.4 ? 1.0 : ${MATTE.toFixed(5)})`);   // in the traffic's own haze (farland.js)
 }
 
 /* The glows: three's sprite, instanced. A square facing the camera, `aSize` m across, at a point; its texture, its colour and its strength as the sprite's; added onto the picture. */
@@ -104,12 +108,13 @@ function plain(parts) {
   return g;
 }
 
+export const SOFT = { size: 0.8, light: 0.7 };   // a lamp's painted glow where the bloom does the rest [invented, for Jay]
 /* `use` is actors.js's own: { box, tail: [off, run, on], blink: [off, on], shadowOnly, pool: { geo, mat }, glow(kind) -> its sprite material }: the materials and shapes a part is recognised by. */
 export function newFleet(parent, use) {
   const group = new THREE.Group(); group.userData.kind = "fleet"; parent.add(group);
   const linear = (m) => m.color.clone(), lit = (m) => m.emissive.clone().multiplyScalar(m.emissiveIntensity);
   const lampU = { tailCol: { value: use.tail.map(linear) }, tailEmi: { value: use.tail.map(lit) }, blinkCol: { value: use.blink.map(linear) }, blinkEmi: { value: use.blink.map(lit) } };
-  const mats = [fusedMaterial(THREE.FrontSide, lampU), fusedMaterial(THREE.DoubleSide, lampU)];
+  const mats = [fusedMaterial(THREE.FrontSide, lampU), fusedMaterial(THREE.DoubleSide, lampU)].map(wornCars);   // with the road's dirt on them (wear.js)
   const kinds = new Map(), live = new Set(), ids = new WeakMap();
   let nextId = 1;
   const idOf = (o) => { if (!o) return 0; if (!ids.has(o)) ids.set(o, nextId++); return ids.get(o); };
@@ -156,12 +161,16 @@ export function newFleet(parent, use) {
   const glowMesh = new THREE.Mesh(glowGeo, new THREE.ShaderMaterial({ uniforms: { map: { value: use.glow("head").map }, uCar: CAR_HAZE.uCar }, vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, transparent: true, ...ADD_LIGHT, depthWrite: false, fog: false }));
   glowMesh.frustumCulled = false; glowMesh.renderOrder = 3; group.add(glowMesh);
   let nGlow = 0;
-  const glow = (m, q, kind, size) => {
+  /* `api.lights` (a wet road's, wetlights.js): told of every lamp that is lit, where it is and which way it faces */
+  const shines = (m, q, kind, way) => { const e = m.elements; at.set(q[0], q[1], q[2]).applyMatrix4(m); api.lights.add(kind, at.x, at.y, at.z, e[0] * way, e[2] * way); };
+  /* `api.soft`: the picture's bright lights glow of themselves (bloom.js), so a lamp's painted glow shrinks to its core; at its full size over that, a tail lamp washed the whole back of the car out */
+  const glow = (m, q, kind, size0) => {
     if (nGlow >= GLOWS) return;
+    const soft = api.soft && kind !== "blink", size = soft ? size0 * SOFT.size : size0;
     const c = use.glow(kind), a = gAt.array, b = gCol.array, i = nGlow * 4;
     at.set(q[0], q[1], q[2]).applyMatrix4(m);
     a[i] = at.x; a[i + 1] = at.y; a[i + 2] = at.z; a[i + 3] = size;
-    b[i] = c.color.r; b[i + 1] = c.color.g; b[i + 2] = c.color.b; b[i + 3] = c.opacity;
+    b[i] = c.color.r; b[i + 1] = c.color.g; b[i + 2] = c.color.b; b[i + 3] = c.opacity * (soft ? SOFT.light : 1);
     nGlow++;
   };
 
@@ -207,7 +216,7 @@ export function newFleet(parent, use) {
   };
 
   const api = {
-    group, kinds,
+    group, kinds, lights: null, soft: false, materials: mats,
     /* The vehicle `a`, from its kind's fused parts: built by `build` (actors.js buildVehicle) the first time a kind is seen, and never again. Its own `build` where it cannot be fused. */
     vehicle(a, tpl, build) {
       const u = a.ups, key = `${a.kind ?? "car"}|${idOf(tpl)}|${a.length}|${a.width}|${a.height}|${a.shape}|${u ? `${u.engine}.${u.brakes}.${u.handling}` : ""}|${a.kind === "bus" && a.crashed ? a.colour : ""}|${a.stripe ?? ""}`;
@@ -282,6 +291,11 @@ export function newFleet(parent, use) {
         if (braking && f.pool) pools.add(M.makeTranslation(f.pool[0], f.pool[1], f.pool[2]).premultiply(R));
       }
       if (blink) for (const q of f.blink) if (q[3] === blink) glow(B, q, "blink", pulse);
+      if (api.lights?.open) {
+        if (dark || braking) for (const q of f.tail) shines(B, q, braking ? "brake" : "tail", -1);
+        if (dark) for (const q of f.head) shines(B, q, "head", 1);
+        if (blink) for (const q of f.blink) if (q[3] === blink) shines(B, q, "blink", Math.sign(q[0]) || -1);
+      }
     },
     /* A thrown piece where it lies. */
     addPiece(o) { const u = o.userData; if (!u.fleet) return; o.updateMatrixWorld(); if (api.sees(u.fleet.body, o.matrixWorld)) u.fleet.body.add(o.matrixWorld, u.paint, u.tail, 0, api.mirrored(u.fleet.body, o.matrixWorld)); },

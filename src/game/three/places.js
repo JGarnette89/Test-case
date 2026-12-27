@@ -18,6 +18,8 @@ import { exitsAhead } from "../sideroads.js";
 import { DU, LEFT, OTHER, STREET, smooth, wrap, wave } from "./site.js";
 import { Pour, kitMaterial, frame, box, gable, drum, bar, LAYER, SKINS, THIN, quiet, mixHex, pointIn } from "./kit.js";
 import { newWoods } from "./woods.js";
+import { OVER_ROAD } from "./mist.js";
+import { ring, roofTop, dressBody, fireEscape, barrierFace, beamFace, boulder, tuft } from "./bulk.js";
 import { buildTunnels } from "./tunnel.js";
 import * as TX from "./textures.js";
 
@@ -45,6 +47,7 @@ export function buildPlaces(sc, ctx) {
   const chunks = new Map(), of = (u) => { const k = Math.floor(wrap(u) / CHUNK); let c = chunks.get(k); if (!c) chunks.set(k, c = new Pour()); return c; };
   const larges = new Map(), large = (u) => { const k = Math.floor(wrap(u) / BIG); let c = larges.get(k); if (!c) larges.set(k, c = new Pour()); return c; };   // the big things there, seen from far off
   const trees = [], lamps = [], turbines = [], stats = { towers: 0, barns: 0, fields: 0, overpasses: 0, gantries: 0, rocks: 0, trees: 0, walls: 0, turbines: 0, signs: 0 };
+  const RB = stream(((sc.lay.seed ?? 1) * 7368787 + 5) >>> 0), rb = (a, b) => a + RB() * (b - a);   // the bulk and the wear (bulk.js) draw from a stream of their own, so everything stands where it always did
   const share = site.share, group = new THREE.Group(); group.userData.kind = "places";
   const Z = site.roadZ, spot = site.spot;
   /* a place beside the road: `d` m past the solid line on that side (1 right, -1 left) */
@@ -70,7 +73,7 @@ export function buildPlaces(sc, ctx) {
     const a = spot(u, o0[0]), b = spot(v, o0[1]), c = spot(v, o1[1]), d = spot(u, o1[0]), za = Z(u), zb = Z(v), z = zAbs ?? [za + dz1, zb + dz1];
     of(u).quad(V(a, za + dz0), V(b, zb + dz0), V(c, z[1]), V(d, z[0]), hex, layer, u * rep, 0, (u + du) * rep, 1);
   };
-  const turf = (u) => mixHex(0xffffff, 0xbababf, share("forest", u));   // the land's own cover, darker under trees
+  const TC = new THREE.Color(), turf = (u) => { let W = 0; const c = [0, 0, 0]; for (const k in TINT) { const w = share(k, u); W += w; for (let i = 0; i < 3; i++) c[i] += TINT[k][0][i] * w; } return TC.setRGB(...c.map((v) => Math.min(1, v + (1 - W)))).getHex(); };   // the land's own cover, darker under trees
   const other = new Buf(S_ASPH), oWhite = new Buf(), oYellow = new Buf();
   for (const g of grid) {
     let u = g, v = g + du; const m0 = site.bore(u).m, m1 = site.bore(v).m;
@@ -92,10 +95,9 @@ export function buildPlaces(sc, ctx) {
     if (has) {   // Ontario's tall wall: wide at its foot, a narrow top; the city's has green blades on it
       const P = of(u), za = Z(u), zb = Z(v), H = 1.1 * smooth((s0 - 0.5) / 0.1), H1 = 1.1 * smooth((s1 - 0.5) / 0.1), w = 0.34, t = 0.13, m = wallIn + w, rep = u / 6, R1 = (u + du) / 6;
       const at = (uu, o, z) => V(spot(uu, o), z);
-      P.quad(at(u, -m + w, za - 0.1), at(v, -m + w, zb - 0.1), at(v, -m + t, zb + H1), at(u, -m + t, za + H), CONC, LAYER.concrete, rep, 0, R1, 0.4);
-      P.quad(at(v, -m - w, zb - 0.1), at(u, -m - w, za - 0.1), at(u, -m - t, za + H), at(v, -m - t, zb + H1), CONC, LAYER.concrete, rep, 0, R1, 0.4);
+      void rep; void R1; barrierFace(P, (e, o, y) => at(e ? v : u, -m + o, (e ? zb : za) + y), H, H1, u, u + du, CONC);   /* its other face is seen by nobody: the wall hides it from this side */   // its real section (bulk.js)
       P.quad(at(u, -m + t, za + H), at(v, -m + t, zb + H1), at(v, -m - t, zb + H1), at(u, -m - t, za + H), 0xcfcbc0);
-      if (city > 0.5) for (let k = 0; k < 9; k++) { const p = spot(u + (k * du) / 9, -m), f = frame(p.x, p.y, Z(u + (k * du) / 9), p.h + 0.9); box(P, f, 0, H, 0, 0.46, 0.5, 0.03, 0x55806a, { roof: null, sides: 1 }); }
+      if (city > 0.5) for (let k = 0; k < 7; k++) { const p = spot(u + (k * du) / 7, -m), f = frame(p.x, p.y, Z(u + (k * du) / 7), p.h + 0.9); box(P, f, 0, H, 0, 0.46, 0.5, 0.03, 0x55806a, { roof: null, sides: 1 }); }
       stats.walls++;
     }
     if (s0 > 0.03 && s1 > 0.03) {
@@ -109,17 +111,19 @@ export function buildPlaces(sc, ctx) {
   mk(other, mat.asphalt, "other-road"); mk(oWhite, mat.white, "other-paint"); mk(oYellow, mat.yellow, "other-paint");
 
   /* ---- 3. WHAT RUNS ALONG THE EDGE: the city's parapets, the suburbs' noise walls, guardrail ---- */
-  const wallRun = (u, v, off0, off1, z0, z1, h, hex, skin, thick = 0.3, foot = 0) => {
+  const wallRun = (u, v, off0, off1, z0, z1, h, hex, skin, thick = 0.3, foot = 0, front = true) => {
     const P = of(u), S = SKINS[skin], L = LAYER[skin], a = spot(u, off0), b = spot(v, off1), sd = Math.sign(off0), a2 = spot(u, off0 + sd * thick), b2 = spot(v, off1 + sd * thick), r0 = u / S.w, r1 = (u + du) / S.w, t = h / S.h;
-    P.quad(V(a, z0), V(b, z1), V(b, z1 + h), V(a, z0 + h), hex, L, r0, 0, r1, t);
+    if (front) P.quad(V(a, z0), V(b, z1), V(b, z1 + h), V(a, z0 + h), hex, L, r0, 0, r1, t);
     P.quad(V(b2, z1 - foot), V(a2, z0 - foot), V(a2, z0 + h), V(b2, z1 + h), hex, L, r0, 0, r1, t + foot / S.h);
     P.quad(V(a, z0 + h), V(b, z1 + h), V(b2, z1 + h), V(a2, z0 + h), mixHex(hex, 0xffffff, 0.2));
   };
-  const railAt = (u, v, off0, off1) => {   // a steel beam on posts, over the land there
-    const a = spot(u, off0), b = spot(v, off1), P = of(u), za = Math.min(Z(u), ground(a.x, a.y) + 0.5), zb = Math.min(Z(v), ground(b.x, b.y) + 0.5), s = Math.sign(off0) * 0.08;
-    const a2 = spot(u, off0 + s), b2 = spot(v, off1 + s);
-    P.quad(V(a, za + 0.45), V(b, zb + 0.45), V(b2, zb + 0.6), V(a2, za + 0.6), 0xc3c8cc); P.quad(V(a2, za + 0.6), V(b2, zb + 0.6), V(b, zb + 0.76), V(a, za + 0.76), 0xb2b8bd);
-    for (const k of [0, 0.5]) { const uu = u + (v - u) * k, p = spot(uu, off0 + (off1 - off0) * k + s * 2.6); box(P, frame(p.x, p.y, za + (zb - za) * k, p.h), 0, -0.9, 0, 0.13, 1.62, 0.16, 0x7b6a55, { roof: null, sides: 13 }); }
+  /* a ribbed steel beam on posts, over the land there: bent in where something went into it, with a length or two that is newer than the rest */
+  const railAt = (u, v, off0, off1) => {
+    const P = of(u), sd = Math.sign(off0), hit = RB() < 0.16 ? [rb(0.2, 0.8), rb(0.12, 0.42), rb(0.1, 0.24)] : null, fresh = RB() < 0.12, hex = fresh ? 0xe2e6e8 : 0xb4babd, n = hit ? 4 : 1;   // hit: where along it, how far in (m), over how much
+    const zAt = (k) => { const uu = u + (v - u) * k, p = spot(uu, off0 + (off1 - off0) * k); return Math.min(Z(uu), ground(p.x, p.y) + 0.5); }, za = zAt(0), zb = zAt(1), bend = (k) => (hit ? hit[1] * Math.exp(-(((k - hit[0]) / hit[2]) ** 2)) : 0);
+    const at = (k, o, y) => { const b = bend(k), p = spot(u + (v - u) * k, off0 + (off1 - off0) * k + sd * (0.1 - o + b)); return V(p, za + (zb - za) * k + y - b * 0.25); };
+    for (let i = 0; i < n; i++) { const k0 = i / n, k1 = (i + 1) / n; beamFace(P, (e, o, y) => at(e ? k1 : k0, o, y), u + du * k0, u + du * k1, hex); }
+    for (const k of hit ? [0, 0.5] : [0]) { const b = bend(k), p = spot(u + (v - u) * k, off0 + (off1 - off0) * k + sd * (0.3 + b)), z = za + (zb - za) * k, wood = share("forest", u) > 0.5; box(P, frame(p.x, p.y, z, p.h), 0, -0.9, 0, wood ? 0.17 : 0.1, 1.62, 0.18, wood ? 0x6b5a48 : 0x8d9498, { skin: wood ? "boards" : "rail", roof: null, sides: sd > 0 ? 9 : 12, sunk: 0.9 }); }   // the two faces a driver comes up to
   };
   const noiseOn = (u, side) => wave(u * 1.7, site.seed + side * 3) > -0.12;
   const railOn = (u, side) => { const f = share("forest", u); return f > 0.45 && (site.hill(u, side) < 9 || Math.abs(site.spot(u + 60, 0).h - site.spot(u, 0).h) > 0.075); };
@@ -129,9 +133,10 @@ export function buildPlaces(sc, ctx) {
     for (const side of [1, -1]) {
       const o0 = offOf(u, side, 0), o1 = offOf(v, side, 0), q = spot(u, o0), q2 = spot(v, o1); if (Math.min(site.ramp(q.x, q.y), site.ramp(q2.x, q2.y)) < (sc.lay.sides ? 3 : 1.8) || Math.abs(o1 - o0) > 4) continue;
       if (city) {
-        wallRun(u, v, o0, o1, Z(u) - 0.06, Z(v) - 0.06, 0.92, CONC, "concrete", 0.32, 2.6);
-        const a = spot(u, o0 + side * 0.16), b = spot(v, o1 + side * 0.16); bar(of(u), V(a, Z(u) + 1.2), V(b, Z(v) + 1.2), 0.09, STEEL);
-        for (const k of [0, 0.5]) { const p = spot(u + du * k, o0 + (o1 - o0) * k + side * 0.16), z = Z(u + du * k); bar(of(u), V(p, z + 0.85), V(p, z + 1.2), 0.09, STEEL); }
+        wallRun(u, v, o0 + side * 0.2, o1 + side * 0.2, Z(u) - 0.06, Z(v) - 0.06, 0.92, CONC, "concrete", 0.26, 2.6, false);   // its front is the barrier's own, next
+        barrierFace(of(u), (e, o, y) => V(spot(e ? v : u, (e ? o1 : o0) + side * (0.34 - o)), (e ? Z(v) : Z(u)) + y), 0.86, 0.86, u, u + du, CONC);
+        const a = spot(u, o0 + side * 0.16), b = spot(v, o1 + side * 0.16); of(u).quad(V(a, Z(u) + 1.15), V(b, Z(v) + 1.15), V(b, Z(v) + 1.24), V(a, Z(u) + 1.24), STEEL);
+        for (const k of [0.25]) { const p = spot(u + du * k, o0 + (o1 - o0) * k + side * 0.16); box(of(u), frame(p.x, p.y, Z(u + du * k), p.h), 0, 0.85, 0, 0.09, 0.35, 0.09, STEEL, { roof: null, sides: side > 0 ? 9 : 12 }); }
         if (Math.round(u / du) % 4 === 0) { const f = stand(u, side, -5, Z(u) - 1.1); const deep = f.z - ground(f.x, f.y); if (deep > 3) { box(of(u), f, 0, -1.3, -3, 1.6, 1.3, 13, CONC_D, { skin: "concrete", roof: null }); box(of(u), f, 0, -deep - 1, 1.5, 1.4, deep, 1.4, CONC_D, { skin: "concrete", roof: null }); } }   // the deck's columns
       } else if (metro && noiseOn(u, side) && noiseOn(v, side)) {
         const n0 = offOf(u, side, 3), n1 = offOf(v, side, 3), a = spot(u, n0), b = spot(v, n1); if (Math.min(site.ramp(a.x, a.y), site.ramp(b.x, b.y)) < 6) continue;
@@ -219,10 +224,15 @@ export function buildPlaces(sc, ctx) {
     taken.push([q.x, q.y, rad]);
     const [g0] = lowest(f, w / 2, l / 2), P = large(u), base = g0 - 1.5 - f.z, top = Z(u) + h - f.z, kind = R(), shift = Math.floor(R() * 8) / 8, hexG = pick(GLASS), hexS = pick(STONE);
     const pod = Math.min(top, base + range(14, 24)), podSkin = kind < 0.5 ? "stone" : "office";
-    if (!big || top - pod < 18) { box(P, f, 0, base, 0, w, top - base, l, kind < 0.4 ? pick([0xc58d72, 0xb0735a, 0xd3b48f]) : hexS, { skin: kind < 0.4 ? "brick" : "stone", roof: 0x5d5f62, shift }); box(P, f, w * 0.15, top, 0, w * 0.3, 3, l * 0.35, 0x8b8d8f); stats.towers++; return; }
-    box(P, f, 0, base, 0, w, pod - base, l, hexS, { skin: podSkin, roof: 0x6a6c6e, shift });
+    const near = d < 20, NP = of(u), eye = Z(u) + 46 - f.z;   // `near`: the row beside the road; `eye`: how high a wall's ledges are worth building
+    if (!big || top - pod < 18) { const bh = kind < 0.4 ? pick([0xc58d72, 0xb0735a, 0xd3b48f]) : hexS, sk = kind < 0.4 ? "brick" : "stone"; box(P, f, 0, base, 0, w, top - base, l, bh, { skin: sk, roof: 0x5d5f62, roofSkin: "roof", shift, sunk: 1.5 });
+      if (near) { dressBody(NP, f, { w, l, y0: base, y1: top, skin: sk, hex: bh, R: RB, upTo: eye, toward: side > 0 ? -1 : 1, deck: eye - 46 }); if (sk === "brick" && top - base > 18) fireEscape(NP, f, w * rb(-0.3, 0.3), -l / 2 - 0.1, base + 3.5 * 3 + 0.2, Math.min(4, Math.floor((top - base - 12) / 3.5)), 3.5); }
+      roofTop(NP, f, top, w, l, bh, RB, kind < 0.7, top < eye - 44, side > 0 ? -1 : 1); box(P, f, w * 0.15, top, 0, w * 0.3, 3, l * 0.35, 0x8b8d8f); stats.towers++; return; }
+    const podHex = podSkin === "office" ? mixHex(hexS, 0xffffff, 0.3) : hexS; box(P, f, 0, base, 0, w, pod - base, l, podHex, { skin: podSkin, roof: 0x6a6c6e, roofSkin: "roof", shift, sunk: 1.5 });
+    if (near) dressBody(NP, f, { w, l, y0: base, y1: pod, skin: podSkin, hex: podHex, R: RB, toward: side > 0 ? -1 : 1, deck: eye - 46 }); ring(NP, f, pod - 0.05, w, l, 0.05, 1, podHex, { skin: "concrete" });
     const skin = kind < 0.34 ? "condo" : kind < 0.66 ? "glass" : kind < 0.84 ? "office" : "stone", hex = skin === "condo" || skin === "glass" ? hexG : skin === "office" ? 0xf2f4f6 : hexS, tw = w * range(0.62, 0.86), tl = l * range(0.62, 0.86), step = R() < 0.4 ? pod + (top - pod) * range(0.6, 0.8) : top;
-    box(P, f, 0, pod, 0, tw, step - pod, tl, hex, { skin, roof: 0x777a7d, shift });
+    box(P, f, 0, pod, 0, tw, step - pod, tl, hex, { skin, roof: 0x777a7d, roofSkin: "roof", shift });
+    if (near) dressBody(NP, f, { w: tw, l: tl, y0: pod, y1: step, skin, hex, R: RB, upTo: eye, toward: side > 0 ? -1 : 1, deck: eye - 46 }); if (h < 110) { if (step === top) roofTop(NP, f, top, tw, tl, mixHex(hex, 0x8a8d90, 0.5), RB, false, top < eye - 44, side > 0 ? -1 : 1); else ring(NP, f, step - 0.05, tw, tl, 0.1, 1.1, hex, { skin: "concrete" }); }
     if (step < top) box(P, f, 0, step, 0, tw * 0.72, top - step, tl * 0.72, hex, { skin, roof: 0x777a7d, shift });
     if (skin === "condo") for (const s of [-1, 1]) box(P, f, (s * tw) / 2, pod, 0, 1.1, step - pod, tl * 0.5, 0xefece4, { skin: "concrete", roof: null });   // its end walls
     box(P, f, 0, top, 0, tw * 0.42, 5, tl * 0.42, 0x90949a, { skin: "steel" });   // the machines on its roof
@@ -301,8 +311,53 @@ export function buildPlaces(sc, ctx) {
       const pts = [-1.2, 0, 1.2].map((x) => pointIn(f, x, 9.25, 0)); if (last) pts.forEach((p, i) => { const a = last[i]; for (let k = 0; k < 6; k++) { const w = (t) => [a[0] + (p[0] - a[0]) * t, a[1] + (p[1] - a[1]) * t - 1.1 * 4 * t * (1 - t), a[2] + (p[2] - a[2]) * t]; wires.push(...w(k / 6), ...w((k + 1) / 6)); const m = [(a[0] + p[0]) / 2, (a[2] + p[2]) / 2]; mids.push(...m, ...m); } }); last = pts;
     }
   }
-  for (let u = 100; u < LAP; u += 9) for (const side of [1, -1]) if (share("rural", u) > 0.6 && wave(u * 2.3, side) > 0) { const a = beside(u, side, 3.6), b = beside(u + 9, side, 3.6); if (site.ramp(a.x, a.y) < 4 || site.ramp(b.x, b.y) < 4) continue; const P = of(u); box(P, frame(a.x, a.y, a.land, a.h), 0, -0.3, 0, 0.12, 1.55, 0.12, 0x8a7a63, { roof: null }); for (const y of [0.55, 1.05]) bar(P, V(a, a.land + y), V(b, b.land + y), 0.09, 0xa89f8c, true); }
+  for (let u = 100; u < LAP; u += 9) for (const side of [1, -1]) if (share("rural", u) > 0.6 && wave(u * 2.3, side) > 0) { const a = beside(u, side, 3.6), b = beside(u + 9, side, 3.6); if (site.ramp(a.x, a.y) < 4 || site.ramp(b.x, b.y) < 4) continue; const P = of(u); box(P, frame(a.x, a.y, a.land, a.h), 0, -0.3, 0, 0.12, 1.55, 0.12, 0x8a7a63, { roof: null, sides: 9 }); for (const y of [0.55, 1.05]) bar(P, V(a, a.land + y), V(b, b.land + y), 0.09, 0xa89f8c, true); }
   for (let u = 80; u < LAP; u += range(260, 420)) if (share("country", u) > 0.7) { const side = R() < 0.5 ? 1 : -1, d = range(75, 170), q = beside(u, side, d); if (site.away(q.x, q.y) < 60) continue; const P = large(u), f = frame(q.x, q.y, q.land, q.h), H = 84; drum(P, f, 0, -2, 0, 2.3, 1.35, H + 2, 0xeceeee, { n: 8, cap: null }); box(P, f, 1.2, H - 0.6, 0, 8, 3.2, 3.2, 0xeceeee); box(P, f, 3.6, H + 2.8, 0, 0.7, 0.7, 0.7, 0xff2a1a, { skin: "lamp" }); turbines.push({ x: q.x - Math.cos(q.h) * 3.4, y: q.y - Math.sin(q.h) * 3.4, z: q.land + H + 1, h: q.h, a: R() * 6.28, u }); stats.turbines++; }
+
+  /* A CUT IN THE ROCK, as one sees beside a highway in Ontario: beds that run right through the hill, dipping a little, each breaking back its own way, some with a ledge on it; buttresses and corners between them where a joint let go;
+     a top that no one levelled; and at its foot the scree that has come down since, with weeds on it and on the ledges. One skin from the foot to the turf, every corner shared, so there is no gap to see the back of. */
+  const rockCut = (u0, len, side, tall, hex) => {
+    const S = SKINS.rock, L = LAYER.rock, end = u0 + len, phase = RB() * 60, dip = rb(-0.035, 0.035), beds = [], st = []; let pile = 0;
+    for (let y = rb(-4.2, -2.4), big = 0; y < tall * 1.5 + 4; big++) { const h = rb(1.7, 4.3); beds.push({ y, wide: big % 2 ? rb(0.7, 1.5) : RB() < 0.5 ? rb(0.2, 0.5) : 0, lean: rb(0.16, 0.55), hue: mixHex(mixHex(hex, [0x5f5a58, 0xd2c6b8, 0xb98f7c, 0x8e8a88][Math.floor(RB() * 4)], rb(0.2, 0.6)), 0xffffff, 0.06) }); y += h; }
+    const tallAt = (uu) => { const f = (uu - u0) / len; return tall * smooth(f * 4.5) * smooth((1 - f) * 4.5) * (0.8 + 0.3 * wave(uu * 6 + phase, site.seed + side)); };
+    const put = (uu, out, lift, s) => {   // a station: the rock's section there, from its foot to its top: [m out, m up, the bed over it]
+      const H = Math.max(0, tallAt(uu) * lift), row = []; let d = out, y = -0.6;
+      for (const [k, b] of beds.entries()) { const y0 = b.y + dip * (uu - u0 - len / 2) + rb(-0.22, 0.22), top = Math.max(-0.6, Math.min(H, (beds[k + 1]?.y ?? 99) + dip * (uu - u0 - len / 2) + rb(-0.22, 0.22)));
+        if (y0 > 0.4 && y0 < H - 0.4 && y0 < 6.5) d += RB() < 0.25 ? 0 : b.wide * rb(0.5, 1.4); else if (y0 >= 6.5 && y0 < H) d += 0.25 * b.wide;
+        const y1 = top - y < 0.05 ? y : top, foot = y, lean = b.lean * rb(0.2, 1.8), D0 = Math.min(9, d); d = Math.min(9, d + Math.max(0, (y1 - foot) * lean + (y1 - foot > 0.8 ? rb(-0.45, 0.45) : 0))); row.push([D0, foot, d, y1]); y = y1; }
+      pile = RB() < (pile ? 0.72 : 0.36) ? 0.35 * pile + rb(0.25, 0.95) : 0.3 * pile; const scree = pile > 0.12 ? Math.min(H * 0.4, pile) : 0;   /* it lies in heaps some way long, not in cones */ st.push({ uu, s, H, row, out, scree, reach: Math.max(1.6, out - 0.3 - scree * 1.35) });
+    };
+    let out = rb(3.1, 4), lift = 1, s = 0, since = 0;
+    for (let uu = u0; ;) {
+      put(uu, out, lift, s); if (uu >= end) break; const step = Math.min(rb(3.6, 8.4), end - uu); let next = Math.max(3, Math.min(4.7, out + rb(-0.7, 0.7)));
+      since++; if ((RB() < 0.4 || since > 2) && step > 3.3 && uu > u0 + 6 && uu < end - 14) { put(uu + step - 0.3, next, lift * rb(0.95, 1.05), s + step); const by = rb(0.7, 1.5) * (next > 3.9 ? -1 : 1); since = 0; next = Math.max(3, Math.min(4.8, next + by)); lift = rb(0.66, 1.26); s += Math.abs(by); }   // a corner: one side of the joint has gone
+      else lift = 1 + (lift - 1) * 0.5 + (RB() < 0.1 ? -0.34 : rb(-0.17, 0.17));   // and now and then a gully
+      out = next; s += step; uu += step; if (end - uu < 1.5) uu = end;
+    }
+    const at = (c, d, y) => { const q = beside(c.uu, side, d); return [q.x, y < -0.39 ? Math.min(q.land, Z(c.uu)) - 0.5 : Math.max(q.land - 0.5, Z(c.uu) + y), q.y]; };
+    for (let i = 0; i + 1 < st.length; i++) {
+      const a = st[i], b = st[i + 1], P = of(a.uu), ua = a.s / S.w, ub = b.s / S.w;
+      for (const [k, bed] of beds.entries()) {
+        const [a0, ay, a1, aY] = a.row[k], [b0, by, b1, bY] = b.row[k]; const pa = k ? a.row[k - 1] : null, pb = k ? b.row[k - 1] : null;
+        if (pa && Math.max(a0 - pa[2], b0 - pb[2]) > 0) {   // the ledge under it: bare, or with what has seeded there
+          const green = Math.max(a0 - pa[2], b0 - pb[2]) > 0.75 && RB() < 0.36; P.quad(at(a, pa[2], pa[3]), at(b, pb[2], pb[3]), at(b, b0, by), at(a, a0, ay), green ? 0xb4b4aa : mixHex(bed.hue, 0xffffff, 0.14), green ? LAYER.turf : L, ua, 0, ub, 0.1);
+          if (green) { const f = RB(), uu = a.uu + (b.uu - a.uu) * f, d = pa[2] + (pb[2] - pa[2]) * f + 0.35, p = beside(uu, side, d); tuft(P, p.x, p.y, Z(uu) + pa[3] + (pb[3] - pa[3]) * f, rb(0.4, 0.9), RB, "turf", 0xb9c49a); }
+        }
+        if (aY - ay < 0.03 && bY - by < 0.03) continue;
+        const A = at(a, a0, ay), B = at(b, b0, by), C = at(b, b1, bY), D = at(a, a1, aY), tone = () => mixHex(bed.hue, RB() < 0.5 ? 0x5f5a56 : 0xd8cdc0, RB() * 0.3), low = (y, y0) => (y0 < 0.3 ? Math.max(0, y) : a0 - (pa?.[2] ?? a0) > 0.3 ? 0.7 + y - y0 : 9);
+        const uv = { A: [ua, ay / S.h], B: [ub, by / S.h], C: [ub, bY / S.h], D: [ua, aY / S.h] }, ft = { A: low(ay, ay), B: low(by, by), C: low(bY, by), D: low(aY, ay) }, V3 = { A, B, C, D };
+        for (const t of RB() < 0.5 ? ["ABC", "ACD"] : ["ABD", "BCD"]) { const q = [...t]; if ((t.includes("D") && t.includes("A") && aY - ay < 0.03) || (t.includes("B") && t.includes("C") && bY - by < 0.03)) continue; P.tri(...q.map((c) => V3[c]), tone(), L, q.flatMap((c) => uv[c]), q.map((c) => ft[c])); }
+      }
+      /* the scree at its foot, and the turf over it, up to the wood */
+      const lipA = a.row[a.row.length - 1][2], lipB = b.row[b.row.length - 1][2], ya = a.row[a.row.length - 1][3], yb = b.row[b.row.length - 1][3], back = (c, d) => { const q = beside(c.uu, side, d); return [q.x, d > 13 ? q.land - 0.4 : Math.max(q.land - 0.4, Z(c.uu) + c.H * 0.96), q.y]; }, deep = Math.max(a.H - back(a, 17)[1] + Z(a.uu), b.H - back(b, 17)[1] + Z(b.uu)) > 1.2 ? 13 : 17;   // where the hill behind is lower, the top is carried back flat before it falls, or the cut is a fin
+      if (a.scree + b.scree > 0.2) P.quad(at(a, a.reach, -0.4), at(b, b.reach, -0.4), at(b, b.out + b.scree * 0.3 + 0.2, b.scree), at(a, a.out + a.scree * 0.3 + 0.2, a.scree), mixHex(mixHex(hex, 0x6b5d4c, 0.5), 0x000000, 0.42), LAYER.gravel, ua, 0, ub, 0.15);
+      const step = b.uu - a.uu < 0.5 && Math.abs(a.H - b.H) > 0.7;   // where the top itself drops at a joint, that is a wall of rock too
+      P.quad(at(a, lipA, ya), at(b, lipB, yb), back(b, deep), back(a, deep), step ? mixHex(hex, 0x5f5a56, 0.4) : 0xb0b0b4, step ? L : LAYER.turf, a.uu / 8, 0, b.uu / 8, 1); if (deep < 17) P.quad(back(a, 13), back(b, 13), back(b, 19), back(a, 19), 0xbababf, LAYER.turf, a.uu / 8, 1, b.uu / 8, 2);
+      /* the fallen, and weeds along the lip */
+      for (let k = 0, n = Math.floor(rb(0, a.scree > 0 ? 1.9 : 1.05)); k < n; k++) { const f = RB(), uu = a.uu + (b.uu - a.uu) * f, d = rb(1.7, a.out), p = beside(uu, side, d); boulder(P, p.x, p.y, Math.max(p.land, Z(uu) - 0.5) + a.scree * 0.5 * (d - 1.6) / a.out, rb(0.2, 0.85) ** 1.2, mixHex(hex, 0x5f5a56, RB() * 0.5), RB, { flat: 0.95 }); }
+      if (a.H > 1.5 && RB() < 0.3) { const p = beside(a.uu, side, lipA + 0.3); tuft(P, p.x, p.y, Z(a.uu) + a.H - 0.05, rb(0.4, 0.8), RB, "turf", 0xb9c49a); }
+    }
+  };
 
   /* ---- 8. THE FOREST: trees up both sides from the ditch to the skyline, rock cuts, bends signed ---- */
   const cuts = [];
@@ -310,9 +365,9 @@ export function buildPlaces(sc, ctx) {
     const len = range(70, 190); if (share("forest", u) < 0.8 || share("forest", u + len) < 0.8 || site.hill(u + len / 2, side) < 16) continue;
     let ok = true; for (let d = -20; d <= len + 20; d += 20) if (!clearOf(u + d, side, 8, 26) || site.bore(u + d).m > -14) ok = false; if (!ok) continue;
     cuts.push([u, u + len, side]);
-    const tall = range(5, 11), n = Math.round(len / 4.5), rows = [[0.8, 0], [2, 0.42], [2.9, 0.62], [4.1, 0.97], [8.5, 1.05], [17, null]], hex = pick([0x9a8f88, 0xa89486, 0x8d8a87, 0xb09a90]);
-    const P0 = Array.from({ length: n + 1 }, (_, i) => { const f = i / n, uu = u + len * f, h = tall * smooth(f * 5) * smooth((1 - f) * 5) * (0.75 + 0.5 * R()); return rows.map(([d, k], j) => { const q = beside(uu, side, 1.2 + d + (j && k != null ? range(-0.7, 0.7) : 0)); return [q.x, k == null ? q.land - 0.4 : j ? Math.max(q.land - 0.3, Z(uu) - 0.6 + h * k + range(-0.35, 0.35)) : Math.min(q.land, Z(uu)) - 0.8, q.y]; }); });
-    for (let i = 0; i < n; i++) for (let j = 0; j + 1 < rows.length; j++) { const c = mixHex(hex, pick([0x5f5a56, 0xc9bcb0, 0x7f7670]), R() * 0.5), a = P0[i][j], b = P0[i + 1][j], cc = P0[i + 1][j + 1], d = P0[i][j + 1], g = j === rows.length - 2 ? 0xbababf : c, L = j === rows.length - 2 ? LAYER.turf : LAYER.rock, PP = of(u + (len * i) / n), r0 = i * 0.33, v0 = j * 0.24; PP.tri(a, b, cc, g, L, [r0, v0, r0 + 0.33, v0, r0 + 0.33, v0 + 0.24]); PP.tri(a, cc, d, mixHex(g, 0x000000, 0.08), L, [r0, v0, r0 + 0.33, v0 + 0.24, r0, v0 + 0.24]); }
+    const tall = range(5, 11), n = Math.round(len / 4.5), hex = pick([0x9a8f88, 0xa89486, 0x8d8a87, 0xb09a90]);
+    for (let i = 0, k = (n + 1) * 9 + n * 10; i < k; i++) R();   // the places' own stream goes on as it did
+    rockCut(u, len, side, tall * 1.25, hex);
     stats.rocks++;
   }
   const inCut = (u, side, d) => d < 9.5 && cuts.some(([a, b, s]) => s === side && u > a - 3 && u < b + 3);
@@ -321,6 +376,17 @@ export function buildPlaces(sc, ctx) {
     const d = range(d0, d1); if (inCut(u, side, d)) continue;
     const q = beside(u, side, d); if (Math.abs(q.off) > 420) continue;
     plant(q.x, q.y, range(h0, h1) * (0.7 + 0.3 * f), R() < 0.74 ? "spruce" : "maple", R() < 0.3 ? 1.25 : 0.95);
+  }
+  /* THE EDGE OF THE WOOD: boulders on the slope, a fallen trunk, long grass and scrub along the ditch; and weeds along every verge out of town */
+  for (const side of [1, -1]) for (let u = RB() * 3; u < LAP; u += rb(5, 17)) {
+    const fo = share("forest", u), op = share("country", u) + share("rural", u) + 0.6 * share("metro", u); if (RB() > 0.25 + 0.75 * fo) continue; if (fo + op < 0.4 || site.bore(u).m > -6) continue;
+    const d = rb(1.3, fo > 0.5 ? 9 : 5), q = beside(u, side, d); if (site.ramp(q.x, q.y) < 3 || inCut(u, side, d)) continue;
+    tuft(of(u), q.x, q.y, q.land, rb(0.28, 0.62) * (fo > 0.5 ? 1.25 : 1), RB, "turf", mixHex(0xe8e8d8, 0xb9c49a, RB()));
+  }
+  for (const side of [1, -1]) for (let u = RB() * 12; u < LAP; u += rb(13, 42)) {
+    if (share("forest", u) < 0.6 || site.bore(u).m > -8) continue; const d = 3.2 + RB() ** 2 * 26, q = beside(u, side, d); if (site.away(q.x, q.y) < 4 || inCut(u, side, d)) continue;
+    const P = of(u), k = RB(); if (k < 0.72) { const r = rb(0.35, 1.5) * (d > 7 ? 1.3 : 0.8), n = 1 + Math.floor(RB() * 3); for (let i = 0; i < n; i++) boulder(P, q.x + (i ? rb(-2, 2) : 0), q.y + (i ? rb(-2, 2) : 0), q.land, r / (1 + i * 0.7), mixHex(0x94897f, 0x6f6b68, RB()), RB, { up: 0x4d5836 }); }
+    else if (d > 6 && k < 0.86) { const f = frame(q.x, q.y, q.land, RB() * 6.28), l = rb(4, 9), r = rb(0.18, 0.34), n = 6; for (let i = 0; i < n; i++) { const A = (i / n) * 6.283, B = ((i + 1) / n) * 6.283, p = (x, t) => pointIn(f, x, r * 0.7 + Math.sin(t) * r, Math.cos(t) * r); P.quad(p(-l / 2, A), p(l / 2, A), p(l / 2, B), p(-l / 2, B), mixHex(0x5b4a3b, 0x51603a, i === 1 || i === 2 ? 0.6 : 0), LAYER.boards, 0, i * 0.1, l / 6, i * 0.1 + 0.1); } }
   }
   /* and on up the hillsides, fewer and bigger, where the road is seen from far off (farland.js): a stream of their own, so that everything else stands where it did */
   { const R2 = stream(((sc.lay.seed ?? 1) * 40503 + 91) >>> 0), r2 = (a, b) => a + R2() * (b - a);
@@ -377,7 +443,14 @@ export function buildPlaces(sc, ctx) {
     const wm = new THREE.LineBasicMaterial({ color: 0x2c2d2f });   // a span goes whole past WIRE_FAR: farther off its wires run together into dots
     wm.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 mid;").replace("#include <project_vertex>", `#include <project_vertex>\nif (distance(cameraPosition.xz, mid) > ${WIRE_FAR}.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`); s.fragmentShader = s.fragmentShader.replace("#include <fog_fragment>", `#include <fog_fragment>\ngl_FragColor.a = ${THIN};`); };
     const w = new THREE.LineSegments(g, wm); w.frustumCulled = false; w.userData = { kind: "wires" }; group.add(w); }
-  const woods = newWoods(trees); stats.trees = trees.length; group.add(woods.group);
+  /* where the mist hangs (mist.js): between the trees up both sides, lower and wider down the slope, and now and then a thin one across the road; a stream of its own */
+  const mists = []; { const R3 = stream(((sc.lay.seed ?? 1) * 15731 + 3) >>> 0), r3 = (a, b) => a + R3() * (b - a);
+    for (const side of [1, -1]) for (const [d0, d1, gap] of [[9, 20, 34], [24, 48, 42], [60, 110, 70]]) for (let u = R3() * gap; u < LAP; u += gap * r3(0.6, 1.4)) {
+      const f = share("forest", u), d = r3(d0, d1), w = r3(34, 74), h = r3(4.5, 9.5), k = r3(0.55, 1), own = R3(); if (f < 0.35 || site.bore(u).m > -30) continue;
+      const q = beside(u, side, d); mists.push({ x: q.x, y: q.y, z: q.land - 0.8, w, h: h * (d > 50 ? 1.5 : 1), k: k * f, own }); }
+    for (let u = R3() * 90; u < LAP; u += r3(70, 190)) { const f = share("forest", u), w = r3(26, 46), h = r3(1.8, 3.4), k = r3(0.6, 1), own = R3(), off = r3(-6, 10); if (f < 0.6 || site.bore(u).m > -40) continue; const p = spot(u, off); mists.push({ x: p.x, y: p.y, z: Z(u) - 0.3, w, h, k: k * f * OVER_ROAD, own }); } }
+  /* a side road's own pines (surroundings.js) are the woods' too, near by; the far land goes on with the places' own */
+  const woods = newWoods(ctx.pines?.length ? [...trees, ...ctx.pines] : trees); stats.trees = trees.length; group.add(woods.group);
   stats.triangles = kids.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0);
-  return { group, site, ground: mat.ground, roads: (sc.roads ?? []).map((r) => r.road ?? r), woods, trees, told, lamps, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
+  return { group, site, ground: mat.ground, roads: (sc.roads ?? []).map((r) => r.road ?? r), woods, trees, mists, told, lamps, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
 }
