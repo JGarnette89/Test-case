@@ -370,13 +370,14 @@ export function openBelly(node, carId = "citycar") {
       const m = a.clone().add(b).add(c).divideScalar(3); n.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
       const inside = /^(Leather|Alu|Dark|Screen)$/.test(name) && Math.min(a.y, b.y, c.y) < S.floor + 0.02 && Math.abs(m.z) < half - 0.1 && m.x < C.xf && m.x > C.xr - 0.3;   // an open car's seats, which reach below its floor
       const wide = name === "Under" && Math.min(Math.abs(a.z), Math.abs(b.z), Math.abs(c.z)) < C.bay && m.x > x0 && m.x < x1;   // the plain bay over each pair of wheels
-      const small = Math.max(a.distanceTo(b), b.distanceTo(c)) < 4 * C.tipR;
-      const tip = C.out === "side" ? /^(Chrome|Gap)$/.test(name) && Math.abs(m.z) > half - 0.03 && Math.abs(m.y - C.tipY) < 0.052 && m.x < C.xf - C.r && m.x > C.xr + C.r - 0.05 : /^(Chrome|Gap)$/.test(name) && m.x < C.tail + 0.1 && small && C.tips.some((z) => Math.hypot(m.y - C.tipY, m.z - z) < C.tipR * 1.6);
-      const diffuser = name === "Satin" && Math.abs(n.y) > 0.6 && m.y < C.tipY + 0.06 && m.x < C.tail + 0.32 && Math.abs(m.z) < C.bay + 0.05;
+      const small = Math.max(a.distanceTo(b), b.distanceTo(c)) < Math.max(0.13, 4 * C.tipR);
+      const tip = C.out === "side" ? /^(Chrome|Gap)$/.test(name) && Math.abs(m.z) > half - 0.03 && Math.abs(m.y - C.tipY) < 0.07 && m.x < C.xf - C.r && m.x > C.xr + C.r - 0.05 : /^(Chrome|Gap)$/.test(name) && m.x < C.tail + 0.1 && small && (C.tips.some((z) => Math.hypot(m.y - C.tipY, m.z - z) < C.tipR * 1.6) || (Math.abs(m.z) < 0.14 && Math.abs(m.y - C.tipY - 0.04) < 0.07));
+      const diffuser = name === "Satin" && m.y < C.tipY + 0.06 && m.x < C.tail + 0.32 && m.x > C.tail + 0.03 && Math.abs(m.z) < C.bay + 0.05;
       const belly = (name === "Under" || name === "Clad" || name === "Satin") && n.y < -0.6 && m.y < low && Math.abs(m.z) < half - 0.055 && m.x > x0 && m.x < x1;
       const wheel = Math.min(Math.hypot(m.x - C.xf, m.y - C.r), Math.hypot(m.x - C.xr, m.y - C.r)) < 0.17, rag = /^(Under|Clad|Satin|Gap)$/.test(name) && !wheel && m.y < 0.6 && Math.abs(m.z) < (name === "Under" ? half - 0.03 : half - 0.06) && m.x > x0 + 0.02 && m.x < x1 - 0.02;   // what the cut leaves hanging
       const lining = name === "" && Math.max(Math.abs(a.z), Math.abs(b.z), Math.abs(c.z)) < half - 0.03 && m.y < C.ride + 0.09 && m.x < C.xf - C.r && m.x > C.xr + C.r;   // the painted sill's inner face
-      if (!tip && !lining && !inside && !diffuser && !belly && !wide && !rag) keep.push(...t);
+      const chin = name === "" && n.y < -0.5 && m.y < 0.6 && (m.x > C.xf + C.r ? m.x < C.nose - 0.09 : m.x < C.xr - C.r && m.x > C.tail + 0.09) && Math.abs(m.z) < C.bay + 0.05;   // a painted bumper's own floor, behind its edge
+      if (!tip && !lining && !chin && !inside && !diffuser && !belly && !wide && !rag) keep.push(...t);
     }
     if (keep.length !== ix.count) { const q = g.clone(); q.setIndex(keep); o.geometry = q; }
   });

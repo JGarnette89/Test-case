@@ -17,7 +17,7 @@ const moved = (S) => new THREE.Matrix4().makeTranslation(S.x1 - 1.09, S.yc - 0.4
 const STEEL = rgb("#b9bcbd"), INOX = rgb("#d6d5d0"), TI = rgb("#c3b8a8"), ALU = rgb("#a9adae"), RUST = rgb("#5a3a28"), SCALE = rgb("#3c2a20"), IRON = rgb("#4b403a"), SOOT = rgb("#151413"), ZINC = rgb("#b9b08c"), COPPER = rgb("#b5673a"), WELD = rgb("#9c958c");
 
 /* Old aluminized steel: dull, going brown where the road reaches it and near the welds. */
-const worn = (k = 0.5) => (p) => { const n = fbm(p, 17), m = fbm(p, 75), r = 0.85 * smooth(0.6 - 0.25 * k, 0.86 - 0.12 * k, n + 0.42 * (m - 0.5)); return mix(mix(ALU, rgb("#7c7a75"), 0.55 + 0.5 * (m - 0.5)), mix(RUST, SCALE, m), r); };
+const worn = (k = 0.5) => (p) => { const n = fbm(p, 21), m = fbm(p, 75), r = 0.66 * smooth(0.6 - 0.25 * k, 0.86 - 0.12 * k, n + 0.42 * (m - 0.5)); return mix(mix(ALU, rgb("#7c7a75"), 0.55 + 0.5 * (m - 0.5)), mix(RUST, SCALE, m), r); };
 const wornC = (k) => { const f = worn(k); return (s, v, p) => f(p); };
 /* Bare stainless or titanium pipe, tinted by the heat near `spots` ([length along the pipe, reach, strength]) and by `run`, how hot the whole pipe ran at its start and end. */
 const tinted = (base, spots = [], run = [0, 0]) => (s, v, p, L) => {
@@ -196,7 +196,7 @@ function can(F, p, len, r, oval, pipe, color, mat, { crimp = false, cone = 0.02,
 /* What a can beside the axle is built to, one a line: its joint, the way over the axle, the can and the tip. */
 const cansOf = (S) => S.cans.map((c, k) => ({ k, J: S.rear[k], rear: S.rear[k].at, over: [S.over[0], S.over[1], c.side * S.over[2]], can: [c.x0, c.x1], canY: c.y, tip: [c.x1 - 0.16, c.y + 0.01, c.z], tips: c.tips, side: S.C.out === "side" ? c.side : 0, pins: S.two ? [S.hangrear[k]] : S.hangrear }));
 const overAxle = (Q, y) => (Q.side ? bend([Q.rear, [Q.can[0], y, Q.tip[2]]]) : bend([[...Q.rear], [Q.rear[0] - 0.1, Q.rear[1], Q.rear[2]], [Q.over[0] + 0.13, Q.over[1] - 0.008, Q.over[2] - 0.014 * Math.sign(Q.over[2])], [Q.over[0] - 0.1, Q.over[1], Q.over[2] + 0.008 * Math.sign(Q.over[2])], [Q.can[0] + 0.07, y, Q.tip[2]], [Q.can[0] - 0.02, y, Q.tip[2]]], 0.09));
-const canPins = (F, Q, a, y, color) => { for (const h of Q.pins) { const s = Math.sign(h[2] - Q.tip[2]); pin(F, [h[0] + 0.03, y + (Q.side ? 0.045 : 0.015), Q.tip[2] + (Q.side ? 0 : s * a * 0.98)], h, color); } };
+const canPins = (F, Q, a, y, color) => { for (const h of Q.pins) { const s = Math.sign(h[2] - Q.tip[2]); pin(F, [h[0] + 0.03, y + 0.015, Q.tip[2] + s * (Q.side ? 0.045 : a * 0.98)], h, color); } };
 const tipOf = (F, y, z, r, wall, color, mat, { roll = false, from, end, seg = 28 }) => {
   const x0 = from, L = x0 - end;
   const runs = [[[0, r], [L - (roll ? 0.012 : 0.001), r]], roll ? [[L - 0.012, r], [L - 0.004, r + 0.0045], [L, r + 0.003], [L, r - wall * 0.2], [L - 0.004, r - wall]] : [[L - 0.001, r], [L, r - 0.0006], [L, r - wall]], [[L - (roll ? 0.004 : 0), r - wall], [L - 0.12, r - wall]]];
@@ -281,7 +281,7 @@ function crossCan(id) {
       tipOf(F, y + 0.012, t.z, t.r, stock ? 0.0025 : 0.004, stock ? (s, v, p) => mix(f(p), rgb("#c9cbcb"), 0.65) : ti ? (q) => heat(0.18 + 0.78 * smooth(0.02, 0.18, q), rgb("#dcd6cd")) : (q) => heat(0.16 * smooth(0.1, 0.16, q), rgb("#e6e6e4")), stock || ti ? "metal" : "polish", { roll: !stock && !ti, from, end, seg: Math.min(seg, 28) });
       if (!o.tail && !stock) F.weld("dull", [from - 0.013, y + 0.012, t.z], BACK, t.r, heat(0.4, WELD), 0.0026);
     }
-    if (!o.tail) for (const h of S.hangrear) { const s = Math.sign(h[2]); pin(F, [h[0] + 0.012, y + R * oval[1] * 0.72, s * (H - 0.06)], h, stock ? RUST : STEEL); }
+    if (!o.tail) for (const h of S.hangrear) { const s = Math.sign(h[2]); pin(F, [h[0] + 0.02, y + 0.005, s * (H - 0.002)], h, stock ? RUST : STEEL); }
   };
 }
 const CROSS = Object.fromEntries(Object.keys(OWN).map((id) => [id, crossCan(id)]));

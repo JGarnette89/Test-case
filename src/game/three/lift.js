@@ -26,7 +26,7 @@ const HOME_M = 0.17;           // m from its place at which a part seats itself,
 /* WHERE THE CAMERA STANDS for a joint, a section, the whole system or the tail: what it looks at, the way back to the camera, and how much of the car (m) must fit across the screen's narrow side; `tall` how much along its long side. */
 function viewsOf(S, places) {
   const { C } = S, two = S.two, mid = (joint) => { const p = Object.entries(places).filter(([k]) => k.startsWith(`${joint}:`)).map(([, q]) => q.at), lo = p[0].clone(), hi = p[0].clone(); for (const q of p) { lo.min(q); hi.max(q); } return { c: lo.clone().add(hi).multiplyScalar(0.5), d: hi.sub(lo) }; };
-  const at = (joint, off, from, wide, tall) => { const { c, d } = mid(joint); return { look: [c.x + off[0], c.y + off[1], c.z + off[2]], from, wide: Math.max(wide, d.z + 0.26), tall: Math.max(tall, d.x + 0.42) }; };
+  const at = (joint, off, from, wide, tall) => { const { c, d } = mid(joint); return { look: [c.x + off[0], c.y + off[1], c.z + off[2]], from, wide: Math.max(wide, d.z + (d.z > 1 ? 0.55 : 0.26)), tall: Math.max(tall, d.x + 0.42) }; };
   const F = S.front[0].at, R = S.rear[0].at, H = mid("head").c, z = two ? 0 : 1, sw = two ? 0.05 : 0.16, spread = (a) => (two ? 2 * Math.abs(a) + 0.34 : 0);   // two lines are looked at from straight below, one a little from its own side
   const long = Math.abs(F[0] - R[0]), xs = [C.tail, Math.max(H.x, F[0]) + 0.3], tipZ = C.out === "side" ? 1.1 : 0.06;
   return {

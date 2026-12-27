@@ -38,8 +38,8 @@ export function sheetOf(id) {
   else { const x = mid || rear ? C.tail + (rear ? 0.19 : 0.235) : (ox - 0.24 + C.tail + 0.14) / 2; cans.push({ x, y: canY, half: Math.max(0.27, Math.max(...C.tips.map(Math.abs)) + 0.11), z: 0, side: 1, tips: C.tips }); }
 
   /* THE HANGERS: one on the mid pipe, two at the tail */
-  const r0 = back[0].at, hangmid = [C.out === "side" ? [r0[0] + 0.16, C.tipY + 0.062, r0[2] - 0.02] : mid ? [C.xr - 0.1, py + 0.09, 0.375] : rear ? [x1 - 0.2, py + 0.085, 0.5] : [r0[0] + 0.18, py + 0.057, r0[2] + 0.047]];
-  const c = cans[0], hangrear = C.out === "cross" ? [1, -1].map((s) => [c.x + 0.01, c.y + 0.075, s * (c.half - 0.03)]) : C.out === "side" ? cans.map((q) => [q.x0 - 0.22, q.y + 0.068, q.z - q.side * 0.015])
+  const r0 = back[0].at, hangmid = [C.out === "side" ? [r0[0] + 0.075, C.tipY + 0.03, r0[2] - 0.075] : mid ? [C.xr - 0.1, py + 0.09, 0.375] : rear ? [r0[0] + 0.06, py + 0.06, 0.4] : [r0[0] + 0.18, py + 0.057, r0[2] + 0.047]];
+  const c = cans[0], hangrear = C.out === "cross" ? [1, -1].map((s) => [c.x + 0.01, c.y + 0.03, s * (c.half + 0.035)]) : C.out === "side" ? cans.map((q) => [q.x0 - 0.1, q.y + 0.03, q.z - q.side * 0.085])
     : two ? cans.map((q) => [(q.x0 + q.x1) / 2, q.y + 0.058, q.z - q.side * 0.162]) : [[c.x0 - 0.07, c.y + 0.058, c.z - 0.162], [c.x1 + 0.08, c.y + 0.058, c.z + 0.16]];
   const S = { id, C, M, two, sides, E, x1, yc, py, floor, kick: C.r + 0.185, front, rear: back, cans, over: [ox, C.r + 0.108, 0.262], hangmid, hangrear, span: 0.094, spin: -0.5, flange: 0.011 };
   memo.set(id, S); return S;
