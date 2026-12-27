@@ -135,7 +135,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   const layFlat = (p, low, air, place) => {
     scene.updateMatrixWorld(); const { nw, nh } = internalSize(w, h, renderer.getPixelRatio(), PICTURE.shortSide), k = place?.lit ?? 0, off = [];
     const oncoming = life ? life.group.children.filter((o) => o.userData.kind === "oncoming" && o.visible) : [], woods = world.places?.woods.group;
-    sprites.update({ cam: lowCamera, nw, nh, world, key, actors: p.actors, byId: actors.byId, oncoming, all: (world.everyTree ??= [...(farland?.all ?? world.places?.trees ?? []), ...(world.surroundings?.pines ?? [])]), air, carNear: low.fogNear, carFar: low.fogFar, dim: 1 - 0.45 * k * (1 - (place?.lamp ?? 0)) * (time === "day" ? 1 : 0.6) });
+    sprites.update({ cam: lowCamera, nw, nh, world, key, actors: p.actors, byId: actors.byId, oncoming, all: (world.everyTree ??= [...(farland?.all ?? world.places?.trees ?? []), ...(world.surroundings?.pines ?? [])]), air, carNear: low.fogNear, carFar: low.fogFar, dim: 1 - 0.45 * k * (1 - (place?.lamp ?? 0)) * (time === "day" ? 1 : 0.6), steer: low.steer ?? 0 });
     const hide = (o) => { if (o?.visible) { o.visible = false; off.push(o); } };
     for (const o of oncoming) hide(o); hide(woods); for (const m of farland?.sets ?? []) hide(m); for (const m of sprites.signMeshes()) hide(m);
     actors.fleet.without(true); sprites.group.visible = true;
