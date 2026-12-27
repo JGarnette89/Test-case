@@ -253,7 +253,8 @@ function bigSignsDrawn(list, mat, add) {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_H), t ? new THREE.MeshBasicMaterial({ map: t }) : std({ color: 0x0b6b3a }));
     const back = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W, BOARD_H, 0.15), mat.pole);
     for (const [m, d] of [[face, 0.36], [back, 0.25]]) { m.position.set(B.x - c * d, q.z + BOARD_UP + BOARD_H / 2, B.y - s * d); m.rotation.y = Math.atan2(-c, -s); add(m); }
-    face.userData = { kind: "big-sign", text: q.lines.join(" "), d: q.d }; back.userData = { kind: "big-sign-back" };
+    face.userData = { kind: "big-sign", text: q.lines.join(" "), d: q.d, panel: { lines: q.lines, pay: q.pay, at: [P.x, q.z + BOARD_UP, P.y], side: 1, over: q.left ? 1 : 0 } };   // `panel`: for a look that draws its own (sixteen/sprites.js): it hangs from the post, one of a pair over the other
+    back.userData = { kind: "big-sign-back" };
   }
   return list.length;
 }

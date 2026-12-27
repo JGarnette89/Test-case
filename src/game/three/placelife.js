@@ -69,7 +69,7 @@ export function newPlaceLife(scene, places) {
       woods.show(list);
       { const g = places.ground; kit.userData.ground.value.copy(g.color); if (g.map) kit.userData.ground.value.multiply(GRASS); }
       const e0 = list[0], u = uOf(e0.x, e0.y), p = placeAt(lay.places, u, LAP), wide = air > reach;   // `wide`: the far land is drawn, and the painted strip behind it is of the place AHEAD m on, so a skyline or a ridge rises where the road is going
-      if (wide) { const q = placeAt(lay.places, u + AHEAD, LAP); Object.assign(p, { a: STRIP[q.a], b: STRIP[q.b], f: STRIP[q.a] === STRIP[q.b] ? 1 : q.f, upA: STANDS[STRIP[q.a]], upB: STANDS[STRIP[q.b]] }); }
+      p.here = { a: STRIP[p.a], b: STRIP[p.b], f: p.f }; if (wide) { const q = placeAt(lay.places, u + AHEAD, LAP); Object.assign(p, { a: STRIP[q.a], b: STRIP[q.b], f: STRIP[q.a] === STRIP[q.b] ? 1 : q.f, upA: STANDS[STRIP[q.a]], upB: STANDS[STRIP[q.b]] }); }
       const hole = site.bore(u); p.gate = TUN.gate.value = Math.max(0, -hole.m); p.inside = smooth((hole.m + 3) / 12); p.lit = time === "day" ? smooth((hole.m - 2) / 36) : p.inside; p.lamp = p.inside > 0 ? 1 - smooth(Math.abs((((hole.d / 10) % 1) + 1) % 1 - 0.5) * 2) : 0;   // how far the haze may reach into a tunnel, how far the eye is inside one, how far its light has gone over to the lamps' (by day the daylight reaches in), and how near under a lamp
       TUN.sky.value.copy(sky).multiplyScalar(time === "day" ? 1.25 : time === "dusk" ? 0.6 : 0.12);
       let n = [0, 0], h = 0; const here = site.unroll(e0.x, e0.y).off;

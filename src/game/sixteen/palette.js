@@ -34,7 +34,7 @@ export const SIXTEEN = Object.freeze({
   }),
 });
 export const PICTURE = Object.freeze({
-  shortSide: 240,                                    // px: the small picture's short side, Night Raster's own
+  shortSide: 160,                                    // px: the small picture's short side. It was Night Raster's 240 until Jay set the two side by side (26 December: "Could you tell which is which just by looking?")
   levels: 32,                                        // per colour channel, as 15-bit colour
   tones: 6, leafTones: 5,                            // brightnesses a painted thing, and a tree, is drawn in
   steps: 6,                                          // the haze comes in this many
@@ -47,11 +47,19 @@ export const PICTURE = Object.freeze({
   beam: { day: 0.4, dusk: 0.35, night: 0.85 },         // and the headlights' light on the road
   beamTint: [1.1, 1, 0.72],                          // as it is seen, once the hour's colour is divided out
   outOf: { ground: 0.88, rest: 0.3 },                 // how much of the hour's own colour is divided out: most of it from the ground, so the palette's colour stands; less from everything else, so an evening is warm on a car
+  lampHue: [1.09, 0.97, 0.76], hued: 0.65,            // a tunnel is seen by its lamps alone: how far its lining and road are drawn in their hue, or its greys came out green beside a dusk's land
   tunnel: 1.6,                                       // times the tunnels' own light, which was set for the film curve this look leaves out
   inTunnel: 5.5,                                     // and what those lamps count for on a car
   glowIn: 0.35,                                      // and of a glow in there, how much is left: nothing in a tunnel has the hour's light divided out
   halo: 0.7, haloSteps: 5,                           // the glow round a lamp (three/bloom.js), as a share of the smooth look's, and in how many rings it falls away
-  mirrorPx: 1.5,                                     // CSS px to a pixel in the rear-view mirror
+  stood: { day: 1.3, dusk: 1.1, night: 0.74 },        // how bright what is built is drawn, of the light it has: walls are in their own shade half the day, and a downtown sank to one dark purple
+  field: { day: 1, dusk: 0.88, night: 0.46 },          // and a field of corn or wheat, and gravel: a ripe one shone yellow at midnight
+  shine: { day: 0.1, dusk: 0.07, night: 0.035 }, shineOf: 0.12,                                    // the most of a lamp's light a wet road gives back, 0 to 1 before the screen's curve, and what share of it to begin with: in a few colours a whole one was a flat red patch
+  treeMark: 0.42,                                    // the alpha a painted tree writes (sprites.js): a sprite, like nightraster/palette.js spriteAlpha, but in the land's haze and not the traffic's
+  nearMark: 0.47,                                    // the alpha a vehicle close by writes, whose model is drawn and not its picture: it gets its ink line from the pass
+  flatMark: 0.48, dull: [0.4, 0.49],                 // and a sprite's paint, against its lamps that are on, which keep spriteAlpha: a white truck glowed at dusk as if it were lit
+  paintMs: 2.5,                                      // ms a frame for painting it all again when the weather turns in a run
+  mirrorPx: 2,                                       // CSS px to a pixel in the rear-view mirror
 });
 
 const WHITE = { day: "#f4f9ff", dusk: "#ffdcdc", night: "#b4c6ff" };   // new snow in the hour's light, on a road as on the land
@@ -66,4 +74,35 @@ export function sixteenLook(key) {
   if (o) Object.assign(L, { sky: B.sky.map((c) => grey(c)), haze: grey(B.haze), disc: null, star: null, cloud: B.cloud.map((c) => grey(c, o * 0.8)), far: B.far.map((c) => grey(c)), near: B.near.map((c) => grey(c)), skylineFar: grey(B.skylineFar), skyline: grey(B.skyline, o * 0.7) });
   if (isWet(weather)) L.asphalt = mix(B.asphalt, "#101838", 0.35);
   L = Object.freeze(L); got.set(key, L); return L;
+}
+
+/* A COLOUR OF NOON as the hour, the season's light and the weather have it: what is painted once (art.js, sky.js's sheets) and the set below are given by day alone. `key` as sixteenLook's. */
+const HOUR = { day: { by: [1, 1, 1], to: "#ffffff", k: 0 }, dusk: { by: [0.86, 0.62, 0.66], to: "#5a2f70", k: 0.2 }, night: { by: [0.3, 0.42, 0.62], to: "#141c5c", k: 0.22 } };
+export function grade(c, key) {
+  const t = baseTime(key), H = HOUR[t], o = OVER[String(key).split("|")[2]] ?? 0, v = [1, 3, 5].map((i, j) => Math.round(parseInt(c.slice(i, i + 2), 16) * H.by[j]).toString(16).padStart(2, "0")).join("");
+  return mix(mix(`#${v}`, H.to, H.k), GREYS[t], o * 0.35);
+}
+/* THE COLOURS A PICTURE IS MADE OF (Jay, 26 December, of pictures with fewer: "All three changes"): every pixel of the world is the nearest of these, in ramps of a few as a console's palettes were; the cars, the trees and the signs have
+   ramps of their own, as its sprites had (art.js, photo.js). By day; `coloursOf` adds what the look itself is painted in. */
+export const COLOURS = [
+  "#101028", "#282850", "#484878", "#6c70a0", "#949cc4", "#c0c8e4", "#e4ecf8", "#ffffff",            // ink to white, bluish
+  "#383444", "#565468", "#6e6e84", "#80829a", "#a6a8b8",                                               // the road
+  "#5468b4", "#7c94dc", "#b0c4f4",                                                                      // far peaks
+  "#0c3a34", "#14603c", "#209048", "#48b838", "#84dc40", "#c8f464",                                    // leaves and grass
+  "#0c4048", "#187068", "#30a07c", "#74d4a0", "#b0f0bc",                                               // spruce and mint
+  "#1838b0", "#2060e0", "#3c8cf4", "#70b8fc", "#a4dcfc", "#d0f4fc",                                    // the sky
+  "#501830", "#981c38", "#e03038", "#fc6c50", "#fca880",                                               // reds
+  "#6c2c2c", "#9c4838", "#c46c4c", "#e09c74",                                                          // brick
+  "#26405c", "#3c6484", "#5c90ac", "#94c0d0",                                                          // glass
+  "#584838", "#847054", "#b09c78", "#d8c8a4", "#f0e8d0",                                               // stone and concrete
+  "#905020", "#c88030", "#f4b838", "#fce468", "#fcf8c0",                                               // earth to yellow
+  "#5c1c60", "#9838a0", "#d878d8",                                                                      // violet
+];
+const BORED = ["#2c2a34", "#4c4440", "#6c6054", "#948470", "#bca684", "#e4cc9c", "#fcecc0"];   // a tunnel's lining and road under its own lamps, at any hour
+const LAMPS = ["#ffffff", "#ffe066", "#ff4a4a", "#ffb030"];   // what shines by itself, at any hour
+export function coloursOf(key) {
+  const L = sixteenLook(key), own = [L.asphalt, L.line, L.yellow, L.land, mix(L.land, "#000000", 0.18), mix(L.land, "#000000", 0.38), mix(L.land, "#ffffff", 0.14), mix(L.asphalt, "#000000", 0.16), mix(L.asphalt, "#ffffff", 0.08), L.haze, L.outline, L.snow, mix(L.snow, "#000000", 0.12), ...L.sky, ...L.cloud, L.skyline, L.skylineFar, L.window];
+  const lit = L.time === "day" ? [] : ["#a6a8b8", "#48b838", "#9c4838", "#e09c74", "#5c90ac", "#b09c78", "#f0e8d0", "#c88030", "#f4b838", "#e03038", "#c0c8e4"].map((c) => mix(grade(c, key), c, 0.4));   // what a lamp's light, or the last of the sun, still shows of a wall or a field
+  const wet = isWet(String(key).split("|")[2]) ? ["#ff4a4a", "#ffd890"].flatMap((c) => [0.2, 0.4].map((k) => mix(L.asphalt, c, k))) : [];   // and a lamp in a wet road
+  return [...new Set([...COLOURS.map((c) => grade(c, key)), ...lit, ...wet, ...own.map((c) => (c.startsWith("#") ? c : `#${c}`)), ...BORED, ...LAMPS])];
 }

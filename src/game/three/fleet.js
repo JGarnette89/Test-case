@@ -206,7 +206,7 @@ export function newFleet(parent, use) {
     const spot = (g) => [...g.position.toArray(), g.userData.side ?? 0], L = e.lamps;
     return { body: swarm(pour(body), mats), base: base.length ? swarm(pour(base), mats, { cast: true }) : null, shade: shapes.length ? swarm(plain(shapes), use.shadowOnly, { cast: true, own: false }) : null, boxes, head: L.headGlow.map(spot), tail: L.tailGlow.map(spot), blink: L.blinkGlow.map(spot), pool: L.pool ? L.pool.position.toArray() : null };
   };
-  const track = (f) => { for (const s of [f.body, f.base, f.shade]) if (s) live.add(s); return f; };
+  const track = (f, piece = false) => { for (const s of [f.body, f.base, f.shade]) if (s) { s.whole = !piece; live.add(s); } return f; };
   const forget = (f) => { for (const s of [f.body, f.base, f.shade]) if (s) { live.delete(s); s.dispose(); } };
   /* The three empties a fleet vehicle needs in the scene: actors.js poses them as it poses a whole car's, and the horn's answer hangs on the root. */
   const lightOf = (e, fused, own) => {
@@ -250,7 +250,7 @@ export function newFleet(parent, use) {
     piece(node, tpl, name, paint) {
       const key = `${idOf(tpl)}|${name}`; let k = kinds.get(key);
       const painted = new Set(); node.traverse((o) => { if (o.isMesh && o.material === paint) painted.add(o); });
-      if (!k) { const parts = gather(node, painted); kinds.set(key, k = { fused: parts?.length ? track({ body: swarm(pour(parts), mats) }) : null }); }
+      if (!k) { const parts = gather(node, painted); kinds.set(key, k = { fused: parts?.length ? track({ body: swarm(pour(parts), mats) }, true) : null }); }
       if (!k.fused) return node;
       const boxes = [];
       node.updateWorldMatrix(true, true); INV.copy(node.matrixWorld).invert();
@@ -267,6 +267,11 @@ export function newFleet(parent, use) {
       shadows.n = pools.n = nGlow = 0; glassAt = glass ? cameras.indexOf(glass) : -1;
       everywhere = !cameras?.length; reach = shadowReach; api.at = [x, y, z];
       frusta = (cameras ?? []).map((c, i) => (frusta[i] ?? new THREE.Frustum()).setFromProjectionMatrix(PV.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
+    },
+    /* THE VEHICLES LEFT OUT of a picture that draws them its own way (sixteen/sprites.js), and put back after: the thrown pieces, the lamps' glows and the pools of their light stay. */
+    without(on) {
+      for (const k of live) if (k.whole && k.mesh) k.mesh.visible = !on && k.n > 0;
+      if (shadows.mesh) shadows.mesh.visible = !on && shadows.n > 0;
     },
     /* THE MIRROR'S PICTURE draws only what is behind the car: `on` before it, off after (three/stage.js). */
     glass(on) {
