@@ -21,6 +21,9 @@ import { wornCars } from "./wear.js";
 const FIXED = 0, PAINT = 1, TAIL = 2, LEFT = 3, RIGHT = 4;   // what a vertex takes from its instance
 const M = new THREE.Matrix4(), INV = new THREE.Matrix4(), N3 = new THREE.Matrix3(), P = new THREE.Vector3(), S = new THREE.Sphere();
 
+/* The light of other cars' headlights on a vehicle: its colour, its most, and what is left of it so high over the lamps (from, to, m): a dipped beam is cut off above [invented, for Jay] */
+export const LIT_BY = { colour: "1.0, 0.93, 0.76", most: 0.62, high: 0.4, up: "0.5, 2.2, vBeam.w" };
+
 /* three's standard material, its colour, roughness, metalness and glow read from the vertex (flat: a part's number is one number, never blended into the next part's). */
 function fusedMaterial(side, lamps) {
   const m = new THREE.MeshStandardMaterial({ side });
@@ -28,9 +31,12 @@ function fusedMaterial(side, lamps) {
     Object.assign(s.uniforms, lamps, GLOSS);
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
-attribute vec3 fCol; attribute vec3 fEmi; attribute vec3 fKind; attribute vec3 iPaint; attribute vec2 iLamp;
+attribute vec3 fCol; attribute vec3 fEmi; attribute vec3 fKind; attribute vec3 iPaint; attribute vec2 iLamp; attribute vec4 iBeam;
 uniform vec3 tailCol[3]; uniform vec3 tailEmi[3]; uniform vec3 blinkCol[2]; uniform vec3 blinkEmi[2];
-flat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM; flat varying float vFCoat;`)
+flat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM; flat varying float vFCoat; varying vec4 vBeam; flat varying float vBeamK;`)
+      .replace("#include <project_vertex>", `#include <project_vertex>
+vBeam = vec4((viewMatrix * vec4(iBeam.xyz, 1.0)).xyz - mvPosition.xyz, (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y - iBeam.y); vBeamK = iBeam.w;   // to the headlights that shine on it (carlight.js), and how far over them
+`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
 vFCol = fCol; vFEmi = fEmi; vFRM = fKind.xy;
 int slot = int(fKind.z + 0.5);
@@ -40,7 +46,9 @@ else if (slot == ${TAIL}) { int k = int(iLamp.x + 0.5); vFCol = tailCol[k]; vFEm
 else if (slot == ${LEFT}) { int k = iLamp.y < -0.5 ? 1 : 0; vFCol = blinkCol[k]; vFEmi = blinkEmi[k]; }
 else if (slot == ${RIGHT}) { int k = iLamp.y > 0.5 ? 1 : 0; vFCol = blinkCol[k]; vFEmi = blinkEmi[k]; }`);
     s.fragmentShader = glossed(s.fragmentShader, "vFCoat")
-      .replace("#include <common>", "#include <common>\nflat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM; flat varying float vFCoat;")
+      .replace("#include <common>", "#include <common>\nflat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM; flat varying float vFCoat; varying vec4 vBeam; flat varying float vBeamK;")
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+if (vBeamK > 0.0) totalEmissiveRadiance += diffuseColor.rgb * vec3(${LIT_BY.colour}) * (vBeamK * ${LIT_BY.most.toFixed(2)} * max(dot(normal, normalize(vBeam.xyz)), 0.0) * mix(1.0, ${LIT_BY.high.toFixed(2)}, smoothstep(${LIT_BY.up})));`)
       .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = vFEmi;")
       .replace("#include <color_fragment>", "diffuseColor.rgb = vFCol;")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vFRM.x;")
@@ -123,30 +131,30 @@ export function newFleet(parent, use) {
 
   /* ---- a mesh of instances that grows ---- */
   const swarm = (geo, mat, { cast = false, own = true } = {}) => {
-    const s = { geo, n: 0, g: 0, cap: 0, mesh: null, paint: null, lamp: null };   // `g`: how many of the `n` the mirror sees, which stand first
+    const s = { geo, n: 0, g: 0, cap: 0, mesh: null, paint: null, lamp: null, beam: null };   // `g`: how many of the `n` the mirror sees, which stand first
     s.grow = () => {
       const cap = Math.max(1, s.cap * 2), old = s.mesh, mesh = new THREE.InstancedMesh(geo, mat, cap);
       mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = own; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); mesh.renderOrder = old.renderOrder; group.remove(old); old.dispose(); }
       if (own) mesh.renderOrder = AFTER;
-      if (own) for (const [k, name, w] of [["paint", "iPaint", 3], ["lamp", "iLamp", 2]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * w), w).setUsage(THREE.DynamicDrawUsage); if (s[k]) a.array.set(s[k].array); s[k] = a; geo.setAttribute(name, a); }
+      if (own) for (const [k, name, w] of [["paint", "iPaint", 3], ["lamp", "iLamp", 2], ["beam", "iBeam", 4]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * w), w).setUsage(THREE.DynamicDrawUsage); if (s[k]) a.array.set(s[k].array); s[k] = a; geo.setAttribute(name, a); }
       s.mesh = mesh; s.cap = cap; group.add(mesh);
     };
-    s.add = (m, colour, tail, blink, glass = false) => {
+    s.add = (m, colour, tail, blink, glass = false, by = null) => {
       if (s.n >= s.cap) s.grow();
       let k = s.n;
       if (glass) {   // what the mirror sees stands first, so its picture draws the first `g` alone: the one that stood there moves to the end
-        if (s.g < s.n) { const M4 = s.mesh.instanceMatrix.array; M4.copyWithin(s.n * 16, s.g * 16, s.g * 16 + 16); if (own) { s.paint.array.copyWithin(s.n * 3, s.g * 3, s.g * 3 + 3); s.lamp.array.copyWithin(s.n * 2, s.g * 2, s.g * 2 + 2); } }
+        if (s.g < s.n) { const M4 = s.mesh.instanceMatrix.array; M4.copyWithin(s.n * 16, s.g * 16, s.g * 16 + 16); if (own) { s.paint.array.copyWithin(s.n * 3, s.g * 3, s.g * 3 + 3); s.lamp.array.copyWithin(s.n * 2, s.g * 2, s.g * 2 + 2); s.beam.array.copyWithin(s.n * 4, s.g * 4, s.g * 4 + 4); } }
         k = s.g++;
       }
       m.toArray(s.mesh.instanceMatrix.array, k * 16);
-      if (own) { const p = s.paint.array, l = s.lamp.array, i = k * 3; p[i] = colour.r; p[i + 1] = colour.g; p[i + 2] = colour.b; l[k * 2] = tail; l[k * 2 + 1] = blink; }
+      if (own) { const p = s.paint.array, l = s.lamp.array, i = k * 3; p[i] = colour.r; p[i + 1] = colour.g; p[i + 2] = colour.b; l[k * 2] = tail; l[k * 2 + 1] = blink; const b = s.beam.array, j = k * 4; if (by) { b[j] = by.x; b[j + 1] = by.z; b[j + 2] = by.y; b[j + 3] = by.k; } else b[j + 3] = 0; }
       s.n++;
     };
     s.done = () => {
       if (!s.mesh) return;
       s.mesh.count = s.n; s.mesh.visible = s.n > 0;
-      if (s.n) { s.mesh.instanceMatrix.needsUpdate = true; if (own) s.paint.needsUpdate = s.lamp.needsUpdate = true; }
+      if (s.n) { s.mesh.instanceMatrix.needsUpdate = true; if (own) s.paint.needsUpdate = s.lamp.needsUpdate = s.beam.needsUpdate = true; }
     };
     s.dispose = () => { if (s.mesh) { group.remove(s.mesh); s.mesh.dispose(); } if (geo !== use.box && geo !== use.pool.geo) geo.dispose(); };
     return s;
@@ -281,13 +289,13 @@ export function newFleet(parent, use) {
     mirrored(s, m) { return glassAt >= 0 && frusta[glassAt].intersectsSphere(S.copy(s.geo.boundingSphere).applyMatrix4(m)); },
     sees(s, m) { if (everywhere) return true; S.copy(s.geo.boundingSphere).applyMatrix4(m); return frusta.some((f) => f.intersectsSphere(S)); },
     /* A posed vehicle: `tail` 0 off, 1 running, 2 braking; `blink` -1 left, 0 none, 1 right; `sizes` its glows' (m); `lit` night or dusk. */
-    add(e, { colour, tail, blink, lit: dark, tailSize, headSize, pulse, braking }) {
+    add(e, { colour, tail, blink, lit: dark, tailSize, headSize, pulse, braking }, by = null) {   // `by`: the headlights on it (carlight.js)
       const f = e.fleet;
       e.root.updateMatrixWorld(true);
       const B = e.body.matrixWorld, R = e.root.matrixWorld, r = R.elements;
-      if (api.sees(f.body, B)) f.body.add(B, colour, tail, blink, api.mirrored(f.body, B));
+      if (api.sees(f.body, B)) f.body.add(B, colour, tail, blink, api.mirrored(f.body, B), by);
       const near = Math.abs(r[12] - api.at[0]) <= reach && Math.abs(r[14] - api.at[2]) <= reach;
-      if (f.base && (near || api.sees(f.base, R))) f.base.add(R, colour, tail, blink, api.mirrored(f.base, R));
+      if (f.base && (near || api.sees(f.base, R))) f.base.add(R, colour, tail, blink, api.mirrored(f.base, R), by);
       if (near && f.shade) f.shade.add(R);
       if (near) for (const b of f.boxes) shadows.add(M.multiplyMatrices(R, b));
       if (dark) {

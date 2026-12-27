@@ -16,6 +16,7 @@ import { newActors, updateActors, useFleet, setGlow } from "./actors.js";
 import { buildLamps } from "./lamps.js";
 import { newSnowTracks } from "./snowtracks.js";
 import { newPlowStrip } from "./plowstrip.js";
+import { lightOnCars } from "./carlight.js";
 import { tintBeams, newBeams, updateBeams, packBeams, DRAW_M } from "./beams.js";
 import { newScenery } from "./scenery.js";
 import { newRaster } from "../nightraster/post.js";
@@ -119,6 +120,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let farland = null, sight = 0;   // WHAT IS COMING, FAR OFF (farland.js), where the lap has places; and the air it is seen through, m
   let mirror = null;   // THE REAR-VIEW MIRROR (three/mirror.js, game/mirror.js), made the first time a frame asks for it
   let dash = null, cockpit = null;   // THE DASHCAM's pass (dashpost.js, game/dashcam.js) and its cockpit (cockpit.js): each made the first time a low frame asks for it
+  const litCars = new Map();   // the headlights on each vehicle this frame (carlight.js)
   let plowStrip = null;    // the strip behind a snow plow (plowstrip.js)
   let snowTracks = null;   // THE TRACKS IN THE SNOW, and through the water of heavy rain (snowtracks.js)
   /* LIGHT ON THINGS (Jay, 26 December 2026: "Build the first three"): lamps on a wet road (wetlights.js), the glow round bright lights (bloom.js), the sky in paint and glass (gloss.js); `fx` turns each off, and with all three off a
@@ -135,7 +137,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   const layFlat = (p, low, air, place) => {
     scene.updateMatrixWorld(); const { nw, nh } = internalSize(w, h, renderer.getPixelRatio(), PICTURE.shortSide), k = place?.lit ?? 0, off = [];
     const oncoming = life ? life.group.children.filter((o) => o.userData.kind === "oncoming" && o.visible) : [], woods = world.places?.woods.group;
-    sprites.update({ cam: lowCamera, nw, nh, world, key, actors: p.actors, byId: actors.byId, oncoming, all: (world.everyTree ??= [...(farland?.all ?? world.places?.trees ?? []), ...(world.surroundings?.pines ?? [])]), air, carNear: low.fogNear, carFar: low.fogFar, dim: 1 - 0.45 * k * (1 - (place?.lamp ?? 0)) * (time === "day" ? 1 : 0.6), steer: low.steer ?? 0 });
+    sprites.update({ cam: lowCamera, nw, nh, world, key, actors: p.actors, byId: actors.byId, lit: actors.lit, oncoming, all: (world.everyTree ??= [...(farland?.all ?? world.places?.trees ?? []), ...(world.surroundings?.pines ?? [])]), air, carNear: low.fogNear, carFar: low.fogFar, dim: 1 - 0.45 * k * (1 - (place?.lamp ?? 0)) * (time === "day" ? 1 : 0.6), steer: low.steer ?? 0 });
     const hide = (o) => { if (o?.visible) { o.visible = false; off.push(o); } };
     for (const o of oncoming) hide(o); hide(woods); for (const m of farland?.sets ?? []) hide(m); for (const m of sprites.signMeshes()) hide(m);
     actors.fleet.without(true); sprites.group.visible = true;
@@ -273,10 +275,11 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
           for (const l of near) if (Math.abs(l.x - c.x) < 150 && Math.abs(l.y - c.y) < 150) { const off = S.unroll(l.x, l.y).off; wetLights.add(l.mast ? "mast" : "lamp", l.x, l.z + l.h, l.y, 0, 0, l.mast ? 1.4 : 0.4, 1, off > 0 ? pastRight : pastLeft, snowy ? S.acrossTo(off, here) : 1, S.roadBy); } }
       }
       actors.fleet?.begin(eyes, c.x, c.z ?? 0, c.y, SHADOW_REACH / Math.max(0.2, sunAt.y) + 10, redraw ? mirror.camera : null);
-      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null;
-      updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end(); wetLights?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength * (six ? PICTURE.beam[time] : 1), p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);
+      actors.lit = lean ? lightOnCars(litCars, beams.list, p.beams?.poses ?? [], p.beams ? p.beams.strength : 0) : null;   // and on the vehicles in them (carlight.js)
+      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null;
+      updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end(); wetLights?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       plowStrip?.update(p.tracks?.world ?? null, p.t, p.tracks?.poses ?? []);
       snowTracks?.update(p.tracks?.poses ?? [], p.t, p.tracks?.under ?? null);   // `p.tracks` = { poses (every vehicle, drawn or not), under }: the marks their wheels leave in snow
       if (lean) packBeams(beams);
