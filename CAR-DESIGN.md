@@ -66,7 +66,7 @@ Numbers below marked `[guide]` are the targets the builder and its check hold ev
 
 ## 8. Materials (the cure for "shiny toy")
 
-- **Paint:** a real paint color (not a pure, saturated toy color) with a clear coat that reflects but is not mirror-like. Metallic paints carry flake; solid paints do not.
+- **Paint:** a real paint color (not a pure, saturated toy color) with a clear coat that reflects but is not mirror-like (since 26 December the game draws one: `three/gloss.js`, the sky over the car, darker along the horizon, soft at its edges, and by night the nearest street lamps). Metallic paints carry flake; solid paints do not.
 - **Black trim:** satin, not glossy (window frames, B-pillars, grille frames, lower intakes).
 - **Rubber:** matte, dark grey, never pure black.
 - **Glass:** dark tinted, glossy, with the black frit at its edge.

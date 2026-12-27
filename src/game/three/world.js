@@ -16,6 +16,10 @@ import { newSite } from "./site.js";
 import { buildPlaces, tintLand } from "./places.js";
 import { shadeRoads } from "./tunnel.js";
 import { HALF_LEN as POT_LEN, HALF_WID as POT_WID } from "../potholes.js";
+import { WEAR, PAVE, wornRoad, wornPaint, wornLand, wornThing, wornSign, wayTheRoads } from "./wear.js";
+import { LAP } from "../sections.js";
+import { isSide } from "../sideroads.js";
+import { LEFT, OTHER } from "./site.js";
 
 export const CURB_H = 0.15;             // sidewalks are raised 0.15 m with a curb face [the spec's]
 const Y_JUNCTION = 0.012, Y_PAINT = 0.024;   // layers above the road, against z-fighting [instrument]
@@ -476,7 +480,12 @@ export function buildWorld(sc, opts = {}) {
   world.bigSigns = bigSignsDrawn(sc.sideSigns ?? [], mat, add);
   world.surroundings = buildSurroundings(sc, { Buf, mat, CURB_H, S_ASPH, add, ground: land ? land.drawn : null, site }, opts);
   add(world.surroundings.group);
-  if (site && land) { world.places = buildPlaces(sc, { site, Buf, mat, S_ASPH, add, ground: land.drawn, signs: group.children.filter((o) => /sign/.test(o.userData?.kind ?? "") && o.geometry?.parameters?.width) }); add(world.places.group); shadeRoads(site, group, [mat.asphalt, mat.white, mat.yellow]); }
+  if (site && land) { world.places = buildPlaces(sc, { site, Buf, mat, S_ASPH, add, ground: land.drawn, pines: world.surroundings.pines, signs: group.children.filter((o) => /sign/.test(o.userData?.kind ?? "") && o.geometry?.parameters?.width) }); add(world.places.group); shadeRoads(site, group, [mat.asphalt, mat.white, mat.yellow]);
+    /* THE WORLD USED (wear.js; Jay, 26 December): a lap with places only, so every other map keeps the look it had */
+    wayTheRoads(site, world, roads, group, { LAP, LEFT, OTHER, sideRoad: (id) => isSide(Number(/^lanes-(\d+)-/.exec(String(id))?.[1] ?? -1)) });
+    WEAR.uPave.value.set(PAVE); WEAR.uPaveBy.value = mat.asphalt.color;   // the same colour object the weather wets (stage.js wetRoad)
+    wornRoad(mat.asphalt); wornPaint(mat.white); wornPaint(mat.yellow); wornLand(mat.ground); for (const m of world.surroundings.materials ?? []) wornThing(m); if (world.surroundings.rocks) wornThing(world.surroundings.rocks, { rock: true }); wornThing(mat.pole);
+    for (const o of [...group.children, ...world.places.group.children]) if (/^(board|big-sign|work-sign)$/.test(o.userData?.kind ?? "") && o.material.map) wornSign(o.material, o.geometry.parameters.width, o.geometry.parameters.height); }
 
   world.extent = { x0, y0, x1, y1 };
   world.stats = { roads: world.roads.length, junctions: world.junctions.length, heads: world.heads.length, props: world.props.length, trees: world.trees.length, ...world.surroundings.stats, signs: world.signs.length };

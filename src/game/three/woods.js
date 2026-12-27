@@ -5,6 +5,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { RASTER } from "../nightraster/palette.js";
+import { WEAR, WEAR_GLSL, wearSheet } from "./wear.js";
 
 export const NEAR = 85, STEP = 14, TURN = 0.12;   // m drawn in full; m the camera moves, and radians it turns, before the lists are packed again [instrument]
 const C = new THREE.Color();
@@ -81,7 +82,21 @@ export function newWoods(trees) {
   const group = new THREE.Group(); group.userData.kind = "woods";
   const kinds = ["spruce", "maple"], CELL = 60, cells = new Map(), mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0, flatShading: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace("#include <color_vertex>", `#include <color_vertex>\nif (color.r < 0.0) vColor.rgb = ${BARK_GL};`);
+    /* LEAVES AND BARK, not painted card (Jay, 26 December): every face is a mass of leaves, light on the ones that stand out and dark between, with gaps the light and the next bough show through; close by, the boughs' edges are leaves too.
+       Its picture is the wear sheet's (wear.js), laid on each face by the way it looks; far off it is one color, as it was. */
+    WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR);
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLeaf; varying float vBark;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLeaf = (instanceMatrix * vec4(position, 1.0)).xyz;").replace("#include <color_vertex>", `#include <color_vertex>\nvBark = 0.0; if (color.r < 0.0) { vColor.rgb = ${BARK_GL}; vBark = 1.0; }`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vLeaf; varying float vBark; float lHigh;\n${WEAR_GLSL}`).replace("#include <color_fragment>", `#include <color_fragment>
+lHigh = 0.0;
+if (uWear > 0.0) {
+  wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); vec3 n = faceOf(vViewPosition); vec2 q = n.y > 0.6 ? vLeaf.xz : n.x > n.z ? vLeaf.zy : vLeaf.xy; float near = 1.0 - smoothstep(30.0, 95.0, vViewPosition.z);
+  if (vBark > 0.5) { float b = wearAt(vec2((vLeaf.x + vLeaf.z) / 1.1, vLeaf.y / 5.0), 2.0, 0.14).b, g = wearAt(q / 1.6, 0.0, 0.68).r; diffuseColor.rgb *= mix(1.0, (0.55 + 0.9 * b) * (0.8 + 0.4 * g), uWear); lHigh = near * b * 0.05; }
+  else {
+    float a = wearAt(q / 3.6, 1.0, 1.85).a, c = wearAt(q / 1.9 + 0.3, 3.0, 0.93).g, d = wearAt(q / 11.0, 0.0, 3.46).b, m = 0.6 * a + 0.4 * c;
+    if (near > 0.0 && m < 0.375 * near * uWear) discard;
+    diffuseColor.rgb *= mix(1.0, mix(1.0, clamp((m - 0.28) * 3.4, 0.12, 1.9), 0.35 + 0.6 * near) * (0.72 + 0.56 * d), uWear); lHigh = near * m * 0.35;
+  }
+}`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (lHigh != 0.0) normal = bumped(normal, -vViewPosition, lHigh * uWear);");
     s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${RASTER.leafAlpha.toFixed(2)};`);
   };
   for (const t of trees) { const k = `${Math.floor(t.x / CELL)},${Math.floor(t.y / CELL)}`; let c = cells.get(k); if (!c) cells.set(k, c = { x: (Math.floor(t.x / CELL) + 0.5) * CELL, y: (Math.floor(t.y / CELL) + 0.5) * CELL, list: [] }); c.list.push(t); }
@@ -111,9 +126,9 @@ export function newWoods(trees) {
       const m = sets[k][f], pal = pals[k]; grow(m, list.length);
       const M = m.instanceMatrix.array, K = m.instanceColor.array;
       list.forEach((t, i) => {
-        const s = t.h, w = s * (t.wide ?? 1), c = Math.cos(t.turn) * w, n = Math.sin(t.turn) * w, o = i * 16, p = pal[Math.floor(t.tint * pal.length) % pal.length], b = 0.86 + 0.28 * ((t.tint * 7.3) % 1);
+        const s = t.h, w = s * (t.wide ?? 1), c = Math.cos(t.turn) * w, n = Math.sin(t.turn) * w, o = i * 16, p = pal[Math.floor(t.tint * pal.length) % pal.length], b = 0.86 + 0.28 * ((t.tint * 7.3) % 1), sn = t.snow ? 0.42 : 0;   // `snow`: on a side road that has it, whatever the season
         M[o] = c; M[o + 1] = 0; M[o + 2] = -n; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = n; M[o + 9] = 0; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = t.x; M[o + 13] = t.z; M[o + 14] = t.y; M[o + 15] = 1;
-        K[i * 3] = p[0] * b; K[i * 3 + 1] = p[1] * b; K[i * 3 + 2] = p[2] * b;
+        K[i * 3] = p[0] * b * (1 - sn) + 0.80 * sn; K[i * 3 + 1] = p[1] * b * (1 - sn) + 0.85 * sn; K[i * 3 + 2] = p[2] * b * (1 - sn) + 0.90 * sn;
       });
       m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
     }));

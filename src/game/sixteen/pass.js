@@ -15,24 +15,25 @@ import { RASTER } from "../nightraster/palette.js";
 import { internalSize, skyWidth } from "../nightraster/dither.js";
 import { VERT } from "../nightraster/post.js";
 import { paintHorizon } from "../three/horizon.js";
+import { newBloom } from "../three/bloom.js";
 import { PICTURE, sixteenLook } from "./palette.js";
 import { paintSky } from "./sky.js";
 
 const cut = (a, b) => ((a + b) / 2).toFixed(4), R = RASTER, F = (x) => x.toFixed(3);
+/* the screen's colour, with no film curve: a light too bright for the screen keeps its hue */
+const PLAIN = "vec3 plain(vec3 c) { c /= max(1.0, max(c.r, max(c.g, c.b))); return mix(c * 12.92, pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) * 1.055 - 0.055, step(vec3(0.0031308), c)); }\n";
 const FRAG = /* glsl */ `
 uniform sampler2D tColor;
 uniform highp sampler2D tDepth;   // highp: see nightraster/post.js
-uniform sampler2D tSky, tFarA, tFarB;
+uniform sampler2D tSky, tFarA, tFarB, tGlow;
 uniform vec2 res, fwd;
 uniform vec3 eye, hazeCol, edgeCol, lineCol, snowCol, nearCol, gainG, gainO;
 uniform mat4 inv;
-uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, farA, farB, odo, band, tunnelGate, carNear, carFar, airy;
+uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, farA, farB, odo, band, tunnelGate, carNear, carFar, airy, glowK;
 varying vec2 vUv;
 float viewDist(float d) { return (cNear * cFar) / (cFar - (cFar - cNear) * d); }
 float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(127.1, 311.7))) * 43.7585); }
-/* the screen's colour, with no film curve: a light too bright for the screen keeps its hue */
-vec3 plain(vec3 c) { c /= max(1.0, max(c.r, max(c.g, c.b))); return mix(c * 12.92, pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) * 1.055 - 0.055, step(vec3(0.0031308), c)); }
-/* a few tones, bluer in the shade, warmer in the light */
+${PLAIN}/* a few tones, bluer in the shade, warmer in the light */
 vec3 paint(vec3 c, float n, float sat) {
   float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, sat));
   float v = max(c.r, max(c.g, c.b)) + 1e-4, q = max(0.6, floor(v * n + 0.5)) / n;
@@ -83,6 +84,7 @@ void main() {
       else if (dot(n4, vec4(0.25)) - d > ${F(R.edgeK)} * (1.0 - d)) col = mix(col, edgeCol, 0.9 * (1.0 - 0.6 * f));
     }
   }
+  if (glowK > 0.0) { vec3 g = texture2D(tGlow, uv).rgb * glowK; float m = max(g.r, max(g.g, g.b)); g *= floor(m * ${F(PICTURE.haloSteps)} + 0.35) / ${F(PICTURE.haloSteps)} / max(m, 0.001); col = 1.0 - (1.0 - col) * (1.0 - min(vec3(1.0), g)); }   // the glow round a lamp, in rings
   gl_FragColor = vec4(clamp(floor(col * ${F(PICTURE.levels - 1)} + 0.5) / ${F(PICTURE.levels - 1)}, 0.0, 1.0), 1.0);
 }`;
 const COPY = "uniform sampler2D tSmall; uniform vec2 res; uniform float flip; varying vec2 vUv; void main() { vec2 u = vec2(flip > 0.5 ? 1.0 - vUv.x : vUv.x, vUv.y); gl_FragColor = vec4(texture2D(tSmall, (floor(u * res) + 0.5) / res).rgb, 1.0); }";
@@ -93,12 +95,12 @@ export const lightOn = ({ sky, sun, hemi, sunI, up }) => ["r", "g", "b"].map((c)
 export const lumOf = ([r, g, b]) => 0.3 * r + 0.55 * g + 0.15 * b;
 
 export function newSixteen(renderer) {
-  const v = (x) => ({ value: x }), U = { tColor: v(null), tDepth: v(null), tSky: v(null), tFarA: v(null), tFarB: v(null), res: v(new THREE.Vector2(1, 1)), fwd: v(new THREE.Vector2(1, 0)), eye: v(new THREE.Vector3()), hazeCol: v(new THREE.Color()), edgeCol: v(new THREE.Color()), lineCol: v(new THREE.Color()), snowCol: v(new THREE.Color()), nearCol: v(new THREE.Color()), gainG: v(new THREE.Vector3(1, 1, 1)), gainO: v(new THREE.Vector3(1, 1, 1)), inv: v(new THREE.Matrix4()) };
-  for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "skyH", "skyW", "skyU0", "farA", "farB", "odo", "band", "tunnelGate", "carNear", "carFar", "airy"]) U[k] = v(0);
+  const v = (x) => ({ value: x }), U = { tColor: v(null), tDepth: v(null), tSky: v(null), tFarA: v(null), tFarB: v(null), tGlow: v(null), res: v(new THREE.Vector2(1, 1)), fwd: v(new THREE.Vector2(1, 0)), eye: v(new THREE.Vector3()), hazeCol: v(new THREE.Color()), edgeCol: v(new THREE.Color()), lineCol: v(new THREE.Color()), snowCol: v(new THREE.Color()), nearCol: v(new THREE.Color()), gainG: v(new THREE.Vector3(1, 1, 1)), gainO: v(new THREE.Vector3(1, 1, 1)), inv: v(new THREE.Matrix4()) };
+  for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "skyH", "skyW", "skyU0", "farA", "farB", "odo", "band", "tunnelGate", "carNear", "carFar", "airy", "glowK"]) U[k] = v(0);
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const upU = { tSmall: v(null), res: v(new THREE.Vector2(1, 1)), flip: v(0) }, up = new THREE.ShaderMaterial({ uniforms: upU, vertexShader: VERT, fragmentShader: COPY, depthTest: false, depthWrite: false, toneMapped: false });
   const geo = new THREE.PlaneGeometry(2, 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sceneOf = (m) => { const q = new THREE.Mesh(geo, m), s = new THREE.Scene(); q.frustumCulled = false; s.add(q); return s; }, scene = sceneOf(mat), upScene = sceneOf(up);
-  let ok = true, key = "", sky = null, strips = new Map(), sz = [1, 1], L = null, lastP = null;
+  let ok = true, bloom = null, key = "", sky = null, strips = new Map(), sz = [1, 1], L = null, lastP = null;
   const main = { rt: null, small: null, w: 0, h: 0 }, mir = { rt: null, small: null, w: 0, h: 0 }, dir = new THREE.Vector3(), ahead = new THREE.Vector3(), eye0 = new THREE.Vector3(NaN, 0, 0), PV = new THREE.Matrix4();
   const before = renderer.debug?.onShaderError ?? null;
   if (renderer.debug) renderer.debug.onShaderError = (gl, program, vs, fs) => { ok = false; if (before) before(gl, program, vs, fs); else console.error("16-bit look: the picture pass did not compile; drawing the smooth look"); };
@@ -127,6 +129,8 @@ export function newSixteen(renderer) {
     U.inv.value.copy(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).invert();
     U.cNear.value = camera.near; U.cFar.value = camera.far; U.fogNear.value = p.fogNear; U.fogFar.value = p.fogFar; U.carNear.value = p.cars?.[0] ?? 0; U.carFar.value = p.cars?.[1] ?? 0; U.airy.value = p.cars ? p.airy ?? 0 : 0;
     U.skyW.value = sz[0] * zoom; U.skyH.value = sz[1] * zoom; U.skyU0.value = ((((heading / 360) * R.skyRepeat) % 1) + 1) % 1;
+    U.glowK.value = 0;
+    if (p.glow > 0 && T === main) { bloom ??= newBloom(renderer, { first: 2, tone: (c) => `plain(${c})`, head: PLAIN }); const tex = bloom.of(T.rt.texture, T.w, T.h); if (bloom.ok) { U.tGlow.value = tex; U.glowK.value = p.glow * PICTURE.halo; } }   // as Night Raster has it (nightraster/post.js)
     renderer.setRenderTarget(T.small); renderer.render(scene, cam);
   };
   const show = (T, flip) => { upU.tSmall.value = T.small.texture; upU.res.value.set(T.w, T.h); upU.flip.value = flip; renderer.render(upScene, cam); };
@@ -160,6 +164,6 @@ export function newSixteen(renderer) {
       },
       show() { if (mir.small) show(mir, 1); },
     },
-    dispose() { for (const t of strips.values()) t?.dispose(); for (const T of [main, mir]) { T.rt?.dispose(); T.small?.dispose(); } sky?.dispose(); mat.dispose(); up.dispose(); geo.dispose(); if (renderer.debug) renderer.debug.onShaderError = before; },
+    dispose() { bloom?.dispose(); for (const t of strips.values()) t?.dispose(); for (const T of [main, mir]) { T.rt?.dispose(); T.small?.dispose(); } sky?.dispose(); mat.dispose(); up.dispose(); geo.dispose(); if (renderer.debug) renderer.debug.onShaderError = before; },
   };
 }

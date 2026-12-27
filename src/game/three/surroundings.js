@@ -61,7 +61,7 @@ const worldOf = (F, lx, lz) => ({ x: F.cx + F.X.x * lx + F.Z.x * lz, y: F.cy + F
 
 class Cells {
   constructor() { this.cells = new Map(); }
-  of(x, y) { const k = `${Math.floor(x / 80)},${Math.floor(y / 80)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, c = { wall: [], plain: [], yard: [] }); return c; }
+  of(x, y) { const k = `${Math.floor(x / 80)},${Math.floor(y / 80)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, c = { wall: [], plain: [], yard: [], rock: [] }); return c; }
 }
 
 /* A road's half width at each of its points, from its own edges and the wider side, so a lane that opens beside it (an acceleration lane, a bay) counts: scenery is kept clear of the widest the road is there. */
@@ -90,7 +90,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   const roads = (sc.roads ?? []).map((r) => r.road ?? r), junctions = sc.junctions ?? [], props = sc.props ?? [];
   const group = new THREE.Group();
   group.userData.kind = "surroundings";
-  const out = { group, continuations: [], ends: [], lots: [], stats: {}, meshes: [] };
+  const out = { group, continuations: [], ends: [], lots: [], stats: {}, meshes: [], pines: [] };   // `pines`: the side roads' trees, for the woods to draw (places.js), on a lap that has them
 
   /* ---- the strips scenery stands along: every road, and every continuation ---- */
   const strips = roads.filter((r) => r.pts?.length >= 2).map((r) => ({ pts: r.pts, hwAt: halfAt(r), hw: halfOf(r), kind: r.kind, road: r }));
@@ -272,16 +272,17 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   /* on a lap with places (three/site.js) the other side of the highway is theirs: a side road's trees and snow, where it runs beside the highway, reached across it and stood on the other carriageway (seen drawn, 23 December: white pines
      along the left of a summer highway) */
   const mine = (x, y) => !ctx.site || ctx.site.unroll(x, y).off > 0;
-  const PINE = [0x2f5230, 0x27482c, 0x3a5e36, 0x31563a], ROCK = [0x7d7a74, 0x8c877d, 0x6d6b68], METAL = [0xa9b2b8, 0x8fa3b0, 0xc4c0b2, 0x9aa88f, 0xb7a48f], BOXES = [0xb8452f, 0x2f5f8f, 0x3c7a4c, 0xc98a2b, 0x7d7f86], SNOW = 0xe9eef4;
+  const PINE = [0x2f5230, 0x27482c, 0x3a5e36, 0x31563a], ROCK = [0x73675d, 0x807264, 0x625a52], METAL = [0xa9b2b8, 0x8fa3b0, 0xc4c0b2, 0x9aa88f, 0xb7a48f], BOXES = [0xb8452f, 0x2f5f8f, 0x3c7a4c, 0xc98a2b, 0x7d7f86], SNOW = 0xe9eef4;
   const mixHex = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), f).getHex();
   const cone1 = new THREE.ConeGeometry(1, 1, 6, 1, true), stem = new THREE.CylinderGeometry(0.2, 0.28, 1, 5, 1, true), rockG = new THREE.IcosahedronGeometry(1, 0);
   Object.assign(stats, { pines: 0, rocks: 0, rails: 0, depots: 0, barriers: 0, snow: 0 });
   const landAt = (x, y, z) => (ground ? ground(x, y) : z);
-  const put = (g, hex, x, y, z, turn, sx, sy, sz) => { const q = g.clone(); paint(q, hex); q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(sx, sy, sz))); cells.of(x, y).plain.push(ni(q)); };
+  const put = (g, hex, x, y, z, turn, sx, sy, sz) => { const q = g.clone(); paint(q, hex); q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(sx, sy, sz))); cells.of(x, y)[g === rockG ? "rock" : "plain"].push(ni(q)); };
   /* a pine as tall as it wishes or as its distance from the road allows; in snow its boughs are white over green */
   const pine = (x, y, z, wish, snow) => {
     const d = nearDist(x, y) - 2, h = Math.min(wish, capFor(d)); if (d < 2.5 || h < 3 || inProp(x, y) || !mine(x, y)) return;
-    const g = landAt(x, y, z), r = h * range(rand, 0.17, 0.23), hex = mixHex(pick(rand, PINE), SNOW, snow ? 0.38 : 0), t = rand() * 6;
+    const g = landAt(x, y, z), r = h * range(rand, 0.17, 0.23), hex0 = pick(rand, PINE), hex = mixHex(hex0, SNOW, snow ? 0.38 : 0), t = rand() * 6;
+    if (ctx.site) { out.pines.push({ x, y, z: g - 0.2, h: h * 1.04, kind: "spruce", wide: (r / h) * 4.6, tint: (PINE.indexOf(hex0) + 0.5) / PINE.length, turn: t, snow }); stats.pines++; return; }   // on a lap with places, one of the woods' own spruces (woods.js), with boughs and gaps, and not two cones
     put(stem, 0x4a382a, x, y, g + h * 0.08, t, h / 12, h * 0.2, h / 12); put(cone1, hex, x, y, g + h * 0.42, t, r, h * 0.56, r); put(cone1, snow ? mixHex(hex, SNOW, 0.4) : hex, x, y, g + h * 0.76, t, r * 0.68, h * 0.48, r * 0.68); stats.pines++;
   };
   const rock = (x, y, z, h, w, snow) => {
@@ -301,8 +302,9 @@ export function buildSurroundings(sc, ctx, opts = {}) {
         for (let d = 60 + rand() * 120; d + 70 < total; d += range(rand, 160, 320)) for (let m = 0; m < 70; m += 4.5) { const q = beside(d + m, sgn, range(rand, 6, 7.5)); rock(q.x, q.y, q.z, range(rand, 3, 5.5), range(rand, 2.6, 4), L.snow); }   // a cut in the rock
         for (let d = 0; d + 6 <= total; d += 6) {   // the guardrail: a post, and the rail to the next
           const a = beside(d, sgn, 0.7), b = beside(d + 6, sgn, 0.7); if (gapAt(d, sgn) || gapAt(d + 6, sgn) || nearDist(a.x, a.y) < 0.6 || nearDist(b.x, b.y) < 0.6 || nearDist((a.x + b.x) / 2, (a.y + b.y) / 2) < 0.6) continue;
-          const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, F = frameOf((a.x + b.x) / 2, (a.y + b.y) / 2, 0, (b.x - a.x) / l, (b.y - a.y) / l), g = new THREE.BoxGeometry(l, 0.3, 0.06), q = g.attributes.position;
-          for (let i = 0; i < q.count; i++) q.setY(i, q.getY(i) + 0.62 + (q.getX(i) < 0 ? a.z : b.z));
+          const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, F = frameOf((a.x + b.x) / 2, (a.y + b.y) / 2, 0, (b.x - a.x) / l, (b.y - a.y) / l), g = new THREE.PlaneGeometry(l, 0.31, 1, 4), q = g.attributes.position;
+          for (let i = 0; i < q.count; i++) { const row = Math.floor(i / 2); q.setY(i, q.getY(i) + 0.62 + (q.getX(i) < 0 ? a.z : b.z)); q.setZ(i, row % 2 ? 0.07 : row === 2 ? 0.02 : 0); }   // a steel beam's two ribs
+          g.computeVertexNormals();
           paint(g, 0xb4babf); g.applyMatrix4(F.M); cells.of(F.cx, F.cy).plain.push(ni(g)); put(stem, 0x7c8287, a.x, a.y, a.z - 0.1, 0, 0.3, 1.5, 0.3); stats.rails++;
         }
       } else if (L.kind === "trucks") {
@@ -406,14 +408,15 @@ export function buildSurroundings(sc, ctx, opts = {}) {
   /* a yard laid on the hills is drawn a hair in front of the land by the depth test's own offset, not lifted off it: lifted, its edge was a step the post pass (nightraster/post.js) outlined in a dotted
      line that crawled as you drove (Jay, 18 December: "dots moving across the terrain") */
   const yardM = plainM.clone(); yardM.polygonOffset = true; yardM.polygonOffsetFactor = -1; yardM.polygonOffsetUnits = -4;
+  const rockM = plainM.clone();   // rock's own wear (wear.js), or a cut in it is as smooth as a wall
   yardM.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${RASTER.laidAlpha};`); };   // told to the small-picture looks as lying on the ground (nightraster/palette.js)
-  for (const c of cells.cells.values()) for (const [list, m, kind] of [[c.wall, wallM, "scenery-wall"], [c.plain, plainM, "scenery"], [c.yard, yardM, "scenery"]]) {
+  for (const c of cells.cells.values()) for (const [list, m, kind] of [[c.wall, wallM, "scenery-wall"], [c.plain, plainM, "scenery"], [c.yard, yardM, "scenery"], [c.rock, rockM, "scenery"]]) {
     if (!list.length) continue;
     const g = mergeGeometries(list, false);
     const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; o.userData = { kind }; add(o, group); out.meshes.push(o);
     for (const q of list) q.dispose();
   }
-  out.materials = [wallM, plainM, yardM];
+  out.materials = [wallM, plainM, yardM]; out.rocks = rockM;
   out.stats = { ...stats, lots: out.lots.length, continuations: out.continuations.length, ends: ends.length, tallest: out.lots.reduce((m, l) => Math.max(m, l.h), 0) };
   return out;
 }

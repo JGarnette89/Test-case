@@ -16,6 +16,7 @@ import { ADD_LIGHT } from "./kit.js";
 import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
 import * as TX from "./textures.js";
+import { shine } from "./gloss.js";
 import { CARS, CAR_IDS, BODY_IDS, DEFAULT_CAR } from "../cars.js";
 
 /* The reference cars the sizes fall back to when a pose carries none (a car is 4.5 by 1.8). */
@@ -476,7 +477,8 @@ export function showcaseCar(id, ups, colour) {
   const c = CARS[id];
   const a = { id: "showcase", player: true, kind: "car", carId: id, colour, ups, shape: c?.lead ?? null, tier: c?.tier ?? 0, length: CAR.length, width: CAR.width };
   const e = buildVehicle(a);
-  e.root.traverse((o) => { if (o.isSprite || o.userData.effect || o.material === SHADOW_ONLY) o.visible = false; });
+  const painted = new Set(e.paintParts);
+  e.root.traverse((o) => { if (o.isSprite || o.userData.effect || o.material === SHADOW_ONLY) o.visible = false; else if (o.isMesh) shine(o.material, painted.has(o)); });   // the garage's light in its paint and glass (gloss.js)
   return e.root;
 }
 

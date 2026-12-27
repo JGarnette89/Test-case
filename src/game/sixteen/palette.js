@@ -50,6 +50,7 @@ export const PICTURE = Object.freeze({
   tunnel: 1.6,                                       // times the tunnels' own light, which was set for the film curve this look leaves out
   inTunnel: 5.5,                                     // and what those lamps count for on a car
   glowIn: 0.35,                                      // and of a glow in there, how much is left: nothing in a tunnel has the hour's light divided out
+  halo: 0.7, haloSteps: 5,                           // the glow round a lamp (three/bloom.js), as a share of the smooth look's, and in how many rings it falls away
   mirrorPx: 1.5,                                     // CSS px to a pixel in the rear-view mirror
 });
 
