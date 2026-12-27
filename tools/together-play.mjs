@@ -2,7 +2,7 @@
    TWO PHONES IN A REAL BROWSER ON THE SHARED HIGHWAY (together.html, server/node.mjs; the two-phone proof), on GitHub's computers (.github/workflows/together.yml), as tools/browser-play.mjs plays the live game there.
    One phone upright and one sideways join by their first screens, drive the same road, and are asked for the same car at the same moment. There is no graphics chip, so a frame takes most of a second: the whole world's time runs
    PACE of the wall's (the server's clock, both pages' clocks), and what is seen is what a phone drawing in time would show. The speed of drawing itself is for real phones to say.
-     node tools/together-play.mjs [--dist dist] [--out shots]
+     node tools/together-play.mjs [--dist dist] [--out shots] [--print]   `--print` puts each picture in the log too, as text
    ===================================================================== */
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -13,12 +13,13 @@ import { apart } from "./lib/together-drive.mjs";
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i < 0 ? d : process.argv[i + 1]; };
 const OUT = arg("--out", "shots"), DIST = arg("--dist", "dist"), PACE = Number(arg("--pace", 0.05));
 mkdirSync(OUT, { recursive: true });
+let stopped = 0;
 const report = [], bad = [], check = (ok, what) => { report.push(`${ok ? "ok  " : "FAIL"} ${what}`); console.log(report.at(-1)); if (!ok) bad.push(what); };
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), game = (s) => wait((s * 1000) / PACE);
 
 const srv = await serve({ port: 0, folder: DIST, pace: PACE });
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const slow = (pace) => { const now = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window); performance.now = () => now() * pace; window.requestAnimationFrame = (cb) => raf(() => cb(now() * pace)); };
+const slow = (pace) => { const now = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window); performance.now = () => now() * pace; window.requestAnimationFrame = (cb) => setTimeout(() => raf(() => cb(now() * pace)), 120); };   // a breath between frames, or two pages drawing without one leave the browser no time to answer
 async function phone(name, size) {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "en-CA", timezoneId: "America/Toronto" }), page = await ctx.newPage();
   page.setDefaultTimeout(180000);
@@ -26,7 +27,7 @@ async function phone(name, size) {
   page.on("console", (m) => { if (m.type() === "error") check(false, `${name}: the page logged ${m.text().slice(0, 300)}`); });
   await page.addInitScript(slow, PACE);
   await page.goto(`http://127.0.0.1:${srv.port}/?test`);
-  return { name, page, shot: async (label) => { writeFileSync(`${OUT}/${name}-${label}.png`, await page.screenshot({ timeout: 180000 })); } };
+  return { name, page, shot: async (label) => { let b = null, why = null; for (let n = 0; n < 6 && !b; n++) { b = await page.screenshot({ timeout: 60000, type: "jpeg", quality: 72 }).catch((e) => { why = e; return null; }); if (!b) await wait(1500); } if (!b) throw why; writeFileSync(`${OUT}/${name}-${label}.jpg`, b); if (process.argv.includes("--print")) console.log(`PICTURE ${name}-${label}.jpg ${b.toString("base64")}`); } };
 }
 const joinAs = async (p, name, car) => {
   await p.page.getByPlaceholder("Your name").fill(name); await p.page.locator("select").selectOption({ index: car }); await p.page.getByRole("button", { name: "DRIVE" }).click();
@@ -67,7 +68,7 @@ try {
   await B.page.close(); await game(9); const a3 = await drawn(A);
   check(a3.end != null || !a3.actors.some((x) => x.human), "a phone that leaves is gone from the other's road");
   await A.shot("8-alone-again");
-} catch (e) { check(false, `stopped: ${String(e.stack ?? e).split("\n").slice(0, 4).join(" ")}`); for (const c of browser.contexts()) for (const p of c.pages()) writeFileSync(`${OUT}/stopped-${Math.random().toString(36).slice(2, 6)}.png`, await p.screenshot({ timeout: 120000 }).catch(() => Buffer.alloc(0))); }
+} catch (e) { check(false, `stopped: ${String(e.stack ?? e).split("\n").slice(0, 4).join(" ")}`); for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ timeout: 60000, type: "jpeg", quality: 72 }).then((b) => console.log(`PICTURE stopped-${++stopped}.jpg ${b.toString("base64")}`), () => {}); }
 writeFileSync(`${OUT}/report.txt`, report.join("\n"));
 await browser.close(); await srv.stop();
 console.log(bad.length ? `${bad.length} FAILED` : "ALL PASSED"); process.exit(bad.length ? 1 : 0);

@@ -30,7 +30,7 @@ jobs:
           BASE_PATH: ./
       - run: npm install --no-save --no-package-lock playwright@1.66.1
       - run: npx playwright install chromium
-      - run: node tools/together-play.mjs --out shots
+      - run: node tools/together-play.mjs --out shots --print
       - if: always()
         uses: actions/upload-artifact@v4
         with:

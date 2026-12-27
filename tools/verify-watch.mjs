@@ -83,7 +83,7 @@ for (const [name, lens] of [["car", LOW_CAM], ["truck", RIG_CAM]]) {
 console.log("6. THE SCREEN (source text)");
 {
   const src = fs.readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8"), game = fs.readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
-  check(/if \(watching\) \{ hs = enTick\(hs, HANDS_OFF\); continue; \}/.test(src), "the watch steps the world with the hands off");
+  check(/if \(watching\) \{ hs = \(together\?\.tick \?\? enTick\)\(hs, HANDS_OFF\); continue; \}/.test(src), "the watch steps the world with the hands off");   // `together`: the two-phone proof's own branch, 27 December 2026
   check(/if \(endless && watched\(hs\.end\)\) watchAt = now;/.test(src) && /watchAt == null \? now - endAt >= AFTER_END : leave != null/.test(src), "a watched end waits for a button; any other ends as before");
   check(/leave === "again" \? \{ again: true \}/.test(src), "AGAIN reaches the screen as `again`");
   const i = game.indexOf("if (v.again) { playEndless(car); return; }"), j = game.indexOf("const nb = betterBest(best, v.score)");
