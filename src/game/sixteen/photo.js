@@ -30,7 +30,7 @@ void main() {
   c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
   gl_FragColor = vec4((kind * 8.0 + tone + 1.0) / 64.0, c);
 }`;
-const DEVELOP = `uniform sampler2D tShot; uniform vec2 at, size, foot, oval; uniform float ink, small; uniform vec3 hour, shade, under, outline, beam; varying vec2 vUv;
+const DEVELOP = `uniform sampler2D tShot; uniform vec2 at, size, foot, oval; uniform float ink, small, red; uniform vec3 hour, shade, under, outline, beam; varying vec2 vUv;
 vec4 take(ivec2 p) { if (p.x < 0 || p.y < 0 || p.x >= int(size.x) * ${O} || p.y >= int(size.y) * ${O}) return vec4(0.0); return texelFetch(tShot, p, 0); }
 float full(ivec2 q) { float n = 0.0; for (int i = 0; i < ${O * O}; i++) if (take(q * ${O} + ivec2(i % ${O}, i / ${O})).r > 0.0) n += 1.0; return n; }
 void main() {
@@ -54,7 +54,7 @@ void main() {
   if (kind == 1.0) {   // glass: dark, lighter to its top, with two streaks of sky across it
     vec3 g = tone < 1.0 ? vec3(0.07, 0.08, 0.2) : tone < 2.0 ? vec3(0.08, 0.1, 0.25) : tone < 3.0 ? vec3(0.1, 0.13, 0.32) : tone < 4.0 ? vec3(0.14, 0.19, 0.43) : vec3(0.24, 0.34, 0.64); float k = mod(float(q.x - q.y), 26.0);
     if (small < 0.5 && tone > 1.0 && (k < 4.0 || k == 6.0)) g += 0.28; c = g * hour;
-  } else if (kind == 2.0) c = tone > 1.5 ? vec3(1.0, 0.2, 0.16) : tone > 0.5 ? vec3(0.86, 0.1, 0.12) : vec3(0.74, 0.08, 0.1) * mix(vec3(1.0), hour, 0.5);
+  } else if (kind == 2.0) c = tone > 1.5 ? vec3(1.0, 0.2, 0.16) : tone > 0.5 ? vec3(0.86, 0.1, 0.12) : mix(vec3(0.74, 0.08, 0.1), vec3(0.36, 0.0, 0.1), red) * mix(vec3(1.0), hour, 0.5);
   else if (kind == 3.0) c = tone > 0.5 ? vec3(1.0, 0.76, 0.2) : vec3(0.72, 0.36, 0.12) * hour;
   else if (kind == 4.0) c = beam;
   else {
@@ -66,12 +66,14 @@ void main() {
   gl_FragColor = vec4(floor(clamp(c, 0.0, 1.0) * 31.0 + 0.5) / 31.0, kind == 4.0 || (kind > 1.5 && kind < 3.5 && tone > 0.5) ? 0.9 : 1.0);   // 0.9: a lamp that is on, which alone may glow (sprites.js)
 }`;
 const HOURS = { day: [1, 1, 1], dusk: [0.96, 0.8, 0.84], night: [0.5, 0.58, 0.82] };   // what the hour makes of paint
+/* how near a paint is to a tail lamp that is off, 0 to 1: on a red car the lamps are drawn darker, or they are not seen until it brakes */
+export const redness = ({ r, g, b }) => (r > 0.3 && Math.max(g, b) < r * 0.12 ? 1 : 0);   // the paint as three keeps it, linear
 const of255 = (h) => new THREE.Color().setRGB(...[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), THREE.LinearSRGBColorSpace);
 
 export function newPhotos(renderer) {
   const N = THREE.NearestFilter, rt = new THREE.WebGLRenderTarget(PHOTO.sheet, PHOTO.sheet, { minFilter: N, magFilter: N, depthBuffer: false, generateMipmaps: false }), film = new THREE.WebGLRenderTarget(SHOT, SHOT, { minFilter: N, magFilter: N, generateMipmaps: false });
   const U = { paint: { value: new THREE.Color() }, eyeDir: { value: new THREE.Vector3() }, lit: { value: new THREE.Vector2() }, H: { value: 1.4 } }, shot = new THREE.ShaderMaterial({ uniforms: U, vertexShader: SHOT_VERT, fragmentShader: SHOT_FRAG, side: THREE.DoubleSide, blending: THREE.NoBlending, toneMapped: false, fog: false });
-  const V = (x) => ({ value: x }), D = { tShot: V(film.texture), at: V(new THREE.Vector2()), size: V(new THREE.Vector2()), foot: V(new THREE.Vector2()), oval: V(new THREE.Vector2()), ink: V(1), small: V(0), hour: V(new THREE.Color()), shade: V(new THREE.Color()), under: V(new THREE.Color()), outline: V(new THREE.Color()), beam: V(new THREE.Color()) };
+  const V = (x) => ({ value: x }), D = { tShot: V(film.texture), at: V(new THREE.Vector2()), size: V(new THREE.Vector2()), foot: V(new THREE.Vector2()), oval: V(new THREE.Vector2()), ink: V(1), small: V(0), red: V(0), hour: V(new THREE.Color()), shade: V(new THREE.Color()), under: V(new THREE.Color()), outline: V(new THREE.Color()), beam: V(new THREE.Color()) };
   const dev = new THREE.ShaderMaterial({ uniforms: D, vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: DEVELOP, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dev), room = new THREE.Scene(), stage = new THREE.Scene(), cam = new THREE.PerspectiveCamera(), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), P = new THREE.Vector3(), clear = new THREE.Color();
   quad.frustumCulled = false; room.add(quad); stage.matrixWorldAutoUpdate = false; cam.matrixWorldAutoUpdate = false;
@@ -111,7 +113,7 @@ export function newPhotos(renderer) {
       models.forEach((m, i) => { const p = parts[i]; m.visible = !!p; if (p) { m.geometry = p.geo; m.matrixWorld.copy(p.matrix); } });
       film.viewport.set(0, 0, w * O, h * O); film.scissor.set(0, 0, w * O, h * O); film.scissorTest = true;
       renderer.setRenderTarget(film); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(stage, cam);
-      D.at.value.set(q.x, q.y); D.size.value.set(w, h); D.foot.value.set(-l, -b); D.oval.value.set(hw, hh); D.ink.value = s > 2.2 ? 1 : 0; D.small.value = s < 7 ? 1 : 0;
+      D.at.value.set(q.x, q.y); D.size.value.set(w, h); D.foot.value.set(-l, -b); D.oval.value.set(hw, hh); D.ink.value = s > 2.2 ? 1 : 0; D.small.value = s < 7 ? 1 : 0; D.red.value = redness(paint);
       rt.viewport.set(q.x, q.y, w + 2, h + 2); rt.scissor.copy(rt.viewport); rt.scissorTest = true;
       renderer.setRenderTarget(rt); renderer.render(room, flat);
       renderer.setRenderTarget(was); renderer.setClearColor(clear, ca); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = sh; made++;
