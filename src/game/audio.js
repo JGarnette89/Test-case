@@ -31,6 +31,8 @@ function clipCurve(k) {
   for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(k * x) / m; }
   return c;
 }
+/* Off the end of a loud exhaust: tanh(x) for x to 2 either way (its input is halved first), so nothing leaves it over full scale and a quiet one passes as it is. */
+const softCurve = () => { const n = 2049, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = Math.tanh(((i / (n - 1)) * 2 - 1) * 2); return c; };
 let noiseBuf = null;
 function noise(c) {
   if (noiseBuf && noiseBuf.sampleRate === c.sampleRate) return noiseBuf;
@@ -190,7 +192,10 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
     pre.gain.value = voice.drive[0]; engine.gain.value = 0;
     const can = voice.boom ? c.createBiquadFilter() : null;   // a big can's own low note (exhaust.js)
     if (can) { can.type = "peaking"; can.frequency.value = voice.boom.hz; can.Q.value = 0.9; can.gain.value = voice.boom.db; lp.connect(can); can.connect(engine); } else lp.connect(engine);
-    src.connect(pre); pre.connect(shaper); shaper.connect(lp); engine.connect(master);
+    src.connect(pre); pre.connect(shaper); shaper.connect(lp);
+    let out = engine; for (const b of voice.body ?? []) { const f = c.createBiquadFilter(); f.type = "peaking"; f.frequency.value = b.hz; f.Q.value = b.q; f.gain.value = b.db; out.connect(f); out = f; }   // what each pipe rings at (exhaust.js)
+    if (voice.pipe) { const half = c.createGain(), soft = c.createWaveShaper(); half.gain.value = 0.5; soft.curve = softCurve(); out.connect(half); half.connect(soft); out = soft; }
+    out.connect(master);
     Object.assign(g, { src, pre, lp, engine });
     g.loops.push(src);
     if (voice.roar || voice.scream) {   // the make's signature band, on the clipped engine

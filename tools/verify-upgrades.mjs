@@ -22,6 +22,7 @@
 // check-input: ../src/game/three/carmodels.js
 // check-input: ../src/game/three/models/cars.glb.js
 // check-input: ../src/game/Game.jsx
+import { readFileSync } from "node:fs";
 import { SOLD } from "../src/game/exhaust.js";
 import * as THREE from "three";
 import path from "node:path";
@@ -140,6 +141,11 @@ check(poor.includes(`${Math.round(t1.topKmh)} km/h`) && poor.includes(`${t1.t100
 const gb = btns(poor), offs = gb.filter((b) => b.text === "Take off"), fitB = gb.filter((b) => b.text === "Fit");
 check(offs.length === 2 && fitB.length === 2 && gb.every((b) => !/^Buy/.test(b.text)) && /Fitted: Intake and exhaust/.test(poor) && /Fitted: Splitter and wing/.test(poor) && /no brakes parts for this car yet/.test(poor), `the garage shows the Gust's own parts: two fitted (Take off), two on the shelf (Fit), none sold here, and a slot with none says so`);
 check([...offs, ...fitB].every((b) => b.h >= 44) && gb.some((b) => b.text === "Drive" && b.h >= 44) && gb.some((b) => /Parts shop/.test(b.text)), "its buttons are 44 px or more, beside Drive and the way to the parts shop");
+/* THE EQUIPPED CAR (Jay, 27 December: "Car now sits in the garage (upgradable) and the user continually works on it"): Endless opens on it, with the player's other cars beside it and the way to buy one. */
+const home = renderToStaticMarkup(createElement(mod.Showcase, { id: "citycar", mine: ["hatch", "wagon", "citycar"], credits: 1200, settings: createElement("i", null, "SETTINGS"), onEquip() {}, onCars() {}, onFit() {}, onTakeOff() {}, onShop() {}, onDrive() {}, onBack() {} })), hb = btns(home);
+check(/Your garage/.test(home) && hb.filter((b) => b.text === "Drive" && b.h >= 44).length === 1 && hb.some((b) => /^Buy a car/.test(b.text) && b.h >= 44) && (home.match(/data-equip="/g) ?? []).length === 3 && (home.match(/data-equip="citycar" aria-pressed="true"/g) ?? []).length === 1 && (home.match(/aria-pressed="true"/g) ?? []).length === 1 && !home.includes("SETTINGS") && hb.some((b) => /^Drive settings/.test(b.text)), "the garage at home: one Drive, the player's three cars with the one in the garage marked, a way to buy another, and the drive's settings folded away");
+const gameSrc = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
+check(/if \(equipped && !isRig\(car\) && hasCar\(car\)\) showcase\(car\); else setPhase\("carchoice"\);/.test(gameSrc) && /setCar\(v\); setEquipped\(!isRig\(v\)\);/.test(gameSrc) && /setEquipped\(true\); setCar\(id\); writeJSON\(LAST_CAR_KEY, id\)/.test(gameSrc), "Endless opens the garage on the car last equipped, kept on the device; with none yet, or the truck, the choice");
 const shopPoor = renderToStaticMarkup(createElement(mod.PartsShop, { parts: hatchParts, credits: 100, owned: ["hatch", "wagon", "citycar"], onBuy() {}, onBack() {} }));
 const shopRich = renderToStaticMarkup(createElement(mod.PartsShop, { parts: hatchParts, credits: 5000, owned: ["hatch", "wagon", "citycar"], onBuy() {}, onBack() {} }));
 const sp = btns(shopPoor).filter((b) => /^Buy/.test(b.text)), sr = btns(shopRich).filter((b) => /^Buy/.test(b.text));

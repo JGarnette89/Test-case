@@ -473,9 +473,9 @@ function buildVehicle(a) {
 }
 
 /* THE SHOWCASE'S CAR (three/showroom.js): the player's car as the run draws it, with its upgrades (the Blender model's; the boxes, with the models off, show none), alone, with no glows. */
-export function showcaseCar(id, ups, colour) {
+export function showcaseCar(id, ups, colour, exhaust = null) {   // `exhaust`: the system fitted by hand, for its tips (game/exhaust.js); the lift builds its own
   const c = CARS[id];
-  const a = { id: "showcase", player: true, kind: "car", carId: id, colour, ups, shape: c?.lead ?? null, tier: c?.tier ?? 0, length: CAR.length, width: CAR.width };
+  const a = { id: "showcase", player: true, kind: "car", carId: id, colour, ups, exhaust, shape: c?.lead ?? null, tier: c?.tier ?? 0, length: CAR.length, width: CAR.width };
   const e = buildVehicle(a);
   const painted = new Set(e.paintParts);
   e.root.traverse((o) => { if (o.isSprite || o.userData.effect || o.material === SHADOW_ONLY) o.visible = false; else if (o.isMesh) shine(o.material, painted.has(o)); });   // the garage's light in its paint and glass (gloss.js)

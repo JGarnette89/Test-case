@@ -1,7 +1,7 @@
 /* =====================================================================
    THE SHOWROOM (Jay, 17 December: the chosen car should "expand and show stats before the game itself starts ... and can see the change in appearance clearly"). Browser only:
    Game.jsx imports this file on demand, as carmodels.js, so no check loads it in node. Two uses of one small scene:
-   - the SHOWCASE's turntable: the car, with its upgrades (three/actors.js showcaseCar), turning slowly on a lit floor; a drag turns it by hand. Its frame loop is its own
+   - the GARAGE's picture: the car, with its upgrades (three/actors.js showcaseCar), standing in the shop; a drag goes round it. Its frame loop is its own
      requestAnimationFrame and touches no React state (CLAUDE.md).
    - the CAR CHOICE's pictures: each car drawn once, as upgraded, from a rear three-quarter view, to an image the card shows.
    The car is the run's own model, so what is bought here is what the run draws.
@@ -10,9 +10,10 @@ import * as THREE from "three";
 import { showcaseCar } from "./actors.js";
 import { setSky, setLamps } from "./gloss.js";
 import { loadCarModels, pickCarModels } from "./carmodels.js";
+import { buildShop, shopLight, groundShade } from "./lift.js";
 
-const SPIN = 0.45;   // rad/s the turntable turns on its own [invented]
-const START = -2.4;  // rad: the car's first angle, its front three-quarter toward the camera [invented]
+const SPIN = 0.16;   // rad/s the camera goes round the car on its own [invented]
+const START = 2.45;  // rad: where it starts, off the car's rear three-quarter, where the exhaust shows [invented]
 
 function scene() {
   const sc = new THREE.Scene();
@@ -30,17 +31,6 @@ function scene() {
   sc.add(spin);
   return { sc, spin };
 }
-function renderer(canvas, w, h) {
-  const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  r.setPixelRatio(Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1));
-  r.setSize(w, h, false);
-  r.outputColorSpace = THREE.SRGBColorSpace;
-  r.toneMapping = THREE.ACESFilmicToneMapping;
-  r.toneMappingExposure = 1.05;
-  r.setClearColor(0x000000, 0);
-  return r;
-}
-const camera = (aspect) => { const c = new THREE.PerspectiveCamera(30, aspect, 0.1, 100); c.position.set(0, 2.5, 9.2); c.lookAt(0, 0.55, 0); return c; };
 /* The models, as the player has the car look set (true: the Blender cars; false: the boxes). */
 async function models(on) {
   pickCarModels(on);
@@ -50,23 +40,26 @@ async function models(on) {
 const studio = () => { setSky("studio"); setLamps(null, 0, 0, 0); };
 const clear = (g) => { while (g.children.length) g.remove(g.children[0]); };
 
-/* The turntable on `canvas`. Returns { show(id, ups, colour), stop() }. */
-export function newShowroom(canvas, carLook = true) {
+/* THE GARAGE on `canvas` (Jay, 27 December: "Car now sits in the garage (upgradable) and the user continually works on it"): the equipped car standing in the shop it is worked on in (lift.js), the camera going slowly round
+   it; a drag takes it round by hand. Returns { show(id, ups, colour), stop() }. `opts` are a check's own renderer and ratio. */
+const ROUND = Object.freeze({ x: 5.5, z: 4.3, y: 1.35, look: 0.58, wide: 0.64 });   // m: the camera's way round the car, inside the walls, its height, what it looks at; and the half width it sees, as a tangent [invented]
+export function newShowroom(canvas, carLook = true, { renderer: own = null, dpr = null } = {}) {
   let r;
-  try { r = renderer(canvas, canvas.clientWidth || 360, canvas.clientHeight || 220); } catch { return null; }
-  const { sc, spin } = scene();
-  const cam = camera((canvas.clientWidth || 360) / (canvas.clientHeight || 220));
-  let angle = START, last = null, raf = 0, drag = null, alive = true, want = null;
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (w && h && (canvas.width !== Math.round(w * r.getPixelRatio()) || canvas.height !== Math.round(h * r.getPixelRatio()))) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } };
+  try { r = own ?? new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false }); } catch { return null; }
+  r.setPixelRatio(dpr ?? Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1));
+  r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
+  const sc = new THREE.Scene(), env = shopLight(r), spin = new THREE.Group(), cam = new THREE.PerspectiveCamera(40, 1.4, 0.1, 40);
+  sc.background = new THREE.Color(0x23262a); sc.environment = env.texture;
+  const lamp = new THREE.DirectionalLight(0xfff3e2, 2.2); lamp.position.set(-3, 5, 3); sc.add(lamp, new THREE.HemisphereLight(0xdfe8f5, 0xb8b0a4, 1.7), buildShop({ posts: false }), groundShade(), spin);
+  let angle = START, last = null, raf = 0, drag = null, alive = true, want = null, w0 = 0, h0 = 0;
+  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (w && h && (w !== w0 || h !== h0)) { w0 = w; h0 = h; r.setSize(w, h, false); cam.aspect = w / h; cam.fov = (2 * Math.atan(Math.max(0.3, ROUND.wide / cam.aspect)) * 180) / Math.PI; cam.updateProjectionMatrix(); } };
+  const draw = () => { size(); cam.position.set(ROUND.x * Math.cos(angle), ROUND.y, ROUND.z * Math.sin(angle)); cam.lookAt(0, ROUND.look, 0); studio(); r.render(sc, cam); };
   const frame = (now) => {
     if (!alive) return;
     const dt = last == null ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
     if (drag == null) angle += SPIN * dt;
-    spin.rotation.y = angle;
-    size();
-    studio();
-    r.render(sc, cam);
+    draw();
     raf = requestAnimationFrame(frame);
   };
   const down = (e) => { drag = e.clientX; canvas.setPointerCapture?.(e.pointerId); };
@@ -77,14 +70,15 @@ export function newShowroom(canvas, carLook = true) {
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
   const ready = models(carLook);
-  raf = requestAnimationFrame(frame);
+  if (!own) raf = requestAnimationFrame(frame);
   return {
+    draw, turn(a) { angle = a; },
     async show(id, ups, colour) {
       want = `${id}:${JSON.stringify(ups)}`;
       const mine = want;
       await ready;
       if (!alive || mine !== want) return;
-      const car = showcaseCar(id, ups, colour);
+      const car = showcaseCar(id, ups, colour, ups?.exhaust ?? null);
       clear(spin);
       if (car) spin.add(car);
     },
@@ -95,7 +89,7 @@ export function newShowroom(canvas, carLook = true) {
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
-      clear(spin);
+      clear(spin); env.dispose();
       r.dispose();
     },
   };
@@ -121,7 +115,7 @@ export async function thumbsOf(list, carLook = true, w = 240, h = 132) {
   cam.lookAt(0.2, 0.5, 0);
   const out = {};
   for (const { id, ups, colour } of list) {
-    const car = showcaseCar(id, ups, colour);
+    const car = showcaseCar(id, ups, colour, ups?.exhaust ?? null);
     clear(spin);
     if (!car) continue;
     spin.add(car);
