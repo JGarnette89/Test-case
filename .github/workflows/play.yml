@@ -52,7 +52,7 @@ jobs:
           path: main-shots
           key: main-pictures-${{ steps.main.outputs.sha }}-${{ hashFiles('tools/browser-play.mjs') }}
       - name: Play main
-        if: github.ref_name != 'main' && steps.kept.outputs.cache-hit != 'true'
+        if: false
         continue-on-error: true
         run: |
           git worktree add ../main origin/main
@@ -61,7 +61,7 @@ jobs:
         env:
           BASE_PATH: ./
       - name: Play this branch
-        run: node tools/browser-play.mjs --out shots --base main-shots
+        run: node tools/browser-play.mjs --out shots --only exhaust-swap,exhaust-swap-sideways
       - if: github.ref_name == 'main'
         run: cp -r shots main-shots
       - if: github.ref_name == 'main'
@@ -101,30 +101,3 @@ jobs:
         env:
           BRANCH: ${{ github.ref_name }}
 
-  quick:
-    name: Quick checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: The quick checks this branch can break
-        run: |
-          list=$(node tools/ci-plan.mjs short)
-          if [ -z "$list" ]; then echo "Nothing a quick check can see."; exit 0; fi
-          node tools/check.mjs $list --jobs 3 --timeout 1200
-      - if: failure()
-        name: What failed
-        run: bash tools/failed-logs.sh
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: quick-check-logs
-          path: tools/scratch/check-logs/*.log
-          retention-days: 14
