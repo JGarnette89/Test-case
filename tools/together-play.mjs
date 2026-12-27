@@ -37,7 +37,7 @@ const drawn = (p) => p.page.evaluate(() => { const es = window.__together.last()
 const course = roadOf(ROAD).world.course;
 
 /* Back on the road first, for a bot that has driven into something of its own accord. */
-const driving = async (p) => { if (!(await drawn(p)).end) return; await game(1); await p.page.keyboard.press("Enter"); await p.page.waitForFunction(() => window.__together.last()?.end == null, null, { polling: 200 }); };
+const driving = async (p) => { if (!(await drawn(p)).end) return; await game(1); await p.page.keyboard.press("Enter"); await p.page.waitForFunction(() => { const es = window.__together.last(); return es && es.end == null; }, null, { polling: 200 }); };
 
 try {
   const A = await phone("upright", { width: 360, height: 740 });
@@ -66,7 +66,7 @@ try {
   if (crash === "contact") {
     await game(1.2); await B.shot("5-crashed"); await A.shot("7-friend-crashed");
     const a2 = await drawn(A), h = a2.actors.find((x) => x.human); check(!!h?.slide, "the first phone sees the second one's wreck");
-    await B.page.keyboard.press("Enter"); await B.page.waitForFunction(() => window.__together.last()?.end == null, null, { polling: 200 }); await game(1); await B.shot("6-again");
+    await B.page.keyboard.press("Enter"); await B.page.waitForFunction(() => { const es = window.__together.last(); return es && es.end == null; }, null, { polling: 200 }); await game(1); await B.shot("6-again");
     check((await drawn(B)).end == null, "AGAIN puts them back on the road");
   }
   await B.page.close(); await game(9); const a3 = await drawn(A);
