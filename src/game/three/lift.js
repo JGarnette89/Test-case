@@ -34,7 +34,7 @@ const VIEWS = {
   hangmid: { look: [-0.6, 0.255, 0.25], from: [-0.7, -0.68, 0.3], wide: 0.3, tall: 0.5 },
   rear: { look: [-0.795, 0.205, 0.215], from: [-0.72, -0.68, 0.2], wide: 0.32, tall: 0.5 },
   hangrear: { look: [-1.71, 0.37, 0.34], from: [-0.7, -0.72, 0.02], wide: 0.56, tall: 0.8 },
-  tail: { look: [-1.95, 0.3, 0.16], from: [-0.9, 0.3, 0.5], wide: 1.75, tall: 1.9 },
+  tail: { look: [-1.95, 0.3, 0.06], from: [-0.9, 0.3, 0.42], wide: 2.15, tall: 1.9 },
   whole: { look: [-0.3, 0.55, 0], from: [-0.8, 0.28, 0.62], wide: 2.9, tall: 3.4 },
 };
 const FOV = 34, SIDE = 0.16;   // held sideways, the picture stands this share of the width to the left, clear of the words at the right
@@ -71,7 +71,7 @@ function buildShop() {
   F.box("paint", [0.15, 3.52, 0], [0.24, 0.14, 3.4], yellow, null, 0.01);
   for (let x = -5; x <= 5; x += 1.7) F.box("coat", [x, 4.3, 0], [0.12, 0.26, 10], rgb("#202327"));
   g.add(F.pour({ cast: false }));
-  const strip = new THREE.MeshBasicMaterial({ color: 0xf2f6ff }), roof = new THREE.MeshBasicMaterial({ color: 0x101215, side: THREE.DoubleSide });
+  const strip = new THREE.MeshBasicMaterial({ color: 0xf2f6ff }), roof = new THREE.MeshBasicMaterial({ color: 0x33383e, side: THREE.DoubleSide });
   for (const z of [-2.6, 2.6]) { const m = new THREE.Mesh(new THREE.BoxGeometry(8, 0.05, 0.16), strip); m.position.set(0, 4.05, z); g.add(m); }
   const top = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), roof); top.rotation.x = Math.PI / 2; top.position.y = 4.6; g.add(top);
   /* the walls: block painted two colors, a roller door ahead */
@@ -108,7 +108,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
   const ratio = dpr ?? Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
   r.setPixelRatio(ratio); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
-  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x0d0f12);
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x23262a);
   const env = shopLight(r); sc.environment = env.texture;
   const cam = new THREE.PerspectiveCamera(FOV, 0.5, 0.05, 40);
   const lamp = new THREE.DirectionalLight(0xfff3e2, 3.0); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0006; lamp.shadow.normalBias = 0.006; lamp.shadow.radius = 3;
@@ -355,8 +355,8 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     shake(k) { rpmShake = k; },
     puff(kind, size_ = 1) {
       const S = SHEETS[carId], m = parts.muffler, at = m ? v3(S.tip[0] - 0.04, S.tip[1], S.tip[2]) : parts.mid ? v3(S.rear[0], S.rear[1], S.rear[2]) : v3(S.front[0], S.front[1], S.front[2]), fire = kind === "flame";
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffT, color: fire ? (size_ > 0.7 ? 0x9fc4ff : 0xffa040) : 0xc9d0d8, transparent: true, depthWrite: false, blending: fire ? THREE.AdditiveBlending : THREE.NormalBlending })); s.position.copy(at); sc.add(s);
-      puffs.push(fire ? { s, v: v3(-1.6 - size_, 0, 0), rise: 0, r0: 0.07, r1: 0.2 + 0.14 * size_, a: 0.95, life: 0.12, t: 0 } : { s, v: v3(-0.5 - 0.6 * Math.random(), 0.02, 0.1 * (Math.random() - 0.5)), rise: 0.12, r0: 0.05, r1: 0.34, a: 0.1 * size_, life: 1.3, t: 0 });
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffT, color: fire ? (size_ > 0.7 ? 0x9fc4ff : 0xffa040) : 0xc9d0d8, transparent: true, depthWrite: false, depthTest: fire, blending: fire ? THREE.AdditiveBlending : THREE.NormalBlending })); s.position.copy(at); sc.add(s);
+      puffs.push(fire ? { s, v: v3(-1.6 - size_, 0, 0), rise: 0, r0: 0.07, r1: 0.2 + 0.14 * size_, a: 0.95, life: 0.12, t: 0 } : { s, v: v3(-0.5 - 0.6 * Math.random(), 0.02, 0.1 * (Math.random() - 0.5)), rise: 0.12, r0: 0.05, r1: 0.3, a: 0.075 * size_, life: 1.3, t: 0 });
     },
     stop() { alive = false; cancelAnimationFrame(raf); for (const [t, fn] of [["pointerdown", down], ["pointermove", move], ["pointerup", release], ["pointercancel", release]]) canvas.removeEventListener(t, fn); sc.traverse((o) => { if (o.isMesh && !hero?.getObjectById(o.id)) o.geometry?.dispose?.(); }); env.dispose(); ringT.dispose(); puffT.dispose(); if (!renderer) r.dispose(); },
     /* For a check or a picture: jump the camera and the lift to where they are going. */
