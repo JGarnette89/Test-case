@@ -37,7 +37,7 @@ const VIEWS = {
   tail: { look: [-1.95, 0.3, 0.16], from: [-0.9, 0.3, 0.5], wide: 1.75, tall: 1.9 },
   whole: { look: [-0.3, 0.55, 0], from: [-0.8, 0.28, 0.62], wide: 2.9, tall: 3.4 },
 };
-const FOV = 34;
+const FOV = 34, SIDE = 0.16;   // held sideways, the picture stands this share of the width to the left, clear of the words at the right
 
 const LIGHTS = { strip: new THREE.Color(9, 9.4, 10), warm: new THREE.Color(5, 3.6, 2.2), dark: new THREE.Color(0.035, 0.037, 0.042), wall: new THREE.Color(0.11, 0.115, 0.125) };
 /* What the metal reflects: a dark shop with strip lights, drawn once into an environment map. */
@@ -326,7 +326,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
   const ZED = v3(0, 0, 1), TQ = new THREE.Quaternion();
   let carry = null;   // a new part in the hand: { id, group, off }
 
-  const size = () => { const w = canvas.clientWidth, hh = canvas.clientHeight; if (w && hh && (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(hh * ratio))) { r.setSize(w, hh, false); cam.aspect = w / hh; cam.updateProjectionMatrix(); } };
+  const size = () => { const w = canvas.clientWidth, hh = canvas.clientHeight; if (w && hh && (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(hh * ratio))) { r.setSize(w, hh, false); cam.aspect = w / hh; if (w > hh * 1.15) cam.setViewOffset(w, hh, w * SIDE, 0, w, hh); else cam.clearViewOffset(); cam.updateProjectionMatrix(); } };
   const draw = () => r.render(sc, cam);
   const frame = (now) => { if (!alive) return; const dt = last == null ? 0.016 : Math.min(0.05, (now - last) / 1000); last = now; size(); step(dt); onFrame?.(dt); draw(); raf = requestAnimationFrame(frame); };
   let onFrame = null;
