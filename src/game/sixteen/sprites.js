@@ -16,12 +16,13 @@ import { thinned, carShown } from "../three/farland.js";
 import { PICTURE, sixteenLook } from "./palette.js";
 import { TREE, TREE_KINDS, treeKind, treeSize, paintTree, paintSign, SIGN_SIZES } from "./art.js";
 import { some } from "./layers.js";
-import { newPhotos, PHOTO } from "./photo.js";
+import { newPhotos, redness, tallOf, PHOTO } from "./photo.js";
 
 export const POSE = Object.freeze({ az: 2, show: 7, soft: 1.2, lead: 5, most: 12, lean: 0.14, el: 2 });   // the player's car: degrees to a step; degrees added to a real turn, and over how many of those; degrees at full lock from the wheel alone; steps to a side; degrees of lean to one of turn; degrees of height to a step. No more than this: turned further it looked wider than the gap it fits
 /* degrees the player's car is drawn turned by, for `dev` degrees that it is and `steer`, -1 to 1, that the wheel is, both the same way round */
 export const poseOf = (dev, steer) => dev + Math.sign(dev) * POSE.show * (1 - Math.exp(-Math.abs(dev) / POSE.soft)) + Math.sign(steer) * POSE.lead * Math.abs(steer) ** 0.8;
 export const TURN = Object.freeze({ az: 15, near: 5, el: 3, hold: 0.62 });              // the others': degrees to a step, and once they are NEAR px a metre big; a step is left once it is this far wrong (0.5 would flicker between two)
+export const NEAR_BY = Object.freeze({ of: 5, and: -8, keep: 2 });                      // m from the eye at which a vehicle is close by: so many of its lengths and so many more; and how much farther before it is a picture again
 export const BUDGET = 3, NEAR = 13;                                                      // pictures taken a frame at most, but for a vehicle that has none yet; px a metre
 const SIGN = Object.freeze({ at: [78, 135, 230, 420] }), TREES_TO = 2300, MOST = 5200, STEP = 18, SWING = 0.1;   // m out to which a sign is drawn at each of its sizes; m out to which trees stand; the most of them; m and radians moved before the list is made again
 
@@ -74,7 +75,8 @@ export function newSprites(renderer, scene) {
   /* one vehicle: `R` its root's matrix; `was` what it was drawn as last, kept by the caller */
   const vehicle = (R, f, parts, paint, tail, blink, L, W, H, was, mine, steer = 0) => {
     const e = R.elements; C.copy(camera.position).applyMatrix4(Ri.copy(R).invert()); const flat = Math.hypot(C.x, C.z) || 1, d = -Q.set(e[12], e[13], e[14]).applyMatrix4(camera.matrixWorldInverse).z;
-    if (d < -L || d > far) return false; const cx = C.x / flat, cz = C.z / flat, off = Math.min(0.34 * (Math.abs(cx) * L + Math.abs(cz) * W), flat * 0.4);
+    if (d < -L || d > far) return false;
+    if (!mine && flat < NEAR_BY.of * L + NEAR_BY.and + (was.near ? NEAR_BY.keep : 0)) { was.near = true; was.q = null; return standing(R, parts, paint, tail, blink, L, W, H); } was.near = false; const cx = C.x / flat, cz = C.z / flat, off = Math.min(0.34 * (Math.abs(cx) * L + Math.abs(cz) * W), flat * 0.4);
     Q.set(cx * off, 0, cz * off).applyMatrix4(R); const fx = Q.x, fy = Q.y, fz = Q.z, depth = -Q.applyMatrix4(camera.matrixWorldInverse).z; if (depth < 1.5) return false;
     if (Math.abs(Q.x) > depth * camera.userData.wide + L) return false;   // out of the picture, to a side
     const real = (focal / depth) * (close < far ? 0.3 + 0.7 * carShown(depth, close, far) : 1), raw = (Math.atan2(C.z, C.x) * 180) / Math.PI, up = (Math.atan2(C.y - 0.5, flat) * 180) / Math.PI; let az, el, s;
@@ -91,6 +93,16 @@ export function newSprites(renderer, scene) {
     }
     was.q = q; was.album = q.map; was.k = q.key;
     cars.add(fx, fy, fz, Math.min(1.2, depth * 0.1), q.u, q.v, q.w, q.h, q.ax, q.ay, scale); return true;
+  };
+  /* CLOSE BY, the model itself (photo.js near): its shapes, and its shadow flat on the road */
+  const nearMat = photos.near(by), shadeMat = photos.shade(by), disc = new THREE.CircleGeometry(1, 22).rotateX(-Math.PI / 2), stood = []; let up = 0;
+  nearMat.uniforms.own = { value: new THREE.Matrix4() };
+  const place = () => { const set = { shapes: [0, 1].map(() => { const o = mesh(disc, nearMat); o.matrixAutoUpdate = false; o.onBeforeRender = () => { const v = o.userData, u = nearMat.uniforms; u.own.value.copy(v.own); u.paint.value.copy(v.of.paint); u.eyeDir.value.copy(v.of.eyeDir); u.eyeAt.value.copy(v.of.eyeAt); u.lit.value.copy(v.of.lit); u.H.value = v.of.H; u.tall.value = tallOf(v.of.H); u.red.value = redness(v.of.paint); nearMat.uniformsNeedUpdate = true; }; return o; }), floor: mesh(disc, shadeMat), of: { paint: new THREE.Color(), eyeDir: new THREE.Vector3(), eyeAt: new THREE.Vector3(), lit: new THREE.Vector2(), H: 1 } }; set.floor.matrixAutoUpdate = false; return set; };
+  /* lit from where you look, not from where you are: its faces keep their tones the whole pass */
+  const standing = (R, parts, paint, tail, blink, L, W, H) => {
+    const v = (stood[up] ??= place()); up++; v.of.paint.copy(paint); v.of.eyeAt.copy(C); v.of.eyeDir.setFromMatrixColumn(camera.matrixWorld, 2).transformDirection(Ri); v.of.lit.set(tail, blink); v.of.H = H;
+    v.shapes.forEach((o, i) => { const p = parts[i]; o.visible = !!p; if (!p) return; o.geometry = p.geo; o.userData = { own: p.matrix, of: v.of }; o.matrix.multiplyMatrices(R, p.matrix); o.matrixWorld.copy(o.matrix); });
+    v.floor.visible = true; v.floor.matrix.multiplyMatrices(R, I2.makeScale(L * 0.5, 1, W * 0.58)).multiply(I3.makeTranslation(0, 0.05, 0)); v.floor.matrixWorld.copy(v.floor.matrix); return true;
   };
   /* the other carriageway's cars (three/placelife.js), poured as one shape a kind with their colours in it: what is painted is what is near white there */
   const asParts = (g) => {
@@ -135,7 +147,7 @@ void main() {   // aAt: where it stands and how tall, m; aAs: which kind, and wh
 
   const FWD = new THREE.Vector3();
   const api = {
-    group, photos, counts: { cars: 0, trees: 0, signs: 0, taken: 0, missing: 0 },
+    group, photos, counts: { cars: 0, near: 0, trees: 0, signs: 0, taken: 0, missing: 0 },
     /* The look's colours for `key` (sixteenLook's): the trees are painted again for another hour, season or weather, and the vehicles' pictures start afresh. */
     dress(key) {
       photos.begin(key, sixteenLook(key)); if (key === artKey) { job = null; return; }
@@ -147,10 +159,11 @@ void main() {   // aAt: where it stands and how tall, m; aAs: which kind, and wh
     update({ cam, nw, nh, world, key, actors, byId, oncoming, all, air, carNear = 1e6, carFar, dim = 1, steer = 0 }) {
       camera = cam; focal = (cam.projectionMatrix.elements[5] * nh) / 2; cam.userData.wide = 1.15 / cam.projectionMatrix.elements[0]; far = carFar; close = carNear; res.value.set(nw, nh); by.value.setScalar(dim); taken = missing = 0;
       if (world !== world0) { world0 = world; readSigns(world); }
-      api.dress(key); cars.clear();
+      api.dress(key); cars.clear(); up = 0;
       for (const a of actors) { const e = byId.get(a.id); if (e?.fleet && e.show) vehicle(e.root.matrixWorld, e.fleet, shapesOf(e.fleet, e.body.matrixWorld, e.root.matrixWorld), e.show.colour, e.show.tail, e.show.blink, e.L ?? 4.5, e.W ?? 1.85, e.H ?? 1.4, e.six ??= {}, !!a.player, a.wrecked ? 0 : steer); }
       for (const o of oncoming) { const p = asParts(o.geometry), b = o.geometry.boundingBox; let mine = passing.get(o); if (!mine) passing.set(o, mine = []); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); o.getColorAt(i, tint); vehicle(M, o.geometry, p, tint, 0, 0, b.max.x - b.min.x, b.max.z - b.min.z, b.max.y, mine[i] ??= {}, false); } }
-      api.counts.cars = cars.done(); api.counts.taken = taken; api.counts.missing = missing;
+      for (let i = up; i < stood.length; i++) { stood[i].floor.visible = false; for (const o of stood[i].shapes) o.visible = false; }
+      api.counts.near = up; api.counts.cars = cars.done(); api.counts.taken = taken; api.counts.missing = missing;
       /* the trees in view, made again as the camera moves */
       if (all !== list) { list = all; sort(all ?? []); lastPack = null; }
       cam.getWorldDirection(FWD); const l = Math.hypot(FWD.x, FWD.z) || 1, dx = FWD.x / l, dy = FWD.z / l, x = cam.position.x, y = cam.position.z, a = Math.atan2(dy, dx), to = Math.min(TREES_TO, air * 0.85);
@@ -166,7 +179,7 @@ void main() {   // aAt: where it stands and how tall, m; aAs: which kind, and wh
       return api.counts;
     },
     signMeshes: () => meshes,
-    dispose() { scene.remove(group); photos.dispose(); cars.dispose(); boards.mat.uniforms.map.value?.dispose(); boards.dispose(); tg.dispose(); trees.material.dispose(); tMap.value?.dispose(); tTab.value?.dispose(); },
+    dispose() { scene.remove(group); photos.dispose(); nearMat.dispose(); shadeMat.dispose(); disc.dispose(); cars.dispose(); boards.mat.uniforms.map.value?.dispose(); boards.dispose(); tg.dispose(); trees.material.dispose(); tMap.value?.dispose(); tTab.value?.dispose(); },
   };
   return api;
 }

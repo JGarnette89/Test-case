@@ -41,6 +41,8 @@ vec3 paint(vec3 c, float n, float sat) {
   float v = max(c.r, max(c.g, c.b)) + 1e-4, q = max(0.6, floor(v * n + 0.5)) / n;
   return c * (q / v) * mix(vec3(0.9, 0.92, 1.14), vec3(1.05, 1.02, 0.94), smoothstep(0.15, 0.75, q)) + vec3(0.0, 0.0, 0.05) * (1.0 - q);
 }
+/* whether a pixel is none of a vehicle close by */
+bool alone(vec2 p) { float a = texture2D(tColor, p).a; return a < ${cut(PICTURE.treeMark, PICTURE.nearMark)} || a > ${cut(R.spriteAlpha, R.roadAlpha)} || abs(a - ${PICTURE.flatMark.toFixed(4)}) < 0.003; }
 void main() {
   bool own = false;   // a sprite, in colours of its own
   vec2 uv = (floor(vUv * res) + 0.5) / res;
@@ -68,6 +70,7 @@ void main() {
     bool lamp = a < ${cut(R.markAlpha, R.spriteAlpha)}, sprite = !lamp && a < ${cut(R.spriteAlpha, R.roadAlpha)}, road = !lamp && !sprite && a < ${cut(R.roadAlpha, R.lineAlpha)};
     bool line = a >= ${cut(R.roadAlpha, R.lineAlpha)} && a < ${cut(R.lineAlpha, R.landAlpha)}, land = a >= ${cut(R.lineAlpha, R.landAlpha)} && a < ${cut(R.landAlpha, R.leafAlpha)}, leaf = a >= ${cut(R.landAlpha, R.leafAlpha)} && a < ${cut(R.leafAlpha, R.tunnelAlpha)}, bored = a >= ${cut(R.leafAlpha, R.tunnelAlpha)} && a < ${cut(R.tunnelAlpha, R.laidAlpha)}, laid = a >= ${cut(R.tunnelAlpha, R.laidAlpha)} && a < ${cut(R.laidAlpha, 1)};
     bool ground = road || line || land || laid;
+    bool near = abs(a - ${PICTURE.nearMark.toFixed(4)}) < 0.003;   // a vehicle close by: a sprite but for its line
     own = lamp || sprite; if (own) col = plain(src.rgb);
     else if (road || land || laid) {
       vec3 c = src.rgb * gainG; float m = max(c.r, max(c.g, c.b)), w = smoothstep(0.45, 0.7, m) * smoothstep(0.6, 0.78, min(c.r, min(c.g, c.b)) / max(m, 1e-4));
@@ -87,10 +90,11 @@ void main() {
     f = clamp(floor(f * ${F(PICTURE.steps)} + 0.5) / ${F(PICTURE.steps)}, 0.0, 1.0);
     f *= lamp ? ${F(1 - R.lightCut)} : sprite && a > ${cut(PICTURE.treeMark, R.spriteAlpha)} ? ${F(1 - R.spriteHaze)} : 1.0;
     col = mix(col, hazeCol, f);
-    if (!lamp && !sprite && !ground) {
+    if (near || (!lamp && !sprite && !ground)) {
       vec2 q = 1.0 / res;
       vec4 n4 = vec4(texture2D(tDepth, uv - vec2(q.x, 0.0)).x, texture2D(tDepth, uv + vec2(q.x, 0.0)).x, texture2D(tDepth, uv - vec2(0.0, q.y)).x, texture2D(tDepth, uv + vec2(0.0, q.y)).x);
       if (leaf) { if (max(max(n4.x, n4.y), max(n4.z, n4.w)) >= 0.99999) col = mix(col, col * 0.55, 1.0 - 0.6 * f); }
+      else if (near && (alone(uv - vec2(q.x, 0.0)) || alone(uv + vec2(q.x, 0.0)) || alone(uv - vec2(0.0, q.y)) || alone(uv + vec2(0.0, q.y)))) col = edgeCol;   // all the way round it, along the road too
       else if (dot(n4, vec4(0.25)) - d > ${F(R.edgeK)} * (1.0 - d)) col = mix(col, edgeCol, 0.9 * (1.0 - 0.95 * f));
     }
   }

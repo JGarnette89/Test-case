@@ -15,6 +15,7 @@
    SABOTAGE (24 December), each put back after: the night's asphalt made #a8b4d8: section 1 failed 20 times. laidAlpha 0.99: section 2 failed once. lit.dusk 0.7, as it first was (white paint cut off, green in a low sun):
      section 3 failed once. The sky's first band left out: section 4 failed. wordsFrom without the icons' height: section 5 failed twice.
      27 December, section 8, each put back: peaks behind the city; a sign's small letters left small; the lamps' red out of the set; flatMark at spriteAlpha; a vehicle's width in sixes: each failed it.
+     And NEAR_BY as 1 length and 2 m: failed for all three; nearMark at flatMark: once; the line that sets the lamps behind a //: once.
    Usage: node tools/verify-sixteen.mjs
    ===================================================================== */
 import { readFileSync } from "node:fs";
@@ -25,7 +26,7 @@ import { coloursOf } from "../src/game/sixteen/palette.js";
 import { SHEETS, lookup, paintSheet, risen, standing } from "../src/game/sixteen/layers.js";
 import { TREE_KINDS, paintSign, paintTree, treeSize } from "../src/game/sixteen/art.js";
 import { redness } from "../src/game/sixteen/photo.js";
-import { POSE, poseOf, stepOf } from "../src/game/sixteen/sprites.js";
+import { NEAR_BY, POSE, poseOf, stepOf } from "../src/game/sixteen/sprites.js";
 import { GLYPHS } from "../src/game/nightraster/pixelfont.js";
 import { DASHBOARDS, sixteenSkin } from "../src/game/sixteen/skin.js";
 import { NIGHT_SKIN } from "../src/game/nightraster/hud.js";
@@ -197,6 +198,13 @@ console.log("8. the sprites, the colours and the backdrop");
   const stage = src("../src/game/three/stage.js"), sprites = src("../src/game/sixteen/sprites.js"), photo = src("../src/game/sixteen/photo.js"), pass = src("../src/game/sixteen/pass.js");
   check(/const flat = !!sprites && six && raster\.ok/.test(stage) && /const back = flat \? layFlat\(/.test(stage) && /back\?\.\(\);/.test(stage), "the 3D cars, trees and signs step aside for the main picture and come back for the mirror");
   check(PICTURE.flatMark > PICTURE.dull[0] && PICTURE.flatMark < PICTURE.dull[1] && PICTURE.treeMark > PICTURE.dull[0] && RASTER.spriteAlpha > PICTURE.dull[1] && /dull: PICTURE\.dull/.test(pass) && /tone > 0\.5\) \? 0\.9 : 1\.0/.test(photo) && /t\.a < 0\.95/.test(sprites), "only a lamp that is on glows, not white paint or a white board");
+  { /* A VEHICLE BESIDE YOU KEEPS TO ITS LANE (Jay, 27 December: "the model appears to veer into you"): a flat picture is right at its middle only, so where it is still one, how far out can its near corner be? Its half length seen from
+       `d` m off, a lane (3.7 m) to the side: the corner stands at 3.7 / (d - L / 2) of the picture, and the flat one puts it at 3.7 / d */
+    const off = (L, d) => 3.7 / (d - L / 2) - 3.7 / d, from = (L) => NEAR_BY.of * L + NEAR_BY.and;
+    for (const [what, L, W] of [["car", 4.5, 1.8], ["truck", 9, 2.55], ["bus", 12.2, 2.6]]) check(off(L, from(L)) * 160 < 0.5 * (W / from(L)) * 160 && from(L) > 7 + L / 2 + 3, `a ${what} is its own model from ${from(L).toFixed(0)} m in: before that its flat picture's near corner is out by less than half its width`);
+    const bits = (a) => Math.round(a * 255); check(bits(PICTURE.flatMark) - bits(PICTURE.nearMark) >= 2 && PICTURE.nearMark > (PICTURE.treeMark + RASTER.spriteAlpha) / 2 && PICTURE.nearMark > PICTURE.dull[0] && PICTURE.nearMark < PICTURE.dull[1], "its paint is told apart from the flat ones' in eight bits, takes the traffic's haze and does not glow");
+    check(/if \(!mine && flat < NEAR_BY\.of \* L \+ NEAR_BY\.and/.test(sprites) && /if \(near \|\| \(!lamp && !sprite && !ground\)\)/.test(pass), "the model stands in there for all but your own car, with its line round it");
+    check([...sprites.matchAll(/^ {4}const v = \(stood\[up\].*$/gm)].length === 1 && /^ {4}const v = \(stood\[up\][^/]*v\.of\.lit\.set\(tail, blink\); v\.of\.H = H;$/m.test(sprites), "it has its lamps and its height"); }
   check(!/Math\.random|readPixels/.test(sprites + photo), "nothing is left to chance or read back from the GPU");
 }
 
