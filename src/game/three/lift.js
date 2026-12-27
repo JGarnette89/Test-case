@@ -9,7 +9,8 @@
 import * as THREE from "three";
 import { showcaseCar } from "./actors.js";
 import { loadCarModels, pickCarModels } from "./carmodels.js";
-import { buildPipe, fastenersOf, buildBolt, buildRatchet, cutout, SHEETS } from "./exhaustparts.js";
+import { buildPipe, fastenersOf, buildBolt, buildRatchet, cutout } from "./exhaustparts.js";
+import { sheetOf } from "./sheets.js";
 import { buildUnderbody, openBelly } from "./underbody.js";
 import { Forge, v3, rgb, bend, facing } from "./forge.js";
 import { SECTIONS, JOINTS, FASTENERS, FASTENER, newJob, work, canWork, isFree, lower, raise, heldBy, loose, finished, PIPE } from "../exhaust.js";
@@ -23,19 +24,25 @@ const OUT = 0.017;             // m a bolt backs out before it drops
 const HOME_M = 0.17;           // m from its place at which a part seats itself, or lets go [invented]
 
 /* WHERE THE CAMERA STANDS for a joint, a section, the whole system or the tail: what it looks at, the way back to the camera, and how much of the car (m) must fit across the screen's narrow side; `tall` how much along its long side. */
-const VIEWS = {
-  all: { look: [-0.25, 0.25, 0.16], from: [-0.2, -1, 0.1], wide: 1.75, tall: 4.5 },
-  header: { look: [1.12, 0.42, 0.2], from: [-0.1, -0.93, 0.34], wide: 0.72, tall: 1.3 },
-  mid: { look: [-0.12, 0.22, 0.2], from: [-0.34, -0.9, 0.16], wide: 0.62, tall: 1.75 },
-  muffler: { look: [-1.5, 0.32, 0.3], from: [-0.62, -0.78, 0.12], wide: 0.78, tall: 1.5 },
-  head: { look: [1.354, 0.56, 0.18], from: [-0.03, -0.94, 0.3], wide: 0.4, tall: 0.6 },
-  front: { look: [0.585, 0.205, 0.17], from: [-0.72, -0.68, 0.2], wide: 0.3, tall: 0.5 },
-  hangmid: { look: [-0.6, 0.255, 0.25], from: [-0.7, -0.68, 0.3], wide: 0.3, tall: 0.5 },
-  rear: { look: [-0.795, 0.205, 0.215], from: [-0.72, -0.68, 0.2], wide: 0.32, tall: 0.5 },
-  hangrear: { look: [-1.71, 0.37, 0.34], from: [-0.7, -0.72, 0.02], wide: 0.56, tall: 0.8 },
-  tail: { look: [-1.95, 0.3, 0.06], from: [-0.9, 0.3, 0.42], wide: 2.15, tall: 1.9 },
-  whole: { look: [-0.3, 0.55, 0], from: [-0.8, 0.28, 0.62], wide: 2.9, tall: 3.4 },
-};
+function viewsOf(S, places) {
+  const { C } = S, two = S.two, mid = (joint) => { const p = Object.entries(places).filter(([k]) => k.startsWith(`${joint}:`)).map(([, q]) => q.at), lo = p[0].clone(), hi = p[0].clone(); for (const q of p) { lo.min(q); hi.max(q); } return { c: lo.clone().add(hi).multiplyScalar(0.5), d: hi.sub(lo) }; };
+  const at = (joint, off, from, wide, tall) => { const { c, d } = mid(joint); return { look: [c.x + off[0], c.y + off[1], c.z + off[2]], from, wide: Math.max(wide, d.z + 0.26), tall: Math.max(tall, d.x + 0.42) }; };
+  const F = S.front[0].at, R = S.rear[0].at, H = mid("head").c, z = two ? 0 : 1, sw = two ? 0.05 : 0.16, spread = (a) => (two ? 2 * Math.abs(a) + 0.34 : 0);   // two lines are looked at from straight below, one a little from its own side
+  const long = Math.abs(F[0] - R[0]), xs = [C.tail, Math.max(H.x, F[0]) + 0.3], tipZ = C.out === "side" ? 1.1 : 0.06;
+  return {
+    all: { look: [(xs[0] + xs[1]) / 2, 0.25, 0.16 * z], from: [-0.2, -1, 0.1], wide: C.out === "side" ? 2.1 : 1.75, tall: Math.max(3.2, xs[1] - xs[0] + 0.7) },
+    header: { look: [(H.x + F[0]) / 2 + (S.C.sits === "front" ? 0.12 : 0), 0.42 + C.ride - 0.135, z ? (H.z + F[2]) / 2 + 0.03 : 0], from: [-0.1, -0.93, two ? 0.02 : 0.34], wide: Math.max(0.72, spread(C.out === "side" ? F[2] : Math.max(Math.abs(H.z), Math.abs(F[2]))) + 0.12), tall: Math.max(1.1, Math.abs(H.x - F[0]) + 0.8) },
+    mid: { look: [(F[0] + R[0]) / 2 - 0.03, 0.22, z * R[2] * 0.94], from: [-0.34, -0.9, sw], wide: Math.max(0.62, spread(Math.max(Math.abs(F[2]), Math.abs(R[2])))), tall: Math.max(0.9, long + 0.38) },
+    muffler: { look: [(R[0] + C.tail) / 2 - 0.05, 0.32, C.out === "cross" || two ? 0 : 0.3], from: [-0.62, -0.78, two ? 0 : 0.12], wide: C.out === "cross" ? Math.max(1.05, 2 * S.cans[0].half + 0.3) : two ? spread(S.cans[0].z) + 0.24 : 0.78, tall: Math.max(0.9, R[0] - C.tail + 0.2) },
+    head: at("head", [0.0, -0.04, z * 0.02], [-0.03, -0.94, two || S.M.kind === "flat" ? 0.0 : 0.3], 0.4, 0.6),
+    front: at("front", [-0.015, 0, 0], S.C.sits === "rear" ? [0.5, -0.8, 0] : [-0.72, -0.68, z * 0.2], 0.3, 0.5),
+    hangmid: at("hangmid", [0, -0.007, -0.012], [-0.7, -0.68, two && C.out !== "side" ? 0.05 : 0.3], 0.3, 0.5),
+    rear: at("rear", [-0.015, 0, 0], [-0.72, -0.68, z * 0.2], 0.32, 0.5),
+    hangrear: at("hangrear", [0, -0.03, 0], [-0.7, -0.72, 0.02], 0.56, 0.6),
+    tail: { look: [C.tail + 0.15, 0.3, tipZ], from: [-0.9, 0.3, C.out === "side" ? 0.75 : 0.42], wide: 2.15, tall: 1.9 },
+    whole: { look: [-0.3, 0.55, 0], from: [-0.8, 0.28, 0.62], wide: 2.9, tall: 3.4 },
+  };
+}
 const FOV = 34, SIDE = 0.16;   // held sideways, the picture stands this share of the width to the left, clear of the words at the right
 
 const LIGHTS = { strip: new THREE.Color(9, 9.4, 10), warm: new THREE.Color(5, 3.6, 2.2), dark: new THREE.Color(0.035, 0.037, 0.042), wall: new THREE.Color(0.11, 0.115, 0.125) };
@@ -86,12 +93,12 @@ export function buildShop({ posts = true } = {}) {   // `posts`: the lift's own,
   return g;
 }
 /* The lift's four arms and their pads, which go up and down with the car. */
-function buildArms() {
+function buildArms(side = false) {   // `side`: a car with pipes along its sills has its pads further in and back, so the arms pass between the joints
   const F = new Forge(), yellow = rgb("#c79a1e");
-  for (const s of [-1, 1]) for (const x of [0.62, -0.62]) {
-    const a = v3(0.15 + Math.sign(x) * 0.1, 0.075, s * 1.52), b = v3(x, 0.075, s * 0.72), d = b.clone().sub(a), L = d.length();
+  for (const s of [-1, 1]) for (const x of side ? [0.25, -0.62] : [0.62, -0.62]) {
+    const a = v3(0.15 + Math.sign(x) * 0.1, 0.075, s * 1.52), b = v3(x, 0.075, s * (side ? 0.62 : 0.72)), d = b.clone().sub(a), L = d.length();
     F.add("paint", new THREE.BoxGeometry(0.085, 0.065, L * 0.62), facing(a.clone().addScaledVector(d, 0.31), d), yellow); F.add("dull", new THREE.BoxGeometry(0.062, 0.046, L * 0.6), facing(a.clone().addScaledVector(d, 0.72), d), rgb("#8f9396"));
-    F.turn("rubber", [[[0, 0], [0, 0.05], [0.026, 0.05], [0.03, 0.046], [0.03, 0]]], [x, 0.107, s * 0.7], [0, 1, 0], rgb("#1b1b1c"), { seg: 22 });
+    F.turn("rubber", [[[0, 0], [0, 0.05], [0.026, 0.05], [0.03, 0.046], [0.03, 0]]], [x, 0.107, s * (side ? 0.6 : 0.7)], [0, 1, 0], rgb("#1b1b1c"), { seg: 22 });
   }
   return F.pour();
 }
@@ -119,10 +126,10 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
   sc.add(new THREE.HemisphereLight(0xdfe8f5, 0xb8b0a4, 1.7));
 
   /* the car stands still at the origin; the shop goes down as it goes up */
-  const car = new THREE.Group(), shop = buildShop(), arms = buildArms(), under = buildUnderbody(), hang = new THREE.Group(), marks = new THREE.Group();
+  const S = sheetOf(carId), car = new THREE.Group(), shop = buildShop(), arms = buildArms(S.C.out === "side"), under = buildUnderbody(carId), hang = new THREE.Group(), marks = new THREE.Group();
   car.add(under, hang); sc.add(car, shop, arms, marks);
-  { const F = new Forge(); cutout(F, SHEETS[carId], "muffler-stock"); car.add(F.pour({ cast: false })); }
-  const places = fastenersOf(carId), home = new THREE.Vector3();
+  { const F = new Forge(); cutout(F, S, "muffler-stock"); car.add(F.pour({ cast: false })); }
+  const places = fastenersOf(carId), VIEWS = viewsOf(S, places), home = new THREE.Vector3();
   let alive = true, raf = 0, last = null, job = newJob(system), going = Object.fromEntries(SECTIONS.map((s) => [s, "off"])), focus = "muffler", up = false, h = 0, zoom = 1, yaw = 0, pitch = 0, rpmShake = 0;
   const parts = {};        // by section: { group, off (from its place), vel, state: "up" | "held" | "leaving" | "coming" }
   const leaving = [], drops = [], puffs = [];
@@ -154,7 +161,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
   const ready = (async () => {
     pickCarModels(true); await loadCarModels().catch(() => null);
     if (!alive) return;
-    hero = showcaseCar(carId, ups, colour); hero.updateMatrixWorld(true); openBelly(hero); hero.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } }); car.add(hero);
+    hero = showcaseCar(carId, ups, colour); hero.updateMatrixWorld(true); openBelly(hero, carId); hero.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } }); car.add(hero);
   })();
 
   /* WHERE TO GO NEXT at a section: the joint with something still to do, in the order a hand would take them */
@@ -320,6 +327,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     rpmShake = Math.max(0, rpmShake - dt * 2);
     aim(dt);
   }
+  let puffN = 0;
   const ZED = v3(0, 0, 1), TQ = new THREE.Quaternion();
   let carry = null;   // a new part in the hand: { id, group, off }
 
@@ -351,7 +359,7 @@ export function newLift(canvas, { carId = "citycar", system, colour, ups = null,
     /* The engine running: `k` 0 to 1 how hard it shakes; a breath at the tip, and a flame on a pop when the pipe is open enough for one. */
     shake(k) { rpmShake = k; },
     puff(kind, size_ = 1) {
-      const S = SHEETS[carId], m = parts.muffler, at = m ? v3(S.tip[0] - 0.04, S.tip[1], S.tip[2]) : parts.mid ? v3(S.rear[0], S.rear[1], S.rear[2]) : v3(S.front[0], S.front[1], S.front[2]), fire = kind === "flame";
+      const m = parts.muffler, k = (puffN++) % (m ? S.C.tips.length : S.sides.length), at = m ? (S.C.out === "side" ? v3(S.cans[k].x1 - 0.11, S.C.tipY, S.C.tips[k] + S.sides[S.C.tips[k] > 0 ? 0 : 1] * 0.06) : v3(S.C.tail - 0.04, S.C.tipY - 0.013, S.C.tips[k])) : v3(...(parts.mid ? S.rear : S.front)[k].at), fire = kind === "flame";
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffT, color: fire ? (size_ > 0.7 ? 0x9fc4ff : 0xffa040) : 0xaab0b6, transparent: true, opacity: 0, depthWrite: false, depthTest: fire, blending: fire ? THREE.AdditiveBlending : THREE.NormalBlending })); s.position.copy(at); sc.add(s);
       puffs.push(fire ? { s, v: v3(-1.6 - size_, 0, 0), rise: 0, r0: 0.07, r1: 0.2 + 0.14 * size_, a: 0.95, life: 0.12, t: 0 } : { s, v: v3(-0.5 - 0.6 * Math.random(), 0.02, 0.1 * (Math.random() - 0.5)), rise: 0.12, r0: 0.05, r1: 0.3, a: 0.2 * size_, life: 1.3, t: 0 });
     },

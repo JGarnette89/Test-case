@@ -106,6 +106,16 @@ export class Forge {
     const M = facing(at, dir), n = Math.max(36, Math.round((r * 2 * Math.PI) / 0.004) * 2);
     return this.surface(name, n, 6, (u, v) => { const th = u * Math.PI * 2, a = v * Math.PI * 2, k = w * (0.82 + 0.3 * Math.abs(Math.sin(th * n * 0.25))), q = r + k * 0.75 * Math.cos(a); return v3(q * oval[0] * Math.cos(th), q * oval[1] * Math.sin(th), k * 1.25 * Math.sin(a)).applyMatrix4(M); }, color);
   }
+  /* Everything another Forge holds, placed by `matrix` (a mirror image too), so a thing is drawn once in its own frame and stood wherever a car has it. */
+  join(other, matrix) {
+    const q = new THREE.Vector3(), N = new THREE.Matrix3().getNormalMatrix(matrix), turned = matrix.determinant() < 0;
+    for (const [name, a] of other.by) {
+      const b = this._of(name), base = b.pos.length / 3;
+      for (let i = 0; i < a.pos.length; i += 3) { q.set(a.pos[i], a.pos[i + 1], a.pos[i + 2]).applyMatrix4(matrix); b.pos.push(q.x, q.y, q.z); q.set(a.nor[i], a.nor[i + 1], a.nor[i + 2]).applyMatrix3(N).normalize(); b.nor.push(q.x, q.y, q.z); b.col.push(a.col[i], a.col[i + 1], a.col[i + 2]); }
+      for (let k = 0; k < a.idx.length; k += 3) turned ? b.idx.push(base + a.idx[k], base + a.idx[k + 2], base + a.idx[k + 1]) : b.idx.push(base + a.idx[k], base + a.idx[k + 1], base + a.idx[k + 2]);
+    }
+    return this;
+  }
   pour({ cast = true } = {}) {
     const g = new THREE.Group();
     for (const [name, b] of this.by) {
