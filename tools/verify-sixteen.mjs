@@ -24,6 +24,7 @@ import { lightOn, lumOf } from "../src/game/sixteen/pass.js";
 import { coloursOf } from "../src/game/sixteen/palette.js";
 import { SHEETS, lookup, paintSheet, risen, standing } from "../src/game/sixteen/layers.js";
 import { TREE_KINDS, paintSign, paintTree, treeSize } from "../src/game/sixteen/art.js";
+import { redness } from "../src/game/sixteen/photo.js";
 import { stepOf } from "../src/game/sixteen/sprites.js";
 import { GLYPHS } from "../src/game/nightraster/pixelfont.js";
 import { DASHBOARDS, sixteenSkin } from "../src/game/sixteen/skin.js";
@@ -186,6 +187,7 @@ console.log("8. the sprites, the colours and the backdrop");
   check(JSON.stringify([...paintSign({ lines: ["DOWNTOWN   3.5 km"] }, 0).px]) === JSON.stringify([...paintSign({ lines: ["DOWNTOWN   3.5 KM"] }, 0).px]), "a distance keeps its unit: small letters are drawn as capitals");
   check(contrast("#ffffff", "#0b7a44") >= 4.5 && contrast("#ffd23c", "#0b7a44") >= 3.5, "white and amber stand out from the green");
   { let bad = 0, back = 0; for (let w = 2; w < 200; w += 0.25) { if (Math.abs(stepOf(w) - w) > Math.min(1.5, Math.max(0.5, w * 0.08)) + 1e-9) bad++; if (stepOf(w + 0.25) < stepOf(w)) back++; } check(bad === 0 && back === 0, `a vehicle is drawn within a pixel and a half of its width (${bad} not), never smaller as it comes nearer (${back})`); }
+  { const c = (h) => redness(new THREE.Color(h)), reds = ["#e01f1f", "#c8322b", "#ff2020"].map(c), rest = ["#ff8010", "#ffffff", "#7a30e0", "#ff8080", "#2060d0", "#78d89c", "#202020"].map(c); check(reds.every((v) => v === 1) && rest.every((v) => v === 0) && /D\.red\.value = redness\(paint\)/.test(src("../src/game/sixteen/photo.js")), `the tail lamps of a red car are drawn darker than its paint (${reds}), no other's are (${rest})`); }
   const stage = src("../src/game/three/stage.js"), sprites = src("../src/game/sixteen/sprites.js"), photo = src("../src/game/sixteen/photo.js"), pass = src("../src/game/sixteen/pass.js");
   check(/const flat = !!sprites && six && raster\.ok/.test(stage) && /const back = flat \? layFlat\(/.test(stage) && /back\?\.\(\);/.test(stage), "the 3D cars, trees and signs step aside for the main picture and come back for the mirror");
   check(PICTURE.flatMark > PICTURE.dull[0] && PICTURE.flatMark < PICTURE.dull[1] && PICTURE.treeMark > PICTURE.dull[0] && RASTER.spriteAlpha > PICTURE.dull[1] && /dull: PICTURE\.dull/.test(pass) && /tone > 0\.5\) \? 0\.9 : 1\.0/.test(photo) && /t\.a < 0\.95/.test(sprites), "only a lamp that is on glows, not white paint or a white board");
