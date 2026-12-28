@@ -52,14 +52,9 @@ const NIGHT = { "yourturn.raster": true, "yourturn.dashcam": false }, SMOOTH = {
 const SUMMERS = { [PARTS_KEY]: { owned: CAR_IDS.map((_, i) => ({ uid: i + 1, part: "summer-tires" })), fitted: Object.fromEntries(CAR_IDS.map((id, i) => [id, { tires: i + 1 }])), next: CAR_IDS.length + 1 } };
 const keysOf = (t) => t.split(" ").map((w) => { const [, at, k, n] = /^(\d+)([ULRD])(\d+)$/.exec(w); return [+at, { U: "ArrowUp", L: "ArrowLeft", R: "ArrowRight", D: "ArrowDown" }[k], +n]; });
 const DRIVES = [
-  ...[["smooth-up", UPRIGHT, SMOOTH, "day", "summer", "clear"], ["smooth-side", SIDEWAYS, SMOOTH, "dusk", "fall", "clear"], ["raster-up", UPRIGHT, NIGHT, "night", "summer", "clear"], ["raster-side", SIDEWAYS, NIGHT, "day", "summer", "clear"],
-    ["sixteen-up", UPRIGHT, SIXTEEN, "day", "summer", "clear"], ["sixteen-side", SIDEWAYS, SIXTEEN, "dusk", "summer", "clear"], ["dash-up", UPRIGHT, DASH, "day", "summer", "clear"], ["dash-side", SIDEWAYS, DASH, "day", "fall", "clear"]].map(([n, size, keys, time, season, weather]) =>
-    ({ name: `bend-${n}`, size, keys, begin: "lanes-5-1", road: { seed: 7, time, season, weather }, press: keysOf("15U8"), see: [[15, "1", "in the bend"], [120, "2", "4 seconds on"], [240, "3", "8 seconds on"]] })),
-  { name: "bend-in", size: UPRIGHT, keys: SMOOTH, begin: "lanes-4-0", road: { seed: 7, time: "day", season: "summer", weather: "clear" }, press: keysOf("15U60"), see: [[15, "1", "before the bend"], [330, "2", "11 s on"], [420, "3", "14 s on"], [510, "4", "17 s on"], [600, "5", "20 s on"]] },
-  { name: "bend-snow", size: UPRIGHT, keys: SMOOTH, begin: "lanes-5-1", road: { seed: 33, time: "day", season: "winter", weather: "snow" }, press: keysOf("15U8"), see: [[15, "1", "in the bend, in snow"], [150, "2", "5 seconds on"]] },
-  { name: "bend-tunnel", size: SIDEWAYS, keys: SMOOTH, begin: "lanes-5-1", road: { seed: 134, time: "night", season: "summer", weather: "clear" }, press: keysOf("15U8"), see: [[15, "1", "in the bend's tunnel"], [90, "2", "3 seconds on"], [200, "3", "out of it"]] },
-  { name: "winds-smooth", size: UPRIGHT, keys: SMOOTH, begin: "lanes-4-0", road: { seed: 22, time: "day", season: "fall", weather: "clear" }, press: keysOf("15U30"), see: [[15, "1", "in the woods"], [120, "2", "4 seconds on"], [210, "3", "7 seconds on"], [300, "4", "10 seconds on"]] },
-  { name: "winds-sixteen", size: SIDEWAYS, keys: SIXTEEN, begin: "lanes-4-0", road: { seed: 22, time: "day", season: "summer", weather: "clear" }, press: keysOf("15U30"), see: [[15, "1", "in the woods"], [120, "2", "4 seconds on"], [210, "3", "7 seconds on"]] },
+  ...[["smooth-day", UPRIGHT, SMOOTH, "day"], ["raster-night", SIDEWAYS, NIGHT, "night"], ["sixteen-dusk", SIDEWAYS, SIXTEEN, "dusk"]].map(([n, size, keys, time]) =>
+    ({ name: `tunnel-${n}`, size, keys, begin: "lanes-4-0", road: { seed: 22, time, season: "summer", weather: "clear" }, press: keysOf("15U30"), see: [[285, "1", "before the tunnel"], [315, "2", "its mouth"], [350, "3", "inside, in the bend"], [450, "4", "out of it, in the bend"]] })),
+  { name: "bend-night", size: SIDEWAYS, keys: SMOOTH, begin: "lanes-5-1", road: { seed: 7, time: "night", season: "summer", weather: "rain" }, press: keysOf("15U8"), see: [[15, "1", "in the bend, wet, at night"], [120, "2", "4 seconds on"]] },
 ];
 
 /* Put in the page before its own code: the clock, the frames, and what is drawn in each. */
