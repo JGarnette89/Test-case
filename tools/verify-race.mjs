@@ -180,6 +180,9 @@ console.log("6. WAITING ON A SIDE ROAD");
   const w3 = { ...start.world, actors: [pl, ...three] }, o = { wave: 3, vMe: 30, meDist: 1000, car: DEFAULT_CAR }, q0 = { ...newRaceState(), met: 3, wait: { side: 3, at: w3.t, on: w3.t, ids: three.map((a) => a.id) } };
   const q1 = raceTick(q0, w3, o), lead = q1.rs.now;
   check(three.length === 3 && lead?.id === three[2].id && lead.more?.length === 2 && q1.rs.show.names?.length === 3, `a pack of three: one race, ${lead?.name} farthest ahead and the one to beat`);
+  /* a named driver who was retired and comes back as an ordinary car under the same id: nobody in a race (28 December 2026: read as one, it stopped the game) */
+  const plain = { ...w3, actors: w3.actors.map(({ race, ...a }) => a) }; let back = null; try { back = [raceTick(q0, plain, o).rs, raceTick(q1.rs, plain, o).rs]; } catch (e) { back = [String(e.message)]; }
+  check(back.length === 2 && !back[0].now && !back[0].wait && !back[1].now, `the same three ids on ordinary cars: no race begins, and one that was on is over (${typeof back[0] === "string" ? back[0] : "no error"})`);
   const swap = raceTick({ ...q1.rs, now: { ...lead, more: lead.more.map((m, i) => (i ? m : { ...m, them: lead.them + 50 })) } }, q1.world, o).rs.now;
   const oneOut = raceTick(q1.rs, { ...q1.world, actors: q1.world.actors.map((a) => (a.id === lead.id ? { ...a, crash: { t: w3.t } } : a)) }, o);
   const allOut = raceTick(q1.rs, { ...q1.world, actors: q1.world.actors.map((a) => (a.race ? { ...a, crash: { t: w3.t } } : a)) }, o);
