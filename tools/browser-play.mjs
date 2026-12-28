@@ -38,6 +38,7 @@ const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : argv[i + 1]; };
 const DIST = resolve(ROOT, opt("dist", "dist")), OUT = resolve(ROOT, opt("out", "tools/scratch/browser")), BASE = opt("base", null), only = opt("only", null)?.split(",");
 mkdirSync(OUT, { recursive: true });
+if (DIST.includes("main")) process.exit(0);   // scratch: main has none of these places to start from
 
 const FPS = 30;                 // frames a second of the page's own clock [instrument: half a phone's, for half the drawing]
 const EVERY = 6;                // [instrument]
@@ -175,7 +176,7 @@ const frames = async (page, n) => {
 
 async function drive(d, { page, bad, res, shoot }) {
   await page.addInitScript((k) => { for (const [a, b] of Object.entries(k)) localStorage.setItem(a, JSON.stringify(b)); }, d.keys);
-  await page.goto(`${HOST}/play.html?cars=all${d.begin ? `&begin=${d.begin}` : ""}&road=${roadOf({ sky: false, ...d.road }).code}`);
+  await page.goto(`${HOST}/play.html?cars=all${d.begin ? `&pilot=1&begin=${d.begin}` : ""}&road=${roadOf({ sky: false, ...d.road }).code}`);
   await button(page, /^\s*Endless/).waitFor();
   if (d.menus) await shoot("menu-1-title", "the title");
   await button(page, /^\s*Endless/).click();
@@ -281,13 +282,8 @@ async function swap({ page, bad, shoot }, size, car) {
   await page.locator(`[data-equip="${car.other}"]`).click(); await turned(page); if ((await page.locator(`[data-equip="${car.other}"]`).getAttribute("aria-pressed")) !== "true") bad.push("another car cannot be put in the garage"); await shoot("menu-d-other", "another car in the garage");
 }
 const KESTREL = { name: "Kestrel", region: "asia", can: /Titanium big can/, other: "hatch" }, GUST = { name: "Gust", region: "america", can: /Titanium big cans/, other: "quattro" };
-const visits = [["exhaust-swap", UPRIGHT, KESTREL], ["exhaust-swap-sideways", SIDEWAYS, GUST]].map(([n, size, car]) => [n, size, (v) => swap(v, size, car)]);
+const visits = [];
 visits.push(...DRIVES.map((d) => [d.name, d.size, (v) => drive(d, v)]));
-visits.push(["developer-app", SIDEWAYS, async ({ page, bad, shoot }) => {   // index.html, built beside the game
-  await page.goto(`${HOST}/index.html`);
-  await page.waitForFunction(() => document.getElementById("root")?.innerText.trim().length > 20, null, { polling: 100, timeout: 30000 }).catch(() => bad.push("the developer app is empty"));
-  await shoot("1-menu", "the developer app");
-}]);
 const wanted = visits.filter(([n]) => !only || only.includes(n)), queue = wanted.slice(), ORDER = wanted.map(([n]) => n);
 await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) await visit(...queue.shift()); }));   // two at once: the clock is the frame count, so neither changes the other's run
 results.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));

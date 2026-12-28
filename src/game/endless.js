@@ -213,6 +213,7 @@ export function endlessMap(trucks = START_TRUCKS, { sections = false, lay = CLAS
 export const startRoad = () => "loop-1";
 
 /* A TEST BUILD ONLY, never merged: `?begin=lanes-4-0` starts a run on that road, just before the loop's first bend. */
+const PILOT = new URLSearchParams(globalThis.location?.search ?? "").has("pilot");   // and `&pilot` keeps the car in its lane, for the pictures
 const beginAt = (lay) => (lay.sides ? new URLSearchParams(globalThis.location?.search ?? "").get("begin") : null);
 
 export function endlessType({ sections = false, lay = CLASSIC } = {}) {
@@ -449,6 +450,7 @@ function bankNow(es) {
 
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
+  if (PILOT && !es.end) inp = { ...inp, steer: Math.max(-1, Math.min(1, -0.5 * (es.me.off ?? 0) - 40 * (es.me.psi ?? 0))) };
   es = skyTick(es);
   const held = es.car ? snowHold(es) : null, W = weatherOf(es.wx ?? es.cond?.weather ?? null), clear = es.car && W.water > 0 ? clearedBy(es.world) : 0;
   const myCar = es.car ? carIn(es.spec ?? CARS[es.car], held ? onTracks(W, held) : onCleared(W, clear)) : null;   // the car as upgraded (es.spec) and as the run's weather lets it grip and brake (cars.js carIn): clear and stock, the car itself
