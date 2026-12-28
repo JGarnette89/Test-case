@@ -293,6 +293,7 @@ async function drive(d, { page, bad, res, shoot }) {
   const said = await card.innerText(), why = page.locator("[data-why]");
   res.km = Number(/([\d.]+) km/.exec(said)?.[1]); res.why = await ((await why.count()) ? why : card.locator("xpath=following-sibling::*[1]")).innerText();
   if (!(res.km > 0.1)) bad.push(`the car went nowhere (${said})`);
+  if (await page.locator("[data-menu]").count()) await garageDrawn(page, bad);   // the room is made again after a run
   if (d.menus) await shoot("6-end", "the end card", true);
 }
 
