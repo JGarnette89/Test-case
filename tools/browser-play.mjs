@@ -38,6 +38,7 @@ const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : argv[i + 1]; };
 const DIST = resolve(ROOT, opt("dist", "dist")), OUT = resolve(ROOT, opt("out", "tools/scratch/browser")), BASE = opt("base", null), only = opt("only", null)?.split(",");
 mkdirSync(OUT, { recursive: true });
+if (DIST.includes("main")) process.exit(0);   // scratch, never merged: main's own drives left out, so this branch's fit in the time GitHub allows
 
 const FPS = 30;                 // frames a second of the page's own clock [instrument: half a phone's, for half the drawing]
 const EVERY = 6;                // [instrument]
@@ -223,7 +224,7 @@ async function drive(d, { page, bad, res, shoot }) {
       await page.locator(`[data-region="${r}"]`).click(); await pictures(`menu-${2 + i}-garage-${r}`, `the garage, ${r}`);
       for (const name of FRONTS[r] ?? []) {   // and a few from the front, on the turntable
         const card = cards(page).filter({ hasText: name }); if (!(await card.count())) continue;
-        await card.first().click(); await turned(page); await shoot(`menu-${2 + i}-${name.toLowerCase()}`, name, true); await button(page, /Cars$/).click();
+        await card.first().click(); await turned(page); await shoot(`menu-${2 + i}-${name.toLowerCase()}`, name, true); await button(page, /Buy a car/).click(); await page.locator(`[data-region="${r}"]`).click();
       }
       await button(page, /Regions/).click();
     } else await pictures("menu-2-garage", "the garage");
