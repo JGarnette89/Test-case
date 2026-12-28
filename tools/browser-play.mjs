@@ -53,8 +53,7 @@ const SUMMERS = { [PARTS_KEY]: { owned: CAR_IDS.map((_, i) => ({ uid: i + 1, par
 const keysOf = (t) => t.split(" ").map((w) => { const [, at, k, n] = /^(\d+)([ULRD])(\d+)$/.exec(w); return [+at, { U: "ArrowUp", L: "ArrowLeft", R: "ArrowRight", D: "ArrowDown" }[k], +n]; });
 const DRIVES = [
   ...[["smooth-day", UPRIGHT, SMOOTH, "day"], ["raster-night", SIDEWAYS, NIGHT, "night"], ["sixteen-dusk", SIDEWAYS, SIXTEEN, "dusk"]].map(([n, size, keys, time]) =>
-    ({ name: `tunnel-${n}`, size, keys, begin: "lanes-4-0", road: { seed: 22, time, season: "summer", weather: "clear" }, press: keysOf("15U30"), see: [[285, "1", "before the tunnel"], [315, "2", "its mouth"], [350, "3", "inside, in the bend"], [450, "4", "out of it, in the bend"]] })),
-  { name: "bend-night", size: SIDEWAYS, keys: SMOOTH, begin: "lanes-5-1", road: { seed: 7, time: "night", season: "summer", weather: "rain" }, press: keysOf("15U8"), see: [[15, "1", "in the bend, wet, at night"], [120, "2", "4 seconds on"]] },
+    ({ name: `tunnel-${n}`, size, keys, begin: "lanes-4-0", road: { seed: 22, time, season: "summer", weather: "clear" }, press: keysOf("15U30"), see: [[640, "1", "before the tunnel"], [730, "2", "its mouth"], [790, "3", "inside, in the bend"], [960, "4", "out of it, in the bend"]] })),
 ];
 
 /* Put in the page before its own code: the clock, the frames, and what is drawn in each. */
