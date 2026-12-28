@@ -49,14 +49,14 @@ export function newSnowTracks(scene) {
     let k = 0;
     for (const w of [-1, 1]) for (const q of [a, b]) for (const s of [-HALF_W, HALF_W]) {
       const off = w * q.g + s, i = (o + k) * 3;
-      pos[i] = q.x + q.nx * off; pos[i + 1] = q.z + UP; pos[i + 2] = q.y + q.ny * off;
+      pos[i] = q.x + q.nx * off; pos[i + 2] = q.y + q.ny * off; pos[i + 1] = q.z + UP + (api.lift ? api.lift(pos[i], pos[i + 2]) : 0);
       C.setHex(q.wet ? tone : darkOf(q.p, q.deep)); col[i] = C.r; col[i + 1] = C.g; col[i + 2] = C.b;
       born[o + k] = t + (b.wet ? 2 * DEEP_T : b.deep ? DEEP_T : 0); k++;
     }
     next = (next + 1) % PIECES; laid = Math.min(PIECES, laid + 1);
   };
-  return {
-    mesh, last, spent,
+  const api = {
+    mesh, last, spent, lift: null,   // `lift` (x, y): what a banked bend adds to the road's height (game/bank.js)
     get laid() { return laid; },
     /* One frame: `poses` of every vehicle (the player's too), `t` the world's time, s, `under(pose)`: null off the snow, or { g, p }: half its gauge, m, and how packed the snow under it is. */
     update(poses, t, under) {
@@ -89,4 +89,5 @@ export function newSnowTracks(scene) {
     clear() { last.clear(); next = laid = 0; geo.setDrawRange(0, 0); },
     dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
   };
+  return api;
 }

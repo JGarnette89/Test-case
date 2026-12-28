@@ -64,12 +64,12 @@ export const newLowCamera = () => new PerspectiveCamera(LOW_CAM.fov, 1, 0.5, 100
 /* `lens` (slice 34): lowcam.js's own numbers for a car, RIG_CAM for the truck; LOW_CAM when absent. */
 /* `ground` (the hills, Jay 18 December; three/world.js world.groundAt): the land's height at (x, y). With it the camera looks at the ROAD'S height LOOK m ahead, so it tilts up a climb and down
    over a crest as a driver's eyes do, and it stands `up` m over whichever is higher, the car or the land under the camera, so a sag behind never puts it under the road. Absent, as before. */
-export function applyLowView(camera, { car, heading, size, far = 1000, lens = LOW_CAM, ground = null }) {
+export function applyLowView(camera, { car, heading, size, far = 1000, lens = LOW_CAM, ground = null, lean = 0 }) {
   const a = (heading * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), z = car.z ?? 0;
   const bx = car.x - c * lens.back, by = car.y - s * lens.back, lx = car.x + c * lens.look, ly = car.y + s * lens.look;
   camera.fov = lens.fov; camera.aspect = size.w / size.h; camera.near = lens.near ?? 0.5; camera.far = far;   // `near`: the dashcam's cockpit (game/dashcam.js) is closer than half a metre
   camera.position.set(bx, (ground ? Math.max(z, ground(bx, by)) : z) + lens.up, by);
-  camera.up.set(0, 1, 0);
+  camera.up.set(-s * lean, 1, c * lean).normalize();   // `lean` (game/bank.js): how far the picture's right side is down, metres a metre, on a banked bend
   camera.lookAt(lx, ground ? ground(lx, ly) : z, ly);
   if (lens.side) camera.translateX(-lens.side);   // the driver's seat (game/dashcam.js): the eye `side` m left of the car's middle, looking the same way
   camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);

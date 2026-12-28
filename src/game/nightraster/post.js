@@ -32,6 +32,9 @@ vec3 aces(vec3 c) {
 vec3 toSRGB(vec3 c) { return mix(c * 12.92, pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, step(vec3(0.0031308), c)); }
 `;
 
+/* How the level horizon lies across the picture of a camera that leans (game/bank.js): px up for each px to the right; 0 for one that is level. */
+export const leanOf = (camera) => { const e = camera.matrixWorld.elements; return -e[1] / e[5]; };
+
 export const VERT = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -41,7 +44,7 @@ uniform sampler2D tColor;
 uniform highp sampler2D tDepth;   // highp: a sampler is lowp unless it says so, and a phone then hands the depth over in steps so coarse that the edges below found one every few rows of any level ground, a black line across it (Jay, 24 December: "lots of black horizontal lines", on snow)
 uniform sampler2D tSky;
 uniform vec2 res;
-uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze, leafCut, tunnelCut, tunnelGate, carNear, carFar, airy, skirt;
+uniform float cNear, cFar, fogNear, fogFar, horizon, lean, skyH, skyW, skyU0, levels, steps, exposure, lightCut, lightFrom, lightTo, edgeK, edgeHaze, edgeMix, lampCut, spriteCut, spriteHaze, leafCut, tunnelCut, tunnelGate, carNear, carFar, airy, skirt;
 uniform vec3 hazeCol, edgeCol;
 uniform sampler2D tFarA, tFarB;   // the horizon of the place and of the next one (three/horizon.js), each sunk by its share
 uniform float farA, farB;
@@ -61,7 +64,7 @@ void main() {
   float d = texture2D(tDepth, uv).x;
   vec3 col;
   if (d >= 0.99999) {
-    float v = (uv.y - horizon) * res.y / skyH;
+    float v = ((uv.y - horizon) * res.y - floor(lean * (p.x - res.x * 0.5) + 0.5)) / skyH;   // on a banked bend the horizon leans, a whole pixel at a time
     if (v < 0.0 && skirt < 0.5) col = hazeCol;
     else {
       v = max(v, 0.0);   // behind the far land (three/farland.js) the strip's foot goes on down
@@ -99,7 +102,7 @@ const raw = (h) => new THREE.Color().setRGB(...[1, 3, 5].map((i) => parseInt(h.s
 export function newRaster(renderer) {
   const U = {
     tColor: { value: null }, tDepth: { value: null }, tSky: { value: null }, res: { value: new THREE.Vector2(1, 1) },
-    cNear: { value: 0.5 }, cFar: { value: 1000 }, fogNear: { value: 100 }, fogFar: { value: 300 }, horizon: { value: 0.57 },
+    cNear: { value: 0.5 }, cFar: { value: 1000 }, fogNear: { value: 100 }, fogFar: { value: 300 }, horizon: { value: 0.57 }, lean: { value: 0 },
     skyH: { value: 50 }, skyW: { value: 200 }, skyU0: { value: 0 }, levels: { value: RASTER.levels }, steps: { value: RASTER.hazeSteps }, exposure: { value: 1 },
     lightCut: { value: RASTER.lightCut }, lightFrom: { value: RASTER.lightFrom }, lightTo: { value: RASTER.lightTo },
     hazeCol: { value: raw(timeLook("night").haze) }, edgeCol: { value: raw(timeLook("night").outline) }, tFarA: { value: null }, tFarB: { value: null }, farA: { value: 0 }, farB: { value: 0 }, edgeMix: { value: timeLook("night").outlineMix },
@@ -175,7 +178,7 @@ export function newRaster(renderer) {
       camera.getWorldDirection(dir); dir.y = 0;
       if (dir.lengthSq() < 1e-9) dir.set(1, 0, 0);
       ahead.copy(camera.position).addScaledVector(dir.normalize(), camera.far * 0.9).project(camera);
-      U.horizon.value = Math.min(1.2, Math.max(-0.2, (ahead.y + 1) / 2));
+      U.horizon.value = Math.min(1.2, Math.max(-0.2, (ahead.y + 1) / 2)); U.lean.value = leanOf(camera);
       U.cNear.value = camera.near; U.cFar.value = camera.far;
       U.tunnelGate.value = place?.gate ?? 1e6;
       U.fogNear.value = fogNear; U.fogFar.value = fogFar; U.carNear.value = cars?.[0] ?? 0; U.carFar.value = cars?.[1] ?? 0; U.airy.value = cars ? airy : 0; U.skirt.value = cars ? 1 : 0;

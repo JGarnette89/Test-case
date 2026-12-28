@@ -336,7 +336,11 @@ export function stepPlayerOn(me, input, geom, dt) {
   const e = geom.edges;
   const aim = input.aim != null ? input.aim : e?.laneRight != null && e.right > e.laneRight && me.off > e.laneRight ? (e.laneRight + e.right) / 2
     : e?.laneLeft != null && e.left < e.laneLeft && me.off < e.laneLeft ? (e.laneLeft + e.left) / 2 : 0;
-  const assist = inBox || lost ? 0 : assistSteer(me, input, kappa, input.assist ?? 0, handsOff, aim);
+  /* A BANKED ROAD (game/bank.js; Jay, 28 December). OPT-IN `input.bank`, m/s2, signed as a steer is: what the road's own tilt pulls the car to the side with. It carries that much of the bend and no more: never past what the bend
+     needs at this speed, never the other way, and nothing on a straight, so a slow car is not pulled down the slope and a hand off the wheel goes where it went. Outside a box alone. Absent, every expression here is the old one
+     bit for bit. */
+  const banked = input.bank && !inBox && v > 1 && input.bank * kappa > 0 ? (Math.sign(kappa) * Math.min(Math.abs(input.bank), Math.abs(kappa) * v * v)) / v : 0;
+  const assist = inBox || lost ? 0 : assistSteer(me, input, banked ? kappa - banked / me.v : kappa, input.assist ?? 0, handsOff, aim);
   const wheel = input.steer + assist + (input.pull ?? 0);   // a damaged car pulls to one side (DAMAGE)
   let psiDot;
   if (inBox) {
@@ -344,7 +348,7 @@ export function stepPlayerOn(me, input, geom, dt) {
     const cap = v > 0 ? grip / v : 0;
     const omega = Math.max(-cap, Math.min(cap, want));
     psiDot = omega - kappa * v * Math.cos(me.psi);
-  } else psiDot = yawRateFor(wheel, v, grip) - kappa * v * Math.cos(me.psi);
+  } else { psiDot = yawRateFor(wheel, v, grip) - kappa * v * Math.cos(me.psi); if (banked) psiDot += banked; }
   const psi = me.psi + psiDot * dt;
   const s = me.s + v * Math.cos(psi) * dt;
   /* SLICE 28: `input.strafe` (m/s, signed, positive the way a positive steer turns) is a sideways velocity added to the offset beside the heading's own, outside a box and only where

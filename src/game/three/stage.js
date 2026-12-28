@@ -33,6 +33,8 @@ import { newFarCars } from "../nightraster/far.js";
 import { OVERCAST, timeLook } from "../nightraster/palette.js";
 import { newPlaceLife, AIRY_RASTER } from "./placelife.js";
 import { newFarLand, sightIn, CAR_HAZE } from "./farland.js";
+import { bankWorld } from "./bankworld.js";
+import { bankOf } from "../bank.js";
 import { lookKey, isWet } from "../conditions.js";
 import { U as GLOSS, LAMPS_AHEAD, SKIES, setSky, setLamps, wetPavement } from "./gloss.js";
 import { newWetLights } from "./wetlights.js";
@@ -79,6 +81,12 @@ function wetRoad(A, wet) {
   A.userData.dry ??= { color: A.color.clone(), roughness: A.roughness };
   A.color.copy(A.userData.dry.color).lerp(WET_C, wet); A.roughness = A.userData.dry.roughness + (WET_ROAD.roughness - A.userData.dry.roughness) * wet;
 }
+
+/* BANKED CURVES (game/bank.js): the low camera leans with the car by this much of the road's tilt, all of it where the camera is fixed to the car (the dashcam) [invented, for Jay]: with none the car seems to fall over in front of a
+   level picture, and with all of it the road looks level and the world on its side. */
+export const CAM_LEAN = 0.5;
+/* A frame's camera and vehicles raised onto the banked road: copies, and only of those where it is not level. `beams.poses` and `tracks.poses` stay the sim's: those modules raise each corner of what they lay. */
+const onBank = (p, bank) => { const { lift } = bank, up = (q) => { const z = q ? lift(q.x, q.y) : 0; return z ? { ...q, z: (q.z ?? 0) + z } : q; }; return { ...p, cam: up(p.cam), actors: p.actors.map(up), ghost: up(p.ghost), ...(p.mirror ? { mirror: { ...p.mirror, lean: bank.slope(p.cam.x, p.cam.y, Math.atan2(p.mirror.from.y - p.mirror.to.y, p.mirror.from.x - p.mirror.to.x)) * CAM_LEAN } } : {}) }; };
 
 /* The points in the scene (the road's reflectors, the land's lights, the far cars' stand-ins), found once and again after the world is dressed. */
 const pointsIn = (scene) => { const out = []; scene.traverse((o) => { if (o.isPoints) out.push(o); }); return out; };
@@ -190,9 +198,10 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       wetLights?.dispose(); wetLights = null;
       if (lean && world.places && world.materials.asphalt) { wetPavement(world.materials.asphalt); wetLights = newWetLights(scene); }
       actors?.fleet?.dispose(); scenery = null; points = null;
+      farland?.dispose(); farland = lean && world.places ? newFarLand(scene, world) : null;
+      { const bank = sc.lay ? bankOf(sc.lay) : null; if (bank && world.places) bankWorld(world, farland, bank); }   // BANKED CURVES (game/bank.js): the finished world tilted into its bends, once the far land has been laid from it and before the scenery is cut up
       if (lean) scenery = newScenery(world);
       life?.dispose(); life = world.places ? newPlaceLife(scene, Object.assign(world.places, { tintLand: world.tintLand })) : null;
-      farland?.dispose(); farland = lean && world.places ? newFarLand(scene, world) : null;
       actors = newActors(scene); actors.time = time;
       if (lean) useFleet(actors);
       beams = newBeams(scene);
@@ -217,6 +226,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
        With `low.dash` instead (game/dashcam.js), the frame is THE DASHCAM's: the scene drawn into a smaller target with three's own fog, and dashpost.js's pass over it. Never both: Night Raster wins. */
     frame(p) {
       if (!world) return;
+      const bank = p.low ? world.bank ?? null : null; if (bank) p = onBank(p, bank);   // the sim's road is level from side to side: what stands on it is raised onto the drawn one
+      beams.lift = bank?.lift ?? null; if (snowTracks) snowTracks.lift = beams.lift; if (plowStrip) plowStrip.lift = beams.lift;
       if (p.size.w !== w || p.size.h !== h) { w = p.size.w; h = p.size.h; renderer.setSize(w, h, false); }
       size.w = w; size.h = h;
       const low = p.low ?? null;
@@ -235,7 +246,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       CAR_HAZE.uCar.value.set(...(seen ? [low.fogNear, low.fogFar] : [1e6, 1e6 + 1])); CAR_HAZE.uSolid.value = nr && raster?.ok ? 1 : 0;
       if (low) {
         lowCamera ??= newLowCamera();
-        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size: dc && low.band ? { w, h: low.band.h } : size, far: air + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}) });
+        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size: dc && low.band ? { w, h: low.band.h } : size, far: air + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}), ...(bank ? { lean: bank.slope(p.cam.x, p.cam.y, (low.heading * Math.PI) / 180) * (low.dash ? 1 : CAM_LEAN) } : {}) });
         lowCamera.userData.reach = low.fogFar + 100;   // how far the near world is drawn
         if (low.cockpit || cockpit) (cockpit ??= newCockpit(scene)).update(lowCamera, dc ? low.cockpit ?? null : null, time === "night");   // the cockpit rides on the camera, shown only when asked
         scene.fog.near = nr && raster.ok ? 1e6 : low.fogNear; scene.fog.far = nr && raster.ok ? 1e6 + 1 : air;
@@ -278,7 +289,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength * (six ? PICTURE.beam[time] : 1), p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);
       actors.lit = lean ? lightOnCars(litCars, beams.list, p.beams?.poses ?? [], p.beams ? p.beams.strength : 0) : null;   // and on the vehicles in them (carlight.js)
-      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null;
+      if (bank && actors.lit) for (const l of actors.lit.values()) l.z += bank.lift(l.x, l.y);
+      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null; actors.slopeAt = bank?.slope ?? null;
       updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end(); wetLights?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       plowStrip?.update(p.tracks?.world ?? null, p.t, p.tracks?.poses ?? []);
       snowTracks?.update(p.tracks?.poses ?? [], p.t, p.tracks?.under ?? null);   // `p.tracks` = { poses (every vehicle, drawn or not), under }: the marks their wheels leave in snow

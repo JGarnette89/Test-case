@@ -46,15 +46,15 @@ export function newPlowStrip(scene) {
     const o = next * V; let k = 0;
     for (const q of [a, b]) for (const [j, r] of ROW.entries()) {
       const i = (o + k) * 3, x = r.x + rag(q.u, j) * (j === 5 ? 2 : 1), up = r.up * (1 + 2 * rag(q.u * 1.7, 9));
-      pos[i] = q.x - q.sn * x; pos[i + 1] = q.z + UP + up; pos[i + 2] = q.y + q.cs * x;
+      pos[i] = q.x - q.sn * x; pos[i + 2] = q.y + q.cs * x; pos[i + 1] = q.z + UP + up + (api.lift ? api.lift(pos[i], pos[i + 2]) : 0);
       const nx = r.tilt, m = Math.hypot(nx, 1); nor[i] = (-q.sn * nx) / m; nor[i + 1] = 1 / m; nor[i + 2] = (q.cs * nx) / m;
       C.copy(r.road ? road : j >= 3 ? bank : snow); col[i] = C.r; col[i + 1] = C.g; col[i + 2] = C.b;
       born[o + k] = q.t; k++;
     }
     next = (next + 1) % PIECES; laid = Math.min(PIECES, laid + 1);
   };
-  return {
-    mesh, spent,
+  const api = {
+    mesh, spent, lift: null,   // `lift` (x, y): what a banked bend adds to the road's height (game/bank.js)
     get laid() { return laid; },
     /* One frame: `world` the sim's, or null off the snow; `poses`, every vehicle as drawn. */
     update(world, t, poses = []) {
@@ -91,4 +91,5 @@ export function newPlowStrip(scene) {
     },
     dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
   };
+  return api;
 }
