@@ -133,9 +133,10 @@ function fill(m, beam, poly, strength, lift = null) {
   const run = beam.run ?? Math.hypot(pts[rows - 1].x - pts[0].x, pts[rows - 1].y - pts[0].y);
   for (let i = 0; i < rows; i++) {
     const q = pts[i], u = i / n, half = HALF_NEAR + (HALF_FAR - HALF_NEAR) * u, sn = Math.sin(q.h), cs = Math.cos(q.h), row = along(u * run, run);
+    const zl = lift ? lift(q.x + sn * half, q.y - cs * half) : 0, zr = lift ? lift(q.x - sn * half, q.y + cs * half) : 0;   // the road's tilt under the row's two ends, and straight across between them
     for (let c = 0; c < COLS; c++) {
       const s = (c / (COLS - 1)) * 2 - 1, v = i * COLS + c, x = q.x - sn * half * s, y = q.y + cs * half * s;
-      P[v * 3] = x; P[v * 3 + 1] = q.z + LIFT + (lift ? lift(x, y) : 0); P[v * 3 + 2] = y;   // the sim's (x, y, z) is Three's (x, z, y)
+      P[v * 3] = x; P[v * 3 + 1] = q.z + LIFT + (zl + zr) / 2 + ((zr - zl) / 2) * s; P[v * 3 + 2] = y;   // the sim's (x, y, z) is Three's (x, z, y)
       lit[v] = !poly || (x - beam.nose.x) ** 2 + (y - beam.nose.y) ** 2 < clear || inPolygon(poly, { x, y }) ? 1 : 0;
       const a = lit[v] ? strength * PEAK * (row * ACROSS[c]) : 0;
       C[v * 3] = WARM[0] * a; C[v * 3 + 1] = WARM[1] * a; C[v * 3 + 2] = WARM[2] * a;
