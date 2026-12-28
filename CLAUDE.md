@@ -9,6 +9,7 @@ Jay (the maintainer) is building a phone-first driving game on top of a stepped 
 - **The game, "Your Turn"** (working title): `play.html` -> `src/game/main.jsx`. This is what matters.
   - **Endless** is the product (Jay, 7 December 2026): a quick highway run in traffic that ends on a crash, offers a revive, and restarts at once. Cars to choose from, waves, the near-miss chain, the horn, day and night, the low chase camera.
   - **The rounds** (intersections, the merge, the highway drive) are kept working for a later, educational game. They are not the focus.
+  - **The menu** (`src/game/menu/`; Jay, 27 December 2026: "I want an overhaul from the very main menu"; 28 December, "Build and install"): the game opens in the player's garage. Garage, Build, Cars, Road and the end of a run are one room with the camera somewhere else in it. The title, the car choice, the garage page and the parts shop in Game.jsx are what a device with no WebGL still gets (one with WebGL 1 alone gets the menu with no room behind it), and `?compare=`.
   - **The title** (Jay, 14 December 2026: "Your Turn should be retired, or put behind a tutorial/learning menu") opens on Endless. The rounds sit behind **Learn to drive** (`learnmenu` in Game.jsx) with their level and the Reasoning switch. The title reads "Drive", a placeholder until Jay names the game.
 - **The developer app**: `index.html` -> `src/main.jsx` -> `src/App.jsx`, a menu of hash-routed screens (`#/map`, the editor, benches, sim views). It is a tool for Jay and for checks, not the game.
 
@@ -25,6 +26,7 @@ Pushing to `main` deploys both to GitHub Pages (https://jgarnette89.github.io/Te
 
 - `src/game/`: the game. `Game.jsx` (screens and rounds), `HighwayRun.js` (the highway and Endless run), `endless.js`, `round.js`, `cars.js`, `chain.js`, `beam.js`, `daynight.js`, `lowcam.js`.
 - `src/game/three/`: the 3D renderer (three.js): `stage.js`, `actors.js`, `lamps.js`, `beams.js`, `signals.js`, `textures.js`, `surroundings.js`, `view.js`; and what keeps a phone's frame cheap without changing the picture: `fleet.js` (every vehicle of a kind in one draw), `scenery.js` (only the near part of the lap). `gloss.js` (the sky in paint, glass and a wet road), `wetlights.js` (lamps on a wet road) and `bloom.js` (the glow round bright lights) are light on what is drawn; `stage.fx` turns each off. A second camera over the same scene (a mirror) is handed to `stage.frame` as `eyes`, or what only it sees is left out.
+- `src/game/menu/`: the menu. `Menu.jsx` (the screens; Game.jsx hands it the car, the purse and the parts as `g`), `scene.js` (what each press does to the room, and buying a car), `room.js` (the room and the cars, from the run's own models), `gl.js` (its own small renderer), `menu.css`. Its font and the four pictures of the looks are files, served with the game.
 - `src/sim/`: the stepped simulation (drivers, lanes, shaping, waves, the player's car in `player.js`, the horn, contact).
 - `src/core/`: the driver model (the axes, perception, motion). It stands alone; `verify-core` holds that.
 - `src/map/`: maps, edges, car lists. `src/iso/`: the 2D drawing, projection, HUD and chase camera.
@@ -62,6 +64,6 @@ Pushing to `main` deploys both to GitHub Pages (https://jgarnette89.github.io/Te
 - **The marking logic examiners use stays out.** Anything that turns faults into a grade is marked `[invented]` until Jay rules.
 - **Shipped means served.** After a push to `main`, fetch the served page, find its `assets/*.js`, and grep the build stamp (`__BUILD__`). A UI change is verified only on the page a user loads, in the default settings.
 - **A phone performance reading carries the phone's state** (open tabs, uptime, what else is running).
-- **Plain React with hooks, inline styles, `lucide-react` icons.** Comments explain why, not what.
+- **Plain React with hooks, inline styles (the menu has a stylesheet, `menu/menu.css`), `lucide-react` icons.** Comments explain why, not what.
 - **Language:** North American road terms and American spelling (intersection, curb, yield, color), Ontario's "licence" for the noun.
 - **Commits:** no model names in repository files.

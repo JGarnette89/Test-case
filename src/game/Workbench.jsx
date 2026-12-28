@@ -11,14 +11,17 @@ import { JOINTS, SECTIONS, SECTION_NAMES, PIPE, pipeOn, pipesOf, STOCK_SYSTEM, i
 import { tunedCar } from "./upgrades.js";
 import { benchEngine, shopSounds } from "./benchsound.js";
 
-const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", GREEN = "#7fd99a", FONT = "'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif";
-const PANEL = { background: "rgba(16,18,22,0.86)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 14 };
-const BTN = { minHeight: 48, padding: "0 16px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 10, border: "none", background: AMBER, color: "#1a1c20", fontSize: 16, fontWeight: 700, fontFamily: FONT, cursor: "pointer", touchAction: "manipulation" };
+const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", GREEN = "#7fd99a", FONT = "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif";
+const PANEL = { background: "rgba(16,18,22,0.86)", border: "1px solid rgba(255,255,255,0.12)" };
+const BTN = { minHeight: 48, padding: "0 16px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, border: "none", background: AMBER, color: "#1a1c20", fontSize: 16, fontWeight: 700, fontFamily: FONT, cursor: "pointer", touchAction: "manipulation" };
 const GHOST = { ...BTN, background: "rgba(16,18,22,0.7)", color: TEXT, border: "1px solid rgba(255,255,255,0.28)" };
 const sameSystem = (a, b) => SECTIONS.every((s) => a?.[s] === b?.[s]);
 
-export default function Workbench({ id, ups = {}, owned = null, onShop = null, onSave, onDrive, onBack, Lift = null }) {
+/* `want` { section, part }: the part picked in the menu's Build, so the car goes straight up with that section in front of the player and the part marked on the shelf; `onBuy(part id)` sells a part from the shelf itself (a second tap, so a
+   finger that slips costs nothing), where the menu has no shop to go to. */
+export default function Workbench({ id, ups = {}, owned = null, credits = 0, want = null, onBuy = null, onShop = null, onSave, onDrive, onBack, Lift = null }) {
   const canvasRef = useRef(null), liftRef = useRef(null), engRef = useRef(null), throttle = useRef(0), revRef = useRef(null), numRef = useRef(null), carried = useRef(null);
+  const [askBuy, setAskBuy] = useState(null), wanted = useRef(want);
   const [st, setSt] = useState(null);                        // the lift's own: { job, going, focus, up }
   const [section, setSection] = useState("muffler"), [thumbs, setThumbs] = useState({}), [failed, setFailed] = useState(false), [running, setRunning] = useState(false), [hearStock, setHearStock] = useState(false);
   const [fitted, setFitted] = useState(cleanSystem(ups.exhaust));   // the last whole system
@@ -60,6 +63,8 @@ export default function Workbench({ id, ups = {}, owned = null, onShop = null, o
   };
   const lift = (on) => { stopEngine(); setHearStock(false); if (on && !dirty) setCame(system); liftRef.current?.raise(on); };
   const goTo = (s) => { setSection(s); liftRef.current?.look(s); };
+  useEffect(() => { const w = wanted.current; if (!st || !w) return; wanted.current = null; setCame(system); liftRef.current?.raise(true); goTo(w.section); }); // eslint-disable-line react-hooks/exhaustive-deps
+  const sell = (p) => { if (!onBuy) { onShop?.(); return; } if (credits < p.price) return; if (askBuy !== p.id) { setAskBuy(p.id); return; } setAskBuy(null); onBuy(p.id); };
   const at = st && SECTIONS.includes(st.focus) ? st.focus : section;
   useEffect(() => { if (st && SECTIONS.includes(st.focus)) setSection(st.focus); }, [st]);
   const next = job ? nextAt(job, at, st.going[at]) : null, begun = job && (job.on[at] == null || heldBy(job, at).length < holding(at).length || JOINTS.some((j) => j.id === st.focus && j.joins.includes(at))), dirty = job && !whole;
@@ -113,9 +118,9 @@ export default function Workbench({ id, ups = {}, owned = null, onShop = null, o
         {up && job && job.on[at] == null && (
           <div data-shelf={at} style={{ display: "grid", gridTemplateColumns: side ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 6, width: "100%", maxWidth: side ? 268 : 560, pointerEvents: "auto" }}>
             {pipesOf(at).map((q) => pipeOn(id, q.id)).map((p) => { const mine = owned == null || hasPipe(owned, p.id); return (   // a part not bought yet is on the shelf to be seen, with its price: a tap goes to the shop
-              <div key={p.id} data-pipe={p.id} data-mine={mine} role="button" tabIndex={0} {...(mine ? grab(p.id) : { onClick: onShop })} onKeyDown={(e) => { if (e.key === "Enter") { if (mine) liftRef.current?.fetch(p.id); else onShop?.(); } }} style={{ ...PANEL, padding: side ? "4px 8px 4px 4px" : "6px 6px 8px", display: "flex", flexDirection: side ? "row" : "column", alignItems: side ? "center" : "stretch", gap: side ? 8 : 3, textAlign: side ? "left" : "center", touchAction: mine ? "none" : "manipulation", cursor: mine ? "grab" : "pointer", minWidth: 0 }}>
+              <div key={p.id} data-pipe={p.id} data-mine={mine} role="button" tabIndex={0} {...(mine ? grab(p.id) : { onClick: () => sell(p) })} onKeyDown={(e) => { if (e.key === "Enter") { if (mine) liftRef.current?.fetch(p.id); else sell(p); } }} style={{ ...PANEL, padding: side ? "4px 8px 4px 4px" : "6px 6px 8px", display: "flex", flexDirection: side ? "row" : "column", alignItems: side ? "center" : "stretch", gap: side ? 8 : 3, textAlign: side ? "left" : "center", touchAction: mine ? "none" : "manipulation", cursor: mine ? "grab" : "pointer", minWidth: 0, ...(mine && want?.part === p.id ? { borderColor: AMBER } : {}) }}>
                 {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" draggable={false} style={{ width: side ? 108 : "100%", flex: "none", aspectRatio: "3 / 2", objectFit: "contain", pointerEvents: "none", opacity: mine ? 1 : 0.45 }} /> : <span style={{ width: side ? 108 : "auto", aspectRatio: "3 / 2" }} />}
-                <span style={{ display: "flex", flexDirection: "column", gap: 3 }}><span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}>{p.name}</span><span style={{ fontSize: 11, color: DIM, lineHeight: 1.2 }}>{soundWords(p)}</span>{!mine && <span style={{ fontSize: 12, fontWeight: 700, color: AMBER, lineHeight: 1.2 }}>Shop · {p.price.toLocaleString("en-US")}</span>}</span>
+                <span style={{ display: "flex", flexDirection: "column", gap: 3 }}><span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}>{p.name}</span><span style={{ fontSize: 11, color: DIM, lineHeight: 1.2 }}>{soundWords(p)}</span>{!mine && <span style={{ fontSize: 12, fontWeight: 700, color: AMBER, lineHeight: 1.2 }}>{!onBuy ? `Shop · ${p.price.toLocaleString("en-US")}` : credits < p.price ? `${(p.price - credits).toLocaleString("en-US")} to go` : askBuy === p.id ? `Tap to buy · ${p.price.toLocaleString("en-US")}` : p.price.toLocaleString("en-US")}</span>}</span>
               </div>); })}
           </div>
         )}
