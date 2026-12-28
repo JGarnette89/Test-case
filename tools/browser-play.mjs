@@ -193,7 +193,11 @@ const turned = async (page) => { await page.waitForFunction((n) => window.__play
 
 /* THE MENU (menu/Menu.jsx, 28 December): the garage the game opens in. True where this build has it; a build from before it opens on a title with Endless, and is played as it was, so the two can be compared. */
 const hasMenu = async (page) => { await page.locator("[data-menu], button").first().waitFor({ state: "attached" }); await page.waitForFunction(() => document.querySelector("[data-menu]") || [...document.querySelectorAll("button")].some((b) => /Endless/.test(b.textContent) && b.checkVisibility({ visibilityProperty: true })), null, { polling: 100 }); return page.evaluate(() => !!document.querySelector("[data-menu]")); };
-const garageDrawn = async (page, bad) => { await page.locator("[data-menu][data-ready]").waitFor({ timeout: 120000 }).catch(() => bad.push("the garage was never drawn")); await turned(page); };
+const roomDrawn = async (page, bad) => { await page.locator("[data-menu][data-ready]").waitFor({ timeout: 120000 }).catch(() => bad.push("the garage was never drawn")); await turned(page); };
+/* The garage, by way of the main menu where the game opens on it. */
+const garageDrawn = async (page, bad) => { await roomDrawn(page, bad); if (await page.locator('[data-menu="title"]').count()) { await page.locator('[data-go="play"]').click(); await page.locator('[data-menu="home"]').waitFor(); await turned(page); } };
+/* Drive, and past How to play, where a new player's first drive stops. */
+const setOff = async (page, press) => { await press.click(); if (await page.locator('[data-menu="how"]').count()) await page.locator('[data-go="drive"]').click(); };
 /* A car put in the garage from its region's row, whatever is in it now. */
 async function putIn(page, region, name) {
   await page.locator('[data-go="cars"]').click(); await page.locator(`[data-region="${region}"]`).click();
@@ -257,7 +261,7 @@ async function drive(d, { page, bad, res, shoot }) {
 
   /* The drive: up to speed, along with the traffic, then flat out until it crashes. */
   await page.evaluate(() => { window.__play.arm = true; });
-  await go.click();
+  await setOff(page, go);
   await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 }).catch(() => { throw new Error("the run never drew a picture"); });
   const pics = [], see = async (label, words) => {
     const p = await shoot(label, words); pics.push(p);
@@ -363,7 +367,9 @@ const visits = [["exhaust-swap", UPRIGHT, KESTREL], ["exhaust-swap-sideways", SI
 /* LEARN TO DRIVE, from the garage: its screen, a round, and the round's verdict back in the room. */
 async function lesson({ page, bad, shoot }) {
   await page.goto(`${HOST}/play.html`); if (!(await hasMenu(page))) return;
-  await garageDrawn(page, bad); await page.locator(".gear").click(); await page.locator('[data-go="learn"]').click(); if (!(await page.locator('[data-menu="learn"]').count())) return bad.push("Settings does not lead to Learn to drive"); await turned(page); await turned(page); await shoot("menu-1-learn", "Learn to drive");
+  await roomDrawn(page, bad); if (!(await page.locator('[data-menu="title"]').count())) bad.push("the game does not open on its main menu"); await shoot("menu-0-main", "the main menu");
+  await page.locator('[data-go="how"]').click(); await turned(page); await shoot("menu-0-how", "How to play"); await page.locator("header .back").click(); await page.locator('[data-menu="title"]').waitFor();
+  await page.locator('[data-go="learn"]').click(); if (!(await page.locator('[data-menu="learn"]').count())) return bad.push("the main menu does not lead to Learn to drive"); await turned(page); await turned(page); await shoot("menu-1-learn", "Learn to drive");
   await page.locator('[data-go="lessons"]').click(); await page.locator("[data-menu]").waitFor({ state: "detached", timeout: 120000 }); await page.evaluate(() => window.__play.go(Infinity)); await page.waitForTimeout(9000);
   const s = page.viewportSize(), x = s.width / 2; await page.mouse.move(x, s.height - 75); await page.mouse.down(); await page.mouse.move(x, s.height - 330, { steps: 6 }); await page.mouse.up(); await pause(500); await frames(page, 2); await shoot("menu-2-round", "a round, after GO"); await page.evaluate(() => window.__play.go(Infinity));
   await page.locator('[data-menu="verdict"]').waitFor({ timeout: 240000 }).catch(() => bad.push("the round never came to its verdict")); await garageDrawn(page, bad); await shoot("menu-3-verdict", "the round's verdict");

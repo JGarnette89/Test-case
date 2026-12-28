@@ -6,6 +6,8 @@
      5. A CAR NOT OWNED is named, priced and held to buy, or says how far off it is; it is never sold by a tap.
      6. Every button is 44 px or more, by the sheet's own numbers.
      7. LEARN TO DRIVE in the menu: the level and its switches, a round's verdict with everything the round found and its stars, and the set; one solid block on each.
+     8. THE MAIN MENU comes first, says what the game is, and leads to How to play, Learn to drive, Settings and the garage; a new player's garage says what each way on is for, a returning one's says how it stands; and a first run
+        says its controls one at a time, each until it is done.
    node tools/verify-menu.mjs */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -18,6 +20,11 @@ import * as P from "../src/game/parts.js";
 import * as X from "../src/game/exhaust.js";
 import { FREE_IDS, buyCar } from "../src/game/garage.js";
 import { LOCK0 } from "../src/game/conditions.js";
+import { cardRect } from "../src/game/sideroads.js";
+import { lookToggleRect } from "../src/game/glance.js";
+import { pauseRect } from "../src/game/pause.js";
+import { hornRect, signalRects } from "../src/game/signalbuttons.js";
+import { mirrorRect } from "../src/game/mirror.js";
 
 let failed = 0;
 const check = (ok, words) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${words}`); if (!ok) failed++; };
@@ -95,6 +102,19 @@ console.log("7. Learn to drive");
   check(["Cut in front of a car. (2 times)", "A note.", "Signalled.", "You went 4.2 s after", "Round 3 of 7, medium", "Try again", "See why", "Next round"].every((w) => words(v).includes(w)) && lit(v) === 1, "a round's faults, praise, notes and wait are all there, and one star of three is lit");
   check(words(good).includes("A clean round.") && words(good).includes("See your set") && lit(good) === 3, "a clean round says so, and the last one leads to the set");
   check(words(set).includes("14 of 21 stars") && lit(set) === 14, "the set adds up its stars"); }
+
+console.log("8. The main menu, and a new player");
+{ const C = await import("../src/game/menu/onroad.js"), src = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), g = (more) => game({ name: "Drive", sawHow: nop, newcomer: true, ...more });
+  const T = html(g(), { view: "title" }), back = html(g({ newcomer: false, bests: { hatch: 1200, wagon: 8421 } }), { view: "title" }), how = html(g(), { view: "how" }), home = html(g(), { view: "home" }), old = html(g({ newcomer: false }), { view: "home" });
+  check(/useRef\(\{ view: "title" \}\)/.test(src), "the game opens on it");
+  check(blocks(T) === 1 && ["play", "how", "learn", "settings"].every((k) => T.includes(`data-go="${k}"`)) && /highway traffic, earn credits, and build your cars/.test(words(T)), "it says what the game is, and leads four ways");
+  check(words(back).includes(`8,421, in the ${CARS.wagon.name}`), "a returning player reads their best, and in which car");
+  check(blocks(how) === 1 && ["Steer", "Speed", "Signal", "Score", "One hit ends the run"].every((w) => words(how).includes(w)), "How to play: the three controls, what scores and what ends it");
+  check(/Your first car/.test(words(home)) && /Buy the next one/.test(words(home)) && !/jobs done/.test(words(home)) && /jobs done/.test(words(old)) && !/Your first car/.test(words(old)) && [home, old].every((h) => /Main menu/.test(h)), "a new player's garage says what it is for, a returning one's how it stands, and both lead back");
+  const run = (did, s = 60) => { let c = C.newCoach(), seen = [], last = null; for (let t = 0; t < s; t += 0.05) { c = C.coachStep(c, t, did(t)); const l = C.coachLine(c, t); if (l && l !== last) seen.push([l, t]); last = l; } return { seen, over: c == null || c.i >= C.COACH_LINES.length }; };
+  const quick = run((t) => ({ steer: t > 3, gas: t > 5, link: t > 9 }), 14), never = run(() => ({}));
+  check(quick.over && quick.seen.length === 3 && quick.seen[1][1] > 3 && quick.seen[1][1] < 4 && never.over && never.seen.length === 3 && never.seen[2][1] < 25, `each control is said until it is done (the next at ${quick.seen.slice(1).map((q) => q[1].toFixed(1)).join(" and ")} s), and none stays for ever`);
+  for (const size of [{ w: 360, h: 640 }, { w: 412, h: 915 }, { w: 667, h: 320 }, { w: 915, h: 412 }]) { const p = C.coachSpot(size, cardRect(size, 2)), r = { x: p.x - p.max / 2, y: p.y - 19, w: p.max, h: 38 }, hit = [lookToggleRect(), pauseRect(size), hornRect(size), ...signalRects(size), cardRect(size, 2), mirrorRect(size)].filter((q) => r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h); check(!hit.length && r.x >= 0 && r.x + r.w <= size.w && r.y + r.h < size.h * 0.6, `${size.w} x ${size.h}: its line is on the screen, in the upper part, clear of the buttons, the mirror and the exits' card`); } }
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");

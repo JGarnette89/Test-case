@@ -42,6 +42,24 @@ export function drawPaused(ctx, size, { menu, head, title, line, paint, toggles 
   for (const [r, label] of toggles) drawLine(ctx, r, calmly(label), 14);
 }
 
+/* A NEW PLAYER'S FIRST RUN (Game.jsx `newcomer`) says its controls one at a time, each until it has been done, or COACH.most s: a line in the sky, clear of the car and of every button. `coachStep` keeps it: pure.
+   `did` { steer, gas, link }: what the player is doing now. */
+export const COACH = Object.freeze({ wait: 1.2, least: 1.6, most: 9 });   // s [invented, for Jay]
+export const COACH_LINES = Object.freeze([["steer", "Drag left or right to steer"], ["gas", "Slide the bar on the right up to go faster"], ["link", "Pass close to cars to score more"]]);
+export const newCoach = () => ({ i: 0, at: null, done: false });
+export function coachStep(c, t, did) {
+  if (!c || c.i >= COACH_LINES.length) return null;
+  if (c.at == null) return { ...c, at: t + COACH.wait };
+  const on = t - c.at, done = c.done || (on >= 0 && !!did[COACH_LINES[c.i][0]]);
+  return (done && on >= COACH.least) || on >= COACH.most ? { i: c.i + 1, at: t + 0.4, done: false } : { ...c, done };
+}
+export const coachLine = (c, t) => (c && c.at != null && t >= c.at && c.i < COACH_LINES.length ? COACH_LINES[c.i][1] : null);
+export const coachSpot = (size, card) => (size.w > size.h ? { x: size.w / 2, y: 92, max: size.w * 0.42 } : { x: (size.w - 64) / 2, y: card.y + 92 + 28, max: size.w - 88 });
+export function drawCoach(ctx, spot, text) {
+  ctx.font = `700 17px ${MENU_FONT}`; const w = Math.min(spot.max, ctx.measureText(text).width + 28);
+  ctx.fillStyle = "rgba(8,9,11,0.8)"; ctx.fillRect(spot.x - w / 2, spot.y - 19, w, 38); words(ctx, text, spot.x, spot.y + 1, { size: 17, weight: 700, align: "center", max: w - 16 });
+}
+
 /* A CRASH, WATCHED: the picture is the point, so only its foot is dark. `armed`: the buttons take a tap. */
 export function drawCrashed(ctx, size, { buttons, title, line, paint, armed }) {
   const a = buttons[0], wide = size.w > size.h, x = wide ? a.x : a.x + 1, y = a.y - 58;

@@ -2,6 +2,8 @@
    THE MENU (Jay, 27 December 2026: "I want an overhaul from the very main menu. Whole design philosophy, modern, incorporating the upgrade options sensibly and making buying a new vehicle an exciting moment"; 28 December, of the
    prototype: "Build and install"). THE CAR IS THE MENU: the game opens in the player's garage with their car in front of them, and every screen is that one room with the camera somewhere else in it (scene.js).
 
+     Main menu  what the game is, Play, and the ways to learn it (Jay, 28 December: "I want to begin from the very main menu, and arrive here after that. A new player will have no idea what to do"): the same room in the dark. Play
+              turns the lights on. A new player's garage says what each way on is for, and their first Drive stops at How to play once (`g.newcomer`).
      Garage   the car, Drive, and three ways on: Build, Cars, Road. The car being saved for stands behind.
      Build    one job at a time (exhaust, engine, brakes, handling, tires). A part is bought where it is fitted, and only parts that fit this car are shown; tapping one puts it on the car, with the old number beside the new, before a
               credit is spent. There is no parts shop any more, and a job on the exhaust still goes to the lift (Workbench.jsx).
@@ -109,8 +111,21 @@ export function Brief({ paint, ix, of, title, say, hint = null }) {
   return <div className="mn" data-menu="brief" style={{ "--paint": paint, "--on": inkOn(paint) }}><div className="ui brief"><div className="low"><p>Round {ix + 1} of {of}</p><h1>{title}</h1><p className="sub">{say}</p>{hint && <p className="note">{hint}</p>}</div></div></div>;
 }
 
+/* HOW TO PLAY in one picture: the phone, a thumb on each control, numbered as the words are. */
+function Hands() {
+  return <svg className="hands" viewBox="0 0 132 236" role="img" aria-label="A phone with the steering at the lower left, the arrows beside it and the speed bar down the right edge">
+    <rect className="case" x="1.5" y="1.5" width="129" height="233" />
+    <path className="road" d="M58 78 L4 214 M74 78 L128 214" /><path className="dash" d="M66 84 V96 M66 106 V124" />
+    <path className="car" d="M52 150 h28 l5 14 v22 h-38 v-22 z" />
+    <rect className="part" x="8" y="203" width="50" height="22" /><path className="arrow" d="M16 214 h34 M20 210 l-4 4 4 4 M46 210 l4 4 -4 4" />
+    <rect className="part" x="62" y="203" width="20" height="22" /><rect className="part" x="85" y="203" width="20" height="22" /><path className="tip" d="M76 209 l-7 5 7 5z M91 209 l7 5 -7 5z" />
+    <path className="track" d="M118 52 V222" /><circle className="thumb steer" cx="33" cy="214" r="9" /><circle className="thumb gas" cx="118" cy="150" r="9" />
+    <text x="33" y="195">1</text><text x="104" y="92">2</text><text x="84" y="195">3</text>
+  </svg>;
+}
+
 const LIST = (g, region) => (region === "mine" ? CAR_IDS.filter(g.has) : region === "truck" ? [RIG_ID] : carsOf(region));
-const LESSON = ["learn", "verdict", "set"];
+const LESSON = ["learn", "verdict", "set", "how"], HUBS = ["title", "home"];
 let lightsOn = false;   // the room's lights have come on this visit
 
 /* `start` { view, job, section, at }: where the menu opens, as it was left, `at` the car the row stands on. `building`: a run is being made, so the screen is the light outside until it is there. */
@@ -137,17 +152,18 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
       made = new Scene(canvasRef.current, { calm: calmNow(), land: wideNow, onTag: (p) => { const t = tag.current; if (!t) return; if (!p) { t.style.visibility = "hidden"; return; } t.style.visibility = "visible"; t.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -100%)`; } });
       const L = live.current; made.sky(timeOutside(L.g)); await made.setMine(L.g.garage, fitOf(L.g, L.g.garage)); if (off) return;
       sceneRef.current = made; canvasRef.current.scene = made;   // for the browser's play-through (tools/browser-play.mjs), as the lift's
-      if (live.current.view === "home") { made.open(lightsOn); lightsOn = true; } else made.at(live.current.view, live.current.job);
+      if (live.current.view === "title") made.title(true); else if (live.current.view === "home") { made.open(lightsOn); lightsOn = true; } else made.at(live.current.view, live.current.job);
       setReady(true);
     }).catch((e) => { console.warn("the garage could not be drawn", e); });
     return () => { off = true; sceneRef.current = null; made?.stop(); setReady(false); };
   }, [building]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- each screen's place in the room */
-  const first = useRef(true);
+  const first = useRef(true), from = useRef(null), hub = useRef("home"), read = useRef(false); if (HUBS.includes(view)) hub.current = view; if (view === "how") read.current = true;   // `hub`: where a way back leads, the main menu or the garage; `read`: How to play has been open this visit
   useEffect(() => {
-    const s = scene(); if (!ready || !s) return; const L = live.current, was = first.current; first.current = false;
-    if (view === "home") { if (!was) s.home(); if (L.next) s.setOther(L.next, fitOf(L.g, L.next), { share: shareOf(L.next) }); else s.setOther(null); }
+    const s = scene(); if (!ready || !s) return; const L = live.current, was = first.current, before = from.current; first.current = false; from.current = view;
+    if (view === "title") { if (!was) s.title(false); return; }
+    if (view === "home") { if (before === "title") { lightsOn = true; s.enter(); } else if (!was) s.home(); if (L.next) s.setOther(L.next, fitOf(L.g, L.next), { share: shareOf(L.next) }); else s.setOther(null); }
     else if (view === "build") s.build(L.job);
     else if (view === "road") s.road();
     else if (LESSON.includes(view)) s.lesson(view, view === "verdict" ? L.g.lessons.verdict.stars : 3);
@@ -170,7 +186,7 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
   const showCars = (id = next ?? car) => go("cars", () => { came.current = 0; setRegion(isRig(id) ? "truck" : g.has(id) ? "mine" : CARS[id].region); setAt(id); });
   const toRegion = (r) => { if (busy.current || r === region) return; sfx.tick(); const l = LIST(g, r); came.current = 1; setRegion(r); setAt(r === "mine" && l.includes(car) ? car : l[0]); };
   const step = (d) => { if (view !== "cars" || busy.current || scene()?.held) return; const l = LIST(g, region), id = l[l.indexOf(at) + d]; if (!id) return; sfx.tick(); came.current = d; setAt(id); };
-  const back = () => { if (sheet) setSheet(null); else if (view !== "home" && view !== "result" && view !== "verdict" && view !== "set") go("home"); };
+  const back = () => { if (sheet) setSheet(null); else if (!HUBS.includes(view) && view !== "result" && view !== "verdict" && view !== "set") go(view === "how" || view === "learn" ? hub.current : "home"); else if (view === "home") go("title"); };
 
   /* ---- Build */
   const press = async (o) => {
@@ -206,7 +222,8 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
 
   /* ---- out on the road */
   const drive = async (id = car) => {
-    if (busy.current) return; busy.current = true; clearTimeout(unhear.t); audioContext(true)?.resume?.().catch?.(() => {}); const s = scene();
+    if (busy.current) return; if (g.newcomer && !read.current && (view === "home" || view === "road")) { hub.current = "home"; go("how"); return; }   // a first drive: the controls first, once
+    if (g.newcomer) g.sawHow(); busy.current = true; clearTimeout(unhear.t); audioContext(true)?.resume?.().catch?.(() => {}); const s = scene();
     if (s && s.mine?.id === id && s.st.alive) { setView("out"); await s.driveOut(carWith(id, fit), fit.exhaust, (k) => { if (veilRef.current) veilRef.current.style.opacity = k; }); }
     setVeil(OUTSIDE[time].veil); g.drive(id, OUTSIDE[time].veil);
   };
@@ -234,16 +251,39 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
   const gear = <button className="gear" aria-label="Settings" onClick={() => { sfx.tick(); setSheet("settings"); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><path d="M14 4.5v5M6 14.5v5" /></svg></button>;
   const look = lookOf(g.raster, g.dash, g.sixteen), lookName = !g.lowCam ? "Top down" : cap(LOOK_LABEL[look]), roadName = g.road ? (isDaily(g.road) ? "Daily road" : g.road.code) : "New road";
 
+  const bestCar = CAR_IDS.reduce((a, id) => ((g.bests[id] ?? 0) > (a ? g.bests[a] : 0) ? id : a), null);
   const screens = {
+    title() {
+      return <><h1 className="game">{g.name}</h1>
+        <div className="low"><p className="pitch">{bestCar && !g.newcomer ? `Your best is ${pointsText(g.bests[bestCar])}, in the ${CARS[bestCar].name}.` : "Thread through highway traffic, earn credits, and build your cars."}</p>
+          <nav className="list">
+            <button className="row" data-go="how" onClick={() => go("how")}><b>How to play</b><span>Controls and points</span></button>
+            <button className="row" data-go="learn" onClick={() => go("learn")}><b>Learn to drive</b><span>Whose turn is it?</span></button>
+            <button className="row" data-go="settings" onClick={() => { sfx.tick(); setSheet("settings"); }}><b>Settings</b><span>Sound and camera</span></button>
+          </nav>
+          <Slab data-go="play" onClick={() => { audioContext(true)?.resume?.().catch?.(() => {}); go("home"); }}>Play</Slab></div></>;
+    },
+    how() {
+      const main = hub.current === "title";
+      return <>{top(main ? "Main menu" : "Garage", () => go(hub.current))}
+        <div className="low"><div className="scroll"><Name>How to play</Name>
+          <div className="lesson"><Hands /><ol>
+            <li><b>Steer</b>Drag left or right.</li>
+            <li><b>Speed</b>Slide up for gas, down for brakes. It stays where you leave it.</li>
+            <li><b>Signal</b>Tap an arrow, then change lanes.</li></ol></div>
+          <p className="sub"><b>Score</b> by driving fast. Pass close to cars, or signal before you change lanes, and it climbs faster.</p>
+          <p className="sub"><b>Don't touch anything.</b> One hit ends the run, and your points turn into credits.</p></div>
+          {main ? <Slab data-go="play" onClick={() => go("home")}>Play</Slab> : <Slab data-go="drive" onClick={() => drive()}>Start driving</Slab>}</div></>;
+    },
     home() {
-      const c = CARS[car], s = statsOf(carWith(car, fit));
-      return <>{top(null, null, gear)}
+      const c = CARS[car], s = statsOf(carWith(car, fit)), nu = g.newcomer;
+      return <>{top("Main menu", () => go("title"), gear)}
         {next && <button ref={tag} className="tag" onClick={() => showCars(next)}>{nextLine(g, next)}</button>}
-        <div className="low"><Name>{c.name}</Name><p className="sub">{s.top} km/h, 0-100 in {s.t100.toFixed(1)} s. {(driveLabel(c) ?? "").split(",")[0]}.</p>
+        <div className="low"><Name>{c.name}</Name><p className="sub">{nu ? "Your first car, in your garage. Drive it to earn credits, then spend them on parts and on more cars." : `${s.top} km/h, 0-100 in ${s.t100.toFixed(1)} s. ${(driveLabel(c) ?? "").split(",")[0]}.`}</p>
           <nav className="ways">
-            <button data-go="build" onClick={() => go("build")}><b>Build</b><span>{jobsDone(g, car)} of {JOBS.length} jobs done</span></button>
-            <button data-go="cars" onClick={() => showCars(next && g.credits >= CARS[next].price ? next : car)}><b>Cars</b><span>{CAR_IDS.filter(g.has).length} of {CAR_IDS.length} are yours</span></button>
-            <button data-go="road" onClick={() => go("road")}><b>Road</b><span>{roadName}, {lookName}</span></button>
+            <button data-go="build" onClick={() => go("build")}><b>Build</b><span>{nu ? "Fit parts to this car" : `${jobsDone(g, car)} of ${JOBS.length} jobs done`}</span></button>
+            <button data-go="cars" onClick={() => showCars(next && g.credits >= CARS[next].price ? next : car)}><b>Cars</b><span>{nu ? "Buy the next one" : `${CAR_IDS.filter(g.has).length} of ${CAR_IDS.length} are yours`}</span></button>
+            <button data-go="road" onClick={() => go("road")}><b>Road</b><span>{nu ? "Choose the look and the weather" : `${roadName}, ${lookName}`}</span></button>
           </nav>
           <Slab data-go="drive" onClick={() => drive()}>Drive</Slab></div></>;
     },
@@ -320,7 +360,7 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
   Object.assign(screens, {
     learn() {
       const L = g.lessons;
-      return <>{top("Garage")}
+      return <>{top(hub.current === "title" ? "Main menu" : "Garage", () => go(hub.current))}
         <div className="low"><div className="scroll"><Name>Learn to drive</Name>
           <p className="sub">{L.size} rounds. At each intersection, go now or wait for your turn. Then drive onto the highway by hand.</p>
           <Options name="Level" value={L.level} values={L.levels} onPick={(v) => { sfx.tick(); L.pickLevel(v); }} />

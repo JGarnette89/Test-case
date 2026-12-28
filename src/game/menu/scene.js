@@ -17,7 +17,7 @@ function hum() {
   return () => { g.gain.setTargetAtTime(0, c.currentTime, 0.06); o.stop(c.currentTime + 0.4); l.stop(c.currentTime + 0.4); };
 }
 
-const LESSON = ["learn", "verdict", "set"];
+const LESSON = ["learn", "verdict", "set", "how"], DARK = [0, 0, 0, 0.1, 0.35, 0.6];   // DARK: the light frames on the main menu, the far ones only [invented, for Jay]
 export class Scene {
   constructor(canvas, { calm = false, land, onTag = null }) {
     this.st = new Stage(canvas); this.calm = calm; this.land = land; this.onTag = onTag; this.mine = null; this.other = null; this.rev = null; this.throttle = 0; this.view = "home"; this.job = "engine"; this.busy = false; this.level = 1; this.lidK = 0; this.held = null; this.token = 0; this.want = { x: 0, y: 0, w: 1, h: 1 };
@@ -30,6 +30,7 @@ export class Scene {
   shots() {
     const L = this.land(), m = this.mine, side = m && CHASSIS[m.id]?.out === "side";
     return {
+      title: () => (L ? { az: 0.42, el: 0.03, w: 4.6, h: 1.8, x: 0.1, y: 0.62, z: 0, fov: 26 } : { az: 0.34, el: 0.03, w: 3.5, h: 1.8, x: 0.3, y: 0.62, z: 0, fov: 28 }),
       home: () => (L ? { az: 0.62, el: 0.1, w: 5.3, h: 2.6, x: -0.2, y: 0.72, z: -0.3, fov: 24 } : { az: 0.5, el: 0.13, w: 4.5, h: 2.6, x: -0.1, y: 0.72, z: -0.25, fov: 26 }),
       exhaust: () => (side ? { az: 2.05, el: 0.03, w: 2.6, h: 1.2, x: m.hub("wheel_rr")[0] + 0.7, y: 0.4, z: 0.9, fov: 26 } : { az: Math.PI - 0.5, el: 0, w: 2.2, h: 1.2, x: m.data.x.tail[0] + 0.25, y: 0.42, z: 0.1, fov: 26 }),
       engine: () => { const h = m.lidAt, f = m.lid === "hood"; return { az: f ? 0.55 : Math.PI - 0.6, el: 0.62, w: 2.3, h: 1.7, x: h[0] - (f ? 0.1 : -0.1), y: h[1] - 0.02, z: 0, fov: 28 }; },
@@ -44,7 +45,7 @@ export class Scene {
   /* the part of the screen the words leave to the car */
   frameIn(view = this.view) {
     this.view = view;
-    const P = { home: [0, 0.1, 1, 0.46], build: [0, 0.07, 1, 0.42], cars: [0, 0.15, 1, 0.42], road: [0, 0.07, 1, 0.2], learn: [0, 0.07, 1, 0.24], verdict: [0, 0.04, 1, 0.34], set: [0, 0.03, 1, 0.26], result: [0, 0.08, 1, 0.4], big: [0, 0.12, 1, 0.55] }, W = { home: [0, 0.1, 0.62, 0.86], build: [0, 0.1, 0.56, 0.86], cars: [0, 0.14, 0.6, 0.8], road: [0, 0.1, 0.5, 0.8], learn: [0, 0.1, 0.5, 0.8], verdict: [0, 0.1, 0.5, 0.8], set: [0, 0.1, 0.5, 0.8], result: [0, 0.1, 0.58, 0.84], big: [0.04, 0.06, 0.92, 0.66] };
+    const P = { title: [0, 0.18, 1, 0.37], how: [0, 0.03, 1, 0.16], home: [0, 0.1, 1, 0.46], build: [0, 0.07, 1, 0.42], cars: [0, 0.15, 1, 0.42], road: [0, 0.07, 1, 0.2], learn: [0, 0.07, 1, 0.24], verdict: [0, 0.04, 1, 0.34], set: [0, 0.03, 1, 0.26], result: [0, 0.08, 1, 0.4], big: [0, 0.12, 1, 0.55] }, W = { title: [0, 0.34, 0.56, 0.6], how: [0, 0.1, 0.42, 0.8], home: [0, 0.1, 0.62, 0.86], build: [0, 0.1, 0.56, 0.86], cars: [0, 0.14, 0.6, 0.8], road: [0, 0.1, 0.5, 0.8], learn: [0, 0.1, 0.5, 0.8], verdict: [0, 0.1, 0.5, 0.8], set: [0, 0.1, 0.5, 0.8], result: [0, 0.1, 0.58, 0.84], big: [0.04, 0.06, 0.92, 0.66] };
     const [x, y, w, h] = (this.land() ? W : P)[view === "bought" || view === "buying" || view === "out" ? "big" : view] ?? P.home; this.want = { x, y, w, h };
   }
   refit(view) { if (this.busy) return; this.frameIn(view); if (!this.mine) return; if (view === "build") this.shot(this.job); else if (view === "result") this.shot("cars"); else if (LESSON.includes(view)) this.shot("road"); else if (view !== "bought") this.shot(view); }
@@ -74,6 +75,16 @@ export class Scene {
   dim(k) { const a = this.level; if (a === k) return; this.level = k; this.st.tween(this.ms(420), (t) => { if (!this.busy && !this.held) this.st.bankAll(a + (k - a) * t); }); }
 
   /* ---- the screens */
+  /* THE MAIN MENU: the garage in the dark, the car awake in it. `cut` for the game's first picture. */
+  title(cut) {
+    this.shut(); this.alone(false); if (this.other) this.setOther(null); this.frameIn("title"); this.st.doorTo(0); this.mine.place(0, 0); this.mine.lamps(0.95, 0.7); this.level = 0; DARK.forEach((k, i) => this.st.bank(i, k));
+    if (cut) { Object.assign(this.st.region, this.want); this.st.cut({ ...this.shots().title(), az: 0.05, w: 3.6 }); } this.shot("title", 1.6);
+  }
+  /* Play: the lights come on down the room, and the camera steps back to show it */
+  async enter() {
+    this.level = 1; this.frameIn("home"); this.shot("home", 2.4); this.mine.lamps(0.25, 0.25); if (this.calm) { this.st.bankAll(1); return; }
+    this.busy = true; for (let i = 5; i >= 0; i--) { thud(66 + 4 * i, 0.3, 0.2); sfx.click(); this.st.bank(i, 1); await this.st.wait(130); } this.busy = false;
+  }
   /* the first look: the lights come on from the back of the room to the front, once a visit; `quick` for a return to it */
   async open(quick) {
     this.frameIn("home"); Object.assign(this.st.region, this.want); this.st.cut({ ...this.shots().home(), az: 1.25, w: 6.5 }); this.shot("home", 2.2);

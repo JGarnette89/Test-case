@@ -1219,7 +1219,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
-      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, sixteen: useLow && sixteen && !raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, statsOn: statsRef.current, onStatsOn: pickStats, onEnd: (v, run) => {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, sixteen: useLow && sixteen && !raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, statsOn: statsRef.current, onStatsOn: pickStats, coach: coachRef.current, onEnd: (v, run) => { coachRef.current = false;
         /* THE RUN'S CREDITS (upgrades.js): every run's score earns them, a test drive's too. */
         const earned = creditsFor(v.score);
         bank(v.score);
@@ -1277,7 +1277,13 @@ export default function Game() {
   /* THE MENU (menu/Menu.jsx; Jay, 28 December: "Build and install"): the garage the game opens in, wherever the device can draw it. A device that cannot, and the two test pages (?compare=), keep the plain screens below.
      `veil` the color of the light the car drove out into, over the run's first moments; `menuAt` where the menu was left, so coming back from the lift or a run opens it there. */
   const [veil, setVeil] = useState(null);
-  const menuAt = useRef({ view: "home" }), bodyRef = useRef(null), liftFor = useRef(null);
+  /* A NEW PLAYER (Jay, 28 December: "A new player will have no idea what to do"): nobody has read How to play here and no car has a best yet. The garage then says what its ways on are for, the first Drive stops at How to play, and
+     that run says its controls as it goes (HighwayRun.js `coach`). ?start=new shows it to someone who is not one, for testing, as ?credits= and ?cars= do. */
+  const [howSeen, setHowSeen] = useState(null), [asNew, setAsNew] = useState(() => typeof window !== "undefined" && /[?&]start=new\b/.test(window.location?.search ?? "")), coachRef = useRef(false);
+  useEffect(() => { let off = false; readJSON(HOW_KEY, false).then((v) => { if (!off) setHowSeen(v === true); }).catch(() => {}); return () => { off = true; }; }, []);
+  const newcomer = asNew || (howSeen === false && !Object.values(bests).some((b) => b > 0));
+  const sawHow = () => { coachRef.current = newcomer; setAsNew(false); setHowSeen(true); writeJSON(HOW_KEY, true).catch(() => {}); };
+  const menuAt = useRef({ view: "title" }), bodyRef = useRef(null), liftFor = useRef(null);
   const menuOn = glOk === true && !compare && !compareTires;
   if (!isRig(car) && hasCar(car)) bodyRef.current = car;   // the garage holds the last car, not the truck
   const inGarage = bodyRef.current ?? CAR_IDS.find(hasCar) ?? FREE_IDS[0];
@@ -1301,8 +1307,9 @@ export default function Game() {
     setLook: (k) => { if (!lowCam) pickLowCam(true); pickRaster(k === "raster"); pickSixteen(k === "sixteen"); pickDash(k === "dashcam"); },
     models: carModels && truckModel, setModels: (on) => { pickCarModels(on); pickTruckModel(on); },
     end: endRes, roadNote, statsNote, shareRoad, copyStats: () => { const t = endRes.stats.join("\n"); copyText(t).then((how) => setStatsNote(how === "selected" ? "Copy the lines above." : "Stats copied.")).catch(() => setStatsNote("Copy the lines above.")); },
+    name: GAME_NAME, newcomer, sawHow,
     lessons: { size: SET_SIZE, level, levels: LEVELS.map((L) => [L, sentence(LEVEL_NAMES[L])]), levelName: (L) => sentence(LEVEL_NAMES[L ?? level]), pickLevel, reasoning: learn, flipReasoning: flipLearn, look, pickLook, play, plan, ix, stars, verdict, title: def?.title, last: isLast,
-      replay: runRef.current?.tape?.length > 1 ? () => setPhase("replay") : null, again: () => { setAttempt((a) => a + 1); setPhase("building"); }, next: () => { if (isLast) setPhase("summary"); else { setIx(ix + 1); setPhase("building"); } }, toLearn: () => setPhase("learnmenu"), toGarage: () => { menuAt.current = {}; setPhase("title"); } },
+      replay: runRef.current?.tape?.length > 1 ? () => setPhase("replay") : null, again: () => { setAttempt((a) => a + 1); setPhase("building"); }, next: () => { if (isLast) setPhase("summary"); else { setIx(ix + 1); setPhase("building"); } }, toLearn: () => setPhase("learnmenu"), toGarage: () => { menuAt.current = { view: "home" }; setPhase("title"); } },
     toLift: (what) => { liftFor.current = what; setCar(inGarage); setPhase("exhaust"); },
     buyPart: buyOn, buyPipe: buyPipeOn, buyCar: buyCarOn, fit: (uid, id) => changeParts((p) => fit(p, uid, id)), takeOff: (id, slot) => changeParts((p) => takeOff(p, id, slot)),
     equip: (id) => { setEquipped(true); setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); }, drive: (id, light, r = road) => playEndless(id, r, null, light),
@@ -1459,6 +1466,7 @@ export default function Game() {
   );
 }
 
+const HOW_KEY = "yourturn.howto";   // true once How to play has been read before a drive
 const sentence = (w) => w.charAt(0) + w.slice(1).toLowerCase();
 const FIRST_HINT = "Hold the big button to let the traffic move while you wait. Drag up to go: the further up, the faster. Let go and the car keeps its speed.";
 const pad = "max(16px, env(safe-area-inset-left))";

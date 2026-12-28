@@ -2,7 +2,7 @@
    screen, in the paint of the car it is about (--paint, with --on the ink that reads on it). Touch targets are 44 px or more. The type is Archivo (archivo-OFL.txt), served with the game: nothing is fetched from elsewhere. */
 @font-face { font-family: Archivo; src: url("./archivo.woff2") format("woff2"); font-weight: 400 900; font-stretch: 62% 125%; font-display: swap; }
 
-.mn { --paint: #b38f12; --on: #0b0c0e; --side: max(20px, env(safe-area-inset-left)); --bottom: max(20px, env(safe-area-inset-bottom)); --top: max(14px, env(safe-area-inset-top)); position: fixed; inset: 0; height: 100dvh; background: #08090b; color: #fff; font: 500 17px/1.3 Archivo, system-ui, sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; color-scheme: dark; touch-action: none; text-align: left; }
+.mn { --mark: #fff; --paint: #b38f12; --on: #0b0c0e; --side: max(20px, env(safe-area-inset-left)); --bottom: max(20px, env(safe-area-inset-bottom)); --top: max(14px, env(safe-area-inset-top)); position: fixed; inset: 0; height: 100dvh; background: #08090b; color: #fff; font: 500 17px/1.3 Archivo, system-ui, sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; color-scheme: dark; touch-action: none; text-align: left; }
 .mn canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.45s; }
 .mn canvas.on { opacity: 1; }
 .mn button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; margin: 0; cursor: pointer; touch-action: manipulation; text-align: left; }
@@ -120,6 +120,37 @@
 .mn .arr:disabled { opacity: 0.18; }
 .mn.holding header .back, .mn.holding .places, .mn.holding .arr, .mn.holding .low > :not(.slab), .mn.holding .slab em { opacity: 0; transition: opacity 0.25s; }
 
+/* the main menu, and how to play */
+.mn .title .game { position: absolute; z-index: 1; left: var(--side); top: calc(var(--top) + 18px); font-size: clamp(84px, 30vw, 190px); }
+.mn .title::before { height: 46%; }
+.mn .title::after { height: 230px; }
+.mn .list { display: flex; flex-direction: column; }
+.mn .list .row { min-height: 52px; }
+.mn .list .row b { font-size: 20px; font-weight: 700; }
+.mn .list .row > span { font-size: 15.5px; color: rgba(255, 255, 255, 0.68); }
+.mn .pitch { margin: 0; font-size: 21px; line-height: 1.24; font-weight: 600; max-width: 24ch; }
+.mn .how::before { height: 92%; background: linear-gradient(to top, #08090b 78%, rgba(8, 9, 11, 0.8) 88%, transparent); }
+.mn .how .sub b { color: #fff; font-weight: 700; }
+.mn .lesson { display: grid; grid-template-columns: 38% 1fr; gap: 20px; align-items: center; }
+.mn .lesson ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: flex; flex-direction: column; gap: 16px; font-size: 16.5px; line-height: 1.28; color: rgba(255, 255, 255, 0.78); }
+.mn .lesson li { counter-increment: n; }
+.mn .lesson li b { display: block; color: #fff; font-size: 20px; font-weight: 700; }
+.mn .lesson li b::before { content: counter(n) "  "; color: var(--mark); }
+.mn .hands { width: 100%; max-height: 40dvh; display: block; }
+.mn .hands .case { fill: rgba(255, 255, 255, 0.05); stroke: rgba(255, 255, 255, 0.5); stroke-width: 1.6; }
+.mn .hands .road, .mn .hands .dash, .mn .hands .arrow { fill: none; stroke: rgba(255, 255, 255, 0.34); stroke-width: 1.6; }
+.mn .hands .arrow { stroke: rgba(255, 255, 255, 0.8); }
+.mn .hands .car { fill: var(--paint); }
+.mn .hands .part { fill: rgba(255, 255, 255, 0.12); }
+.mn .hands .tip { fill: rgba(255, 255, 255, 0.85); }
+.mn .hands .track { stroke: rgba(255, 255, 255, 0.4); stroke-width: 5; }
+.mn .hands .thumb { fill: rgba(255, 255, 255, 0.92); }
+.mn .hands .steer { animation: mn-steer 3.2s ease-in-out infinite; }
+.mn .hands .gas { animation: mn-gas 3.2s ease-in-out infinite; }
+.mn .hands text { fill: var(--mark); font: 800 16px Archivo, system-ui, sans-serif; text-anchor: middle; }
+@keyframes mn-steer { 0%, 100% { transform: translateX(-12px); } 50% { transform: translateX(12px); } }
+@keyframes mn-gas { 0%, 100% { transform: translateY(24px); } 50% { transform: translateY(-62px); } }
+
 /* a car just bought */
 .mn .stamp { overflow: hidden; padding-bottom: 0.14em; margin-bottom: -0.1em; }
 .mn .stamp span { display: inline-block; animation: mn-stamp 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
@@ -230,6 +261,18 @@
 .mn .land.bought h1 { font-size: clamp(52px, 11vw, 130px); }
 .mn .land.bought .two { position: absolute; right: 0; top: 0; width: 260px; }
 .mn .land.bought .line { background: rgba(8, 9, 11, 0.62); }
+.mn .land.title .game { font-size: clamp(64px, 15vw, 150px); }
+.mn .land.title::after { height: 150px; }
+.mn .land.how .low { width: min(54%, 560px); }
+.mn .land.how::before { width: 76%; }
+.mn .land.how .scroll { max-height: calc(100dvh - 146px); gap: 8px; }
+.mn .land.how h1 { display: none; }
+.mn .land.how .sub { font-size: 14.5px; }
+.mn .land .list .row { min-height: 44px; }
+.mn .land .pitch { font-size: 18px; max-width: none; }
+.mn .land .lesson { grid-template-columns: 82px 1fr; gap: 16px; }
+.mn .land .lesson ol { gap: 7px; font-size: 14.5px; }
+.mn .land .lesson li b { font-size: 16px; }
 .mn .land .looks img { aspect-ratio: 4 / 3; }
 .mn .land.road .scroll, .mn .land.learn .scroll { max-height: calc(100dvh - 158px); }
 .mn .sheet > :first-child { margin-top: auto; }
@@ -245,5 +288,6 @@
 .mn .land.set h1, .mn .land.verdict h1 { font-size: clamp(30px, 5vw, 52px); }
 .mn .land.verdict .scroll, .mn .land.set .scroll { max-height: 40dvh; }
 .mn .land .stars:not(.few) svg { width: 42px; height: 42px; }
+@media (max-height: 700px) and (orientation: portrait) { .mn .pitch { font-size: 18px; max-width: none; } .mn .title .low { gap: 10px; } .mn .list .row { min-height: 48px; } }
 @keyframes mn-veil { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mn * { animation-duration: 0.01s !important; animation-delay: 0s !important; transition: none !important; } }
