@@ -85,7 +85,12 @@ export function bankWorld(world, farland, bank) {
   up(farland?.all); up(P?.trees); up(world.surroundings?.pines); up(P?.turbines); up(P?.mists);
   for (const l of P?.lamps ?? []) if (!done.has(l)) {   // the lamp, and the pool of its light on the road under it, on the road's own slope
     done.add(l); l.z += lift(l.x, l.y);
-    if (l.px) { l.pz += lift(l.px.x, l.px.y); l.gx += (lift(l.px.x + 3, l.px.y) - lift(l.px.x - 3, l.px.y)) / 6; l.gy += (lift(l.px.x, l.px.y + 3) - lift(l.px.x, l.px.y - 3)) / 6; }
+    if (l.px) {
+      const { x, y } = l.px, z = lift(x, y), gx = (lift(x + 3, y) - lift(x - 3, y)) / 6, gy = (lift(x, y + 3) - lift(x, y - 3)) / 6; let over = 0;
+      /* the pool is flat and a banked bend is a piece of a cone, which stands over it before and behind: raised by that much, or a mast's light ended in a straight edge across the lanes (seen drawn, 28 December) */
+      if (z || gx || gy) for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, dx = Math.cos(a) * l.r, dy = Math.sin(a) * l.r; over = Math.max(over, lift(x + dx, y + dy) - z - gx * dx - gy * dy); }
+      l.pz += z + over; l.gx += gx; l.gy += gy;
+    }
   }
   const on = (f) => (f ? (x, y, ...a) => f(x, y, ...a) + lift(x, y) : f);
   world.groundAt = on(world.groundAt); world.standAt = on(world.standAt); world.landAt = on(world.landAt);

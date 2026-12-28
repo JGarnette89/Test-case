@@ -76,25 +76,27 @@ export function bankOf(lay) {
   const main = (e, off) => { const a = Math.abs(off); return -e * Math.sign(off) * Math.min(a, FLAT_TO) * (1 - ease((a - FLAT_TO) / (GONE_AT - FLAT_TO))); };
 
   /* the side roads, each with its own tilt along it, and the ground about them */
-  const near = new Map();   // node -> [{ w: how much of the ground there is the side road's, z: its lift }]
+  const D = new Float32Array(nx * ny).fill(Infinity), I = new Int32Array(nx * ny), near = new Map();   // node -> [{ w: how much of the ground there is the side road's, z: its lift }]
   if (lay.sides) for (const r of sectionsLoop(lay).roads) {
     const sec = sectionOfRoad(r.id); if (!isSide(sec)) continue;
     const P = [], pts = r.points; { let owed = 0; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], l = Math.hypot(b.x - a.x, b.y - a.y); while (owed < l) { const f = owed / l; P.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }); owed += DU; } owed -= l; } }
     const n = P.length, half = (kindOf(sec, lay).lanes * LANE) / 2 + 1.2, W = 3, h = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)]; return Math.atan2(b.y - a.y, b.x - a.x); });
     const raw = P.map((p, i) => tiltFor(turnOf(h[Math.max(0, i - W)], h[Math.min(n - 1, i + W)]) / (2 * W * DU))), e = broughtOn(raw, SIDE_RUN, false);
     for (let i = 0; i < n; i++) { const q = place(P[i].x, P[i].y); e[i] *= ease((Math.abs(q.off) - half - edge(q.u) - PART[0]) / (PART[1] - PART[0])); }
-    const best = new Map(), R = half + OWN[1];
-    for (let i = 0; i < n; i++) {
-      const p = P[i], c = Math.cos(h[i]), s = Math.sin(h[i]);
+    const hit = [], R = half + OWN[1];   // the ground within R of it, each corner with the nearest of its places
+    for (let i = 0; i < n; i += 2) {
+      const p = P[i];
       for (let j = Math.ceil((p.y - R - y0) / CELL); j <= (p.y + R - y0) / CELL; j++) for (let k = Math.ceil((p.x - R - x0) / CELL); k <= (p.x + R - x0) / CELL; k++) {
         if (j < 0 || k < 0 || j >= ny || k >= nx) continue;
-        const dx = x0 + k * CELL - p.x, dy = y0 + j * CELL - p.y, d = Math.hypot(dx, dy), v = j * nx + k, b = best.get(v);
-        if (d <= R && (!b || d < b.d)) best.set(v, { d, i, along: dx * c + dy * s, off: -dx * s + dy * c });
+        const dx = x0 + k * CELL - p.x, dy = y0 + j * CELL - p.y, d = dx * dx + dy * dy, v = j * nx + k;
+        if (d <= R * R && d < D[v]) { if (D[v] === Infinity) hit.push(v); D[v] = d; I[v] = i; }
       }
     }
-    for (const [v, b] of best) {
-      const f = Math.max(-1, Math.min(1, b.along / DU)), o = Math.max(0, Math.min(n - 1, b.i + Math.sign(f))), tilt = e[b.i] + (e[o] - e[b.i]) * Math.abs(f), w = 1 - ease((b.d - half - OWN[0]) / (OWN[1] - OWN[0]));
-      if (w > 0) { let l = near.get(v); if (!l) near.set(v, l = []); l.push({ w, z: -tilt * b.off }); }
+    for (const v of hit) {
+      const i = I[v], p = P[i], c = Math.cos(h[i]), s = Math.sin(h[i]), dx = x0 + (v % nx) * CELL - p.x, dy = y0 + Math.floor(v / nx) * CELL - p.y, f = Math.max(-1, Math.min(1, (dx * c + dy * s) / DU)), o = Math.max(0, Math.min(n - 1, i + Math.sign(f)));
+      const tilt = e[i] + (e[o] - e[i]) * Math.abs(f), w = 1 - ease((Math.sqrt(D[v]) - half - OWN[0]) / (OWN[1] - OWN[0]));
+      if (w > 0) { let l = near.get(v); if (!l) near.set(v, l = []); l.push({ w, z: -tilt * (-dx * s + dy * c) }); }
+      D[v] = Infinity;
     }
   }
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
