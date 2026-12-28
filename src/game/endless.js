@@ -212,8 +212,11 @@ export function endlessMap(trucks = START_TRUCKS, { sections = false, lay = CLAS
 /* The run starts ON THE MAIN LINE (4 December: "every endless run should start with some traffic ahead of you"), as the highway round does since slice 23, not on a slip road at 36 km/h. */
 export const startRoad = () => "loop-1";
 
+/* A TEST BUILD ONLY, never merged: `?begin=lanes-4-0` starts a run on that road, just before the loop's first bend. */
+const beginAt = (lay) => (lay.sides ? new URLSearchParams(globalThis.location?.search ?? "").get("begin") : null);
+
 export function endlessType({ sections = false, lay = CLASSIC } = {}) {
-  return { id: "endless", title: "Endless", task: "endless", endless: true, map: () => endlessMap(START_TRUCKS, { sections, lay }), start: { road: sections ? sectionsStartRoad(lay) : startRoad(), end: "end" }, skill: 0, cars: START_CARS, ...(sections ? { sections: true } : {}) };
+  return { id: "endless", title: "Endless", task: "endless", endless: true, map: () => endlessMap(START_TRUCKS, { sections, lay }), start: { road: sections ? beginAt(lay) ?? sectionsStartRoad(lay) : startRoad(), end: "end" }, skill: 0, cars: START_CARS, ...(sections ? { sections: true } : {}) };
 }
 
 /* IN A WORK ZONE (sections.js ZONES): the road under the car, read as sectionNow reads it, is one of a zone's roads (a split road keeps its id's start, "#a" / "#b"). */
