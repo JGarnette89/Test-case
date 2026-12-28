@@ -160,7 +160,8 @@ for (const size of [{ w: 360, h: 640 }, { w: 412, h: 915 }]) {
 console.log("5. THE SPEAKER");
 /* A stand-in AudioContext: every param remembers its last target, every node its kind. */
 const made = [];
-class Param { constructor(v = 0) { this.value = v; this.target = v; this.sets = 0; } setTargetAtTime(v) { this.target = v; } setValueAtTime(v) { this.target = v; this.sets++; } linearRampToValueAtTime(v) { this.target = v; } exponentialRampToValueAtTime(v) { this.target = v; } }
+const real = (...x) => { for (const v of x) if (!Number.isFinite(v)) throw new TypeError(`a param was given ${v}`); };   // as a browser does
+class Param { #v; constructor(v = 0) { this.value = v; this.target = v; this.sets = 0; } get value() { return this.#v; } set value(v) { real(v); this.#v = v; } setTargetAtTime(v, t, k) { real(v, t, k); this.target = v; } setValueAtTime(v, t) { real(v, t); this.target = v; this.sets++; } linearRampToValueAtTime(v, t) { real(v, t); this.target = v; } exponentialRampToValueAtTime(v, t) { real(v, t); if (v === 0) throw new RangeError("a ramp to nothing"); this.target = v; } }
 class Node { constructor(kind) { this.kind = kind; this.to = []; made.push(this); } connect(n) { this.to.push(n); } disconnect() {} start() { this.started = true; } stop() { this.stopped = true; } }
 class FakeAC {
   constructor() { this.state = "suspended"; this.currentTime = 0; this.sampleRate = SR; this.destination = new Node("destination"); }
@@ -286,6 +287,14 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   const ft = steps(k, kt), fe = steps(kt);
   check(ft > 8 && fe > 0 && fe < 4, `the Lanner's blow-off flutters on a lift and the Spluga's, a class down, does not (${ft} against ${fe} steps in the hiss)`);
   t.dispose(); e.dispose();
+}
+
+{   // every car on the speaker: as it comes, with the engine's parts on, and with a race exhaust, in the garage and on the road, a browser taking every number it is given
+  const { benchEngine } = await import("../src/game/benchsound.js"), race = { header: "header-41", mid: "mid-straight", muffler: "muffler-can" }, bad = []; let ran = 0;
+  for (const id of voiced) for (const engine of [0, 3]) for (const exhaust of [null, race]) {
+    try { const car = tunedCar(id, { engine, brakes: 0, handling: 0, exhaust }), s = carSound(car); for (const [v, throttle, n] of [[0, 0, 5], [15, 1, 60], [car.top, 1, 60], [car.top, 0, 60], [12, 1, 20]]) for (let k = 0; k < n; k++) s.frame(st({ v, throttle })); s.dispose();
+      const b = benchEngine(car, exhaust ?? undefined); let top = 0; for (let k = 0; k < 150; k++) top = Math.max(top, b.frame(1, 1 / 60).rpm); b.stop(); if (!(top > 0.8 * voiceOf(car).redline)) bad.push(`${id} revs to ${Math.round(top)}`); ran++; } catch (e) { bad.push(`${id} ${engine} ${exhaust ? "race" : "stock"}: ${e.message}`); } }
+  check(bad.length === 0 && ran === 4 * voiced.length, `all ${voiced.length} cars, stock and tuned, on the road and revved in the garage, give the browser nothing it refuses (${ran} runs)${bad.length ? `: ${bad.slice(0, 4).join("; ")}` : ""}`);
 }
 
 {   // A TUNNEL (Jay, 23 December 2026: "Add a tunnel first"): the car's sound comes back off its walls, and not outside one
