@@ -189,7 +189,7 @@ const cards = (page) => page.locator("button:not([disabled])").filter({ hasText:
 
 /* The cars also pictured from the front, by region (the garage's own pictures are from behind). */
 const FRONTS = { europe: ["Albula"], asia: ["Merlin", "Peregrine"] };
-const turned = async (page) => { await page.waitForFunction((n) => window.__play.frames > n, await page.evaluate(() => window.__play.frames + 20), { polling: 100 }); };   // the turntable, twenty frames round
+const turned = async (page) => { await page.waitForFunction((n) => window.__play.frames > n, await page.evaluate(() => window.__play.frames + 20), { polling: 100, timeout: 180000 }); };   // the turntable, twenty frames round
 
 /* THE MENU (menu/Menu.jsx, 28 December): the garage the game opens in. True where this build has it; a build from before it opens on a title with Endless, and is played as it was, so the two can be compared. */
 const hasMenu = async (page) => { await page.locator("[data-menu], button").first().waitFor({ state: "attached" }); await page.waitForFunction(() => document.querySelector("[data-menu]") || [...document.querySelectorAll("button")].some((b) => /Endless/.test(b.textContent) && b.checkVisibility({ visibilityProperty: true })), null, { polling: 100 }); return page.evaluate(() => !!document.querySelector("[data-menu]")); };
@@ -360,6 +360,15 @@ async function purchase({ page, bad, shoot }) {
   await page.evaluate(() => { window.__play.arm = true; }); await page.locator('[data-go="drive"]').click(); await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 }).catch(() => bad.push("the car never got on the road")); await frames(page, 30); await shoot("1-driving", "driving it out");
 }
 const visits = [["exhaust-swap", UPRIGHT, KESTREL], ["exhaust-swap-sideways", SIDEWAYS, GUST]].map(([n, size, car]) => [n, size, (v) => swap(v, size, car)]);
+/* LEARN TO DRIVE, from the garage: its screen, a round, and the round's verdict back in the room. */
+async function lesson({ page, bad, shoot }) {
+  await page.goto(`${HOST}/play.html`); if (!(await hasMenu(page))) return;
+  await garageDrawn(page, bad); await page.locator(".gear").click(); await page.locator('[data-go="learn"]').click(); if (!(await page.locator('[data-menu="learn"]').count())) return bad.push("Settings does not lead to Learn to drive"); await turned(page); await turned(page); await shoot("menu-1-learn", "Learn to drive");
+  await page.locator('[data-go="lessons"]').click(); await page.locator("[data-menu]").waitFor({ state: "detached", timeout: 120000 }); await page.evaluate(() => window.__play.go(Infinity)); await page.waitForTimeout(9000);
+  const s = page.viewportSize(), x = s.width / 2; await page.mouse.move(x, s.height - 75); await page.mouse.down(); await page.mouse.move(x, s.height - 330, { steps: 6 }); await page.mouse.up(); await pause(500); await frames(page, 2); await shoot("menu-2-round", "a round, after GO"); await page.evaluate(() => window.__play.go(Infinity));
+  await page.locator('[data-menu="verdict"]').waitFor({ timeout: 240000 }).catch(() => bad.push("the round never came to its verdict")); await garageDrawn(page, bad); await shoot("menu-3-verdict", "the round's verdict");
+}
+visits.push(["learn-to-drive", UPRIGHT, lesson]);
 visits.push(["buy-a-car", UPRIGHT, purchase]);
 visits.push(...DRIVES.map((d) => [d.name, d.size, (v) => drive(d, v)]));
 visits.push(["developer-app", SIDEWAYS, async ({ page, bad, shoot }) => {   // index.html, built beside the game

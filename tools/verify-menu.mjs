@@ -5,6 +5,7 @@
      4. EVERY SCREEN renders, for every car, with one solid block and no more, and the ink on it reads (4.5 to 1 or more, WCAG AA).
      5. A CAR NOT OWNED is named, priced and held to buy, or says how far off it is; it is never sold by a tap.
      6. Every button is 44 px or more, by the sheet's own numbers.
+     7. LEARN TO DRIVE in the menu: the level and its switches, a round's verdict with everything the round found and its stars, and the set; one solid block on each.
    node tools/verify-menu.mjs */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -82,6 +83,18 @@ const cars = (g, at) => renderToStaticMarkup(createElement(M.default, { g, start
 console.log("6. the sheet's own numbers");
 const css = readFileSync(new URL("../src/game/menu/menu.css", import.meta.url), "utf8"), small = [...css.matchAll(/^(\.mn[^{\n]*)\{([^}]*)\}/gm)].filter(([, sel]) => /button|\.slab(?! )|\.line(?! )|\.back(?! )|\.gear(?! )|\.plain|\.tag|input/.test(sel) && !/[>:]|slab [bieu]|::/.test(sel)).map(([, sel, body]) => [sel.trim(), Number(/min-height:\s*(\d+)px/.exec(body)?.[1] ?? NaN)]).filter(([, h]) => Number.isFinite(h));
 check(small.length >= 10 && small.every(([, h]) => h >= 44), `${small.length} kinds of button, the smallest ${Math.min(...small.map((x) => x[1]))} px${small.filter(([, h]) => h < 44).map(([s]) => ` ${s}`).join("")}`);
+
+console.log("7. Learn to drive");
+{ const type = { title: "Four-way stop, straight" }, plan = Array.from({ length: 7 }, () => ({ type, level: "medium" }));
+  const lessons = (more = {}) => ({ size: 7, level: "medium", levels: [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], levelName: () => "Medium", pickLevel: nop, reasoning: false, flipReasoning: nop, look: "3d", pickLook: nop, play: nop, plan, ix: 2, stars: [3, 2, 1, 0, 3, 3, 2], title: type.title, last: false, replay: nop, again: nop, next: nop, toLearn: nop, toGarage: nop, ...more });
+  const bad = { stars: 1, why: "through", delay: 4.2, openAtFreeze: false, faults: [{ id: "a", words: "Cut in front of a car.", count: 2 }], notes: [{ id: "n", words: "A note." }], praise: [{ id: "p", words: "Signalled." }], hazard: null };
+  const L = html(game({ lessons: lessons() }), { view: "learn" }), v = html(game({ lessons: lessons({ verdict: bad }) }), { view: "verdict", now: true }), good = html(game({ lessons: lessons({ last: true, verdict: { stars: 3, why: "through", delay: null, faults: [], notes: [], praise: [] } }) }), { view: "verdict", now: true }), set = html(game({ lessons: lessons() }), { view: "set", now: true });
+  const lit = (h) => (h.match(/<svg class="on"/g) ?? []).length;
+  check([L, v, good, set].every((h) => blocks(h) === 1), "one solid block on each of its four screens");
+  check(/Learn to drive/.test(L) && ["Easy", "Medium", "Hard", "3D", "Classic", "Reasoning"].every((w) => words(L).includes(w)), "the level, the look and the reasoning");
+  check(["Cut in front of a car. (2 times)", "A note.", "Signalled.", "You went 4.2 s after", "Round 3 of 7, medium", "Try again", "See why", "Next round"].every((w) => words(v).includes(w)) && lit(v) === 1, "a round's faults, praise, notes and wait are all there, and one star of three is lit");
+  check(words(good).includes("A clean round.") && words(good).includes("See your set") && lit(good) === 3, "a clean round says so, and the last one leads to the set");
+  check(words(set).includes("14 of 21 stars") && lit(set) === 14, "the set adds up its stars"); }
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");

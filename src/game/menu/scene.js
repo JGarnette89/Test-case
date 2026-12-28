@@ -17,6 +17,7 @@ function hum() {
   return () => { g.gain.setTargetAtTime(0, c.currentTime, 0.06); o.stop(c.currentTime + 0.4); l.stop(c.currentTime + 0.4); };
 }
 
+const LESSON = ["learn", "verdict", "set"];
 export class Scene {
   constructor(canvas, { calm = false, land, onTag = null }) {
     this.st = new Stage(canvas); this.calm = calm; this.land = land; this.onTag = onTag; this.mine = null; this.other = null; this.rev = null; this.throttle = 0; this.view = "home"; this.job = "engine"; this.busy = false; this.level = 1; this.lidK = 0; this.held = null; this.token = 0; this.want = { x: 0, y: 0, w: 1, h: 1 };
@@ -43,10 +44,10 @@ export class Scene {
   /* the part of the screen the words leave to the car */
   frameIn(view = this.view) {
     this.view = view;
-    const P = { home: [0, 0.1, 1, 0.46], build: [0, 0.07, 1, 0.42], cars: [0, 0.15, 1, 0.42], road: [0, 0.07, 1, 0.2], result: [0, 0.08, 1, 0.4], big: [0, 0.12, 1, 0.55] }, W = { home: [0, 0.1, 0.62, 0.86], build: [0, 0.1, 0.56, 0.86], cars: [0, 0.14, 0.6, 0.8], road: [0, 0.1, 0.5, 0.8], result: [0, 0.1, 0.58, 0.84], big: [0.04, 0.06, 0.92, 0.66] };
+    const P = { home: [0, 0.1, 1, 0.46], build: [0, 0.07, 1, 0.42], cars: [0, 0.15, 1, 0.42], road: [0, 0.07, 1, 0.2], learn: [0, 0.07, 1, 0.24], verdict: [0, 0.04, 1, 0.34], set: [0, 0.03, 1, 0.26], result: [0, 0.08, 1, 0.4], big: [0, 0.12, 1, 0.55] }, W = { home: [0, 0.1, 0.62, 0.86], build: [0, 0.1, 0.56, 0.86], cars: [0, 0.14, 0.6, 0.8], road: [0, 0.1, 0.5, 0.8], learn: [0, 0.1, 0.5, 0.8], verdict: [0, 0.1, 0.5, 0.8], set: [0, 0.1, 0.5, 0.8], result: [0, 0.1, 0.58, 0.84], big: [0.04, 0.06, 0.92, 0.66] };
     const [x, y, w, h] = (this.land() ? W : P)[view === "bought" || view === "buying" || view === "out" ? "big" : view] ?? P.home; this.want = { x, y, w, h };
   }
-  refit(view) { if (this.busy) return; this.frameIn(view); if (!this.mine) return; if (view === "build") this.shot(this.job); else if (view === "result") this.shot("cars"); else if (view !== "bought") this.shot(view); }
+  refit(view) { if (this.busy) return; this.frameIn(view); if (!this.mine) return; if (view === "build") this.shot(this.job); else if (view === "result") this.shot("cars"); else if (LESSON.includes(view)) this.shot("road"); else if (view !== "bought") this.shot(view); }
 
   /* ---- the cars */
   async make(id, fit) { const c = new Car(this.st.gl, await carData(id)); this.dress(c, fit); return c; }
@@ -82,12 +83,18 @@ export class Scene {
     this.busy = false;
   }
   /* the menu opened somewhere else than the garage: the camera is there already */
-  at(view, job) { this.st.bankAll(1); this.frameIn(view); Object.assign(this.st.region, this.want); const n = view === "build" ? job : view === "result" ? "cars" : view; this.st.cut((this.shots()[n] ?? this.shots().home)()); }
+  at(view, job) { this.st.bankAll(1); this.frameIn(view); Object.assign(this.st.region, this.want); const n = view === "build" ? job : view === "result" ? "cars" : LESSON.includes(view) ? "road" : view; this.st.cut((this.shots()[n] ?? this.shots().home)()); }
   shut() { if (this.lidK) this.lid(0); this.engineOff(); }
   home() { this.shut(); this.alone(false); this.dim(1); this.st.doorTo(0); this.mine.place(0, 0); this.mine.lamps(0.25, 0.25); this.frameIn("home"); this.shot("home", 4.6); }
   build(job) { this.job = job; this.alone(false); this.dim(1); this.frameIn("build"); this.st.doorTo(0); this.shot(job, 4.2); this.lid(job === "engine" ? 1 : 0); if (this.other && this.other.root.p[2] === 0) this.other.place(-3.1, -4.3); }
   cars(own) { this.shut(); this.alone(true); this.frameIn("cars"); this.shot("cars", 5); this.dim(own ? 1 : 0.4); }
   road() { this.shut(); this.alone(false); this.dim(1); if (this.other && this.other.root.p[2] === 0) this.setOther(null); this.frameIn("road"); this.shot("road", 3.4); this.st.doorTo(0.42); }
+  /* Learn to drive, a round's verdict and the set: the car at the open door, with two of the room's lights for each star */
+  lesson(view, stars) {
+    this.shut(); this.alone(false); if (this.other) this.setOther(null); this.frameIn(view); this.shot("road", 3.4); this.st.doorTo(0.42);
+    if (view !== "verdict") { this.dim(1); return; }
+    this.level = 1; this.st.bankAll(0.04); const my = (this.lit = {}); for (let i = 0; i < 2 * stars; i++) this.st.wait(this.calm ? 0 : 240 + 170 * i).then(() => { if (my !== this.lit || this.view !== "verdict") return; this.st.bank(i, 1); if (i % 2 === 0) { thud(70 + 10 * i, 0.3, 0.2); sfx.click(); } });
+  }
   result() { this.frameIn("result"); Object.assign(this.st.region, this.want); this.alone(!!this.other); this.level = this.other && !this.other.lit_ ? 0.4 : 1; this.st.bankAll(this.level); this.st.cut({ ...this.shots().cars(), az: 1.0 }); this.shot("cars", 1.6); }
   sky(time) { const o = OUTSIDE[time] ?? OUTSIDE.day; this.st.sky = o.sky; this.st.doorTo(this.st.door ?? 0); }
   lid(k) { if (!this.mine || this.lidK === k) return; const a = this.lidK, c = this.mine; this.lidK = k; if (k) sfx.clunk(); this.st.tween(this.ms(650), (t) => c.open(a + (k - a) * t)); }

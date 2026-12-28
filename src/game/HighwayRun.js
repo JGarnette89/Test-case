@@ -57,7 +57,8 @@ import { boreAt } from "./places.js";
 import { CARD, cardRect, roadLooks, buryLines, payText, payOf } from "./sideroads.js";
 import { newStats, noteFrame, fullLines, drawStats, drawSheet, statsButton, statsLabel, sheetRect } from "./stats.js";
 import { BUILD } from "../iso/perf.js";
-import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause } from "./pause.js";
+import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause, pauseHead } from "./pause.js";
+import { drawPaused, drawCrashed, wantFont } from "./menu/onroad.js";
 import { throttleOf, soundRect, soundLabel } from "./sound.js";
 import { carSound } from "./audio.js";
 import { joltOf } from "./potholes.js";
@@ -147,6 +148,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   if (tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
   const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0, hs0.lay?.seed ?? null, !!hs0.lay?.winds?.length, !!hs0.lay?.sides) : null);
   const flipGhost = () => { ghostShown = !ghostShown; onGhostOn?.(ghostShown); };
+  wantFont(win?.document);
   let looksOn = !!looks;   // the look buttons shown (glance.js THE TOGGLE): hidden unless the player turned them on; kept by Game.jsx through onLooks
   let paused = false, pauseLeave = null, askedFull = false;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
   const pauseNow = () => { if (paused || stopped || !canPause(endless, hs.end, watchAt != null)) return; paused = true; held.clear(); hornQ = false; };   // a key held at the pause is let go, so the car does not run on at the resume
@@ -358,7 +360,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const roadPay = endless && payOf(hs.sec, hs.lay) !== 1 ? payText(payOf(hs.sec, hs.lay, hs.taken)) : null;   // on a side road, what it pays, beside the km
     if (endless && nrOn) {
       const ch = hs.chain ?? { links: 0, mult: 1 };
-      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, top: (car?.top ?? 55) * 3.6, engine: sound?.engine ?? null, popS: CHAIN.POP_S, ...heldNow(hs, world.t) }, skin);
+      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: watchAt != null ? null : me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, top: (car?.top ?? 55) * 3.6, engine: sound?.engine ?? null, popS: CHAIN.POP_S, ...heldNow(hs, world.t) }, skin);
       ctx.textAlign = "center"; ctx.textBaseline = "top";
     } else if (endless) {
       const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km${roadPay ? ` · ROAD ${roadPay}` : ""}`, ch = hs.chain ?? { links: 0, mult: 1 }, T = hudRows(size).top;   // T: the score's top (layout.js; 74 upright, so 78 is T + 4 as it always was)
@@ -410,7 +412,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (endless && watchAt == null && !hs.end) { icons = settleIcons(icons, roadUnder(hs), world.t); drawRoadIcons(ctx, size, shownIcons(icons), nrOn, SH); }
     if (sCard) { const r = cardRect(size, sCard.rows.length); if (nrOn) drawRasterCard(ctx, r, sCard, skin); else drawSideCard(ctx, r, sCard); }
     const lim = limitAt(world.course, me) ?? 27.8, kmh = Math.round(me.v * 3.6), left = toExit(me, world, hs.ex), lane = laneState(me, world);
-    if (!nrOn) { const sp = speedSpot(size), say = endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`; if (sp.panel) { ctx.font = "12px system-ui, sans-serif"; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(sp.x - 6, sp.y - 5, ctx.measureText(say).width + 12, 24, 8); ctx.fill(); } drawReadout(ctx, say, sp.x, sp.y, { maxW: size.w - 80 }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
+    if (!nrOn && watchAt == null) { const sp = speedSpot(size), say = endless ? `${kmh} km/h` : `${kmh} km/h · limit ${Math.round(lim * 3.6)}${left > 0 && hs.n >= 3 ? ` · exit ${left > 950 ? (left / 1000).toFixed(1) + " km" : Math.round(left / 10) * 10 + " m"}` : ""}`; if (sp.panel) { ctx.font = "12px system-ui, sans-serif"; ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(sp.x - 6, sp.y - 5, ctx.measureText(say).width + 12, 24, 8); ctx.fill(); } drawReadout(ctx, say, sp.x, sp.y, { maxW: size.w - 80 }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
     const ahead = aheadOf(me, world.course, world), follow = followFor(me, world, ahead);
     if (watchAt == null) {
     drawSlider(ctx, size, ctl.state.slider, car ? hudSpeed(car, me.v) : me.v, me.grade ?? 0, ahead.stop, follow, throttleTrack(size), sixOn ? sayAt(skin, size) : null);   // the maintain band is drawn against the old car's T_MAX: a car's own speed is shown as the one that costs the same share
@@ -420,18 +422,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const blink = Math.floor(now / 400) % 2 === 0;
     /* THE WATCH (watch.js): AGAIN and SCORE in the signals' row, faint until they take a tap; the signals, the horn, the pedal and the wheel are not drawn. */
     if (watchAt != null) {
-      const armed = now - watchAt >= WATCH.armMs;
-      ctx.globalAlpha = armed ? 1 : 0.45;
-      for (const r of watchRects(size)) {
-        const main = r.kind === "again";
-        if (nrOn) { drawRasterButton(ctx, r, r.label, main && armed ? "lit" : "off", { skin }); continue; }
-        ctx.fillStyle = main ? AMBER : "rgba(20,22,26,0.72)"; ctx.strokeStyle = main ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = main ? "#1a1c20" : "#ffffff"; ctx.font = `700 15px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
-      }
-      ctx.globalAlpha = 1;
-      if (sixOn) skin.text(ctx, "CRASHED! DRAG TO LOOK AROUND, OR GO AGAIN.", size.w / 2, 124, { px: Math.min(1.5, (size.w - 16) / pixelWidth("CRASHED! DRAG TO LOOK AROUND, OR GO AGAIN.", 1)), colour: SH.ink, align: "center" });
-      else { ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.font = `600 13px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(lowOn ? "Crashed. Drag to look around, or go again." : "Crashed. Watch the traffic, or go again.", size.w / 2, 124); }
+      drawCrashed(ctx, size, { buttons: watchRects(size), title: "Crashed.", line: lowOn ? "Drag to look around, or go again." : "Watch the traffic, or go again.", paint: car?.colour ?? AMBER, armed: now - watchAt >= WATCH.armMs });
     }
     if (watchAt == null) for (const r of signalRects(size)) {
       const on = ctl.state.signal === r.kind, lit = on && blink;
@@ -504,45 +495,10 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       }
     }
     if (paused) {
-      ctx.fillStyle = "rgba(10,12,16,0.62)"; ctx.fillRect(0, 0, size.w, size.h);
-      const ms = pauseMenuRects(size);
-      if (nrOn) skin.text(ctx, PAUSE_TITLE, size.w / 2, ms[0].y - 48, { px: 3, colour: SH.amber, align: "center", glow: SH.glow });
-      else { ctx.fillStyle = AMBER; ctx.font = `700 26px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(PAUSE_TITLE, size.w / 2, ms[0].y - 32); }
-      for (const r of ms) {
-        const main = r.kind === "resume";
-        if (nrOn) { drawRasterButton(ctx, r, r.label, main ? "lit" : "off", { skin }); continue; }
-        ctx.fillStyle = main ? AMBER : "rgba(20,22,26,0.85)"; ctx.strokeStyle = main ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = main ? "#1a1c20" : "#ffffff"; ctx.font = `700 16px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2);
-      }
-      if (taping) {   // THE GHOST'S SWITCH (runghost.js), under the sound button
-        const r = ghostRect(size), label = ghostLabel(ghostShown);
-        if (nrOn) drawRasterButton(ctx, r, label, ghostShown ? "armed" : "off", { skin });
-        else {
-          ctx.fillStyle = ghostShown ? "rgba(242,184,75,0.4)" : "rgba(20,22,26,0.85)"; ctx.strokeStyle = ghostShown ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = "#ffffff"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
-        }
-      }
-      if (lowOn) {   // THE STATS' SWITCH (stats.js), under the ghost's, and all of them while they are on
-        const r = statsButton(size), label = statsLabel(statsShown);
-        if (nrOn) drawRasterButton(ctx, r, label, statsShown ? "armed" : "off", { skin });
-        else {
-          ctx.fillStyle = statsShown ? "rgba(242,184,75,0.4)" : "rgba(20,22,26,0.85)"; ctx.strokeStyle = statsShown ? AMBER : "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = "#ffffff"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
-        }
-        if (statsShown) drawSheet(ctx, sheetRect(size, ms), sheet(size), FONT);
-      }
-      if (sound) {   // THE SOUND BUTTON (sound.js), where PAUSE stood
-        const r = soundRect(size), label = soundLabel(sound.muted);
-        if (nrOn) drawRasterButton(ctx, r, label, sound.muted ? "off" : "armed", { skin });
-        else {
-          ctx.fillStyle = sound.muted ? "rgba(20,22,26,0.85)" : "rgba(242,184,75,0.4)"; ctx.strokeStyle = sound.muted ? "rgba(255,255,255,0.5)" : AMBER; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = "#ffffff"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
-        }
-      }
+      /* in the menu's look in every look (menu/onroad.js); the switches at the right: the sound where PAUSE stood, the ghost's (runghost.js) and the stats' (stats.js) under it */
+      const menu = pauseMenuRects(size), toggles = [...(sound ? [[soundRect(size), soundLabel(sound.muted)]] : []), ...(taping ? [[ghostRect(size), ghostLabel(ghostShown)]] : []), ...(lowOn ? [[statsButton(size), statsLabel(statsShown)]] : [])];
+      drawPaused(ctx, size, { menu, head: pauseHead(size), title: PAUSE_TITLE, line: `${pointsText(hs.score ?? 0)} points, ${kmOf(hs.dist).toFixed(1)} km, wave ${hs.wave}`, paint: car?.colour ?? AMBER, toggles });
+      if (statsShown) drawSheet(ctx, sheetRect(size, menu), sheet(size), FONT);
     }
     if (lowOn && !paused) noteFrame(stats, raw, performance.now() - w0);
     handle = schedule(tick);

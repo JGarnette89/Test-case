@@ -5,16 +5,13 @@
    No React state from the frame loop: the rev counter is written to its own elements.
    ===================================================================== */
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronLeft, Gauge, Play } from "lucide-react";
+import "./menu/menu.css";
+import { inkOn } from "./menu/onroad.js";
 import { CARS } from "./cars.js";
 import { JOINTS, SECTIONS, SECTION_NAMES, PIPE, pipeOn, pipesOf, STOCK_SYSTEM, isStockSystem, cleanSystem, nextAt, finished, isFree, heldBy, holding, hasPipe, soundWords } from "./exhaust.js";
 import { tunedCar } from "./upgrades.js";
 import { benchEngine, shopSounds } from "./benchsound.js";
 
-const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", GREEN = "#7fd99a", FONT = "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif";
-const PANEL = { background: "rgba(16,18,22,0.86)", border: "1px solid rgba(255,255,255,0.12)" };
-const BTN = { minHeight: 48, padding: "0 16px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, border: "none", background: AMBER, color: "#1a1c20", fontSize: 16, fontWeight: 700, fontFamily: FONT, cursor: "pointer", touchAction: "manipulation" };
-const GHOST = { ...BTN, background: "rgba(16,18,22,0.7)", color: TEXT, border: "1px solid rgba(255,255,255,0.28)" };
 const sameSystem = (a, b) => SECTIONS.every((s) => a?.[s] === b?.[s]);
 
 /* `want` { section, part }: the part picked in the menu's Build, so the car goes straight up with that section in front of the player and the part marked on the shelf; `onBuy(part id)` sells a part from the shelf itself (a second tap, so a
@@ -43,7 +40,7 @@ export default function Workbench({ id, ups = {}, owned = null, credits = 0, wan
         l.shake(0.35 + 0.65 * o.u);
         breath += dt; if (breath > 0.16) { breath = 0; l.puff("breath", 0.5 + o.u); }
         if (o.pops > 0.55 && e.open) l.puff("flame", o.pops);
-        if (revRef.current) { revRef.current.style.width = `${Math.round((100 * o.rpm) / o.redline)}%`; revRef.current.style.background = o.u > 0.86 ? "#ff5a4a" : AMBER; }
+        if (revRef.current) { revRef.current.style.width = `${Math.round((100 * o.rpm) / o.redline)}%`; revRef.current.style.background = o.u > 0.86 ? "#ff5b45" : "#fff"; }
         if (numRef.current) numRef.current.textContent = `${(Math.round(o.rpm / 50) * 50).toLocaleString("en-US")} rpm`;
       });
       setTimeout(() => { if (!off) setThumbs(t.pipeThumbs(id)); }, 400);
@@ -83,73 +80,56 @@ export default function Workbench({ id, ups = {}, owned = null, credits = 0, wan
   };
   const now = tunedCar(id, { ...ups, exhaust: system }), was = tunedCar(id, { ...ups, exhaust: null });
 
-  if (failed) return <div style={{ position: "fixed", inset: 0, background: "#0d0f12", color: TEXT, fontFamily: FONT, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 24, textAlign: "center" }}><div style={{ fontSize: 18 }}>This device can't show the lift.</div><button style={GHOST} onClick={onBack}><ChevronLeft size={18} /> Garage</button></div>;
+  const paint = base.colour, look = { "--paint": paint, "--on": inkOn(paint) }, stock = isStockSystem(system), fmt = (n) => n.toLocaleString("en-US");
+  const Back = <button className="back" onClick={leave}><i aria-hidden="true">‹</i>Garage</button>;
+  if (failed) return <div className="mn" style={look}><div className="ui"><header>{Back}</header><div className="low"><h2>This device can't show the lift.</h2><button className="slab" onClick={leave}><b>Garage</b><i aria-hidden="true">→</i></button></div></div></div>;
+  /* the menu's own look (menu/menu.css): one solid block, in the car's paint, on what comes next */
   return (
-    <div style={{ position: "fixed", inset: 0, height: "100dvh", background: "#0d0f12", color: TEXT, fontFamily: FONT, overflow: "hidden", userSelect: "none", WebkitUserSelect: "none" }}>
-      <canvas ref={canvasRef} data-lift="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", touchAction: "none", display: "block" }} aria-label={`${base.name} on the lift`} />
-
-      <div style={{ position: "absolute", top: "max(10px, env(safe-area-inset-top))", left: "max(10px, env(safe-area-inset-left))", right: "max(10px, env(safe-area-inset-right))", display: "flex", flexDirection: "column", gap: 8, pointerEvents: "none" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, pointerEvents: "auto" }}>
-          <button style={{ ...GHOST, minHeight: 44, padding: "0 12px", fontSize: 14 }} onClick={leave}><ChevronLeft size={18} /> Garage</button>
-          <span style={{ flex: 1 }} />
-          {up && <button style={{ ...(whole && !begun && !sameSystem(whole, came) ? BTN : GHOST), minHeight: 44, padding: "0 12px", fontSize: 14 }} onClick={() => lift(false)}><ArrowDown size={18} /> {whole ? "Start it up" : "Hear it as it is"}</button>}
-        </div>
+    <div className="mn" style={look}>
+      <canvas ref={canvasRef} data-lift="" className="on" aria-label={`${base.name} on the lift`} />
+      <div className={`ui lift ${up ? "up" : ""} ${side ? "land" : ""}`}>
+        <header>{Back}<span className="gap" />
+          {up && <button className={`line small ${whole && !begun && !sameSystem(whole, came) ? "on" : ""}`} onClick={() => lift(false)}>{whole ? "Start it up" : "Hear it as it is"}</button>}</header>
         {up && job && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6, pointerEvents: "auto", maxWidth: side ? 460 : 520, width: "100%", alignSelf: side ? "flex-start" : "center" }}>
+          <div className="pipes">
             {SECTIONS.map((s) => { const on = job.on[s], tight = on && heldBy(job, s).length === holding(s).length; return (
-              <button key={s} data-section={s} aria-pressed={at === s} onClick={() => goTo(s)} style={{ ...PANEL, minHeight: 46, padding: "4px 6px", color: TEXT, fontFamily: FONT, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1, borderColor: at === s ? AMBER : "rgba(255,255,255,0.14)", cursor: "pointer" }}>
-                <span style={{ fontSize: 14, fontWeight: 700, color: at === s ? AMBER : TEXT }}>{SECTION_NAMES[s]}</span>
-                <span style={{ fontSize: 11, color: tight ? DIM : "#ffb58a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{!on ? "Off the car" : tight ? pipeOn(id, on).name : isFree(job, s) ? "Hanging loose" : "Not tight"}</span>
-              </button>); })}
+              <button key={s} data-section={s} aria-pressed={at === s} onClick={() => goTo(s)}><b>{SECTION_NAMES[s]}</b><span className={tight ? "" : "loose"}>{!on ? "Off the car" : tight ? pipeOn(id, on).name : isFree(job, s) ? "Hanging loose" : "Not tight"}</span></button>); })}
           </div>
         )}
-      </div>
-
-      <div style={{ position: "absolute", bottom: "max(12px, env(safe-area-inset-bottom))", left: "max(10px, env(safe-area-inset-left))", right: "max(10px, env(safe-area-inset-right))", display: "flex", flexDirection: "column", alignItems: side ? "flex-end" : "center", gap: 8, pointerEvents: "none" }}>
-        {!st && <div style={{ ...PANEL, padding: "10px 16px", fontSize: 15 }}>Rolling it in…</div>}
-        {up && job && begun && next && (
-          <div data-next={next.kind} style={{ ...PANEL, padding: "8px 14px", textAlign: "center", maxWidth: side ? 268 : 520, boxSizing: "border-box" }}>
-            <div style={{ fontSize: 17, fontWeight: 700, color: next.kind === "done" ? GREEN : "#fff" }}>{next.say}</div>
-            {(next.kind === "undo" || next.kind === "tighten") && <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>Hold a ring until it's done.</div>}
-            {next.kind === "lower" && <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>Drag it, or tap it.</div>}
-            {next.kind === "raise" && <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>Drag one up, or tap it.</div>}
-          </div>
-        )}
-        {up && job && job.on[at] == null && (
-          <div data-shelf={at} style={{ display: "grid", gridTemplateColumns: side ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 6, width: "100%", maxWidth: side ? 268 : 560, pointerEvents: "auto" }}>
-            {pipesOf(at).map((q) => pipeOn(id, q.id)).map((p) => { const mine = owned == null || hasPipe(owned, p.id); return (   // a part not bought yet is on the shelf to be seen, with its price: a tap goes to the shop
-              <div key={p.id} data-pipe={p.id} data-mine={mine} role="button" tabIndex={0} {...(mine ? grab(p.id) : { onClick: () => sell(p) })} onKeyDown={(e) => { if (e.key === "Enter") { if (mine) liftRef.current?.fetch(p.id); else sell(p); } }} style={{ ...PANEL, padding: side ? "4px 8px 4px 4px" : "6px 6px 8px", display: "flex", flexDirection: side ? "row" : "column", alignItems: side ? "center" : "stretch", gap: side ? 8 : 3, textAlign: side ? "left" : "center", touchAction: mine ? "none" : "manipulation", cursor: mine ? "grab" : "pointer", minWidth: 0, ...(mine && want?.part === p.id ? { borderColor: AMBER } : {}) }}>
-                {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" draggable={false} style={{ width: side ? 108 : "100%", flex: "none", aspectRatio: "3 / 2", objectFit: "contain", pointerEvents: "none", opacity: mine ? 1 : 0.45 }} /> : <span style={{ width: side ? 108 : "auto", aspectRatio: "3 / 2" }} />}
-                <span style={{ display: "flex", flexDirection: "column", gap: 3 }}><span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.15 }}>{p.name}</span><span style={{ fontSize: 11, color: DIM, lineHeight: 1.2 }}>{soundWords(p)}</span>{!mine && <span style={{ fontSize: 12, fontWeight: 700, color: AMBER, lineHeight: 1.2 }}>{!onBuy ? `Shop · ${p.price.toLocaleString("en-US")}` : credits < p.price ? `${(p.price - credits).toLocaleString("en-US")} to go` : askBuy === p.id ? `Tap to buy · ${p.price.toLocaleString("en-US")}` : p.price.toLocaleString("en-US")}</span>}</span>
-              </div>); })}
-          </div>
-        )}
-        {up && job && !begun && (
-          <div style={{ ...PANEL, padding: "10px 14px", width: "100%", maxWidth: side ? 340 : 440, display: "flex", alignItems: "center", gap: 12, pointerEvents: "auto", boxSizing: "border-box" }}>
-            <span style={{ flex: 1, textAlign: "left", lineHeight: 1.25 }}><span style={{ display: "block", fontSize: 16, fontWeight: 700 }}>{pipeOn(id, job.on[at]).name}</span><span style={{ fontSize: 12.5, color: DIM }}>{pipeOn(id, job.on[at]).say}</span></span>
-            <button data-begin="" style={{ ...BTN, fontSize: 15 }} onClick={() => liftRef.current?.begin(at)}>Take it off</button>
-          </div>
-        )}
-        {!up && st && (
-          <div style={{ ...PANEL, padding: 12, width: "100%", maxWidth: side ? 380 : 440, display: "flex", flexDirection: "column", gap: 10, pointerEvents: "auto", boxSizing: "border-box" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "2px 8px" }}>
-              <span style={{ fontSize: 17, fontWeight: 700, whiteSpace: "nowrap" }}>{dirty ? "Exhaust not finished" : isStockSystem(system) ? "Stock exhaust" : "Your exhaust"}</span>
-              <span style={{ fontSize: 13, color: DIM }}>{Math.round(now.topKmh)} km/h · 0-100 in {now.t100.toFixed(1)} s{!isStockSystem(system) ? ` (was ${Math.round(was.topKmh)}, ${was.t100.toFixed(1)} s)` : ""}</span>
+        <div className="low">
+          {!st && <h2>Rolling it in</h2>}
+          {up && job && begun && next && (
+            <div className="next" data-next={next.kind}><h2>{next.say}</h2>
+              {(next.kind === "undo" || next.kind === "tighten") && <p className="sub">Hold a ring until it's done.</p>}
+              {next.kind === "lower" && <p className="sub">Drag it, or tap it.</p>}
+              {next.kind === "raise" && <p className="sub">Drag one up, or tap it.</p>}
             </div>
-            {running && <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ flex: 1, height: 12, borderRadius: 6, background: "rgba(255,255,255,0.12)", overflow: "hidden" }}><span ref={revRef} style={{ display: "block", height: "100%", width: "10%", background: AMBER }} /></span><span ref={numRef} style={{ fontSize: 13, minWidth: 74, textAlign: "right", fontVariantNumeric: "tabular-nums" }} /></div>}
+          )}
+          {up && job && job.on[at] == null && (
+            <div className="parts n3 shelf" data-shelf={at}>
+              {pipesOf(at).map((q) => pipeOn(id, q.id)).map((p) => { const mine = owned == null || hasPipe(owned, p.id); return (   // a part not bought yet is on the shelf to be seen, with its price: a tap buys it, or goes to the shop
+                <button key={p.id} data-pipe={p.id} data-mine={mine} {...(mine ? grab(p.id) : { onClick: () => sell(p) })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (mine) liftRef.current?.fetch(p.id); else sell(p); } }} className={mine && want?.part === p.id ? "wanted" : ""}>
+                  {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" draggable={false} /> : <i />}
+                  <b>{p.name}</b><span>{soundWords(p)}</span>{!mine && <em>{!onBuy ? `Shop · ${fmt(p.price)}` : credits < p.price ? `${fmt(p.price - credits)} to go` : askBuy === p.id ? `Tap to buy, ${fmt(p.price)}` : fmt(p.price)}</em>}
+                </button>); })}
+            </div>
+          )}
+          {up && job && !begun && <>
+            <div><h2>{pipeOn(id, job.on[at]).name}</h2><p className="sub">{pipeOn(id, job.on[at]).say}</p></div>
+            <button className="slab" data-begin="" onClick={() => liftRef.current?.begin(at)}><b>Take it off</b><i aria-hidden="true">→</i></button>
+          </>}
+          {!up && st && <>
+            <div><h2>{dirty ? "Exhaust not finished" : stock ? "Stock exhaust" : "Your exhaust"}</h2>
+              <p className="sub">{Math.round(now.topKmh)} km/h, 0-100 in {now.t100.toFixed(1)} s{!stock ? `. It was ${Math.round(was.topKmh)} km/h and ${was.t100.toFixed(1)} s` : ""}.</p>
+              {dirty && <p className="sub">Finish the job to drive it. Leaving now puts your old exhaust back.</p>}</div>
+            {running && <div className="revs"><span className="bar"><u ref={revRef} /></span><span ref={numRef} /></div>}
             {running && !isStockSystem(job?.on ?? system) && (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                {[[true, "Stock sound"], [false, dirty ? "As it is now" : "Yours"]].map(([k, w]) => <button key={w} aria-pressed={hearStock === k} onClick={() => { setHearStock(k); start(k); }} style={{ ...GHOST, minHeight: 44, fontSize: 14, borderColor: hearStock === k ? AMBER : "rgba(255,255,255,0.2)", color: hearStock === k ? AMBER : TEXT }}>{w}</button>)}
-              </div>
+              <div className="two">{[[true, "Stock sound"], [false, dirty ? "As it is now" : "Yours"]].map(([k, w]) => <button key={w} className="line" aria-pressed={hearStock === k} onClick={() => { setHearStock(k); start(k); }}>{w}</button>)}</div>
             )}
-            {running ? <button data-rev="" {...pedal} style={{ ...BTN, minHeight: 64, fontSize: 19, touchAction: "none" }}><Gauge size={22} /> Hold to rev</button> : <button data-start="" style={BTN} onClick={() => start()}><Gauge size={18} /> Start the engine</button>}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <button data-up="" style={{ ...GHOST, padding: "0 8px", fontSize: 15 }} onClick={() => lift(true)}><ArrowUp size={18} /> {dirty ? "Back under it" : "Lift the car"}</button>
-              <button data-drive="" style={{ ...GHOST, padding: "0 8px", fontSize: 15, opacity: dirty ? 0.45 : 1 }} disabled={!!dirty} onClick={() => { stopEngine(); onDrive?.(system); }}><Play size={18} /> Drive it</button>
-            </div>
-            {dirty && <div style={{ fontSize: 12.5, color: DIM, textAlign: "center" }}>Finish the job to drive it. Leaving now puts your old exhaust back.</div>}
-          </div>
-        )}
+            <div className="two"><button className="line" data-up="" onClick={() => lift(true)}>{dirty ? "Back under it" : "Lift the car"}</button><button className="line" data-drive="" disabled={!!dirty} onClick={() => { stopEngine(); onDrive?.(system); }}>Drive it</button></div>
+            {running ? <button className="slab hold" data-rev="" {...pedal}><b>Hold to rev</b></button> : <button className="slab" data-start="" onClick={() => start()}><b>Start the engine</b><i aria-hidden="true">→</i></button>}
+          </>}
+        </div>
       </div>
     </div>
   );

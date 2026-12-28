@@ -52,6 +52,12 @@
 .mn .line[data-hold] { touch-action: none; }
 .mn .line.on, .mn .line[aria-pressed="true"] { background: #fff; color: #0b0c0e; }
 .mn .line:disabled { opacity: 0.45; }
+/* a switch, or a way on: its name at the left, how it stands at the right */
+.mn .row { flex: none; min-height: 56px; padding: 6px 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1.5px solid rgba(255, 255, 255, 0.2); }
+.mn .row b { font-weight: 600; font-size: 18px; }
+.mn .row b span { display: block; font-weight: 500; font-size: 14.5px; color: rgba(255, 255, 255, 0.72); }
+.mn .row em { font-style: normal; font-weight: 700; font-size: 18px; color: rgba(255, 255, 255, 0.6); }
+.mn .row[aria-pressed="true"] em { color: #fff; }
 .mn .plain { min-height: 44px; text-align: center; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
 
 /* the garage */
@@ -147,13 +153,59 @@
 .mn .note { margin: 6px 0 0; color: rgba(255, 255, 255, 0.76); font-size: 15px; overflow-wrap: anywhere; }
 
 /* a sheet over the room: settings, and the road just driven */
-.mn .sheet { position: absolute; z-index: 3; inset: 0; background: rgba(8, 9, 11, 0.94); display: flex; flex-direction: column; gap: 10px; padding: 20px max(20px, env(safe-area-inset-right)) var(--bottom) var(--side); overflow-y: auto; touch-action: pan-y; }
+.mn .sheet { position: absolute; z-index: 3; inset: 0; background: rgba(8, 9, 11, 0.97); display: flex; flex-direction: column; gap: 10px; padding: 20px max(20px, env(safe-area-inset-right)) var(--bottom) var(--side); overflow-y: auto; touch-action: pan-y; }
 .mn .sheet .line { flex: none; min-height: 56px; }
 .mn .sheet .slab { margin-top: 8px; }
+.mn .sheet .row + .row { margin-top: -10px; }
 .mn .stampline { color: rgba(255, 255, 255, 0.5); font-size: 12px; margin: 0; }
 .mn .veil { position: absolute; z-index: 4; inset: 0; opacity: 0; pointer-events: none; display: flex; align-items: flex-end; }
 .mn .veil.on { opacity: 1; transition: opacity 0.2s; }
 .mn .veil p { margin: 0; padding: 0 var(--side) calc(var(--bottom) + 24px); font-size: 24px; font-weight: 700; line-height: 1.15; max-width: 22ch; }
+
+/* the exhaust lift (Workbench.jsx): the work is on the picture, so the dark under the words is only as tall as they are */
+.mn .lift::before { height: 300px; background: linear-gradient(to top, #08090b 45%, rgba(8, 9, 11, 0.72) 72%, transparent); }
+.mn .lift.up::before { height: 230px; }
+.mn .lift.up::after { height: 170px; }
+.mn .lift .slab.hold { touch-action: none; }
+.mn .line.small { flex: none; min-height: 44px; padding: 0 16px; background: rgba(8, 9, 11, 0.5); }
+.mn .line.small.on { background: #fff; }
+.mn .pipes { position: absolute; z-index: 1; top: calc(var(--top) + 54px); left: var(--side); right: max(20px, env(safe-area-inset-right)); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mn .pipes button { min-height: 54px; padding-bottom: 7px; display: flex; flex-direction: column; justify-content: center; gap: 1px; border-bottom: 3px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.66); }
+.mn .pipes b { font-size: 18px; font-weight: 700; }
+.mn .pipes span { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mn .pipes .loose { color: #ffb199; }
+.mn .pipes [aria-pressed="true"] { color: #fff; border-color: var(--paint); }
+.mn .lift h2 { font-size: 27px; }
+.mn .lift .next h2 { font-size: 24px; }
+.mn .lift .sub { margin-top: 5px; font-size: 16px; }
+.mn .parts.shelf button { padding: 6px 7px 9px; justify-content: flex-start; gap: 3px; background: rgba(30, 32, 37, 0.9); touch-action: none; cursor: grab; }
+.mn .parts.shelf [data-mine="false"] { touch-action: manipulation; cursor: pointer; }
+.mn .shelf img, .mn .shelf i { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; display: block; pointer-events: none; }
+.mn .shelf [data-mine="false"] img { opacity: 0.45; }
+.mn .shelf span { font-size: 12.5px; }
+.mn .shelf em { font-style: normal; font-weight: 700; font-size: 14px; margin-top: auto; font-variant-numeric: tabular-nums; }
+.mn .shelf .wanted { box-shadow: inset 0 0 0 2px var(--paint); }
+.mn .revs { display: flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
+.mn .revs .bar { flex: 1; }
+.mn .revs > :last-child { min-width: 84px; text-align: right; font-weight: 600; font-size: 15px; }
+
+/* Learn to drive: the level, a round's brief and its verdict, the set (Menu.jsx) */
+.mn .learn::before, .mn .verdict::before, .mn .set::before { height: 76%; }
+.mn .set h1, .mn .verdict h1, .mn .brief h1 { font-size: clamp(40px, 12.5vw, 68px); white-space: normal; line-height: 0.95; }
+.mn .low > p { margin: 0; }
+.mn .stars { display: flex; gap: 8px; }
+.mn .stars svg { width: 58px; height: 58px; fill: rgba(255, 255, 255, 0.16); }
+.mn .stars .on { fill: var(--paint); stroke: rgba(255, 255, 255, 0.5); stroke-width: 0.4; }
+.mn .stars.few svg { width: 20px; height: 20px; }
+.mn .stars.few { gap: 3px; }
+.mn .said { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; font-size: 17px; }
+.mn .said .bad { color: #ff9d8c; }
+.mn .said .quiet { color: rgba(255, 255, 255, 0.72); }
+.mn .verdict .scroll, .mn .set .scroll { max-height: 34dvh; }
+.mn .rounds { gap: 0; }
+.mn .rounds > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 38px; border-top: 1.5px solid rgba(255, 255, 255, 0.16); }
+.mn .brief .low { gap: 16px; }
+.mn .brief .sub { font-size: 20px; line-height: 1.3; color: rgba(255, 255, 255, 0.86); }
 
 /* held sideways: the words at the right, the car at the left */
 .mn .land .low { left: auto; right: max(24px, env(safe-area-inset-right)); width: min(40%, 440px); bottom: 16px; gap: 8px; max-height: calc(100% - 78px); overflow-y: auto; scrollbar-width: none; pointer-events: auto; touch-action: pan-y; }
@@ -162,6 +214,7 @@
 .mn .land h1 { font-size: clamp(34px, 6.4vw, 64px); }
 .mn .land .slab { min-height: 50px; }
 .mn .land .line { min-height: 44px; }
+.mn .land .row { min-height: 44px; }
 .mn .land .gauges { gap: 5px; }
 .mn .land .g b { font-size: 17px; }
 .mn .land.build .low { bottom: 12px; max-height: calc(100% - 66px); }
@@ -177,10 +230,19 @@
 .mn .land.bought .two { position: absolute; right: 0; top: 0; width: 260px; }
 .mn .land.bought .line { background: rgba(8, 9, 11, 0.62); }
 .mn .land .looks img { aspect-ratio: 4 / 3; }
-.mn .land.road .scroll { max-height: calc(100dvh - 158px); }
+.mn .land.road .scroll, .mn .land.learn .scroll { max-height: calc(100dvh - 158px); }
 .mn .sheet > :first-child { margin-top: auto; }
 .mn .land .sheet { padding-left: calc(100% - 440px - max(24px, env(safe-area-inset-right))); gap: 8px; }
 .mn .land .sheet .line { min-height: 44px; }
 .mn .land .sheet h2 { font-size: 26px; }
+.mn .land.learn .sub { display: none; }
+.mn .land.lift .low { width: min(38%, 340px); }
+.mn .land.lift::before { left: auto; right: 0; top: 0; width: 48%; height: 100%; background: linear-gradient(to left, rgba(8, 9, 11, 0.9) 40%, rgba(8, 9, 11, 0.5) 80%, transparent); }
+.mn .land.lift h2 { font-size: 22px; }
+.mn .land .pipes { right: auto; width: min(54%, 470px); }
+.mn .land .pipes button { min-height: 46px; padding-bottom: 4px; }
+.mn .land.set h1, .mn .land.verdict h1 { font-size: clamp(30px, 5vw, 52px); }
+.mn .land.verdict .scroll, .mn .land.set .scroll { max-height: 40dvh; }
+.mn .land .stars:not(.few) svg { width: 42px; height: 42px; }
 @keyframes mn-veil { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mn * { animation-duration: 0.01s !important; animation-delay: 0s !important; transition: none !important; } }

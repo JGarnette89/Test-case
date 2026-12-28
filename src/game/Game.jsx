@@ -40,7 +40,8 @@ import { PARTS_KEY, PARTS, PART, GRADE_NAMES, FAMILY_WORDS, emptyParts, cleanPar
 import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires, comparingTires } from "./tires.js";
 import { EXHAUST_KEY, hasExhaust, cleanExhausts, cleanSystem, isStockSystem, SECTIONS as PIPE_SECTIONS, SECTION_NAMES as PIPE_SECTION_NAMES, pipeOn, SOLD as PIPES_SOLD, PIPES_KEY, cleanPipes, pipesFor, hasPipe, buyPipe, soundWords } from "./exhaust.js";
 import Workbench from "./Workbench.jsx";
-import Menu from "./menu/Menu.jsx";
+import Menu, { Brief } from "./menu/Menu.jsx";
+import { drawLine } from "./menu/onroad.js";
 import { stopFrom100, statsOf, stopOnTires } from "./carstats.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
 import { pointsText, multText } from "./chain.js";
@@ -87,7 +88,7 @@ const LEARN_KEY = "yourturn.learn";   // the reasoning switch (slice 13's "Learn
    rounds sit behind LEARN TO DRIVE. The game has no name yet, so the title is a plain placeholder until Jay picks one; play.html's <title> matches it. */
 const GAME_NAME = "Drive";
 const AFTER_END = 600;    // ms the round keeps drawing after it ends, so the player sees what happened [invented; slice 4: from 1000]
-const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", BG = "#1A1C20";
+const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", BG = "#08090b", INK = "#0b0c0e";
 const FONT = "Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 /* THE DECISION CAMERA holds the decision FRAME (stage.js decisionFrame: the box, the player's stop pose and the cars that decide it, from the
@@ -453,36 +454,37 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
 
     /* THE HUD, all on the canvas. */
     ctx.textAlign = "center"; ctx.textBaseline = "top";
-    ctx.fillStyle = AMBER; ctx.font = `700 22px ${FONT}`;
+    topShade(ctx, size);
+    ctx.fillStyle = "#ffffff"; ctx.font = `800 24px ${FONT}`;
     ctx.fillText(TASK_WORDS[def.task] ?? def.task, size.w / 2, 14);
     ctx.fillStyle = "rgba(230,232,236,0.8)"; ctx.font = `13px ${FONT}`;
     ctx.fillText(def.say, size.w / 2, 42);
     if (def.light) drawLight(ctx, playerBall(rs, drawMe, world), playerArrow(rs, drawMe, world));   // the round is about a light: the player's own, from the call the sim's drivers obey (round.js)
     if (rs.phase === "frozen") {
-      ctx.fillStyle = "rgba(20,22,26,0.7)"; ctx.fillRect(size.w - 92, 12, 80, 24);
-      ctx.fillStyle = "#ffffff"; ctx.font = `700 12px ${FONT}`; ctx.textBaseline = "middle"; ctx.fillText("FROZEN", size.w - 52, 24); ctx.textBaseline = "top";
+      ctx.fillStyle = "rgba(8,9,11,0.72)"; ctx.fillRect(size.w - 84, 12, 72, 26);
+      ctx.fillStyle = "#ffffff"; ctx.font = `600 14px ${FONT}`; ctx.textBaseline = "middle"; ctx.fillText("Frozen", size.w - 48, 26); ctx.textBaseline = "top";
     } else if (rs.phase === "waiting") {
       ctx.fillStyle = "#ffffff"; ctx.font = `700 34px ${FONT}`;
       ctx.fillText(`${(world.t - rs.decision.decideAt).toFixed(1)} s`, size.w / 2, 66);
     }
     if (def.accel && rs.phase !== "gone" && intro >= INTRO_END) {
       /* THE MERGE'S THREE CONTROLS (slice 14b): SIGNAL (green once on), MERGE, and the speed pad with its one line of words. */
-      const mb = mergeButtons(size), on = rs.decision.blinker, small = size.w < 360 ? 13 : 16;
+      const mb = mergeButtons(size), on = rs.decision.blinker, small = size.w < 360 ? 15 : 18;
       const btn = (r, fill, text, sub) => {
         ctx.fillStyle = fill; ctx.fillRect(r.x, r.y, r.w, r.h);
-        ctx.fillStyle = "#1a1c20"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `700 ${small}px ${FONT}`;
+        ctx.fillStyle = INK; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `750 ${small}px ${FONT}`;
         ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 - (sub ? 9 : 0));
-        if (sub) { ctx.font = `11px ${FONT}`; ctx.fillText(sub, r.x + r.w / 2, r.y + r.h / 2 + 12); }
+        if (sub) { ctx.font = `500 13px ${FONT}`; ctx.fillText(sub, r.x + r.w / 2, r.y + r.h / 2 + 12); }
       };
-      btn(mb.signal, on ? "#8fd694" : AMBER, on ? "SIGNAL ON" : "SIGNAL", on ? "" : "2 s before");
-      btn(mb.merge, AMBER, "MERGE", "move over");
-      btn(mb.speed, "#9AA3B2", "SPEED", "drag up · tap stop");
+      btn(mb.signal, on ? "#8fd694" : "#ffffff", on ? "Signal on" : "Signal", on ? "" : "2 s before");
+      btn(mb.merge, "#ffffff", "Merge", "move over");
+      btn(mb.speed, "#a9afb9", "Speed", "drag up, tap to stop");
     } else if (rs.phase !== "gone" && intro >= INTRO_END) {
       const r = buttonRect(size), held = rs.phase === "waiting";
-      ctx.fillStyle = held ? "#8fd694" : AMBER;
+      ctx.fillStyle = held ? "#8fd694" : "#ffffff";
       ctx.fillRect(r.x, r.y, r.w, r.h);
-      ctx.fillStyle = "#1a1c20"; ctx.textBaseline = "middle"; ctx.font = `700 ${size.w < 360 ? 15 : 18}px ${FONT}`;
-      ctx.fillText(held ? "WAITING · DRAG UP TO GO" : "HOLD TO WAIT · DRAG UP TO GO", size.w / 2, r.y + r.h / 2);
+      ctx.fillStyle = INK; ctx.textBaseline = "middle"; ctx.font = `750 ${size.w < 360 ? 18 : 21}px ${FONT}`;
+      ctx.fillText(held ? "Waiting. Drag up to go" : "Hold to wait, drag up to go", size.w / 2, r.y + r.h / 2);
     }
     /* THE SPEED BAR (slice 7): from the press point, a vertical bar showing the target (0 to the limit, the dead zone marked), and beside it the
        car's own speed on the same scale. Drawn from the last press point after the finger lifts, so the kept speed stays on the screen. */
@@ -498,12 +500,13 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
     }
     /* After GO, one small line says what a tap does. It says nothing of any hazard: nothing here announces one (slice 8). */
     if (rs.phase === "gone" && !rs.end && intro >= INTRO_END) {
-      ctx.fillStyle = "rgba(230,232,236,0.6)"; ctx.font = `12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-      ctx.fillText(def.accel ? "WATCH THE TRAFFIC BEHIND YOU" : "TAP TO STOP · DRAG TO SET SPEED", size.w / 2, size.h - 10);
+      ctx.fillStyle = "rgba(8,9,11,0.66)"; ctx.fillRect(0, size.h - 38, size.w, 38);
+      ctx.fillStyle = "#ffffff"; ctx.font = `500 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.fillText(def.accel ? "Watch the traffic behind you" : "Tap to stop, drag to set your speed", size.w / 2, size.h - 10);
     }
     /* The round is over: say so on the canvas for the second it is still drawn. */
     if (endAt != null) {
-      ctx.fillStyle = "rgba(20,22,26,0.7)"; ctx.fillRect(0, size.h / 2 - 28, size.w, 56);
+      ctx.fillStyle = "rgba(8,9,11,0.8)"; ctx.fillRect(0, size.h / 2 - 32, size.w, 64);
       ctx.fillStyle = "#ffffff"; ctx.font = `700 24px ${FONT}`; ctx.textBaseline = "middle";
       ctx.fillText(rs.end.why === "through" ? "Through" : END_WORDS[rs.end.why] ?? rs.end.why, size.w / 2, size.h / 2);
     }
@@ -560,20 +563,22 @@ export function runReplay({ canvas, gl = null, run, onDone, raf: schedule = requ
     if (strength && !stage) drawBeams(ctx, { ...view, size }, world, actors, null, strength);   // the plain 2D look's; the 3D look has the mesh in the stage (slice 35)
     drawReasoning(ctx, { ...view, size }, { def, me, decision: run.decision, tape }, world);
     ctx.textAlign = "center"; ctx.textBaseline = "top";
-    ctx.fillStyle = AMBER; ctx.font = `700 22px ${FONT}`;
-    ctx.fillText("SEE WHY", size.w / 2, 14);
+    topShade(ctx, size);
+    ctx.fillStyle = "#ffffff"; ctx.font = `800 24px ${FONT}`;
+    ctx.fillText("See why", size.w / 2, 14);
     ctx.fillStyle = "rgba(230,232,236,0.8)"; ctx.font = `13px ${FONT}`;
     ctx.fillText(`${(simT - t0).toFixed(1)} s from the freeze`, size.w / 2, 42);
     if (def.light) drawLight(ctx, playerBall(null, me, world), playerArrow(null, me, world));
     const r = closeRect(size);
-    ctx.fillStyle = "rgba(20,22,26,0.85)"; ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#ffffff"; ctx.font = `700 15px ${FONT}`; ctx.textBaseline = "middle"; ctx.fillText("CLOSE", r.x + r.w / 2, r.y + r.h / 2);
+    drawLine(ctx, r, "Close");
     handle = schedule(tick);
   };
   handle = schedule(tick);
   return stop;
 }
+
+/* The dark the words at the top of a round stand on, by day too. */
+const topShade = (ctx, size) => { const g = ctx.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, "rgba(8,9,11,0.82)"); g.addColorStop(0.55, "rgba(8,9,11,0.6)"); g.addColorStop(1, "rgba(8,9,11,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, size.w, 96); };
 
 /* NO DO NOT ENTER WHERE NOBODY CAN ENTER (slice 14a review): graph.js posts DO NOT ENTER where a one-way road arrives at a node, for a driver at that node who might turn
    into it the wrong way. Where EVERY road at the node is one-way -- a merge, a yield entry -- nobody at the node is ever heading against it, and under the game look (a face turned
@@ -1289,13 +1294,16 @@ export default function Game() {
   const driveSet = { lowCam, onLowCam: glOk === true ? pickLowCam : null, raster, onRaster: glOk === true ? pickRaster : null, sixteen, onSixteen: glOk === true ? pickSixteen : null, dash, onDash: glOk === true ? pickDash : null, stats, onStats: glOk === true ? pickStats : null, road, onRoad: setRoad, cond: condLock, onCond: pickCond, condOpen, onCondOpen: setCondOpen };   // what the garage and the car choice both set
 
   const runEnd = phase === "endresult" && endRes && !endRes.test, making = phase === "building" && endless && testRef.current == null;
-  const inMenu = menuOn && (["title", "showcase", "carchoice", "shop"].includes(phase) || runEnd || making);
+  const lesson = phase === "result" && verdict && def ? "verdict" : phase === "summary" ? "set" : null;   // Learn to drive's own screens, in the menu since 28 December
+  const inMenu = menuOn && (["title", "showcase", "carchoice", "shop", "learnmenu"].includes(phase) || runEnd || making || lesson);
   const menu = {
     garage: inGarage, car, has: hasCar, credits, parts, upgrades, exhausts, pipes, bests, saving, saveFor, truck: hasCar(RIG_ID), road, setRoad, cond: condLock, setCond: pickCond, raster, dash, sixteen, lowCam, setLowCam: pickLowCam, stats, setStats: pickStats, veil,
     setLook: (k) => { if (!lowCam) pickLowCam(true); pickRaster(k === "raster"); pickSixteen(k === "sixteen"); pickDash(k === "dashcam"); },
     models: carModels && truckModel, setModels: (on) => { pickCarModels(on); pickTruckModel(on); },
     end: endRes, roadNote, statsNote, shareRoad, copyStats: () => { const t = endRes.stats.join("\n"); copyText(t).then((how) => setStatsNote(how === "selected" ? "Copy the lines above." : "Stats copied.")).catch(() => setStatsNote("Copy the lines above.")); },
-    learn: () => setPhase("learnmenu"), toLift: (what) => { liftFor.current = what; setCar(inGarage); setPhase("exhaust"); },
+    lessons: { size: SET_SIZE, level, levels: LEVELS.map((L) => [L, sentence(LEVEL_NAMES[L])]), levelName: (L) => sentence(LEVEL_NAMES[L ?? level]), pickLevel, reasoning: learn, flipReasoning: flipLearn, look, pickLook, play, plan, ix, stars, verdict, title: def?.title, last: isLast,
+      replay: runRef.current?.tape?.length > 1 ? () => setPhase("replay") : null, again: () => { setAttempt((a) => a + 1); setPhase("building"); }, next: () => { if (isLast) setPhase("summary"); else { setIx(ix + 1); setPhase("building"); } }, toLearn: () => setPhase("learnmenu"), toGarage: () => { menuAt.current = {}; setPhase("title"); } },
+    toLift: (what) => { liftFor.current = what; setCar(inGarage); setPhase("exhaust"); },
     buyPart: buyOn, buyPipe: buyPipeOn, buyCar: buyCarOn, fit: (uid, id) => changeParts((p) => fit(p, uid, id)), takeOff: (id, slot) => changeParts((p) => takeOff(p, id, slot)),
     equip: (id) => { setEquipped(true); setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); }, drive: (id, light, r = road) => playEndless(id, r, null, light),
   };
@@ -1309,7 +1317,8 @@ export default function Game() {
       </div>
     );
   }
-  if (inMenu) return <Menu key={runEnd ? `end${attempt}` : making ? `run${attempt}` : "menu"} g={menu} start={runEnd ? { ...menuAt.current, view: "result" } : menuAt.current} building={making} onView={(v) => { menuAt.current = v.view === "result" || v.view === "out" || v.view === "buying" ? { ...v, view: "home" } : v; }} />;
+  if (inMenu) return <Menu key={runEnd ? `end${attempt}` : making ? `run${attempt}` : lesson ? `round${ix}-${attempt}` : "menu"} g={menu} start={runEnd ? { ...menuAt.current, view: "result" } : lesson ? { ...menuAt.current, view: lesson, now: true } : phase === "learnmenu" ? { ...menuAt.current, view: "learn" } : menuAt.current} building={making} onView={(v) => { menuAt.current = ["result", "out", "buying", "verdict", "set"].includes(v.view) ? { ...v, view: "home" } : v; }} />;
+  if (menuOn && phase === "building" && !endless && def) return <Brief paint={CARS[inGarage].colour} ix={ix} of={plan.length} title={TASK_WORDS[def.task]} say={def.brief} hint={ix === 0 && attempt === 1 ? FIRST_HINT : null} />;
 
   return (
     <div style={{ ...S.page, ...(glOk == null && !compare ? { visibility: "hidden" } : {}) }}>
@@ -1343,8 +1352,7 @@ export default function Game() {
           <button style={S.btn} onClick={play}><Play size={18} /> Play {LEVEL_NAMES[level]}</button>
           <button style={learn ? S.btn : S.btnGhost} onClick={flipLearn} aria-pressed={learn}><Eye size={18} /> Reasoning: {learn ? "on" : "off"}</button>
           <div style={S.dim}>Reasoning draws the game's thinking over the road while you play: who has the way, and when it opens.</div>
-          {menuOn && <button style={look === "3d" ? S.btn : S.btnGhost} onClick={() => pickLook(look === "3d" ? "classic" : "3d")} aria-pressed={look === "3d"}>Look: {look === "3d" ? "3D" : "Classic"}</button>}
-          <button style={S.btnGhost} onClick={() => setPhase("title")}><ChevronLeft size={18} /> {menuOn ? "Garage" : "Title"}</button>
+          <button style={S.btnGhost} onClick={() => setPhase("title")}><ChevronLeft size={18} /> Title</button>
         </div>
       )}
 
@@ -1410,7 +1418,7 @@ export default function Game() {
           <div style={S.dim}>Round {ix + 1} of {plan.length}</div>
           <div style={S.big}>{TASK_WORDS[def.task]}</div>
           <div style={S.sub}>{def.brief}</div>
-          {ix === 0 && attempt === 1 && <div style={S.hint}>Hold the big button to let the traffic move while you wait. Drag up to go: the further up, the faster. Let go and the car keeps its speed.</div>}
+          {ix === 0 && attempt === 1 && <div style={S.hint}>{FIRST_HINT}</div>}
         </div>
       )}
 
@@ -1451,21 +1459,23 @@ export default function Game() {
   );
 }
 
+const sentence = (w) => w.charAt(0) + w.slice(1).toLowerCase();
+const FIRST_HINT = "Hold the big button to let the traffic move while you wait. Drag up to go: the further up, the faster. Let go and the car keeps its speed.";
 const pad = "max(16px, env(safe-area-inset-left))";
 const S = {
   fill: { position: "fixed", inset: 0, height: "100dvh", background: BG },
   page: { minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", background: BG, color: TEXT, fontFamily: FONT, padding: `max(16px, env(safe-area-inset-top)) ${pad} max(16px, env(safe-area-inset-bottom)) ${pad}` },
-  card: { width: "100%", maxWidth: 420, display: "flex", flexDirection: "column", gap: 14, alignItems: "stretch", textAlign: "center" },
-  big: { fontSize: 36, fontWeight: 700, color: "#fff" },
+  card: { width: "100%", maxWidth: 420, display: "flex", flexDirection: "column", gap: 14, alignItems: "stretch", textAlign: "left" },
+  big: { fontSize: 44, lineHeight: 0.98, fontWeight: 800, fontStretch: "118%", letterSpacing: "-0.03em", color: "#fff" },
   sub: { fontSize: 16, color: TEXT, lineHeight: 1.4 },
   dim: { fontSize: 13, color: DIM },
-  hint: { fontSize: 14, color: AMBER, lineHeight: 1.4 },
+  hint: { fontSize: 14, color: "rgba(255,255,255,0.78)", lineHeight: 1.4 },
   stamp: { fontSize: 11, color: "rgba(154,163,178,0.6)" },
-  btn: { minHeight: 48, padding: "0 20px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, border: "none", background: AMBER, color: "#1a1c20", fontSize: 17, fontWeight: 700, fontFamily: FONT },
+  btn: { minHeight: 48, padding: "0 20px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, border: "none", background: "#fff", color: "#0b0c0e", fontSize: 17, fontWeight: 700, fontFamily: FONT },
   btnGhost: { minHeight: 48, padding: "0 20px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: TEXT, fontSize: 16, fontFamily: FONT },
-  row: { display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" },
-  starsRow: { fontSize: 48, color: AMBER, letterSpacing: 6 },
-  starsSmall: { fontSize: 20, color: AMBER, letterSpacing: 3 },
+  row: { display: "flex", gap: 8, flexWrap: "wrap" },
+  starsRow: { fontSize: 48, color: "#fff", letterSpacing: 6 },
+  starsSmall: { fontSize: 20, color: "#fff", letterSpacing: 3 },
   fault: { fontSize: 16, color: "#ff9a8f", lineHeight: 1.35 },
   note: { fontSize: 15, color: DIM, lineHeight: 1.35 },
   praise: { fontSize: 16, color: "#8fd694", lineHeight: 1.35 },

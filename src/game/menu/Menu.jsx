@@ -8,6 +8,8 @@
      Cars     a region's cars one at a time, cheapest first. One not owned is a black shape (Jay, 22 December) with its name. Hold to hear it; hold to buy it.
      Road     the look, the road, the time, the season and the weather of the next run.
      Result   the end of a run: the score, the credits it earned and how far they go toward the next car.
+     Learn    Learn to drive (Jay, 28 December: "just bring it into the whole experience"): its rounds and their level, then each round's verdict and the set, the car waiting at the open door. `g.lessons` holds them.
+              The room's lights are the round's stars: all of them for three.
 
    This file is the words and what the buttons ask for; Game.jsx owns the car, the purse, the parts and the storage and hands them in as `g`. No React state from the frame loop: the purse counting down and the bars are written to
    their own elements. Without a picture of the room (a phone that cannot make one, a check under SSR) every screen still works on a plain ground.
@@ -37,13 +39,13 @@ import { isMuted, setMuted, audioContext } from "../audio.js";
 import { shopSounds as sfx } from "../benchsound.js";
 import { BUILD } from "../../iso/perf.js";
 import { OUTSIDE, thud } from "./light.js";
+import { inkOn } from "./onroad.js";
+import { END_WORDS as ROUND_END, delayWords, reactionWords } from "../words.js";
 
 export const JOBS = Object.freeze([["exhaust", "Exhaust"], ["engine", "Engine"], ["brakes", "Brakes"], ["handling", "Handling"], [TIRE_SLOT, "Tires"]]);
 const MOTOR_WORDS = { i4: "Inline four", i5: "Inline five", i6: "Inline six", v6: "V6", v8: "V8", v10: "V10", v12: "V12", f4: "Flat four", f6: "Flat six", r2: "Rotary" }, AIR = { single: "Turbo", twin: "Twin-turbo", blower: "Supercharged" };
 export const engineWords = (id) => { const c = CHASSIS[id]; if (!c) return "Diesel"; const w = MOTOR_WORDS[c.motor]; return AIR[c.air] ? `${AIR[c.air]} ${/^V\d/.test(w) ? w : w.toLowerCase()}` : w; };
 const fmt = (n) => Math.round(n).toLocaleString("en-US"), cap = (w) => w.charAt(0).toUpperCase() + w.slice(1), clamp01 = (x) => Math.min(1, Math.max(0, x));
-/* The ink that reads on a paint. */
-const inkOn = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255); return 0.3 * r + 0.59 * g + 0.11 * b > 0.42 ? "#0b0c0e" : "#fff"; };
 const LOOKS = [["raster", rasterPic], ["sixteen", sixteenPic], ["smooth", smoothPic], ["dashcam", dashcamPic]];
 const calmNow = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wideNow = () => typeof window !== "undefined" && window.innerWidth > window.innerHeight * 1.1;
@@ -101,7 +103,14 @@ function Name({ children, className = "" }) {
 }
 const Options = ({ name, value, values, onPick }) => <fieldset><legend>{name}</legend><div className="opts">{values.map(([v, w]) => <button key={v} aria-pressed={value === v} onClick={() => onPick(v)}>{w}</button>)}</div></fieldset>;
 
+const Stars = ({ n, few = false }) => <div className={`stars ${few ? "few" : ""}`} role="img" aria-label={`${n} of 3 stars`}>{[0, 1, 2].map((i) => <svg key={i} className={i < n ? "on" : ""} viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.6l3.1 7 7.6.7-5.7 5.1 1.7 7.5L12 18l-6.700 3.900 1.700-7.500L1.300 9.300l7.600-.7z" /></svg>)}</div>;
+/* A round being made: what to do in it, on the dark, until the road is there. */
+export function Brief({ paint, ix, of, title, say, hint = null }) {
+  return <div className="mn" data-menu="brief" style={{ "--paint": paint, "--on": inkOn(paint) }}><div className="ui brief"><div className="low"><p>Round {ix + 1} of {of}</p><h1>{title}</h1><p className="sub">{say}</p>{hint && <p className="note">{hint}</p>}</div></div></div>;
+}
+
 const LIST = (g, region) => (region === "mine" ? CAR_IDS.filter(g.has) : region === "truck" ? [RIG_ID] : carsOf(region));
+const LESSON = ["learn", "verdict", "set"];
 let lightsOn = false;   // the room's lights have come on this visit
 
 /* `start` { view, job, section, at }: where the menu opens, as it was left, `at` the car the row stands on. `building`: a run is being made, so the screen is the light outside until it is there. */
@@ -116,6 +125,7 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
   const scene = () => sceneRef.current;
   const shareOf = (id) => (id && CARS[id].price ? g.credits / CARS[id].price : 1);
 
+  useEffect(() => { if (start.now && start.view !== view) setView(start.view); }, [start.view]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onView({ view: view === "bought" ? "home" : view, job, section }); }, [view, job, section]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- the room: made once the screen is up, so the words never wait for it */
@@ -140,6 +150,7 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
     if (view === "home") { if (!was) s.home(); if (L.next) s.setOther(L.next, fitOf(L.g, L.next), { share: shareOf(L.next) }); else s.setOther(null); }
     else if (view === "build") s.build(L.job);
     else if (view === "road") s.road();
+    else if (LESSON.includes(view)) s.lesson(view, view === "verdict" ? L.g.lessons.verdict.stars : 3);
     else if (view === "result") { const go = () => s.result(); if (L.next) s.setOther(L.next, fitOf(L.g, L.next), { share: (g.credits - (g.end?.credits ?? 0)) / CARS[L.next].price, x: 0, z: 0 }).then(go); else s.setOther(null).then(go); }
   }, [view, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (ready && view === "build" && !first.current) scene()?.build(job); }, [job]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -159,7 +170,7 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
   const showCars = (id = next ?? car) => go("cars", () => { came.current = 0; setRegion(isRig(id) ? "truck" : g.has(id) ? "mine" : CARS[id].region); setAt(id); });
   const toRegion = (r) => { if (busy.current || r === region) return; sfx.tick(); const l = LIST(g, r); came.current = 1; setRegion(r); setAt(r === "mine" && l.includes(car) ? car : l[0]); };
   const step = (d) => { if (view !== "cars" || busy.current || scene()?.held) return; const l = LIST(g, region), id = l[l.indexOf(at) + d]; if (!id) return; sfx.tick(); came.current = d; setAt(id); };
-  const back = () => { if (sheet) setSheet(null); else if (view !== "home" && view !== "result") go("home"); };
+  const back = () => { if (sheet) setSheet(null); else if (view !== "home" && view !== "result" && view !== "verdict" && view !== "set") go("home"); };
 
   /* ---- Build */
   const press = async (o) => {
@@ -260,7 +271,7 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
           <Name>{c.name}</Name><p className="sub" data-car={at}>{rig ? "Eighteen wheels and a trailer" : cap(c.kind)}. {engineWords(at)}.{best > 0 ? ` Best ${pointsText(best)}.` : ""}</p>
           <div className="stats"><Stat k="Top speed" v={s.top} u="km/h" /><Stat k="0-100" v={s.t100.toFixed(1)} u="s" /><Stat k="Stops from 100" v={s.stop.toFixed(1)} u="m" /></div>
           <div className="two"><button className="line" {...holds("hear")}>Hold to hear it</button>{!own && !rig && <button className="line" aria-pressed={next === at} onClick={() => { sfx.click(); g.saveFor(at); }}>{next === at ? "Saving for this one" : "Save for this one"}</button>}</div>
-          {rig ? (g.truck ? <Slab data-go="drive" onClick={() => drive(RIG_ID)}>Drive the truck</Slab> : <Slab onClick={g.learn}>{`Earn ${TRUCK_STARS} stars to drive it`}</Slab>)
+          {rig ? (g.truck ? <Slab data-go="drive" onClick={() => drive(RIG_ID)}>Drive the truck</Slab> : <Slab data-go="learn" onClick={() => go("learn")}>{`Earn ${TRUCK_STARS} stars to drive it`}</Slab>)
             : own ? (at === car ? <Slab data-act="home" onClick={() => go("home")}>In your garage</Slab> : <Slab data-act="equip" onClick={() => { const id = at; scene()?.setMine(id, fitOf(g, id)); g.equip(id); sfx.clunk(); go("home"); }}>Bring it in</Slab>)
               : can ? <button className="slab buy" {...holds("buy")}><u ref={fill}><b aria-hidden="true">Hold to buy</b></u><b>Hold to buy</b><em>{nudge ? "Keep holding" : fmt(c.price)}</em></button> : <Short price={c.price} credits={g.credits} />}
           {rig && !g.truck && <p className="note">The truck opens with {TRUCK_STARS} stars or more on a Hard set in Learn to drive.</p>}
@@ -306,11 +317,46 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
           <button className="plain" data-go="home" onClick={() => go("home")}>Garage</button></div></>;
     },
   };
-  const toggle = (label, on, f) => <button className="line" aria-pressed={on} onClick={() => { sfx.tick(); f(!on); }}>{label}: {on ? "on" : "off"}</button>;
+  Object.assign(screens, {
+    learn() {
+      const L = g.lessons;
+      return <>{top("Garage")}
+        <div className="low"><div className="scroll"><Name>Learn to drive</Name>
+          <p className="sub">{L.size} rounds. At each intersection, go now or wait for your turn. Then drive onto the highway by hand.</p>
+          <Options name="Level" value={L.level} values={L.levels} onPick={(v) => { sfx.tick(); L.pickLevel(v); }} />
+          <Options name="Look" value={L.look} values={[["3d", "3D"], ["classic", "Classic"]]} onPick={(v) => { sfx.tick(); L.pickLook(v); }} />
+          {toggle("Reasoning", L.reasoning, L.flipReasoning, "Shows who has the way, and when it opens")}</div>
+          <Slab data-go="lessons" onClick={L.play}>Start</Slab></div></>;
+    },
+    verdict() {
+      const L = g.lessons, v = L.verdict; if (!v) return null; const clean = v.why === "through" && !v.faults.length && !v.praise.length, times = (f) => (f.count > 1 ? ` (${f.count} times)` : "");
+      return <div className="low"><p>Round {L.ix + 1} of {L.plan.length}, {L.levelName(L.plan[L.ix]?.level).toLowerCase()}. {L.title}.</p>
+        <Stars n={v.stars} />
+        <div className="scroll"><ul className="said">
+          {v.why !== "through" && <li className="bad">{ROUND_END[v.why] ?? v.why}</li>}
+          {v.faults.map((f) => <li key={f.id} className="bad">{f.words}{times(f)}</li>)}
+          {v.praise.map((f) => <li key={f.id}>{f.words}{times(f)}</li>)}
+          {clean && <li>A clean round.</li>}
+          {v.delay != null && <li className="quiet">{delayWords(v.delay, v.openAtFreeze)}</li>}
+          {v.hazard?.stoppedShort && !v.hazard.struck && v.hazard.reaction != null && <li className="quiet">{reactionWords(v.hazard.reaction)}</li>}
+          {v.notes.map((f) => <li key={f.id} className="quiet">{f.words}</li>)}
+        </ul></div>
+        <div className="two">{L.replay && <button className="line" data-act="why" onClick={L.replay}>See why</button>}<button className="line" data-act="retry" onClick={L.again}>Try again</button></div>
+        <Slab data-go="next" onClick={L.next}>{L.last ? "See your set" : "Next round"}</Slab></div>;
+    },
+    set() {
+      const L = g.lessons, all = L.stars.reduce((a, n) => a + (n ?? 0), 0);
+      return <div className="low"><p>Your set, {L.levelName(L.plan[0]?.level).toLowerCase()}.</p><h1>{all} of {L.plan.length * 3} stars</h1>
+        <div className="scroll rounds">{L.plan.map((q, i) => <div key={i}><span>{q.type.title}</span><Stars n={L.stars[i] ?? 0} few /></div>)}</div>
+        <div className="two"><button className="line" data-go="learn" onClick={L.toLearn}>Learn to drive</button><button className="line" data-go="home" onClick={L.toGarage}>Garage</button></div>
+        <Slab data-go="lessons" onClick={L.play}>Play again</Slab></div>;
+    },
+  });
+  const toggle = (label, on, f, more = null) => <button className="row" aria-pressed={on} onClick={() => { sfx.tick(); f(!on); }}><b>{label}{more && <span>{more}</span>}</b><em>{on ? "On" : "Off"}</em></button>;
   const sheets = {
     settings: () => <><h2>Settings</h2>
       {toggle("Sound", !muted, (on) => { setMuted(!on); setMutedOn(!on); })}
-      <button className="line" onClick={g.learn}>Learn to drive</button>
+      <button className="row" data-go="learn" onClick={() => { setSheet(null); go("learn"); }}><b>Learn to drive</b><em aria-hidden="true">→</em></button>
       {toggle("Show stats", g.stats, g.setStats)}
       {toggle("Low camera", g.lowCam, g.setLowCam)}
       {toggle("Detailed cars and truck", g.models, g.setModels)}
