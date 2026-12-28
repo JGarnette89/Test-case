@@ -14,6 +14,7 @@ export function render(v, rpm, load) {
   for (let i = 0; i < x.length; i++) { const p = (i * r) % cyc.length, k = Math.floor(p), f = p - k; const s = (cyc[k] * (1 - f) + cyc[(k + 1) % cyc.length] * f) * pre; x[i] = Math.tanh(1.2 * Math.max(-1, Math.min(1, s))) / m; }
   const cam = v.cam && u > v.cam.at ? v.cam : null; let y = bq("lowpass", v.lp[0] + v.lp[1] * load + v.lp[2] * u + (cam ? cam.lp : 0), 0.7)(x);
   if (v.boom) y = bq("peaking", v.boom.hz, 0.9, v.boom.db)(y);
+  if (v.roar) { const g = v.roar.gain * load * Math.pow(Math.max(0, Math.min(1, (u - 0.4) / 0.55)), 1.5), h = bq("bandpass", v.roar.hz, v.roar.q)(x); for (let i = 0; i < y.length; i++) y[i] += g * h[i]; }
   if (v.scream) { const g = v.scream.gain * (0.35 + 0.65 * load) * Math.pow(Math.max(0, Math.min(1, (u - v.scream.from) / (1 - v.scream.from))), 2) + (cam ? cam.gain * (0.4 + 0.6 * load) : 0); const h = bq("highpass", v.scream.hz, 0.8)(x); for (let i = 0; i < y.length; i++) y[i] += g * h[i]; }
   for (const b of v.body ?? []) y = bq("peaking", b.hz, b.q, b.db)(y);
   const L = v.level[0] + v.level[1] * load + v.level[2] * u; return y.map((s) => (v.pipe ? Math.tanh(s * L) : s * L)).slice(N / 2);

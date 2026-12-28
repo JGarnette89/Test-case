@@ -44,12 +44,12 @@ function noise(c) {
 }
 const cycles = new Map();   // a voice's cycle, drawn once a sample rate
 function cycleBuffer(c, voice) {
-  const key = `${voice.region} ${voice.engine}@${c.sampleRate}${voice.pipe ?? ""}`;   // one loop per engine: a make has several (sound.js ENGINE_LADDER)
+  const key = `${voice.loop}@${c.sampleRate}${voice.pipe ?? ""}`;   // one loop per engine (sound.js ENGINES), and one more for each exhaust on it
   if (!cycles.has(key)) { const d = engineCycle(voice, c.sampleRate), b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d); cycles.set(key, b); }
   return cycles.get(key);
 }
 
-/* A make's horn, sounded once into `dest`: its tones together through its filter, for each toot. */
+/* A region's horn, sounded once into `dest`: its tones together through its filter, for each toot. */
 export function playHorn(c, dest, horn, at = c.currentTime) {
   const out = c.createGain(), lp = c.createBiquadFilter(), bite = c.createBiquadFilter();
   lp.type = "lowpass"; lp.frequency.value = horn.lp; lp.Q.value = 0.8;
@@ -112,7 +112,7 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
         dead = true;
         g.src.playbackRate.setTargetAtTime(g.src.playbackRate.value * 0.35, now, 0.25);
         g.engine.gain.setTargetAtTime(0, now, 0.22);
-        for (const k of ["whistleGain", "whooshGain", "whineGain", "motorGain"]) g[k]?.gain.setTargetAtTime(0, now, 0.1);
+        for (const k of ["whistleGain", "whooshGain", "whineGain"]) g[k]?.gain.setTargetAtTime(0, now, 0.1);
         return;
       }
       const load = st.load, u = st.u;
@@ -136,7 +136,6 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
         g.whooshF.frequency.setTargetAtTime(700 + 2600 * st.boost, now, 0.05);
         g.whooshGain.gain.setTargetAtTime(T.whoosh * st.boost * (0.3 + 0.7 * load), now, 0.05);
       }
-      if (st.motor) { g.motor.frequency.setTargetAtTime(st.motor.hz, now, 0.03); g.motorGain.gain.setTargetAtTime(st.motor.level, now, 0.05); }
       for (const e of st.events) {
         if (e.kind === "pop") pop(c, e.size);
         else if (e.kind === "hiss") hiss(c, e.size, e.flutter);
@@ -171,7 +170,7 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
     if (flutter) for (let k = 0; k < 6; k++) { const at = t + 0.03 + k / 16, a = amount * Math.pow(0.8, k); env.gain.setValueAtTime(a, at); env.gain.setValueAtTime(a * 0.12, at + 0.03); }
     src.connect(bp); bp.connect(env); env.connect(g.master); src.start(t, Math.random() * 0.5); src.stop(t + 0.5);
   }
-  /* A pop or crackle in the exhaust: a burst of noise in the make's own band (Hartwell's low bang, Rhenwerk's sharp crack). */
+  /* A pop or crackle in the exhaust: a burst of noise in the engine's own band (a V8's low bang, a four's sharp crack). */
   function pop(c, size) {
     const P = voice.pops, src = c.createBufferSource(), bp = c.createBiquadFilter(), env = c.createGain(), t = c.currentTime + Math.random() * 0.012;
     src.buffer = noise(c); bp.type = "bandpass"; bp.Q.value = P.q; bp.frequency.value = P.hz * (0.8 + 0.45 * Math.random());
@@ -198,7 +197,7 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
     out.connect(master);
     Object.assign(g, { src, pre, lp, engine });
     g.loops.push(src);
-    if (voice.roar || voice.scream) {   // the make's signature band, on the clipped engine
+    if (voice.roar || voice.scream) {   // the engine's signature band, on the clipped engine
       const f = c.createBiquadFilter(), extra = c.createGain();
       if (voice.roar) { f.type = "bandpass"; f.frequency.value = voice.roar.hz; f.Q.value = voice.roar.q; } else { f.type = "highpass"; f.frequency.value = voice.scream.hz; f.Q.value = 0.8; }
       extra.gain.value = 0;
@@ -223,13 +222,6 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
       air.connect(whooshF); whooshF.connect(whooshGain); whooshGain.connect(master); air.start();
       Object.assign(g, { whistle, whistleGain, whooshF, whooshGain });
       g.loops.push(whistle, air);
-    }
-    if (voice.hybrid) {   // the hybrid's motor: a pure whine and a faint third above it, under the engine at low speed
-      const motor = c.createOscillator(), m3 = c.createOscillator(), m3g = c.createGain(), motorGain = c.createGain();
-      motor.type = "sine"; m3.type = "sine"; m3.detune.value = 1902; m3g.gain.value = 0.25; motorGain.gain.value = 0;
-      motor.connect(motorGain); m3.connect(m3g); m3g.connect(motorGain); motorGain.connect(master); motor.start(); m3.start();
-      g.motor = { frequency: { setTargetAtTime: (v, t, k) => { motor.frequency.setTargetAtTime(v, t, k); m3.frequency.setTargetAtTime(v, t, k); } } };
-      g.motorGain = motorGain; g.loops.push(motor, m3);
     }
     src.start();
   }
