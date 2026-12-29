@@ -102,7 +102,7 @@ console.log("7. THE LIGHTS");
 console.log("8. ON SCREEN");
 {
   const read = (p) => readFileSync(new URL(`../src/game/${p}`, import.meta.url), "utf8"), run = read("HighwayRun.js"), page = read("ClimbTest.jsx"), game = read("Game.jsx") + read("menu/Menu.jsx");
-  check(/drawRace\(ctx, size, \{ show: climbShow\(hs\.climb\) \}, climbView\(/.test(run) && /climbBehind\(world\)\?\.name/.test(run), "the bar, the race line, the banner and the name of who is coming are drawn");
+  check(/drawRace\(ctx, size, \{ show: climbShow\(hs\.climb\) \}, hs\.climb\.show \? null : climbView\(/.test(run) && /climbBehind\(world\)\?\.name/.test(run), "the bar, the race line, the banner and the name of who is coming are drawn");
   check(!/writeJSON|Storage|localStorage|bank\(/.test(page), "the test page writes nothing down");
   check(!/climb: true|ClimbTest/.test(game), "the game's own screens never ask for it");
   check(PICKS.length === 3 && CARS[PICKS[0][0]].price === 0 && PICKS.every(([c], i) => !i || (CARS[c].price > CARS[PICKS[i - 1][0]].price && CARS[c].topKmh > CARS[PICKS[i - 1][0]].topKmh)) && !PICKS.some(([c]) => GROUPS.old.cars.includes(c)), `three cars: ${PICKS.map(([c]) => `${CARS[c].name} ${CARS[c].topKmh}`).join(", ")}, none of them your old one`);

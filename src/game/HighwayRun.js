@@ -408,7 +408,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
     if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t, sixOn ? skin : null);
-    if (endless && hs.climb && watchAt == null) drawRace(ctx, size, { show: climbShow(hs.climb) }, climbView(hs.climb, world, hs.dist), world.t, sixOn ? skin : null);   // THE CLIMB (climb.js), the same places and boxes
+    if (endless && hs.climb && watchAt == null) drawRace(ctx, size, { show: climbShow(hs.climb) }, hs.climb.show ? null : climbView(hs.climb, world, hs.dist), world.t, sixOn ? skin : null);   // THE CLIMB (climb.js), the same places and boxes
     /* THE SIDE ROADS' CARD (sideroads.js): not over a challenger's banner, which stands in the same place for three seconds. */
     const sCard = endless && watchAt == null && !hs.race?.show && !hs.climb?.show ? sideCard(hs) : null;
     /* THE ROAD'S ICONS (roadicons.js): what the road under the car is doing to it. */
