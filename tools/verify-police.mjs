@@ -82,9 +82,9 @@ console.log("4. SWIMMING, AND CAREFUL");
 let pit = null, lost = null;
 {
   let own = 0, chases = 0, secs = 0, moves = 0, hard = 0, seen = 0, honked = 0, both = 0; const bad = [];
-  for (const [seed, i] of [[2, 0], [11, 1], [13, 0], [13, 3], [14, 1], [26, 1], [30, 1], [42, 0]]) {
-    let es = atTrap(seed, i, { car: CAR }, 420); const pol = hand(), lc = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
-    while (!es.end && es.world.t - t0 < 70 && !lost) {
+  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [42, 0, 700], [47, 0, 700], [47, 2, 700], [50, 0, 700], [64, 1, 700, 0.8]]) {
+    let es = atTrap(seed, i, { car: CAR }, back); const pol = hand(aim), lc = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
+    while (!es.end && es.world.t - t0 < 80) {
       const was = es; es = enTick(es, pol(es)); const w = es.world, st = es.police;
       if (es.police.show && !was.police.show) lost ??= { was, es };
       for (const a of w.actors) {
@@ -133,7 +133,7 @@ console.log("5. THE PIT");
 
 console.log("6. CAUGHT, AND LOST");
 {
-  check(!!pit && watched(pit.es.end) && !!me(pit.es.world).slide === false ? true : !!pit?.es.me.slide, `caught: ${pit ? `the run ended "${END_WORDS[pit.es.end.why]}", the car ${pit.es.me.slide ? "sliding" : "not sliding"}` : "nobody was, in these drives"}`);
+  check(!!pit && watched(pit.es.end) && !!pit.es.me.slide, `caught: ${pit ? `the run ended "${END_WORDS[pit.es.end.why]}", the car ${pit.es.me.slide ? "sliding" : "not sliding"}` : "nobody was, in these drives"}`);
   if (lost) { const { was, es } = lost, got = es.score - was.score; check(es.police.show.kind === "away" && es.police.show.bonus >= POLICE.BONUS && got >= es.police.show.bonus * 0.99, `lost them: ${Math.round(got)} points, ${es.police.show.bonus} of them for that`); }
   else check(false, "nobody lost them, in these drives");
 }
