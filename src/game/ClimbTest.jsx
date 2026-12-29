@@ -40,7 +40,7 @@ export default function ClimbTest() {
     if (phase !== "drive" || !look) return undefined;
     let stop = null;
     const h = setTimeout(() => {
-      const seed = look.raster ? 2 : 7, cond = conditionsFor(seed, { time: "night", season: "summer", weather: "clear" });
+      const seed = 7, cond = conditionsFor(seed, { time: "night", season: "summer", weather: "clear" });
       const hs0 = withLowCam(newEndless(seed, { car, sections: true, vary: true, sides: true, cond, reckless: true, keep: true, pace: true, climb: { TURN: ["named"], FIRST: 6, EVERY: [60, 60], OLD_AT: 999 } }));
       window.__bot = threader(CARS[car], { brake: 0.75, nerve: 1.8, T: 1, pace: withRacers(), wake: true });
       stop = runHighwayDrive({ canvas: canvas.current, gl: able ? gl.current : null, hs0, low: able, raster: able && look.raster, sixteen: able && look.sixteen && !look.raster, dash: able && look.dash && !look.raster,
