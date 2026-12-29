@@ -12,12 +12,8 @@ import { PAIR } from "../chassis.js";
 import { sheetOf } from "./sheets.js";
 import { headerInto } from "./exhaustparts.js";
 import { portsOf, turboPlace } from "./headers.js";
-
-const C_ = (h) => rgb(h), ALU = C_("#a7abad"), ALU2 = C_("#8a8f92"), IRON = C_("#3d3f42"), BLACK = C_("#17181a"), CHAR = C_("#26282b"), CHROME = C_("#e8eaeb"), ZINC = C_("#b9b08c"), STEEL = C_("#b4b8ba"), RUB = C_("#131314"), BRASS = C_("#c89b45"), GOLD = C_("#d9a83c"), CARBON = C_("#1c1e21");
-const speck = (a, b, k = 46) => (p) => mix(a, b, fbm(p, k)), cast = speck(ALU, ALU2), iron = speck(IRON, C_("#524d48"), 30), dark = speck(BLACK, CHAR, 20);
-const crinkle = (c) => { const d = mix(c, C_("#000000"), 0.3); return (p) => mix(d, c, noise(p.x * 420, p.y * 420, p.z * 420)); };
-const weave = (p) => mix(C_("#101113"), C_("#3a3d42"), (Math.floor(p.x * 90) + Math.floor((p.z + p.y) * 90)) & 1 ? 0.75 : 0.1);
-const by = (f) => (f.isColor ? f : (s, v, p) => f(p));
+import { C_, ALU, ALU2, IRON, BLACK, CHAR, CHROME, ZINC, STEEL, RUB, BRASS, GOLD, CARBON, speck, cast, iron, dark, crinkle, weave, by, ext, pipe, can, ring, bolt, clamp, charge, cone, cooler, by2, reservoir } from "./bayshapes.js";
+import { dressBay } from "./baydress.js";
 
 /* covers: how the cam covers are made ("stamped" steel, "finned" cast, "twin" two humps with the plugs between, "wide" one flat one); in: the intake; wire: plug leads, or null for coils on the plugs */
 const DRESS = {
@@ -46,36 +42,10 @@ const DRESS = {
   supra:       { covers: "twin", c: "#1a1b1e", fin: "paint", in: "runners", block: "#34363a", wire: null },
   aero:        { covers: "twin", c: "#8f1f1c", fin: "paint", in: "spider", block: "#8c9194", wire: "#1a1a1b" },
 };
+/* its time, for what stands round the engine (baydress.js); the rest are the eighties and nineties, "box" */
+const ERA = { stingray: "old", wingedhatch: "old", cobra: "old", gt: "old", countach: "old", fastback: "new", hellcat: "new", longtail: "new", wagon: "new" };
 export const DRESSED = Object.freeze(Object.keys(DRESS));
 
-/* ---------------------------------------------------------------- shapes */
-/* an outline of [z, y] points pulled along x from x0 to x1 */
-function ext(F, m, pts, x0, x1, col, bevel = 0) { const s = new THREE.Shape(); pts.forEach(([z, y], i) => (i ? s.lineTo(-z, y) : s.moveTo(-z, y))); s.closePath(); return F.plate(m, s, x1 - x0, [(x0 + x1) / 2, 0, 0], [1, 0, 0], col, { bevel }); }
-const pipe = (F, m, pts, r, col, seg = 12, R = 0.05, caps = false) => F.tube(m, bend(pts.map((p) => (p.isVector3 ? p.toArray() : p)), R, 0.24), r, by(col), { seg, caps });
-const can = (F, m, at, dir, r, h, col, seg = 18, lip = 0.004) => F.turn(m, [[[0, 0], [0, r - lip]], [[0, r - lip], [lip, r]], [[lip, r], [h - lip, r]], [[h - lip, r], [h, r - lip]], [[h, r - lip], [h, 0]]], at, dir, by(col), { seg });
-const ring = (F, m, at, dir, r, w, t, col, seg = 20) => F.turn(m, [[[-w / 2, r], [-w / 2, r + t]], [[-w / 2, r + t], [w / 2, r + t]], [[w / 2, r + t], [w / 2, r]]], at, dir, by(col), { seg });
-const bolt = (F, at, dir, r = 0.0062, h = 0.006, col = ZINC) => F.turn("dull", [[[0, r], [h, r]], [[h, r], [h, 0]]], at, dir, col, { seg: 6 });
-const clamp = (F, at, dir, r) => { ring(F, "metal", at, dir, r, 0.009, 0.0025, STEEL, 16); };
-/* a hose or a charge pipe: metal with a rubber joint and two clamps at each end that is asked for */
-function charge(F, pts, r, col, m = "metal", ends = [1, 1], R = 0.06) {
-  const path = bend(pts.map((p) => (p.isVector3 ? p.toArray() : p)), R, 0.2); F.tube(m, path, r, by(col), { seg: 16 });
-  const n = path.length - 1; [[path[0], path[1], ends[0]], [path[n], path[n - 1], ends[1]]].forEach(([a, b, on]) => { if (!on) return; const d = b.clone().sub(a).normalize(); F.turn("rubber", [[[-0.02, r + 0.003], [0.035, r + 0.003]]], a.toArray(), d.toArray(), RUB, { seg: 16 }); for (const k of [-0.012, 0.026]) clamp(F, a.clone().addScaledVector(d, k).toArray(), d.toArray(), r + 0.003); });
-}
-/* a cone filter, its pleats and its cap; `dir` the way it points away from the engine */
-function cone(F, at, dir, r = 0.06, L = 0.13) {
-  F.turn("rubber", [[[-0.02, r * 0.72], [0, r * 0.72]], [[0, r * 0.72], [0.004, r * 1.06], [0.016, r * 1.06]]], at, dir, RUB, { seg: 22 });
-  F.turn("rubber", [[[0.016, r], [L - 0.014, r * 0.74]]], at, dir, (s, v, p) => (Math.round(v * 80) & 1 ? C_("#7d1512") : C_("#c8322a")), { seg: 80, wrap: (s, q, th) => q * (1 + 0.035 * Math.sin(th * 40)) });
-  F.turn("polish", [[[L - 0.016, r * 0.76], [L, r * 0.76]], [[L, r * 0.76], [L + 0.004, r * 0.66], [L + 0.004, 0]]], at, dir, CHROME, { seg: 24 });
-}
-/* an intercooler: end tanks and thin fins, [sx, sy, sz] with its tanks at ±z, tilted by `rot` */
-function cooler(F, at, [sx, sy, sz], rot = [0, 0, 0], tank = ALU, tankFin = "dull") {
-  const G = new Forge(), n = Math.round(sz / 0.0125), flat = sy < sx;
-  G.box("dull", [0, 0, 0], [sx * 0.97, sy * 0.92, sz], C_("#4e5356")); for (let i = 0; i <= n; i++) G.box("metal", [0, 0, -sz / 2 + (i * sz) / n], flat ? [sx, sy * 0.96, 0.003] : [sx, sy * 0.98, 0.003], C_("#c3c8ca"));
-  for (let k = 0; k < 3; k++) flat ? G.box("metal", [-sx / 2 + (k * sx) / 2, sy / 2, 0], [0.012, 0.006, sz], C_("#d5d9da")) : G.box("metal", [0, -sy / 2 + (k * sy) / 2, 0], [sx + 0.004, 0.01, sz], C_("#d5d9da"));
-  for (const s of [-1, 1]) G.box(tankFin, [0, 0, s * (sz / 2 + 0.026)], [sx * 0.96, sy * 0.98, 0.055], by2(tank), null, 0.012);
-  F.join(G, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)).setPosition(...at));
-}
-const by2 = (c) => (c.isColor ? c : (p) => c(p));
 
 /* ---------------------------------------------------------------- a bank: its head and its covers, in its own frame (y out along the cylinders, z toward the exhaust), as every bank of every engine has it */
 function bank(F, M, D, { y0, z0 = 0, w, x0 = 0, L, flip = false, race }) {
@@ -287,7 +257,7 @@ function shell(F, Q) {
   const tin = (p) => (foil && p.y < 0.8 ? mix(GOLD, C_("#8a6418"), noise(p.x * 26, p.y * 26, p.z * 26)) : mix(deep, paint, 0.25 + 0.75 * smooth(0.45, 0.9, p.y))), finish = foil ? "metal" : "paint";
   for (const s of [-1, 1]) {   // each inner fender: the gutter under the lid's edge, the shelf, then down past the wheel
     const at = (x) => { const e = lid.edge(x), w = Math.min(wall(x), e.z - 0.06), y = e.y - 0.6 * Math.max(0, x - lid.x1); return [[e.z - 0.006, y - 0.008], [e.z - 0.01, y - 0.034], [e.z - 0.034, y - 0.036], [e.z - 0.04, y - 0.056], [w + 0.035, y - 0.075], [w + 0.006, y - 0.1], [w, y - 0.16], [w, fl]]; };
-    const strips = [[0, 3], [3, 4], [4, 6], [6, 7]]; for (const [a, b] of strips) F.surface(a === 4 || a === 6 ? finish : "paint", 26, (b - a) * 3, (u, v) => { const x = x0 + (x1 - x0) * u, q = at(x), k = a + (b - a) * v, i = Math.max(a, Math.min(b - 1, Math.floor(k))), t = k - i; return v3(x, q[i][1] + (q[i + 1][1] - q[i][1]) * t, s * (q[i][0] + (q[i + 1][0] - q[i][0]) * t)); }, (u, v, p) => tin(p), s > 0);
+    const strips = [[0, 3], [3, 4], [4, 6], [6, 7]]; for (const [a, b] of strips) F.surface(a === 4 || a === 6 ? finish : "paint", 18, a === 6 ? 5 : b - a, (u, v) => { const x = x0 + (x1 - x0) * u, q = at(x), k = a + (b - a) * v, i = Math.max(a, Math.min(b - 1, Math.floor(k))), t = k - i; return v3(x, q[i][1] + (q[i + 1][1] - q[i][1]) * t, s * (q[i][0] + (q[i + 1][0] - q[i][0]) * t)); }, (u, v, p) => tin(p), s > 0);
     for (let i = 0; i < 5; i++) { const x = x0 + (x1 - x0) * (0.14 + 0.18 * i), e = lid.edge(x); bolt(F, [x, e.y - 0.036, s * (e.z - 0.022)], [0, 1, 0], 0.0065, 0.006, STEEL); }
     /* behind it, where the wheel is, the dark; along the floor the frame's rail */
     F.surface("soot", 8, 1, (u, v) => { const x = x0 - 0.12 + (x1 - x0 + (front ? 0.3 : 0.6)) * u, e = lid.edge(x); return v3(x, e.y - 0.115 - (C.sits === "mid" ? 0.6 : 0) * Math.max(0, x - lid.x1), s * (C.bay - 0.01 + (C.half - 0.05 - C.bay) * v)); }, C_("#08090a"), s < 0);
@@ -303,7 +273,6 @@ function shell(F, Q) {
   F.surface("soot", 1, 1, (u, v) => v3(x0 + (x1 - x0) * u, fl, (-1 + 2 * v) * C.bay), C_("#08090a"), true); void S;
   if (front) { const xc = Math.min(x1 - 0.2, C.xf + 0.12); F.box("coat", [xc, fl + 0.05, 0], [0.11, 0.07, C.bay * 1.7], speck(BLACK, C_("#33363a"), 14), null, 0.014); F.tube("coat", bend([[xc - 0.05, fl + 0.1, -(C.bay - 0.05)], [xc + 0.13, fl + 0.1, -(C.bay - 0.12)], [xc + 0.13, fl + 0.1, C.bay - 0.12], [xc - 0.05, fl + 0.1, C.bay - 0.05]], 0.05), 0.012, by(speck(C_("#7a7e81"), C_("#53585b"))), { seg: 10 }); }
 }
-const reservoir = (F, at, [sx, sy, sz], cap = BLACK, fluid = null) => { F.box("coat", at, [sx, sy, sz], (p) => (fluid && p.y < at[1] ? mix(C_("#d9d6c8"), fluid, 0.35) : C_("#dcd9cc")), null, 0.014); can(F, "coat", [at[0], at[1] + sy / 2, at[2]], [0, 1, 0], 0.021, 0.018, cap, 16); };
 function battery(F, [x, y, z], turned = false) { const s = turned ? [0.17, 0.17, 0.23] : [0.23, 0.17, 0.17]; F.box("coat", [x, y - s[1] / 2, z], s, dark, null, 0.006); F.box("coat", [x, y - 0.012, z], [s[0] + 0.004, 0.024, s[2] + 0.004], CHAR, null, 0.004); const k = (d) => (turned ? [x + 0.045, y, z + d] : [x + d, y, z + 0.045]); can(F, "coat", k(-0.075), [0, 1, 0], 0.016, 0.022, C_("#b3241c"), 12); can(F, "metal", k(0.075), [0, 1, 0], 0.011, 0.018, STEEL, 12); F.box("metal", [x, y + 0.006, z], turned ? [0.03, 0.006, 0.25] : [0.25, 0.006, 0.03], STEEL); return { plus: v3(...k(-0.075)).add(v3(0, 0.02, 0)) }; }
 function radiator(F, Q) {
   const { S, C, lid } = Q, x = Q.end - 0.055, e = lid.edge(x), y1 = e.y - 0.07, y0 = C.ride + 0.16, w = Math.min(0.66, C.bay * 1.08), y = (y0 + y1) / 2, h = y1 - y0; void S;
@@ -321,7 +290,7 @@ function furniture(F, Q) {
   if (front) {
     const xw = Q.wall, yb = at(xw + 0.1).y;
     /* the brake servo on the left, its cylinder and its bottle */
-    { const zb = -Math.min(0.42, C.bay - 0.13), y = yb - 0.17; F.turn("dull", [[[0, 0], [0, 0.1]], [[0, 0.1], [0.02, 0.112], [0.034, 0.112]], [[0.034, 0.112], [0.036, 0.118], [0.044, 0.118]], [[0.044, 0.118], [0.05, 0.11], [0.085, 0.07], [0.092, 0.03]]], [xw + 0.012, y, zb], [1, 0, 0], by(speck(C_("#c4a24e"), C_("#8f7434"), 24)), { seg: 30 }); F.turn("dull", [[[0, 0.024], [0.12, 0.022]], [[0.12, 0.022], [0.122, 0]]], [xw + 0.1, y, zb], [1, 0, 0], by(cast), { seg: 14 }); reservoir(F, [xw + 0.155, y + 0.052, zb], [0.1, 0.05, 0.05], BLACK, C_("#d8b04a")); for (const k of [0, 1]) pipe(F, "metal", [[xw + 0.14 + k * 0.05, y - 0.02, zb], [xw + 0.13 + k * 0.05, y - 0.09, zb - 0.03], [xw + 0.05, y - 0.13 - k * 0.012, zb - 0.1]], 0.0028, C_("#8d8f88"), 6, 0.02); }
+    { const zb = -Math.min(0.42, C.bay - 0.13), y = yb - 0.17; F.turn("dull", [[[0, 0], [0, 0.1]], [[0, 0.1], [0.02, 0.112], [0.034, 0.112]], [[0.034, 0.112], [0.036, 0.118], [0.044, 0.118]], [[0.044, 0.118], [0.05, 0.11], [0.085, 0.07], [0.092, 0.03]]], [xw + 0.012, y, zb], [1, 0, 0], by(Q.era === "new" ? dark : speck(C_("#c4a24e"), C_("#8f7434"), 24)), { seg: 30 }); F.turn("dull", [[[0, 0.024], [0.12, 0.022]], [[0.12, 0.022], [0.122, 0]]], [xw + 0.1, y, zb], [1, 0, 0], by(cast), { seg: 14 }); reservoir(F, [xw + 0.155, y + 0.052, zb], [0.1, 0.05, 0.05], BLACK, C_("#d8b04a")); for (const k of [0, 1]) pipe(F, "metal", [[xw + 0.14 + k * 0.05, y - 0.02, zb], [xw + 0.13 + k * 0.05, y - 0.09, zb - 0.03], [xw + 0.05, y - 0.13 - k * 0.012, zb - 0.1]], 0.0028, C_("#8d8f88"), 6, 0.02); }
     /* the battery and the fuse box, on the side the air doesn't use */
     const xr = xw + 0.17, xf = Q.end - 0.3, B = battery(F, [xr, yb - 0.085, z(xr, 0.13)], true); pipe(F, "rubber", [B.plus, B.plus.clone().add(v3(0.05, 0.03, -0.03)), v3(xr + 0.16, yb - 0.13, z(xr) - 0.12), Q.toCar(v3(L * 0.3, 0.05, 0.16))], 0.007, C_("#a3211a"), 8, 0.05);
     { const x = xw + 0.44, zf = at(x).z - 0.13; if (Math.abs(x - C.xf) > 0.2) { F.box("coat", [x, at(x).y - 0.07, zf], [0.2, 0.06, 0.1], dark, null, 0.006); F.box("coat", [x, at(x).y - 0.036, zf], [0.19, 0.014, 0.092], CHAR, null, 0.004); } }
@@ -394,7 +363,7 @@ function blank(F, Q, S) {
 }
 
 /* ---------------------------------------------------------------- the whole */
-/* `air`: what feeds it now (sound.js airOf); `kit` what the shop sells for it, "turbo" or "blower"; `up` the engine part's grade, 0 to 3; `header` the header on the car; `paint` its color; `lid` its opening. Two Forges, the engine and the bay round it, in the car's frame, and `mount`, where the
+/* `things`: what baydress.js found room for round it. `air`: what feeds it now (sound.js airOf); `kit` what the shop sells for it, "turbo" or "blower"; `up` the engine part's grade, 0 to 3; `header` the header on the car; `paint` its color; `lid` its opening. Two Forges, the engine and the bay round it, in the car's frame, and `mount`, where the
    turbo or the supercharger is or would go: { at, kind, on }. */
 export function buildEngineBay(id, { air = null, up = 0, header = "header-stock", paint = "#888888", kit = "turbo", lid }) {
   const S0 = sheetOf(id), D = DRESS[id]; if (!S0 || !D) return null; const { C, M } = S0, front = C.sits === "front" || C.sits === "across", big = air === "blower" || !["single", "twin"].includes(air ?? "") ? null : air;
@@ -402,15 +371,16 @@ export function buildEngineBay(id, { air = null, up = 0, header = "header-stock"
   /* the room over the crank, from the lid down */
   let top = 9; for (let i = 0; i <= 6; i++) { const p = toCar(v3(L * (i / 6), 0, 0)); if (p.x > lid.x0 && p.x < lid.x1) top = Math.min(top, lid.mid(p.x) - S.yc); } if (C.sits === "across") top = lid.mid(S.x1) - S.yc; top = Math.min(top - 0.03, front ? 0.5 : 0.56);
   const ends = C.sits === "mid" ? [lid.x0 + 0.02, S.x1 + L + 0.13] : C.sits === "rear" ? [lid.x0 + 0.02, lid.x1 - 0.02] : [Math.max(lid.x0 + 0.01, S.x1 - (C.sits === "across" ? 0.42 : 0.3)), lid.x1 - 0.02];
-  const Q = { id, S, C: S.C, M, D, L, top, up, air, race: up >= 3, lid, paint: rgb(paint), toCar, turn, wall: ends[0], end: ends[1], mouth: null, mount: null };
+  const Q = { id, era: ERA[id] ?? "box", S, C: S.C, M, D, L, top, up, air, race: up >= 3, lid, paint: rgb(paint), toCar, turn, wall: ends[0], end: ends[1], mouth: null, mount: null };
   const E = new Forge(); longBlock(E, Q); if (D.in !== "fan") nose(E, Q); const blown = air === "blower";
   if (blown) { E_blower(E, Q); } else INTAKE[D.in](E, Q); leads(E, Q);
-  const G = new Forge(), H = new Forge(); if (!big && C.air !== "blower" && !blown && kit === "turbo") blank(E, Q, S0); G.join(E, S.E); headerInto(H, S, header); G.join(H, new THREE.Matrix4());
-  const B = new Forge(); shell(B, Q); if (front) radiator(B, Q); furniture(B, Q); if (Q.mouth || !blown) plumbing(B, Q);
+  const G = new Forge(), H = new Forge(); if (!big && C.air !== "blower" && !blown && kit === "turbo") blank(E, Q, S0); G.join(E, S.E); headerInto(H, S, header); G.join(H);
+  const B = new Forge(), P = new Forge(); shell(B, Q); if (front) radiator(P, Q); furniture(P, Q); if (Q.mouth || !blown) plumbing(P, Q);
+  B.join(P); const things = dressBay(B, Q, G, P);
   const mount = kit === "blower" && !big ? { at: toCar(Q.boostTop ?? v3(L / 2, Math.min(top, (Q.seat?.y ?? 0.25) + 0.1), 0)), kind: "blower", on: blown } : { at: Q.mount ?? toCar(v3(L / 2, 0.2, 0.2)), kind: "turbo", on: !!big, twin: big === "twin" };
-  shade(G, S.yc - 0.12, S.yc + 0.26); shade(B, C.ride + 0.12, S.yc + 0.42);
-  return { engine: G, bay: B, mount, triangles: G.triangles + B.triangles };
+  shade(G, S.yc - 0.12, S.yc + 0.26); shade(B, C.ride + 0.12, S.yc + 0.42, 0.44);
+  return { engine: G, bay: B, mount, things, triangles: G.triangles + B.triangles };
 }
 const E_blower = (F, Q) => { Q.seat = v3(Q.L / 2, 0.24, 0); blower(F, Q, Q.C.air === "blower" && Q.up < 2 ? "low" : "roots"); };
 /* the light doesn't reach the bottom of a bay */
-function shade(F, y0, y1) { for (const [, b] of F.by) for (let i = 0; i < b.pos.length; i += 3) { const k = 0.3 + 0.7 * smooth(y0, y1, b.pos[i + 1]); b.col[i] *= k; b.col[i + 1] *= k; b.col[i + 2] *= k; } }
+function shade(F, y0, y1, low = 0.3) { for (const [, b] of F.by) for (let i = 0; i < b.pos.length; i += 3) { const k = low + (1 - low) * smooth(y0, y1, b.pos[i + 1]); b.col[i] *= k; b.col[i + 1] *= k; b.col[i + 2] *= k; } }
