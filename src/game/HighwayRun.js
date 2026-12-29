@@ -557,26 +557,27 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
 function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit look's, null as it was
   const colourOf = (x) => x.colour ?? RIVALS.find((r) => r.name === x.name)?.colour ?? "#ff3b3b";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const row = hudRows(size).race + (view?.g && !hudSides(size) ? 7 : 0);   // the climb's, upright: clear of the pace word above it and of the side roads' card under it
   if (view?.hold != null) {   // THE CLIMB (climb.js): one being kept up with, and how much of the ten seconds is done
-    const say = hudSides(size) ? view.name.toUpperCase() : `STAY WITH ${view.name.toUpperCase()}`, side = hudSides(size), y0 = hudRows(size).race, px = 1.5;
+    const say = hudSides(size) ? view.name.toUpperCase() : `STAY WITH ${view.name.toUpperCase()}`, side = hudSides(size), y0 = row, px = 1.5;
     ctx.font = `700 13px ${FONT}`;
     const w = Math.min(size.w - 24, Math.max(170, (skin ? pixelWidth(say, px) : ctx.measureText(say).width) + 44)), x0 = side ? side.right - w : (size.w - w) / 2, bar = w - 20;
-    if (skin) { skin.box(ctx, x0, y0, w, 32, skin.H.panel, skin.H.border); ctx.fillStyle = colourOf(view); ctx.fillRect(Math.round(x0) + 9, y0 + 7, 10, 10); skin.text(ctx, say, x0 + 25, y0 + 7, { px, colour: skin.H.ink }); }
-    else { ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x0, y0, w, 32, 10); ctx.fill(); ctx.fillStyle = colourOf(view); ctx.beginPath(); ctx.arc(x0 + 15, y0 + 12, 5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#ffffff"; ctx.fillText(say, x0 + w / 2 + 8, y0 + 13); }
-    ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(x0 + 10, y0 + 23, bar, 4); ctx.fillStyle = skin ? skin.H.amber : AMBER; ctx.fillRect(x0 + 10, y0 + 23, bar * view.hold, 4);
+    if (skin) { skin.box(ctx, x0, y0, w, 27, skin.H.panel, skin.H.border); ctx.fillStyle = colourOf(view); ctx.fillRect(Math.round(x0) + 9, y0 + 5, 10, 10); skin.text(ctx, say, x0 + 25, y0 + 5, { px, colour: skin.H.ink }); }
+    else { ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x0, y0, w, 27, 10); ctx.fill(); ctx.fillStyle = colourOf(view); ctx.beginPath(); ctx.arc(x0 + 15, y0 + 10, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#ffffff"; ctx.fillText(say, x0 + w / 2 + 8, y0 + 11); }
+    ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(x0 + 10, y0 + 20, bar, 3); ctx.fillStyle = skin ? skin.H.amber : AMBER; ctx.fillRect(x0 + 10, y0 + 20, bar * view.hold, 3);
   } else if (view) {
     const ahead = view.gap > 0, m = Math.round(Math.abs(view.gap));
     const say = hudSides(size) ? `${ahead ? view.name.toUpperCase() : "YOU"} +${m} m · ${(view.left / 1000).toFixed(1)} km left` : `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;   // at the side, shorter, so it stays out of the road's middle
     if (skin) {
-      const words = say.toUpperCase(), side = hudSides(size), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 34, x0 = side ? side.right - w : (size.w - w) / 2, y0 = hudRows(size).race;
+      const words = say.toUpperCase(), side = hudSides(size), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 34, x0 = side ? side.right - w : (size.w - w) / 2, y0 = row;
       skin.box(ctx, x0, y0, w, 26, skin.H.panel, skin.H.border); ctx.fillStyle = "#0a0c28"; ctx.fillRect(Math.round(x0) + 7, y0 + 7, 12, 12); ctx.fillStyle = colourOf(view); ctx.fillRect(Math.round(x0) + 8, y0 + 8, 10, 10);
       skin.text(ctx, words, x0 + 25, y0 + 8, { px, colour: ahead ? skin.H.amber : skin.H.green });
     } else {
     ctx.font = `700 15px ${FONT}`;
     const bw = ctx.measureText(say).width + 44, x = hudSides(size) ? hudSides(size).right - bw : (size.w - bw) / 2;   // sideways with the mirror, right-aligned beside the throttle (layout.js)
-    ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, hudRows(size).race, bw, 26, 13); ctx.fill();
-    ctx.fillStyle = colourOf(view); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, hudRows(size).race + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, x + bw / 2 + 10, hudRows(size).race + 13);
+    ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, row, bw, 26, 13); ctx.fill();
+    ctx.fillStyle = colourOf(view); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, row + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, x + bw / 2 + 10, row + 13);
     }
   }
   const show = rs.show;

@@ -30,7 +30,7 @@ export default function ClimbTest() {
     if (ok) {
       import("./three/rigmodel.js").then((m) => m.pickRigModel(true)).catch(() => {});
       import("./three/carmodels.js").then((m) => m.pickCarModels(true)).catch(() => {});
-      import("./three/showroom.js").then((m) => m.thumbsOf(PICKS.map(([id]) => ({ id, ups: noUps(), colour: CARS[id].colour })), true)).then((t) => { if (!off) setPics(t); }).catch(() => {});
+      import("./three/showroom.js").then((m) => m.thumbsOf(PICKS.map(([id]) => ({ id, ups: noUps(), colour: CARS[id].colour })), true, 720, 396)).then((t) => { if (!off) setPics(t); }).catch(() => {});
     }
     return () => { off = true; };
   }, []);
@@ -55,7 +55,7 @@ export default function ClimbTest() {
 
   const met = end ? Object.keys(GROUPS).map((g) => [g, metWords(end.climb?.[g])]).filter(([, w]) => w) : [], paint = CARS[car].colour;
   return <div className="mn climb" style={{ "--paint": paint, "--on": inkOn(paint) }}>
-    <div className="ui"><div className="low">
+    <div className="ui">{pics[car] && <img className="hero" src={pics[car]} alt="" />}<div className="low">
       {end ? <><p className="sub" data-why="">{END_WORDS[end.why] ?? end.why} {CARS[end.car].name}, {kmOf(end.m).toFixed(1)} km.</p><h1 data-score="">{pointsText(end.score)}</h1>
         <div className="met">{met.length ? met.map(([g, w]) => <p key={g} data-met={g}><i style={{ background: GROUPS[g].paint ?? "#fff" }} /><b>{PLURAL[g]}</b> {w}</p>) : <p>No racer reached you this time.</p>}</div></>
         : <><h1>Night climb</h1><p className="sub">Racers drive at their own speed tonight, whatever you drive. Stay close to one for {CLIMB.HOLD_S} seconds and it's a race, first to {CLIMB.RACE_M / 1000} km. Your old car comes by too.</p></>}
