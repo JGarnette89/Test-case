@@ -8,7 +8,9 @@
      6. A WIN PAYS, on enTick itself: LINKS links, then the group's bonus at the multiplier they make. A loss costs nothing.
      7. THE LIGHTS: a car a racer has flashed makes way and never panics, where the player's horn from the same place can frighten it.
      8. ON SCREEN: HighwayRun draws it; the test page keeps nothing; the game's own screens never ask for it.
-   Sabotaged once each (29 December): a pace that followed the player's car failed 2 (162 ticks over); a racer free to be raced again failed 5's last; the bonus paid flat, not at the multiplier, failed 6; makeWay without `flashed` failed 7.
+     9. THE HUNT (Jay, 29 December: "keep looking for gaps even after I take the one they first wanted, instead of just queuing up politely behind me"): with somebody going to whichever lane they make for, a racer moves again and again, gets by
+        in most of the tries and within 12 s in at least half, and never runs into the player. Before the hunt the same six took 29, 13, 14, 7, 24+ and 23 s in green [M].
+   Sabotaged once each (29 December): a pace that followed the player's car failed 2 (162 ticks over); a racer free to be raced again failed 5's last; the bonus paid flat, not at the multiplier, failed 6; makeWay without `flashed` failed 7; no hunt failed 9 (1 of 6 within 12 s, 13 lane changes).
    Usage: node tools/verify-climb.mjs
    ===================================================================== */
 import { readFileSync } from "node:fs";
@@ -21,6 +23,7 @@ import { DT } from "../src/sim/crossing.js";
 import { CARS } from "../src/game/cars.js";
 import { threader } from "./lib/threader.mjs";
 import { OPTS } from "./lib/side-start.mjs";
+import { blocked } from "./measure/climb-block.mjs";
 
 let failed = 0;
 const check = (ok, what) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
@@ -46,12 +49,12 @@ console.log("2 and 3. THEIR OWN PACE, AND LEFT BEHIND");
     let es = start(seed, car); const t0 = es.world.t, bot = threader(CARS[car], { brake: 0.75, nerve: 1.8, T: 1 }); let old = false;
     while (es.world.t - t0 < secs && !es.end) {
       es = enTick(es, bot(es));
-      for (const a of es.world.actors) { if (a.hot && !a.climb) other++; if (!a.climb || a.crash) continue; const G = GROUPS[a.climb.g]; if ((a.v ?? 0) * 3.6 > G.kmh + 1) over++; (pace[a.climb.g] ??= new Set()).add(Math.round(a.v0 * Math.max(1, es.world.weather?.pace ?? 1) * 3.6)); if (a.climb.g === "old") { old = true; if (es.world.t - t0 < CLIMB.OLD_AT) early++; } }
+      for (const a of es.world.actors) { if (a.hot && !a.climb) other++; if (!a.climb || a.crash) continue; const G = GROUPS[a.climb.g]; if ((a.v ?? 0) * 3.6 > G.kmh * (es.climb.now?.id === a.id || a.climb.raced ? CLIMB.BURST : 1) + 1) over++; (pace[a.climb.g] ??= new Set()).add(Math.round(a.hot.base * 3.6)); if (a.climb.g === "old") { old = true; if (es.world.t - t0 < CLIMB.OLD_AT) early++; } }
     }
     if (es.end?.why === "contact") { const c = es.world.crashes.at(-1); if (es.world.actors.some((a) => a.climb && (a.id === c.a || a.id === c.b) && relOf(es.world, me(es.world), a).along < 0)) ran++; }
     if (car === "hatch") { by.push(Object.values(es.climb.met).reduce((s, m) => s + m.by, 0)); if (old) oldRuns++; }
   }
-  check(over === 0 && Object.entries(pace).every(([g, s]) => s.size === 1 && s.has(GROUPS[g].kmh)), `wants its group's speed in the Gust's runs and the ${CARS[PICKS[2][0]].name}'s, and never goes over it (${over} ticks over)`);
+  check(over === 0 && Object.entries(pace).every(([g, s]) => s.size === 1 && s.has(GROUPS[g].kmh)), `wants its group's speed in the Gust's runs and the ${CARS[PICKS[2][0]].name}'s, and never goes over it but in the burst to get past in a race (${over} ticks over)`);
   check(other === 0, `no other reckless driver on the road (${other} sightings)`);
   check(by.every((n) => n >= 1), `the Gust was gone past ${by.join(", ")} times in four runs`);
   check(oldRuns >= 3 && early === 0, `your old car came by in ${oldRuns} of 4, never before ${CLIMB.OLD_AT} s`);
@@ -102,11 +105,18 @@ console.log("7. THE LIGHTS");
 console.log("8. ON SCREEN");
 {
   const read = (p) => readFileSync(new URL(`../src/game/${p}`, import.meta.url), "utf8"), run = read("HighwayRun.js"), page = read("ClimbTest.jsx"), game = read("Game.jsx") + read("menu/Menu.jsx");
-  check(/drawRace\(ctx, size, \{ show: climbShow\(hs\.climb\) \}, climbView\(/.test(run) && /climbBehind\(world\)\?\.name/.test(run), "the bar, the race line, the banner and the name of who is coming are drawn");
+  check(/drawRace\(ctx, size, \{ show: climbShow\(hs\.climb\) \}, hs\.climb\.show \? null : climbView\(/.test(run) && /climbBehind\(world\)\?\.name/.test(run), "the bar, the race line, the banner and the name of who is coming are drawn");
   check(!/writeJSON|Storage|localStorage|bank\(/.test(page), "the test page writes nothing down");
   check(!/climb: true|ClimbTest/.test(game), "the game's own screens never ask for it");
   check(PICKS.length === 3 && CARS[PICKS[0][0]].price === 0 && PICKS.every(([c], i) => !i || (CARS[c].price > CARS[PICKS[i - 1][0]].price && CARS[c].topKmh > CARS[PICKS[i - 1][0]].topKmh)) && !PICKS.some(([c]) => GROUPS.old.cars.includes(c)), `three cars: ${PICKS.map(([c]) => `${CARS[c].name} ${CARS[c].topKmh}`).join(", ")}, none of them your old one`);
   check(metWords({ by: 2, passed: 0, won: 1, lost: 1 }) === "went past you twice, you won 1 of 2" && metWords({ by: 0, passed: 0, won: 0, lost: 0 }) === null, "the end card's words");
+}
+console.log("9. THE HUNT");
+{
+  const runs = [4, 10, 11, 12, 13, 16].map((n) => blocked("green", n, { kmh: 140 })), past = runs.filter((r) => r.why === "past"), quick = past.filter((r) => r.s <= 12), moves = runs.reduce((n, r) => n + r.changes, 0);
+  check(past.length >= 5 && quick.length >= 3, `a green racer blocked at 140 km/h got past in ${past.length} of 6, ${quick.length} of them within 12 s (${runs.map((r) => `${r.why} ${r.s}`).join(", ")})`);
+  check(moves >= 15, `${moves} lane changes to do it`);
+  check(!runs.some((r) => r.why === "touched"), "none ran into the player");
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall held");
 process.exit(failed ? 1 : 0);

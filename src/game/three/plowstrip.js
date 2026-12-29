@@ -28,7 +28,7 @@ export function newPlowStrip(scene) {
   for (const [name, a] of Object.entries(A)) { a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); }
   geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.setDrawRange(0, 0);
   const now = { value: 0 }, snow = new THREE.Color(), road = new THREE.Color(SCRAPED), bank = new THREE.Color(0xeef3f8), C = new THREE.Color();
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12, depthWrite: false,
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12, depthWrite: false,
     transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   mat.onBeforeCompile = (s) => {
     s.uniforms.tNow = now;

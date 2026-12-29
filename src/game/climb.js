@@ -46,6 +46,11 @@ export const CLIMB = Object.freeze({
   BRAKE: 9, GAP: 4,
   FLASH_S: 3, FLASH_MIN: 50, FLASH_REST: 8,
   TRAFFIC: 0.5,
+  /* THE HUNT (Jay, 29 December, having driven it: "I was able to keep a green car behind me by just blocking it. Can we make the racers be even more aggressive once activated? I'd like them to keep looking for gaps even after I take
+     the one they first wanted, instead of just queuing up politely behind me"). From the moment a race is on, a racer behind the player and nearer than HUNT m: looks for a lane ten times a second and not twice (sim/lanechange.js),
+     goes for one with EDGE_H m more road in it, goes again SETTLE_H s after the last, swings across in half the time (LATERAL_H), comes up fast and brakes late (FIRM, m/s^2) and sits CLOSER to the bumper in front, pulls PUSH times as hard, goes back to the lane the player left if
+     they shut the one it was going into, and after SHUT_S s held by the player takes the shoulder where there is one. To get by it goes up to BURST times its pace, and drops back to it once it is ahead. */
+  HUNT: 120, EDGE_H: 2, SETTLE_H: 0.15, LATERAL_H: 6, CLOSER: 0.45, FIRM: 8, PUSH: 1.6, BURST: 1.15, SHUT_S: 4,
 });
 
 /* The colour a racer is known by, on the road and on the screen. */
@@ -67,6 +72,9 @@ export function asClimber(world, a, g, seed, name = null) {
 /* The run's own state: `next` when the next one is due, `n` how many there have been, `pace` the player's speed over the last while, `near` { id: s in company }, `now` the race, `show` the words on the screen, `old` your old car's,
    `met` { group: { by: went past the player, passed: were passed by them, won, lost } }. */
 export const newClimb = (t0, over = null, cfg = { ...CLIMB, ...over }) => ({ ...(over ? { cfg } : {}), next: t0 + cfg.FIRST, n: 0, pace: null, near: {}, ahead: {}, now: null, show: null, old: { next: t0 + cfg.OLD_AT, id: null }, met: Object.fromEntries(Object.keys(GROUPS).map((g) => [g, { by: 0, passed: 0, won: 0, lost: 0 }])), log: [] });
+
+/* Which side of the player the way by is on, -1 left or 1 right: the one they are moving away from, else the one they leave more room on, else as it was. `r` where the racer is from them, `dx` how far across that was a tick ago. */
+const awayFrom = (r, dx, was) => { const drift = dx == null ? 0 : (r.across - dx) / DT; return Math.abs(drift) > 0.6 ? Math.sign(drift) : Math.abs(r.across) > 0.5 ? Math.sign(r.across) : was || 1; };
 
 /* ONE TICK, after the sim's: `st` as above, `sec` the section the player is in, `meDist` the metres they have driven. Returns { world, st, result }: `result` { name, g, won } on the tick a race ends. */
 export function climbTick(st, world, { sec, meDist }, cfg = st.cfg ?? CLIMB) {
@@ -91,7 +99,10 @@ export function climbTick(st, world, { sec, meDist }, cfg = st.cfg ?? CLIMB) {
       ahead[a.id] = is;
       if (!a.climb.raced) { const c = (st.near[a.id] ?? 0) + (Math.abs(r.along) < cfg.CLOSE ? DT : -DT); if (c > 0) near[a.id] = Math.min(cfg.HOLD_S, c); }
     }
-    return { ...a, v0: v / quick, hot: { ...a.hot, v, base: v, stuck, skirt: stuck >= HOT.STUCK_S } };
+    const c = a.climb, hunt = here && now?.id === a.id && r.along < 2 && r.along > -cfg.HUNT, was = c.calm ?? { headway: a.headway, caution: a.caution, brake: a.brake };
+    const shut = hunt ? ((a.v ?? 0) < 0.95 * v && r.along > -45 && !a.skirt ? (c.shut ?? 0) + DT : c.shut ?? 0) : 0;
+    const go = hunt ? v * cfg.BURST : v, hot = { ...a.hot, v: go, base: v, stuck, skirt: stuck >= HOT.STUCK_S || shut >= cfg.SHUT_S, hunt, away: hunt ? awayFrom(r, c.dx, a.hot.away) : 0, settle: hunt ? cfg.SETTLE_H : HOT.SETTLE, edge: hunt ? cfg.EDGE_H : cfg.EDGE };
+    return { ...a, v0: go / quick, hot, headway: hunt ? was.headway * cfg.CLOSER : was.headway, caution: hunt ? was.caution * cfg.CLOSER : was.caution, brake: hunt ? cfg.FIRM : was.brake, dims: { ...a.dims, accel: G.accel * (hunt ? cfg.PUSH : 1), lateral: hunt ? cfg.LATERAL_H : HOT.LATERAL }, climb: { ...c, calm: was, shut, dx: r.across } };
   });
   /* THE LIGHTS: whoever they are coming up on is flashed, and makes way as for the player's horn (sim/makeway.js), without the fright. */
   for (const { a } of climbers) {

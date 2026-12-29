@@ -109,11 +109,14 @@ vec3 sheen(float nv, vec3 r, float pud) {
   return mix(uHor, uZen, smoothstep(0.0, 0.8, r.y)) * (${WATER.f0.toFixed(2)} + ${WATER.graze.toFixed(2)} * g) * mix(${WATER.dry.toFixed(2)}, 1.0, pud);
 }
 `;
+/* A material's shader as it stands, told apart from another's before something is laid on top. three goes by the text of the material's own `onBeforeCompile` where it gives no key, and once wrapped every wrapped one has the same text:
+   the yards' paving and the plain walls beside it shared one shader, whichever was drawn first, and in the 16-bit look a wall could take the paving's shade (found 29 December). */
+export const keyOf = (m) => { const own = Object.hasOwn(m, "customProgramCacheKey") ? m.customProgramCacheKey : null, text = String(m.onBeforeCompile); return () => (own ? own.call(m) : text); };
 export function wetPavement(m) {
   if (m.userData.wettable) return m;
   U.tPuddle.value ??= puddles();
   m.userData.wettable = true;
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey;
+  const was = m.onBeforeCompile, key = keyOf(m);
   m.onBeforeCompile = (s, r) => {
     was?.call(m, s, r);
     for (const k of ["uWet", "tPuddle", "uZen", "uHor"]) s.uniforms[k] = U[k];
@@ -125,6 +128,6 @@ if (uWet > 0.0) {
   reflectedLight.indirectSpecular += sheen(clamp(dot(normal, ve), 0.0, 1.0), rw, pud) * uWet;
 }`);
   };
-  m.customProgramCacheKey = () => `${key ? key.call(m) : ""}|wet`; m.needsUpdate = true;
+  m.customProgramCacheKey = () => `${key()}|wet`; m.needsUpdate = true;
   return m;
 }

@@ -92,6 +92,8 @@ const BLIND_BEHIND = 10, BLIND_AHEAD = CAR.length;
    20 Hz decision, and asking it twice a second rather than twenty times
    is most of what keeps its cost small (SIMULATOR.md 1.1.13). */
 export const LC_EVERY = 10;
+/* ...and one racing the player and stuck behind them (`hot.hunt`; game/climb.js) looks this often, ten times a second. */
+const HUNT_EVERY = 2;
 /* THE ROAD LEFT TO MAKE A CHANGE FOR A TURN BEFORE GIVING IT UP (m), from
    `s` along the approach: to the stop line, less what the change covers at
    this driver's own change time, 1.2 times over, and 10 m -- at the speed the
@@ -336,6 +338,30 @@ function neighbours(world, me, legId, s, route = null) {
   return { ahead, behind, da, db, aheads };
 }
 
+/* THE GAP SHUT IN THEIR FACE (Jay, 29 December 2026, of the climb's racers: "I'd like them to keep looking for gaps even after I take the one they first wanted, instead of just queuing up politely behind me"). A racer with
+   `hot.hunt` (game/climb.js: racing the player and behind them) part-way into a lane the player has just moved into goes back at once to the one the player left, from wherever they are across, if it now has more road and nobody
+   is there to be hit: the swing back of an abort, with the same line past which it is too late (`committed`). Null to carry on. Nobody else carries `hunt`. */
+function huntBack(world, out, layout) {
+  const t = world.t, path = layout.paths[out.route], back = layout.paths[out.lc.from], exit = !!out.lc.exit, rem = path.length - out.s;
+  if (!back || Math.abs(lateralOf(out.lc, t)) <= LANE - (widthOf(out) + CAR.width) / 2 - 2 * weaveRoom(LANE)) return null;
+  const nb = exit ? exitNeighbours(world, out, layout, path.to, rem, out.route, out.s) : neighbours(world, out, path.from, out.s, out.route);
+  if (!nb.ahead?.player) return null;
+  const s2 = exit ? besideOn(path, out.s, back, back.length - rem).s2 : out.s * (back.stopAt / path.stopAt);
+  const was = exit ? exitNeighbours(world, out, layout, back.to, back.length - s2, out.lc.from, s2) : neighbours(world, out, back.from, s2, out.lc.from);
+  const room = (n) => (n.ahead ? clearBetween(n.da, out, n.ahead) : Infinity);
+  if (was.ahead?.player || room(was) < room(nb) + HUNT_MORE || !gapFor(out, was, 0.3).lagSurvivable) return null;
+  return { ...out, route: out.lc.from, s: s2, hunts: (out.hunts ?? 0) + 1, lc: { ...out.lc, from: out.route, fromLeg: exit ? null : path.from, fromTo: path.to, t0: t, at: t, T: Math.max(0.5, out.lc.T * 0.7), L0: lateralOf(out.lc, t) - out.lc.L0, ov: 0, abort: true } };
+}
+/* STUCK BEHIND THE PLAYER, or anybody slower, with the race on: the lane beside with a way by, picked and taken as a honked driver picks and takes theirs (makeWay, below): the tightest gap anybody behind can still stop for, pushing in where
+   there is none, never into the player. Between two open lanes, the one on the side the player is not making for (`hot.away`). */
+const huntStep = (world, out, layout, path, leg, view) => {
+  const l = view?.leader;
+  if (!l || l.id === "line" || view.gap > HUNT_REACH || (l.v ?? 0) > (out.v0 ?? out.v) - 1 || (out.lcDone != null && world.t - out.lcDone < settleOf(out))) return out.nose ? { ...out, nose: null } : out;
+  return makeWay(world, out, layout, path, leg, { gap: view.gap });
+};
+const HUNT_REACH = 70, HUNT_AWAY = 25;   // m: how near the car in front must be to be in the way; what the side the player isn't covering is worth, in m of road [invented]
+const HUNT_MORE = 4;   // m more road in the lane left than in the one shut, for it to be worth going back [invented]
+
 /* ONE DRIVER, ONE TICK: start a change, carry one on, abort one that
    went into somebody, or leave them alone. `out` is the actor as the
    tick has already moved it; returns it, possibly with a new route, a
@@ -398,6 +424,7 @@ export function laneStep(world, me, out, view) {
         };
       }
     }
+    if (out.hot?.hunt && !out.lc.abort) return huntBack(world, out, layout) ?? out;
     return out;
   }
 
@@ -412,7 +439,12 @@ export function laneStep(world, me, out, view) {
     if (moved.lc) return moved;
     out = moved;
   }
-  if ((world.tick + (out.n ?? 0)) % LC_EVERY !== 0) return out;
+  if (out.hot?.hunt) {
+    const moved = huntStep(world, out, layout, path, leg, view);
+    if (moved.lc) return moved;
+    out = moved;
+  }
+  if ((world.tick + (out.n ?? 0)) % (out.hot?.hunt ? HUNT_EVERY : LC_EVERY) !== 0) return out;
   /* A WANT ALREADY MET: arriving in a lane that makes the movement this
      driver is heading for, they take it. */
   if (out.want && out.want.k === out.k && out.s <= path.stopAt) {
@@ -998,42 +1030,52 @@ function exitStep(world, out, layout, path, view) {
    no gap for them, in MAKE_WAY.SWERVE of their usual time. Through `attempt`, as every change: the gap is this driver's own at MAKE_WAY.KAPPA of what a competent driver leaves, never under gapFor's floor, so the car behind can
    stop and has to brake for it. The one who overreacts (`panicOf`) picks a side without looking and goes. Asked again every tick until there is a gap; null while there is none. A bus or a plow keeps its lane, as ever.
    ===================================================================== */
-function makeWay(world, out, layout, path, leg) {
+function makeWay(world, out, layout, path, leg, hunt = null) {   // `hunt`: a racer stuck behind the player looks for a way by, the same way (huntStep)
   if (out.v < LC_SPEED || vehicleOf(out).stays) return out;
   const onExit = out.s > path.clearAt, here = onExit ? layout.legs[path.to] : leg;
   if (!here || here.accel || here.bay || (onExit ? out.s <= path.clearAt + EXIT_FROM : out.s > path.stopAt || out.going || out.stoppedAt != null)) return out;   // in the box, or just out of it: nobody changes lane there
-  const T0 = MAKE_WAY.SWERVE * LC_TIME / Math.sqrt(vehicleOf(out).lateral ?? 1);
+  const T0 = (hunt ? 1 : MAKE_WAY.SWERVE) * LC_TIME / Math.sqrt(vehicleOf(out).lateral ?? 1);
   /* Near the seam it may be finished on the next road (crossing.js, where cars are handed on), if the lane goes on there; on an approach, on the far side of the box. */
-  const lanes = here.across ?? here.lanes ?? 1, pos = here.pos ?? here.lane ?? 0, panic = lanes >= MAKE_WAY.LANES ? panicOf(world, out) : null, goesOn = (to) => !!world.course.joins[`${out.k ?? 0}|${to}`];
+  const lanes = here.across ?? here.lanes ?? 1, pos = here.pos ?? here.lane ?? 0, panic = !hunt && lanes >= MAKE_WAY.LANES ? panicOf(world, out) : null, goesOn = (to) => !!world.course.joins[`${out.k ?? 0}|${to}`];
   if (path.length - out.s < out.v * T0 * 1.6 + 10 && !goesOn(path.to)) return out;
-  let options = [1, -1].map((dir) => {
+  const optionOf = (dir, k = 1) => {
     let o;
-    if (onExit) { o = exitOption(world, out, layout, path, dir); o &&= { ...o, exit: true }; }
+    if (onExit) { o = exitOption(world, out, layout, path, dir, k); o &&= { ...o, exit: true }; }
     else {
-      const toLeg = beside(layout, leg, dir);
+      let toLeg = beside(layout, leg, dir);
+      for (let i = 1; i < k && toLeg && layout.legs[toLeg] && !layout.legs[toLeg].bay && !layout.legs[toLeg].accel; i++) toLeg = beside(layout, layout.legs[toLeg], dir);
       if (!toLeg || !layout.legs[toLeg] || layout.legs[toLeg].bay || layout.legs[toLeg].accel) return null;
       const route = layout.routesFrom(toLeg).find((r) => layout.paths[r].intent === path.intent && fits(out, layout.paths[r], world.road?.lane));
       if (!route) return null;
       const s2 = out.s * (layout.paths[route].stopAt / path.stopAt);
-      o = { dir, to: layout.legs[toLeg].pos ?? layout.legs[toLeg].lane, toLeg, route, s2, nb: neighbours(world, out, toLeg, s2, route) };
+      o = { dir, to: layout.legs[toLeg].pos ?? layout.legs[toLeg].lane, toLeg, route, s2, nb: neighbours(world, out, toLeg, s2, route), ...(k > 1 ? { k, sep: k * LANE } : {}) };
     }
     if (!o) return null;
     const to = layout.paths[o.route];
     if (to.length - o.s2 < out.v * T0 * 1.6 + 10 && !goesOn(to.to)) return null;
-    return { ...o, nb: withBehindSeam(world, out, layout, o) };
-  }).filter(Boolean);
-  if (!options.length) return out;
+    return { ...o, nb: withBehindSeam(world, out, layout, o), ...(k > 1 ? { T: blendFor(T0, o) } : {}) };
+  };
+  let options = [1, -1].map((dir) => optionOf(dir)).filter(Boolean);
+  /* Hunting, the lane two over as well, behind whoever is in the one between (the player, half across the line to shut both): with room to get by their tail, and nobody close behind in it. */
+  if (hunt) for (const mid of options.slice()) {
+    const g = gapFor(out, mid.nb, MAKE_WAY.KAPPA), wide = mid.nb.ahead && g.lagSurvivable && g.leadGap > Math.max(MAKE_WAY.TAIL, (out.v - (mid.nb.ahead.v ?? 0)) * T0) && !(mid.nb.behind && mid.nb.db < BLIND_BEHIND) ? optionOf(mid.dir, 2) : null;
+    if (wide) options.push(wide);
+  }
   const room = (o) => Math.min(100, o.nb.ahead ? clearBetween(o.nb.da, out, o.nb.ahead) : 100);
-  options.sort((a, b) => room(b) - room(a) || b.dir - a.dir);
+  if (hunt) options = options.filter((o) => !o.nb.ahead?.player && room(o) > hunt.gap + (out.hot.edge ?? 0));
+  if (!options.length) return hunt && out.nose ? { ...out, nose: null } : out;
+  const like = hunt ? (o) => Math.min(60, room(o)) + (o.dir === out.hot.away ? HUNT_AWAY : 0) : room;
+  options.sort((a, b) => like(b) - like(a) || b.dir - a.dir);
   /* Without looking: the side they swerve to is the draw's, if there is a lane there, and whoever is in it; but the player's own car beside them they see. */
   if (panic) { const o = options.find((x) => x.dir === panic.dir) ?? options[0]; if (!o.nb.behind?.player && !o.nb.ahead?.player) options = [{ ...o, panic: true, T: panic.T, lost: loses(world, out, o.sep ?? LANE, panic.T), wide: pos + 2 * o.dir >= 0 && pos + 2 * o.dir < lanes ? MAKE_WAY.WIDE : MAKE_WAY.WIDE_EDGE }]; }
   for (const o of options) {
     const moved = attempt(world, out, path, { ...o, horn: true }, o.T ?? T0);
+    if (hunt && moved.lc && moved.lc !== out.lc) return { ...moved, nose: null, hunts: (out.hunts ?? 0) + 1 };
     if (moved.lc && moved.lc !== out.lc) return { ...moved, lc: { ...moved.lc, horn: true }, nose: null, hornDone: out.hornAt, hornMoves: (out.hornMoves ?? 0) + 1 };
   }
   /* NO GAP: they push in (makeway.js `nose`), on the side they began to, else the one whose cars have the least to do: how far the pair of them must move apart, or the car just ahead is off. */
   const half = (a) => (lenOf(out) + lenOf(a)) / 2;
-  const plans = options.map(({ dir, nb }) => {
+  const plans = options.filter((o) => !o.k).map(({ dir, nb }) => {
     const g = gapFor(out, nb, MAKE_WAY.KAPPA, world);
     let give = null, after = null, cost = 0;
     if (!g.lagOk && nb.behind && !nb.behind.player) { give = nb.behind.id; cost += half(nb.behind) - nb.db + 10; }
@@ -1043,6 +1085,7 @@ function makeWay(world, out, layout, path, leg) {
     }
     return { dir, give, after, cost: cost - (out.nose?.dir === dir ? 8 : 0) };
   }).sort((a, b) => a.cost - b.cost);
+  if (!plans.length) return out;
   const { cost, ...plan } = plans[0];
   return { ...out, nose: { at: world.t, ...plan } };
 }

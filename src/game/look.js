@@ -14,7 +14,9 @@ export const GAME_BODY = Object.freeze([Object.freeze({ gain: 2.0, zeta: 0.6 })]
 
 /* The scene as `actorsOf` (apps/MapRoad.jsx) reads it, with every actor carrying the game's body modifiers. A shallow copy a frame
    of a world of a dozen cars: the sim's own world is never touched. */
+let from = null, dressed = null;   // the last list dressed: the sim makes a new one a tick, and a screen draws three to six pictures of each
 export function withGameBody(sc) {
   const w = sc.world;
-  return { ...sc, world: { ...w, actors: w.actors.map((a) => (a.bodyMods ? a : { ...a, bodyMods: GAME_BODY })) } };
+  if (w.actors !== from) { from = w.actors; dressed = w.actors.map((a) => (a.bodyMods ? a : { ...a, bodyMods: GAME_BODY })); }
+  return { ...sc, world: { ...w, actors: dressed } };
 }

@@ -654,17 +654,21 @@ export function groundFor(loaded, { cell = 20 } = {}) {
   /* Enough passes for a road's height to reach the far corner: the
      value spreads one cell a pass, and twice the grid settles it. */
   const passes = 2 * Math.max(nx, ny);
+  const edge = (i, j) => {
+    const k = j * nx + i;
+    if (pinned[k]) { next[k] = h[k]; return; }
+    let s = 0, c = 0;
+    if (i > 0) { s += h[k - 1]; c++; }
+    if (i + 1 < nx) { s += h[k + 1]; c++; }
+    if (j > 0) { s += h[k - nx]; c++; }
+    if (j + 1 < ny) { s += h[k + nx]; c++; }
+    next[k] = c ? s / c : h[k];
+  };
   for (let pass = 0; pass < passes; pass++) {
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i;
-      if (pinned[k]) { next[k] = h[k]; continue; }
-      let s = 0, c = 0;
-      if (i > 0) { s += h[k - 1]; c++; }
-      if (i + 1 < nx) { s += h[k + 1]; c++; }
-      if (j > 0) { s += h[k - nx]; c++; }
-      if (j + 1 < ny) { s += h[k + nx]; c++; }
-      next[k] = c ? s / c : h[k];
-    }
+    /* a cell with four neighbours, nearly every one, added in the same order as at an edge (29 December: a third of the wait when a run starts was this sum) */
+    for (let j = 1; j + 1 < ny; j++) for (let k = j * nx + 1, end = (j + 1) * nx - 1; k < end; k++) next[k] = pinned[k] ? h[k] : (0 + h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx]) / 4;
+    for (let i = 0; i < nx; i++) { edge(i, 0); edge(i, ny - 1); }
+    for (let j = 1; j + 1 < ny; j++) { edge(0, j); edge(nx - 1, j); }
     const t = h; h = next; next = t;
   }
   const at = (i, j) => h[Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];

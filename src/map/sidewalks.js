@@ -70,7 +70,7 @@ export function sidewalksOf(loaded) {
   if (!loaded?.roads) return [];
   if (cache.has(loaded)) return cache.get(loaded);
   /* The ground the scene draws (MapRoad `sceneFor`: the same cell). */
-  const ground = groundFor(loaded, { cell: 20 });
+  let land = null; const ground = (x, y) => (land ??= groundFor(loaded, { cell: 20 }))(x, y);   // worked out when a sidewalk first asks: a highway has none
   const byId = Object.fromEntries(loaded.roads.map((r) => [r.id, r]));
   /* The other roads at each end of a road: what its sidewalk must not lie on. */
   const others = new Map();
