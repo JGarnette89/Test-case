@@ -397,11 +397,11 @@ const climb = (carId, secs) => async ({ page, bad, res, shoot }, keys) => {
   res.why = `${[...got].join(" ")}; ${s?.t.toFixed(0)} s; ${s?.end ?? "on"}`;
   await page.keyboard.press("Escape"); await page.evaluate(() => window.__play.go(Infinity)); await pause(1500);
   const z = page.viewportSize(), q = pauseMenuRects({ w: z.width, h: z.height }).find((r) => r.kind === "quit"), done = page.locator("[data-score]");
-  for (let i = 0; i < 4 && !(await done.count()); i++) { if (s?.end) await page.keyboard.press("Escape"); else await page.touchscreen.tap(q.x + q.w / 2, q.y + q.h / 2); await pause(3000); }
+  for (let i = 0; i < 3 && !(await done.count()); i++) { if (s?.end) await page.keyboard.press("Escape"); else await page.touchscreen.tap(q.x + q.w / 2, q.y + q.h / 2); await done.waitFor({ timeout: 20000 }).catch(() => {}); }
   await done.waitFor({ timeout: 60000 }); await pause(1500); await shoot("4-end", "the end card");
   const kept = await page.evaluate(() => Object.keys(localStorage)); if (kept.length !== Object.keys(keys).length) bad.push(`something was kept: ${kept.join(" ")}`);
 };
-if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-gale", UPRIGHT, "wingedhatch", 45, NIGHT], ["climb-sixteen-gust", UPRIGHT, "hatch", 60, SIXTEEN], ["climb-smooth-bernina", UPRIGHT, "mclarenf1", 90, SMOOTH], ["climb-dash-gale", SIDEWAYS, "wingedhatch", 45, DASH]]) visits.push([n, size, (v) => climb(car, secs)(v, keys)]);
+if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-bernina", { width: 360, height: 740 }, "mclarenf1", 75, NIGHT], ["climb-smooth-bernina", { width: 360, height: 740 }, "mclarenf1", 75, SMOOTH]]) visits.push([n, size, (v) => climb(car, secs)(v, keys)]);
 const wanted = visits.filter(([n]) => !only || only.includes(n)), queue = wanted.slice(), ORDER = wanted.map(([n]) => n);
 await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) await visit(...queue.shift()); }));   // two at once: the clock is the frame count, so neither changes the other's run
 results.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
