@@ -408,9 +408,10 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.globalAlpha = 1;
     }
     /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
-    if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t, sixOn ? skin : null);
-    /* THE POLICE (police.js): once it is plain that the player is the one they are after, how far behind they are, in the race's row; and that they have lost them. */
-    if (hs.police && watchAt == null && !hs.end) drawPolice(ctx, size, policeView(hs.police, world), hs.police.show, world.t, !!raceView(hs.race ?? {}, world, hs.dist), sixOn ? skin : null);
+    const chased = hs.police && watchAt == null && !hs.end ? policeView(hs.police, world) : null;   // the police have the row while they are after the player: they can end the run, and a second row would stand under the side roads' card
+    if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, chased ? null : raceView(hs.race, world, hs.dist), world.t, sixOn ? skin : null);
+    /* THE POLICE (police.js): once it is plain that the player is the one they are after, how far behind they are, in place of the race's line; and that they have lost them. */
+    if (hs.police && watchAt == null && !hs.end) drawPolice(ctx, size, chased, hs.police.show, world.t, sixOn ? skin : null);
     /* THE SIDE ROADS' CARD (sideroads.js): not over a challenger's banner, which stands in the same place for three seconds. */
     const sCard = endless && watchAt == null && !hs.race?.show && !hs.police?.show ? sideCard(hs) : null;
     /* THE ROAD'S ICONS (roadicons.js): what the road under the car is doing to it. */
@@ -556,11 +557,11 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
   ctx.beginPath(); ctx.arc(cx + s * half, cy, 7, 0, Math.PI * 2); ctx.fill();
 }
 
-/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `show` that they are lost, `raced` whether the race has its row, when this stands under it. Red and blue in turn, as their lights; a bar fills under the words as they line up. */
+/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `show` that they are lost. In the race's row (layout.js hudRows). Red and blue in turn, as their lights; a bar fills under the words as they line up. */
 const POLICE_RED = "#ff4a4a", POLICE_BLUE = "#5a86ff";
-function drawPolice(ctx, size, view, show, t, raced, skin = null) {
+function drawPolice(ctx, size, view, show, t, skin = null) {
   if (view) {
-    const which = Math.floor(t * 5) % 2, say = view.side ? (view.side < 0 ? "◀ POLICE BESIDE YOU" : "POLICE BESIDE YOU ▶") : view.losing ? `LOSING THEM · ${Math.round(view.d)} m` : `POLICE · ${Math.round(view.d / 5) * 5} m`, y = hudRows(size).race + (raced ? 32 : 0), side = hudSides(size), hot = view.side !== 0 || view.d < 40;
+    const which = Math.floor(t * 5) % 2, say = view.side ? (view.side < 0 ? "◀ POLICE BESIDE YOU" : "POLICE BESIDE YOU ▶") : view.losing ? `LOSING THEM · ${Math.round(view.d)} m` : `POLICE · ${Math.round(view.d / 5) * 5} m`, y = hudRows(size).race, side = hudSides(size), hot = view.side !== 0 || view.d < 40;
     if (skin) {
       const words = say.replace(/[◀▶]/g, "").trim().toUpperCase(), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 46, x = side ? side.right - w : (size.w - w) / 2;
       skin.box(ctx, x, y, w, 26, skin.H.panel, skin.H.border);
