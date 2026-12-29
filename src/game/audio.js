@@ -5,7 +5,7 @@
    starts a run is the one that lets it sound. Where there is no Web Audio (Node, the checks) everything here is a quiet no-op.
    THE MUTE is kept through src/storage.js and holds across runs and reloads.
    ===================================================================== */
-import { voiceOf, gearSpeeds, newEngine, engineStep, engineCycle, REF_RPM, MUTE_KEY } from "./sound.js";
+import { voiceOf, gearSpeeds, newEngine, engineStep, engineCycle, underAt, ceiling, REF_RPM, MUTE_KEY } from "./sound.js";
 import { readJSON, writeJSON } from "../storage.js";
 
 const AC = typeof globalThis !== "undefined" ? globalThis.AudioContext ?? globalThis.webkitAudioContext ?? null : null;
@@ -31,8 +31,8 @@ function clipCurve(k) {
   for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(k * x) / m; }
   return c;
 }
-/* Off the end of a loud exhaust: tanh(x) for x to 2 either way (its input is halved first), so nothing leaves it over full scale and a quiet one passes as it is. */
-const softCurve = () => { const n = 2049, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = Math.tanh(((i / (n - 1)) * 2 - 1) * 2); return c; };
+/* Off the end of the engine (sound.js ceiling), over 4 either way: its input is a quarter of the sound. */
+const softCurve = () => { const n = 4097, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = ceiling(((i / (n - 1)) * 2 - 1) * 4); return c; };
 let noiseBuf = null;
 function noise(c) {
   if (noiseBuf && noiseBuf.sampleRate === c.sampleRate) return noiseBuf;
@@ -121,6 +121,8 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
       const cam = voice.cam && st.cam ? voice.cam : null;
       g.lp.frequency.setTargetAtTime(voice.lp[0] + voice.lp[1] * load + voice.lp[2] * u + (cam ? cam.lp : 0), now, 0.02);
       g.engine.gain.setTargetAtTime(voice.level[0] + voice.level[1] * load + voice.level[2] * u, now, 0.02);
+      g.under.frequency.setTargetAtTime(((st.rpm / 120) * voice.cyl) / voice.chest.under.by, now, 0.012);
+      g.underGain.gain.setTargetAtTime(underAt(voice.chest, u, load), now, 0.03);
       if (voice.roar) g.extra.gain.setTargetAtTime(voice.roar.gain * load * Math.pow(clamp((u - 0.4) / 0.55), 1.5), now, 0.03);
       if (voice.scream) g.extra.gain.setTargetAtTime(voice.scream.gain * (0.35 + 0.65 * load) * Math.pow(clamp((u - voice.scream.from) / (1 - voice.scream.from)), 2) + (cam ? cam.gain * (0.4 + 0.6 * load) : 0), now, 0.02);
       if (voice.supercharger) {
@@ -175,7 +177,11 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
     const P = voice.pops, src = c.createBufferSource(), bp = c.createBiquadFilter(), env = c.createGain(), t = c.currentTime + Math.random() * 0.012;
     src.buffer = noise(c); bp.type = "bandpass"; bp.Q.value = P.q; bp.frequency.value = P.hz * (0.8 + 0.45 * Math.random());
     env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(P.gain * size, t + 0.002); env.gain.exponentialRampToValueAtTime(0.0005, t + P.dur * (0.7 + 0.6 * size));
-    src.connect(bp); bp.connect(env); env.connect(g.master); src.start(t, Math.random() * 0.8); src.stop(t + P.dur * 1.5 + 0.02);
+    src.connect(bp); bp.connect(env); env.connect(g.mouth); src.start(t, Math.random() * 0.8); src.stop(t + P.dur * 1.5 + 0.02);
+    const T = voice.chest.thump, o = c.createOscillator(), og = c.createGain(), long = T.dur * (0.6 + 0.4 * size);   // the knock under it, falling from a pitch a phone plays into the bass
+    o.type = "triangle"; o.frequency.setValueAtTime(T.hz, t); o.frequency.exponentialRampToValueAtTime(T.hz * 0.28, t + long);
+    og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(Math.min(0.6, T.gain * P.gain * size * size), t + 0.004); og.gain.exponentialRampToValueAtTime(0.0005, t + long);
+    o.connect(og); og.connect(g.mouth); o.start(t); o.stop(t + long + 0.02);
   }
   function build(c) {
     const master = c.createGain();
@@ -190,13 +196,21 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
     lp.type = "lowpass"; lp.Q.value = 0.7; lp.frequency.value = voice.lp[0];
     pre.gain.value = voice.drive[0]; engine.gain.value = 0;
     const can = voice.boom ? c.createBiquadFilter() : null;   // a big can's own low note (exhaust.js)
-    if (can) { can.type = "peaking"; can.frequency.value = voice.boom.hz; can.Q.value = 0.9; can.gain.value = voice.boom.db; lp.connect(can); can.connect(engine); } else lp.connect(engine);
+    if (can) { can.type = "peaking"; can.frequency.value = voice.boom.hz; can.Q.value = 0.9; can.gain.value = voice.boom.db; can.connect(engine); }
+    /* THE BOOM (sound.js chestOf): the pipe's low note and the one over it, the bass clipped into overtones a phone can play, and the growl under the revs */
+    const C = voice.chest, low = c.createBiquadFilter(), mid = c.createBiquadFilter(), sub = c.createBiquadFilter(), hard = c.createGain(), subClip = c.createWaveShaper(), subTop = c.createBiquadFilter(), subGain = c.createGain(), under = c.createOscillator(), underTop = c.createBiquadFilter(), underGain = c.createGain();
+    for (const [f, b] of [[low, C.low], [mid, C.mid]]) { f.type = "peaking"; f.frequency.value = b.hz; f.Q.value = b.q; f.gain.value = b.db; }
+    for (const [f, hz] of [[sub, C.sub.hz], [subTop, C.sub.top], [underTop, C.under.top]]) { f.type = "lowpass"; f.frequency.value = hz; f.Q.value = 0.7; }
+    hard.gain.value = C.sub.drive; subClip.curve = clipCurve(1.2); subGain.gain.value = C.sub.gain; under.type = "sawtooth"; under.frequency.value = 30; underGain.gain.value = 0;
+    lp.connect(low); low.connect(mid); mid.connect(can ?? engine);
+    shaper.connect(sub); sub.connect(hard); hard.connect(subClip); subClip.connect(subTop); subTop.connect(subGain); subGain.connect(can ?? engine);
+    under.connect(underTop); underTop.connect(underGain); underGain.connect(can ?? engine); under.start();
     src.connect(pre); pre.connect(shaper); shaper.connect(lp);
     let out = engine; for (const b of voice.body ?? []) { const f = c.createBiquadFilter(); f.type = "peaking"; f.frequency.value = b.hz; f.Q.value = b.q; f.gain.value = b.db; out.connect(f); out = f; }   // what each pipe rings at (exhaust.js)
-    if (voice.pipe) { const half = c.createGain(), soft = c.createWaveShaper(); half.gain.value = 0.5; soft.curve = softCurve(); out.connect(half); half.connect(soft); out = soft; }
+    { const quarter = c.createGain(), soft = c.createWaveShaper(); quarter.gain.value = 0.25; soft.curve = softCurve(); out.connect(quarter); quarter.connect(soft); out = soft; g.mouth = quarter; }   // the bangs come out here too, so one on top of a loud engine is rounded off with it
     out.connect(master);
-    Object.assign(g, { src, pre, lp, engine });
-    g.loops.push(src);
+    Object.assign(g, { src, pre, lp, engine, under, underGain });
+    g.loops.push(src, under);
     if (voice.roar || voice.scream) {   // the engine's signature band, on the clipped engine
       const f = c.createBiquadFilter(), extra = c.createGain();
       if (voice.roar) { f.type = "bandpass"; f.frequency.value = voice.roar.hz; f.Q.value = voice.roar.q; } else { f.type = "highpass"; f.frequency.value = voice.scream.hz; f.Q.value = 0.8; }
