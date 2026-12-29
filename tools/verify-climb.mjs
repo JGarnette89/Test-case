@@ -17,7 +17,7 @@
    ===================================================================== */
 import { readFileSync } from "node:fs";
 import { newEndless, enTick, withLowCam } from "../src/game/endless.js";
-import { GROUPS, CLIMB, newClimb, climbTick, climbView, climbShow, asClimber, PICKS, metWords, colourOf, nth } from "../src/game/climb.js";
+import { GROUPS, CLIMB, newClimb, climbTick, climbView, climbShow, asClimber, PICKS, metWords, colourOf, nth, climbLine } from "../src/game/climb.js";
 import { chainStep } from "../src/game/chain.js";
 import { relOf, usable } from "../src/game/hothead.js";
 import { panicOf } from "../src/sim/makeway.js";
@@ -150,7 +150,8 @@ console.log("10. THE CREW");
   const gone = { gap: 500, id: "x", more: [{ id: "y", gap: CLIMB.DROP + 60, pace: 1 }, { id: "z", gap: 100, pace: 1 }] }, all = { ...gone, more: gone.more.map((m) => ({ ...m, gap: CLIMB.DROP + 60 })) };
   check(run(0, w, gone).result === null && run(0, w, all).result?.why === "dropped", "left behind only when the last of them is out of reach");
   const v = climbView(run(0).st, w, at.meDist);
-  check(v.of === 4 && v.place === 1 + ahead && Math.abs(v.gap - front) < 5 && nth(1) === "1st" && nth(2) === "2nd" && nth(3) === "3rd" && nth(5) === "5th", `on screen: ${nth(v.place)} of ${v.of}, ${v.name} +${v.gap.toFixed(0)} m`);
+  check(v.of === 4 && v.place === 1 + ahead && Math.abs(v.gap - front) < 5 && nth(1) === "1st" && nth(2) === "2nd" && nth(3) === "3rd" && nth(5) === "5th", `on screen: ${climbLine(v)}`);
+  check(climbLine({ place: 5, of: 5, gap: 388, left: 2000 }).length <= 32 && climbLine({ place: 1, of: 5, gap: -9, left: 400 }) === "1ST OF 5 · 9 m clear · 0.4 km", "and short enough for a narrow phone");
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall held");
 process.exit(failed ? 1 : 0);

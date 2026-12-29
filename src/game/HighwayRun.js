@@ -38,7 +38,7 @@ import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_W
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
 import { relOf } from "./hothead.js";
-import { climbView, climbShow, climbBehind, nth } from "./climb.js";
+import { climbView, climbShow, climbBehind, climbLine } from "./climb.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
@@ -571,13 +571,14 @@ function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit
     ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(x0 + 10, y0 + 20, bar, 3); ctx.fillStyle = skin ? skin.H.amber : AMBER; ctx.fillRect(x0 + 10, y0 + 20, bar * view.hold, 3);
   } else if (view) {
     const ahead = view.gap > 0, m = Math.round(Math.abs(view.gap));
-    const say = view.of ? `${nth(view.place).toUpperCase()} OF ${view.of} · ${ahead ? view.name.toUpperCase() : "YOU"} +${m} m · ${(view.left / 1000).toFixed(1)} km` : hudSides(size) || view.g ? `${ahead ? view.name.toUpperCase() : "YOU"} +${m} m · ${(view.left / 1000).toFixed(1)} km left` : `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;   // at the side, shorter, so it stays out of the road's middle
+    const say = view.of ? climbLine(view) : hudSides(size) || view.g ? `${ahead ? view.name.toUpperCase() : "YOU"} +${m} m · ${(view.left / 1000).toFixed(1)} km left` : `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;   // at the side, shorter, so it stays out of the road's middle
     if (skin) {
       const words = say.toUpperCase(), side = hudSides(size), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 34, x0 = side ? side.right - w : (size.w - w) / 2, y0 = row;
       skin.box(ctx, x0, y0, w, 26, skin.H.panel, skin.H.border); ctx.fillStyle = "#0a0c28"; ctx.fillRect(Math.round(x0) + 7, y0 + 7, 12, 12); ctx.fillStyle = colourOf(view); ctx.fillRect(Math.round(x0) + 8, y0 + 8, 10, 10);
       skin.text(ctx, words, x0 + 25, y0 + 8, { px, colour: ahead ? skin.H.amber : skin.H.green });
     } else {
     ctx.font = `700 15px ${FONT}`;
+    const wide = ctx.measureText(say).width; if (view.of && wide > size.w - 68) ctx.font = `700 ${Math.floor(15 * (size.w - 68) / wide)}px ${FONT}`;   // never off a narrow phone's edges
     const bw = ctx.measureText(say).width + 44, x = hudSides(size) ? hudSides(size).right - bw : (size.w - bw) / 2;   // sideways with the mirror, right-aligned beside the throttle (layout.js)
     ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, row, bw, 26, 13); ctx.fill();
     ctx.fillStyle = colourOf(view); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, row + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
