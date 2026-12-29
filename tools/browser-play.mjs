@@ -401,7 +401,7 @@ const climb = (carId, secs) => async ({ page, bad, res, shoot }, keys) => {
   await done.waitFor({ timeout: 60000 }); await pause(1500); await shoot("4-end", "the end card");
   const kept = await page.evaluate(() => Object.keys(localStorage)); if (kept.length !== Object.keys(keys).length) bad.push(`something was kept: ${kept.join(" ")}`);
 };
-if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-gale", UPRIGHT, "wingedhatch", 100, NIGHT], ["climb-raster-gust-sideways", SIDEWAYS, "hatch", 80, NIGHT]]) visits.push([n, size, (v) => climb(car, secs)(v, keys)]);
+if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-gale", UPRIGHT, "wingedhatch", 45, NIGHT], ["climb-sixteen-gust", UPRIGHT, "hatch", 60, SIXTEEN], ["climb-smooth-bernina", UPRIGHT, "mclarenf1", 90, SMOOTH], ["climb-dash-gale", SIDEWAYS, "wingedhatch", 45, DASH]]) visits.push([n, size, (v) => climb(car, secs)(v, keys)]);
 const wanted = visits.filter(([n]) => !only || only.includes(n)), queue = wanted.slice(), ORDER = wanted.map(([n]) => n);
 await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) await visit(...queue.shift()); }));   // two at once: the clock is the frame count, so neither changes the other's run
 results.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
