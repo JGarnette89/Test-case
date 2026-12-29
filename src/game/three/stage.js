@@ -300,7 +300,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength * (six ? PICTURE.beam[time] : 1), p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);
       actors.lit = lean ? lightOnCars(litCars, beams.list, p.beams?.poses ?? [], p.beams ? p.beams.strength : 0) : null;   // and on the vehicles in them (carlight.js)
       if (bank && actors.lit) for (const l of actors.lit.values()) l.z += bank.lift(l.x, l.y);
-      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null; actors.slopeAt = bank?.slope ?? null;
+      actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.eye = camera.position; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null; actors.slopeAt = bank?.slope ?? null;
       updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end(); wetLights?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       plowStrip?.update(p.tracks?.world ?? null, p.t, p.tracks?.poses ?? []);
       snowTracks?.update(p.tracks?.poses ?? [], p.t, p.tracks?.under ?? null);   // `p.tracks` = { poses (every vehicle, drawn or not), under }: the marks their wheels leave in snow

@@ -101,7 +101,7 @@ export function planSkirt(world, me, view, layout, path, cfg = SKIRT) {
     const blocked = world.actors.some((a) => a.id !== me.id && a.s != null && sharesLane(layout, me, a) && a.s > s0 - lenOf(me) && a.s < end + lenOf(me)
       && ((a.player && a.offLane) || a.skirt || a.crash));
     if (blocked) continue;
-    return { side, off: (LANE + Math.min(w, need + 1)) / 2, s0, s1, end, s2: null, s3: null };
+    return { side, off: (LANE + Math.min(w, need + 1)) / 2, s0, s1, end, s2: null, s3: null, ...(me.careful ? { care: me.careful } : {}) };
   }
   return null;
 }
@@ -112,6 +112,9 @@ export function skirtStep(world, me, layout, cfg = SKIRT) {
   if (!p) return null;
   if (p.s3 != null) return me.s > p.s3 ? null : p;
   if (me.s < p.s1) return p;   // still going out
+  /* A POLICE CAR AT ITS TRAP (game/police.js): parked on the shoulder while `hold`; then running along it until it is up to `minV`, unless the shoulder is about to end. Nobody else's plan carries either. */
+  if (p.hold || (p.minV && (me.v ?? 0) < p.minV && me.s < p.end - 90)) return p;
+  const IN = p.in ?? cfg.IN;
   /* The cars of this lane beside and ahead, by where they are along it (the same leg: its paths share the approach's metres). */
   let behind = null, ahead = null;
   for (const a of world.actors) {
@@ -121,16 +124,17 @@ export function skirtStep(world, me, layout, cfg = SKIRT) {
   }
   const backRoom = behind ? clearBetween(me.s - behind.s, behind, me) : Infinity;
   /* The time the move in takes, picking up at GO from their speed now (a car stopped at the end of the shoulder is not stuck there for ever). */
-  const v = Math.max(me.v ?? 0, 0), tIn = (Math.sqrt(v * v + 2 * cfg.GO * cfg.IN) - v) / cfg.GO;
+  const v = Math.max(me.v ?? 0, 0), tIn = (Math.sqrt(v * v + 2 * cfg.GO * IN) - v) / cfg.GO;
   /* A lane car holding back for them (skirtYields), stopped behind them, has let them in: half of CLEAR is all they need behind. */
   const lets = !!behind && !behind.player && (behind.v ?? 0) < cfg.WAIT_V / 2 && !!p.wait;
-  const backNeed = lets ? cfg.CLEAR / 2 : cfg.CLEAR + Math.max(0, (behind?.v ?? 0) - v) * tIn + (behind?.player ? cfg.PLAYER_S * (behind.v ?? 0) : 0);
-  const frontRoom = ahead ? clearBetween(ahead.s - me.s, me, ahead) - cfg.IN : Infinity;
+  const over = Math.max(0, (behind?.v ?? 0) - v), eased = p.care && behind ? 4 + (over * over) / (2 * p.care) : 0;   // `care`: no harder braking than this asked of the car behind (police.js)
+  const backNeed = lets ? cfg.CLEAR / 2 : cfg.CLEAR + eased + over * tIn + (behind?.player ? cfg.PLAYER_S * (behind.v ?? 0) : 0);
+  const frontRoom = ahead ? clearBetween(ahead.s - me.s, me, ahead) - (p.care ? Math.max(0, v - (ahead.v ?? 0)) * tIn : IN) : Infinity;
   const closing = Math.max(0, (me.v ?? 0) - (ahead?.v ?? 0));
   const frontNeed = cfg.AHEAD + (closing * closing) / (2 * cfg.BRAKE);
-  if (backRoom >= backNeed && frontRoom >= frontNeed) return { ...p, s2: me.s, s3: me.s + cfg.IN, wait: false };
+  if (backRoom >= backNeed && frontRoom >= frontNeed) return { ...p, s2: me.s, s3: me.s + IN, wait: false };
   /* Held at the end of the shoulder: waiting to get in, which the lane car behind them sees (skirtYields). */
-  const wait = (me.v ?? 0) < cfg.WAIT_V && me.s >= p.end - cfg.IN - lenOf(me) / 2 - 6;   // its stopping short of the hold, and some
+  const wait = (me.v ?? 0) < cfg.WAIT_V && me.s >= p.end - IN - lenOf(me) / 2 - 6;   // its stopping short of the hold, and some
   return wait === !!p.wait ? p : { ...p, wait };
 }
 /* ...and the lane car that lets them in: not the player, behind a skirter waiting at the end of the shoulder, its nose clear of their tail
@@ -150,6 +154,6 @@ export function skirtIgnores(me, them, layout) {
   return !(Math.sign(off) === me.skirt.side && Math.abs(off) > reach);
 }
 /* Where a skirter must stop with no gap to come back into: the end of the shoulder, less the move back in. Null while that is no matter. */
-export const skirtHold = (me, cfg = SKIRT) => (away(me) && me.skirt.s2 == null ? me.skirt.end - cfg.IN - me.s - lenOf(me) / 2 : null);
+export const skirtHold = (me, cfg = SKIRT) => (away(me) && me.skirt.s2 == null ? me.skirt.end - (me.skirt.in ?? cfg.IN) - me.s - lenOf(me) / 2 : null);
 /* ...and the player this driver does have to stop for while away from their lane: in it, on that shoulder or over the line into it. */
 export const skirtMeets = (me, them, layout) => away(me) && them.player && them.id !== me.id && sharesLane(layout, me, them) && !skirtIgnores(me, them, layout);

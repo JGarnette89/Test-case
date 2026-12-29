@@ -230,7 +230,7 @@ export function newFleet(parent, use) {
     group, kinds, lights: null, soft: false, materials: mats,
     /* The vehicle `a`, from its kind's fused parts: built by `build` (actors.js buildVehicle) the first time a kind is seen, and never again. Its own `build` where it cannot be fused. */
     vehicle(a, tpl, build) {
-      const u = a.ups, key = `${a.kind ?? "car"}|${idOf(tpl)}|${a.length}|${a.width}|${a.height}|${a.shape}|${u ? `${u.engine}.${u.brakes}.${u.handling}` : ""}|${a.kind === "bus" && a.crashed ? a.colour : ""}|${a.stripe ?? ""}|${a.exhaust?.muffler ?? ""}`;
+      const u = a.ups, key = `${a.kind ?? "car"}|${idOf(tpl)}|${a.length}|${a.width}|${a.height}|${a.shape}|${u ? `${u.engine}.${u.brakes}.${u.handling}` : ""}|${a.kind === "bus" && a.crashed ? a.colour : ""}|${a.stripe ?? ""}|${a.exhaust?.muffler ?? ""}|${a.police ?? ""}`;
       let k = kinds.get(key);
       if (!k) { const e = build(a), f = fuse(e); kinds.set(key, k = f ? { fused: track(f), L: e.L, W: e.W, H: e.H } : { fused: null }); if (!f) return e; else k.proto = { L: e.L, W: e.W, H: e.H, kind: e.kind, model: e.model, tpl: e.tpl }; }
       if (!k.fused) return build(a);

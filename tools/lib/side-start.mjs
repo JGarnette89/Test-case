@@ -5,6 +5,7 @@ import { pacerStep } from "../../src/sim/scene.js";
 import { uOf, LAP } from "../../src/game/sections.js";
 import { exitOf } from "../../src/game/sideroads.js";
 import { withDriver, placePlayer, driverPose } from "../../src/sim/drive.js";
+import { spotOf } from "../../src/game/police.js";
 
 /* What Game.jsx asks of an Endless run, on a clear summer day. */
 export const OPTS = Object.freeze({ sections: true, vary: true, sides: true, reckless: true, race: true, pace: true, cond: { time: "day", season: "summer", weather: "clear" } });
@@ -21,6 +22,22 @@ export function atFork(seed, i, o = {}, back = 520) {
   }
   const sight = es.world.shapeSight, s0 = Math.max(5, Math.min(p.stopAt - 5, d - back - 250));
   let me = { ...es.me, k, route, s: s0, off: 0, psi: 0, v: 30 }, world = { ...es.world, shapeSight: 40, actors: es.world.actors.filter((a) => a.player) };
+  for (let t = 0; t < 8; t += DT) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
+  world = { ...placePlayer(world, me), shapeSight: sight };
+  return withLowCam({ ...es, me, world, t0: world.t });
+}
+/* About `back` m before the speed trap `i` of the lap's (police.js; trapsOn's order), in the middle of its road, the traffic settled round the car, at `v` m/s. */
+export function atTrap(seed, i, o = {}, back = 700, v = 33) {
+  const es = newEndless(seed, { ...OPTS, police: true, ...o }), C = es.world.course, at = spotOf(C, es.police.traps[i]);
+  let { k, route, s } = at, p = C.at[k].layout.paths[route];
+  s -= back + v * 8;
+  while (s < 5) {
+    const lane = C.at[k].layout.legs[p.from].inLane.id; let prev = null;
+    C.at.forEach((n, j) => { for (const [r, q] of Object.entries(n.layout?.paths ?? {})) if (n.layout.legs[q.to]?.outLane?.id === lane && q.intent === "straight") prev = { k: j, route: r, p: q }; });
+    if (!prev) { s = 5; break; }
+    ({ k, route, p } = prev); s += p.length - 0;
+  }
+  const sight = es.world.shapeSight; let me = { ...es.me, k, route, s, off: 0, psi: 0, v }, world = { ...es.world, shapeSight: 40, actors: es.world.actors.filter((a) => a.player) };
   for (let t = 0; t < 8; t += DT) { me = pacerStep(me, world); world = step(withDriver(world, me)); }
   world = { ...placePlayer(world, me), shapeSight: sight };
   return withLowCam({ ...es, me, world, t0: world.t });

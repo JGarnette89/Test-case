@@ -20,7 +20,8 @@
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
 import { placesFor, windsFor, windAt, windSlope, tunnelsFor, fillSpots, fillTunnels, woodsIn, FILL } from "./places.js";
-import { KINDS, PAIR_KINDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, planOf, buildSide, nameSides, plowSides } from "./sideroads.js";
+import { KINDS, PAIR_KINDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, planOf, buildSide, nameSides, plowSides, trapSides } from "./sideroads.js";
+import { trapSpots } from "./traps.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
 export const STRAIGHT = 7000, BEND_R = 600;   // a lap of 17.8 km, the old loop's 10.4
@@ -794,6 +795,7 @@ function draftSides(rand, seed, want) {   // `want`: what the seed asks for whil
     return { ...side, steep: Math.max(...zs.slice(6).map((z, k) => Math.abs(z - zs[k]) / (plan[k + 6].s - plan[k].s))) };
   });
   lay.sides = plowSides(lay.sides, rng((roadSeedOf(seed) ^ 0x3b9ac9f1) >>> 0));   // the plows, from a stream of their own
+  lay.sides = trapSides(lay.sides, rng((roadSeedOf(seed) ^ 0x1f83d9ab) >>> 0));   // the speed traps, the same way
   lay.sides = nameSides(lay.sides, rand);   // last, so the names take nothing from the road's own draws
   return lay;
 }
@@ -868,6 +870,8 @@ export function layoutOf(seed, { sides = false } = {}) {
     let places = placesFor(pr, { ...lay, sections: old.sections }, LAP, (q) => wind([{ ...q, kind: "forest" }]).reduce((a, w) => a + w.length, 0) / q.length, bores, spots), winds = wind(places), tunnels = tunnelsFor(pr, places, winds, JJ, boxOf, LAP, shut);
     if (sides) { tunnels = fillTunnels(tunnels, spots, places, LAP, lay.startAt + FIRST_FRAME); places = woodsIn(places, tunnels, LAP); winds = wind(places); }
     lay = Object.freeze({ ...lay, places, winds, tunnels });
+    /* THE SPEED TRAPS along the highway itself (traps.js), clear of all of that */
+    if (sides) lay = Object.freeze({ ...lay, traps: trapSpots(rng((roadSeedOf(key) ^ 0x6a09e667) >>> 0), junctions(lay), lay, signs, LAP) });
     sectionsLoop(lay);
     break;
   }

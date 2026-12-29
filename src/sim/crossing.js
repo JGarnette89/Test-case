@@ -2680,6 +2680,7 @@ export function wantFor(world, me, k, side, told = null) {
     const r = rng(world.seed * 96181 + (me.n ?? 0) * 7919 + k + 1);
     return { route: routes[Math.floor(r() * routes.length) % routes.length], want: null };
   }
+  if (me.follows) return { route: routes.find((r) => layout.paths[r].intent === "straight") ?? routes[0], want: null };   // a police car after somebody (game/police.js) goes where the lane it is in goes
   const base = layout.legs[side].base;
   const all1 = Object.keys(layout.paths).filter((r) => layout.legs[layout.paths[r].from]?.base === base);
   const allOk = all1.filter((r) => fits(me, layout.paths[r], world.road?.lane));
@@ -3349,7 +3350,8 @@ export function poseOf(world, actor) {
   const front = sideOf ? sideOf(actor.s + halfL) : 0, back = sideOf ? sideOf(actor.s - halfL) : 0;
   const pull = sideOf ? (front + back) / 2 : 0;
   const bare = actor.bare?.y ?? 0;   // their own place across a road with no lanes to see (bare.js)
-  const off = strayOf(world, actor) + lat + pull + bare;
+  const nudge = actor.nudge?.y ?? 0;   // a police car leaning into the one it is spinning out (game/police.js); nobody else's
+  const off = strayOf(world, actor) + lat + pull + bare + nudge;
   /* THE VEHICLE'S OWN SIZE travels with its pose, so the footprint that is
      checked for contact and the box that is drawn are this vehicle's. */
   const { length, width, height } = vehicleOf(actor);
@@ -3357,6 +3359,7 @@ export function poseOf(world, actor) {
   const a = (p.rot * Math.PI) / 180;
   /* Over the speed it moves at, floored where the blend slows with it (lanechange.js LC_SPEED). */
   const turn = (lat ? (Math.atan2(lateralRate(actor.lc, world.t) * Math.min(1, (actor.v ?? 0) / LC_SPEED), Math.max(LC_SPEED, actor.v ?? 0)) * 180) / Math.PI : 0) + (sideOf ? (Math.atan2(front - back, 2 * halfL) * 180) / Math.PI : 0)
+    + (nudge && actor.nudge.vy ? (Math.atan2(actor.nudge.vy, Math.max(LC_SPEED, actor.v ?? 0)) * 180) / Math.PI : 0)
     + (actor.bare?.vy ? (Math.atan2(actor.bare.vy, Math.max(LC_SPEED, actor.v ?? 0)) * 180) / Math.PI : 0);
   return { ...p, length, width, height, rot: p.rot + turn, x: p.x - Math.sin(a) * off, y: p.y + Math.cos(a) * off };
 }
