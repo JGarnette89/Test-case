@@ -19,10 +19,13 @@ jobs:
       fail-fast: false
       matrix:
         visits:
-          - night-raster-upright,night-raster-sideways,dashcam-sideways,side-road-upright
-          - deep-snow-upright,heavy-rain-exit,rain-tracks-raster
-          - snow-plow-upright,heavy-rain-upright,heavy-rain-raster,dashcam-upright
-          - sixteen-sideways,sixteen-upright,developer-app,tunnel-sideways
+          - exhaust-swap,exhaust-swap-sideways
+          - night-raster-upright,night-raster-sideways
+          - dashcam-upright,dashcam-sideways,developer-app,tunnel-sideways
+          - side-road-upright,sixteen-upright,sixteen-sideways
+          - deep-snow-upright,heavy-rain-exit
+          - snow-plow-upright,rain-tracks-raster
+          - heavy-rain-upright,heavy-rain-raster
           - racer-upright,smooth-upright,smooth-sideways
     steps:
       - uses: actions/checkout@v4
