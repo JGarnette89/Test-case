@@ -8,6 +8,7 @@
      6. A WIN PAYS, on enTick itself: LINKS links, then the group's bonus at the multiplier they make. A loss costs nothing.
      7. THE LIGHTS: a car a racer has flashed makes way and never panics, where the player's horn from the same place can frighten it.
      8. ON SCREEN: HighwayRun draws it; the test page keeps nothing; the game's own screens never ask for it.
+   Sabotaged once each (29 December): a pace that followed the player's car failed 2 (162 ticks over); a racer free to be raced again failed 5's last; the bonus paid flat, not at the multiplier, failed 6; makeWay without `flashed` failed 7.
    Usage: node tools/verify-climb.mjs
    ===================================================================== */
 import { readFileSync } from "node:fs";
