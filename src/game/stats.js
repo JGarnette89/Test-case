@@ -14,6 +14,7 @@ import { sideways } from "./layout.js";
 import { drawPixelText } from "./nightraster/pixelfont.js";
 import { NR } from "./nightraster/palette.js";
 import { ghostRect } from "./runghost.js";
+import { pauseHead } from "./pause.js";
 
 export const STATS_KEY = "yourturn.stats";
 export const HITCH_MS = 50, SETTLE_MS = 1500;   // [invented]: three pictures of a 60 a second screen missed in a row
@@ -53,8 +54,8 @@ export const statsRect = (size) => (sideways(size) ? { x: 96, y: 8, w: 78, h: 34
 /* The switch on the pause screen, under the ghost's (runghost.js). */
 export const statsButton = (size) => { const g = ghostRect(size); return { kind: "stats", x: g.x, y: g.y + g.h + 8, w: g.w, h: g.h }; };
 export const statsLabel = (on) => (on ? "STATS ON" : "STATS OFF");
-/* The full sheet on the pause screen: under the menu upright, at its left held sideways. */
-export const sheetRect = (size, menu) => { const h = 6 * 16 + 14, last = menu[menu.length - 1]; if (!sideways(size)) { const w = Math.min(320, size.w - 24); return { x: Math.round((size.w - w) / 2), y: last.y + last.h + 16, w, h }; } return { x: 12, y: Math.round((size.h - h) / 2), w: menu[0].x - 24, h }; };
+/* The full sheet on the pause screen: upright over the pause's title, held sideways at the left over it (pause.js pauseHead). */
+export const sheetRect = (size, menu) => { const h = 6 * 16 + 14, H = pauseHead(size); if (!sideways(size)) { const w = Math.min(320, size.w - 24); return { x: 12, y: H.y - 34 - h, w, h }; } return { x: 12, y: Math.max(8, H.y - 34 - h), w: Math.min(360, menu[0].x - 24), h }; };
 
 const toneOf = (fps) => (fps == null ? 0 : fps >= GOOD ? 1 : fps >= POOR ? 2 : 3);
 const SMOOTH = ["#ffffff", "#8fd694", "#ffcc33", "#ff8a7a"];

@@ -41,10 +41,13 @@ function templateOf(gltf, name, out) {
 
 /* THE GARAGE'S CARS (Jay, 22 December: "Test build first"): the American cars built to CAR-DESIGN.md, in their own file (tools/blender/export_heroes.py), loaded after the others and
    added as hero_<car id>; actors.js draws a player's car with its hero model when there is one. If this file fails, the cars are drawn as before. */
+const heroes = new Map();
+/* A car's own pieces as the file has them ("~hood", "~wheel_fl", "+engine1" ... and "", the whole car, whose userData has the lamp places), for the garage (menu/room.js), which opens the hood and turns the wheels. */
+export const heroPieces = (id) => [...heroes].filter(([n]) => n === `hero_${id}` || n.startsWith(`hero_${id}~`) || n.startsWith(`hero_${id}+`)).map(([n, node]) => [n.slice(5 + id.length), node]);
 function loadHeroes(out) {
   return import("./models/heroes.glb.js")
     .then((m) => new Promise((resolve) => new GLTFLoader().parse(bytesOf(m.default), "", (gltf) => {
-      for (const node of [...gltf.scene.children]) if (/^hero_[a-z0-9]+$/.test(node.name)) templateOf(gltf, node.name, out);
+      for (const node of [...gltf.scene.children]) { if (node.name.startsWith("hero_")) heroes.set(node.name, node); if (/^hero_[a-z0-9]+$/.test(node.name)) templateOf(gltf, node.name, out); }
       resolve(out);
     }, () => resolve(out))))
     .catch(() => out);

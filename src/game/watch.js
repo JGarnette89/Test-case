@@ -30,7 +30,7 @@ export const WATCH_BUTTON = Object.freeze({ w: 120 });
 /* Sideways (layout.js) they stand in the signals' row of the cluster beside the throttle, right-aligned to it; upright in the bottom row, where the signals stood before they moved to the middle of the left side. */
 export const watchRects = (size) => {
   const x0 = sideways(size) ? clusterRight(size) - 2 * WATCH_BUTTON.w - SIGNAL_BUTTON.gap : SIGNAL_BUTTON.margin, y = sideways(size) ? signalRowY(size) : bottomRowY(size);
-  return [["again", "AGAIN"], ["score", "SCORE"]].map(([kind, label], i) => ({ kind, label, x: x0 + i * (WATCH_BUTTON.w + SIGNAL_BUTTON.gap), y, w: WATCH_BUTTON.w, h: SIGNAL_BUTTON.h }));
+  return [["again", "Again"], ["score", "Score"]].map(([kind, label], i) => ({ kind, label, x: x0 + i * (WATCH_BUTTON.w + SIGNAL_BUTTON.gap), y, w: WATCH_BUTTON.w, h: SIGNAL_BUTTON.h }));
 };
 
 /* The low camera's lens `s` seconds into the watch: the car's own lens (lowcam.js), eased up and back. */
