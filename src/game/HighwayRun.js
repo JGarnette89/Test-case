@@ -8,6 +8,7 @@
    ===================================================================== */
 import { pavedAt } from "../sim/surface.js";
 import { sceneFor, actorsOf } from "../apps/MapRoad.jsx";
+import { loadMap } from "../map/load.js";
 import { withGameBody } from "./look.js";
 import { sceneArgs } from "./round.js";
 import { hwTick, highwayVerdict, speedZoom, viewStep, ghostPose, footprintOf, eyeAt, EXIT_NO, toExit, laneState } from "./highway.js";
@@ -80,8 +81,8 @@ const inRect = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 export const followFor = (me, world, ahead = aheadOf(me, world.course, world)) => (ahead.stop ? null : followTarget(me, headwayOf(me, world)));
 
 export const standing = (course, signs) => signs.filter((s) => s.kind !== "do-not-enter" && pavedAt(course, s.at) !== true);
-function gameScene(def) {
-  const sc = sceneFor(...sceneArgs(def));
+function gameScene(def, course = null) {   // `course`: an endless run's own roads. Its cars are the run's, set below, so a second world with fifteen seconds of traffic driven in it was built here only to be put aside (29 December: a third of the wait after Drive)
+  const sc = course ? sceneFor(...sceneArgs(def), false, false, false, undefined, { loaded: loadMap(def.map()), world: { course, t: 0 }, me: null }) : sceneFor(...sceneArgs(def));
   if (!def.map().roads.every((r) => r.oneWay)) return sc;
   /* nor a sign that would stand on the pavement of another road, as the left one of a road beside the highway does */
   return { ...sc, junctions: sc.junctions.map((j) => ({ ...j, signs: standing(sc.world.course, j.signs) })) };
@@ -107,7 +108,7 @@ export function exitSigns(world, ex) {
 /* THE 16-BIT LOOK (sixteen/, Jay's pick of 24 December): with `sixteen` as well as the low camera, everything Night Raster does on the canvas is done the same way in the look's own skin (`skin`), and the stage is told (`low.sixteen`). */
 /* THE DASHCAM (dashcam.js): with `dash` as well as the low camera (and not Night Raster, which wins), the low camera is on the windshield, fixed to the car, the stage draws dashpost.js's picture, and the stamp is drawn at the top. */
 export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, coach = false, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
-  const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
+  const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def, hs0.def.endless ? hs0.world.course : null), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   if (sixteen) raster = true;   // it is drawn the raster's way: the small picture, the pixel HUD
   const small = !!(low && endless && car && (raster || dash));   // Night Raster and the dashcam draw the scene into a target of their own and lay it over the screen, so the screen itself needs no smoothed edges (they had none in the picture, and the phone paid for them)
   const stage = gl ? makeStage(gl, { smooth: !small }) : null, over = overlayContext(ctx);

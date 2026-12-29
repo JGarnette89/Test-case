@@ -29,13 +29,14 @@ export function newSnowTracks(scene) {
   for (const [name, a] of Object.entries(A)) { a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); }
   geo.setAttribute("normal", new THREE.BufferAttribute(up, 3, true)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.setDrawRange(0, 0);
   const now = { value: 0 }, snow = { value: new THREE.Color(SNOW_ROAD) }, deep = { value: new THREE.Color(DEEP_ROAD) };
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, depthWrite: false,
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, depthWrite: false,
     transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });   // tracks over tracks lie in one plane: drawn in the order they were laid, the newest last, and none hides another by its depth, so none flickers
   mat.onBeforeCompile = (s) => {
     s.uniforms.tNow = now; s.uniforms.snowC = snow; s.uniforms.deepC = deep;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float born;\nuniform float tNow;\nuniform vec3 snowC;\nuniform vec3 deepC;\nvarying float vA;").replace("#include <color_vertex>", `#include <color_vertex>\nfloat inWet = step(${(DEEP_T * 1.5).toFixed(1)}, born), inDeep = step(${(DEEP_T / 2).toFixed(1)}, born) - inWet, age = max(0.0, tNow - born + (inDeep + 2.0 * inWet) * ${DEEP_T.toFixed(1)});\nvColor.rgb = mix(mix(snowC, deepC, inDeep), vColor.rgb, max(inWet, exp(-age / ${TRACKS.FILL.toFixed(1)})));\nvA = mix(1.0, ${WET_A.toFixed(2)} * exp(-age / ${WATER_FADE.toFixed(1)}), inWet);`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vA;").replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= vA;");
   };
+  /* `forceSinglePass`: three draws a see-through thing with two sides twice, its far side first, and marks its material changed both times, so its whole shader was looked up again four times a picture with nothing on the road; a flat strip has one side to see */
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = -1;   // see-through things are drawn after all the solid ones, the road among them; and of those, first, so a beam or a lamp's glow lies over a track
   mesh.userData.kind = "snow-tracks";

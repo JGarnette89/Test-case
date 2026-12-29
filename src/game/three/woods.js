@@ -101,13 +101,14 @@ if (uWear > 0.0) {
   };
   for (const t of trees) { const k = `${Math.floor(t.x / CELL)},${Math.floor(t.y / CELL)}`; let c = cells.get(k); if (!c) cells.set(k, c = { x: (Math.floor(t.x / CELL) + 0.5) * CELL, y: (Math.floor(t.y / CELL) + 0.5) * CELL, list: [] }); c.list.push(t); }
   const G = { spruce: [spruce(6, 4), spruce(2, 3)], maple: [maple(), mapleFar()], bare: [bare(9), bare(4)] }, all = [...cells.values()];
-  const mk = (geo, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 256); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(256 * 3), 3); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = shadow; m.userData.kind = "trees"; group.add(m); return m; };
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });   // its own, as the fleet has (fleet.js SHADE_DEPTH)
+  const mk = (geo, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 256); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(256 * 3), 3); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = shadow; if (shadow) m.customDepthMaterial = depth; m.receiveShadow = shadow; m.userData.kind = "trees"; group.add(m); return m; };
   const sets = kinds.map((k) => [mk(G[k][0], true), mk(G[k][1], false)]);
   let season = "summer", pals = kinds.map((k) => palette(k, season)), last = null;
   const grow = (m, n) => { if (m.instanceMatrix.count >= n) return; const c = Math.ceil(n * 1.4); m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(c * 16), 16).setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c * 3), 3).setUsage(THREE.DynamicDrawUsage); };
   /* Pack what the eyes see: [{ x, y, dx, dy (the way it looks on the ground), reach, spread (cos of half its view, with room) }]. */
   function pack(eyes) {
-    const pick = [[[], []], [[], []]];
+    const pick = [[[], []], [[], []]], more = [[[], []], [[], []]];   // `more`: what the first eye does not see, after what it does, so a picture without the mirror's draws no more than it would
     for (const c of all) {
       let near = false, seen = false;
       for (const e of eyes) {
@@ -117,20 +118,20 @@ if (uWear > 0.0) {
       }
       if (!seen) continue;
       for (const t of c.list) {
-        let full = false, any = false;
-        for (const e of eyes) { const vx = t.x - e.x, vy = t.y - e.y, d = Math.hypot(vx, vy); if (d > e.reach) continue; if (d > 40 && (vx * e.dx + vy * e.dy) / d < e.spread - 6 / d) continue; any = true; if (near && d < NEAR) full = true; }
-        if (any) pick[t.kind === "maple" ? 1 : 0][full ? 0 : 1].push(t);
+        let full = false, any = false, first = false;
+        for (let i = 0; i < eyes.length; i++) { const e = eyes[i], vx = t.x - e.x, vy = t.y - e.y, d = Math.sqrt(vx * vx + vy * vy); if (d > e.reach) continue; if (d > 40 && (vx * e.dx + vy * e.dy) / d < e.spread - 6 / d) continue; any = true; if (i === 0) first = true; if (near && d < NEAR) full = true; }
+        if (any) (first ? pick : more)[t.kind === "maple" ? 1 : 0][full ? 0 : 1].push(t);
       }
     }
-    pick.forEach((two, k) => two.forEach((list, f) => {
-      const m = sets[k][f], pal = pals[k]; grow(m, list.length);
+    pick.forEach((two, k) => two.forEach((mine, f) => {
+      const m = sets[k][f], pal = pals[k], list = more[k][f].length ? mine.concat(more[k][f]) : mine; m.userData.first = mine.length; m.userData.all = list.length; grow(m, list.length);
       const M = m.instanceMatrix.array, K = m.instanceColor.array;
       list.forEach((t, i) => {
         const s = t.h, w = s * (t.wide ?? 1), c = Math.cos(t.turn) * w, n = Math.sin(t.turn) * w, o = i * 16, p = pal[Math.floor(t.tint * pal.length) % pal.length], b = 0.86 + 0.28 * ((t.tint * 7.3) % 1), sn = t.snow ? 0.42 : 0;   // `snow`: on a side road that has it, whatever the season
         M[o] = c; M[o + 1] = 0; M[o + 2] = -n; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = n; M[o + 9] = 0; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = t.x; M[o + 13] = t.z; M[o + 14] = t.y; M[o + 15] = 1;
         K[i * 3] = p[0] * b * (1 - sn) + 0.80 * sn; K[i * 3 + 1] = p[1] * b * (1 - sn) + 0.85 * sn; K[i * 3 + 2] = p[2] * b * (1 - sn) + 0.90 * sn;
       });
-      m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
     }));
   }
   return {
@@ -139,9 +140,10 @@ if (uWear > 0.0) {
     show(eyes) {
       if (!trees.length) return;
       const e = eyes[0], a = Math.atan2(e.dy, e.dx);
-      if (last && last.n === eyes.length && Math.hypot(e.x - last.x, e.y - last.y) < STEP && Math.abs(Math.atan2(Math.sin(a - last.a), Math.cos(a - last.a))) < TURN && Math.abs(e.reach - last.reach) < 20) return;
-      last = { x: e.x, y: e.y, a, n: eyes.length, reach: e.reach }; pack(eyes);
+      /* the mirror's picture is drawn every other frame (three/mirror.js), so its eye comes and goes: a list packed for both serves the frames without it, or the whole wood was packed again and sent to the graphics chip with every picture */
+      if (!(last && last.n >= eyes.length && Math.hypot(e.x - last.x, e.y - last.y) < STEP && Math.abs(Math.atan2(Math.sin(a - last.a), Math.cos(a - last.a))) < TURN && Math.abs(e.reach - last.reach) < 20)) { last = { x: e.x, y: e.y, a, n: eyes.length, reach: e.reach }; pack(eyes); }
+      for (const m of sets.flat()) { m.count = eyes.length < last.n ? m.userData.first ?? 0 : m.userData.all ?? 0; m.visible = m.count > 0; }
     },
-    dispose() { for (const g of Object.values(G).flat()) g.dispose(); mat.dispose(); },
+    dispose() { for (const g of Object.values(G).flat()) g.dispose(); mat.dispose(); depth.dispose(); },
   };
 }

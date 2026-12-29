@@ -36,38 +36,47 @@ const glyphOf = (ch) => GLYPHS[ch] ?? GLYPHS[ch.toUpperCase()] ?? GLYPHS[" "];
 export const pixelWidth = (text, px = 2) => { const n = [...String(text)].length; return n ? (n * (GLYPH_W + GAP) - GAP) * px : 0; };
 
 /* A GLYPH AS A PICTURE (phone speed): the HUD's words are some thousand little squares a frame, and most are the same letters again, so each letter is painted once, at the screen's own pixels, and stamped after that. Only where a
-   cell is a whole number of the screen's pixels, so a stamp lands exactly where its squares would; anywhere else, and in the checks (no document), null, and the squares are drawn. */
-const STAMPS = new Map();
-function stampOf(ch, px, colour, glow, k) {
-  const key = `${ch}|${px}|${colour}|${glow}|${k}`;
-  let s = STAMPS.get(key);
-  if (!s) {
-    const c = document.createElement("canvas"), m = px * k, q = Math.ceil(m / 2);   // q: half a cell of room all round, for the glow
-    c.width = GLYPH_W * m + 2 * q; c.height = GLYPH_H * m + 2 * q;
-    const g = c.getContext("2d");
-    for (const pass of glow ? [glow, colour] : [colour]) { const grow = pass === glow && glow ? m : 0; g.fillStyle = pass; for (const [x, y] of glyphOf(ch)) g.fillRect(q + x * m - grow / 2, q + y * m - grow / 2, m + grow, m + grow); }
-    if (STAMPS.size > 600) STAMPS.clear();
-    STAMPS.set(key, s = c);
-  }
-  return s;
-}
-const scaleFor = (ctx, px) => {
+   cell is a whole number of the screen's pixels, so a stamp lands exactly where its squares would; anywhere else, and in the checks (no document), the squares are drawn. */
+const painted = (chars, m, colour, glow, q) => {   // `m`: a cell, in the screen's pixels; `q`: half a cell of room all round, for the glow
+  const c = document.createElement("canvas"); c.width = Math.ceil(((chars.length * (GLYPH_W + GAP)) - GAP) * m) + 2 * q; c.height = Math.ceil(GLYPH_H * m) + 2 * q;
+  const g = c.getContext("2d");
+  for (const pass of glow ? [glow, colour] : [colour]) { const grow = pass === glow && glow ? m : 0; g.fillStyle = pass; chars.forEach((ch, i) => { for (const [x, y] of glyphOf(ch)) g.fillRect(q + (i * (GLYPH_W + GAP) + x) * m - grow / 2, q + y * m - grow / 2, m + grow, m + grow); }); }
+  return c;
+};
+/* Each way of drawing (size, colours, the screen's scale) has its own letters, and its own WORDS: a word drawn the same WORD_AFTER times is painted whole and stamped in one go, at any size of cell, the ones that are no whole
+   number of the screen's pixels with it (a road sign's card fitted to its room was hundreds of squares a picture; Jay, 29 December: "Improve performance where you can"). The score, which changes with every picture, stays letters. */
+const WAYS = new Map(), WORD_AFTER = 6, MOST = 400; let kept = 0;
+const wayOf = (px, colour, glow, k) => { const key = `${px}|${colour}|${glow}|${k}`; let w = WAYS.get(key); if (!w) WAYS.set(key, (w = { letters: new Map(), words: new Map() })); return w; };
+const keep = (map, key, c) => { if (++kept > MOST) { WAYS.clear(); kept = 0; } else map.set(key, c); return c; };
+/* The canvas's own scale where it is a whole number and its corner on a whole pixel; else 0. */
+const scaleFor = (ctx) => {
   if (typeof document === "undefined" || typeof ctx.getTransform !== "function" || typeof ctx.drawImage !== "function") return 0;
   const T = ctx.getTransform(), k = T?.a;
-  return k >= 1 && T.d === k && !T.b && !T.c && [k, T.e, T.f, px * k].every(Number.isInteger) ? k : 0;
+  return k >= 1 && T.d === k && !T.b && !T.c && Number.isInteger(k) && Number.isInteger(T.e) && Number.isInteger(T.f) ? k : 0;
 };
 
 /* Draw `text` with its top at y; `align` "left", "center" or "right" about x; `px` px a cell (a whole number keeps the cells square on the screen). `glow`, a colour: each lit cell drawn
    first one cell bigger all round in it, the way the mock-up's score glows, in one hard step. Answers the width drawn. */
 export function drawPixelText(ctx, text, x, y, { px = 2, colour = "#ffffff", align = "left", glow = null } = {}) {
-  const s = [...String(text)], w = pixelWidth(text, px);
+  text = String(text);
+  const w = pixelWidth(text, px);
   let x0 = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x);
-  const y0 = Math.round(y), k = scaleFor(ctx, px);
+  const y0 = Math.round(y), k = scaleFor(ctx);
   if (k) {
-    const q = Math.ceil((px * k) / 2) / k;
-    s.forEach((ch, i) => { if (ch === " ") return; const c = stampOf(ch, px, colour, glow, k); ctx.drawImage(c, x0 + i * (GLYPH_W + GAP) * px - q, y0 - q, c.width / k, c.height / k); });
-    return w;
+    const m = px * k, Q = Math.ceil(m / 2), q = Q / k, way = wayOf(px, colour, glow, k), W = ctx.globalAlpha === 1 && text ? way.words.get(text) ?? 0 : null;
+    if (W != null) {
+      if (typeof W !== "number") { ctx.drawImage(W, x0 - q, y0 - q, W.width / k, W.height / k); return w; }
+      if (W >= WORD_AFTER) { const c = keep(way.words, text, painted([...text], m, colour, glow, Q)); ctx.drawImage(c, x0 - q, y0 - q, c.width / k, c.height / k); return w; }
+      if (way.words.size > MOST) way.words.clear();   // figures that never came again
+      way.words.set(text, W + 1);
+    }
+    if (Number.isInteger(m)) {
+      let i = 0;
+      for (const ch of text) { if (ch !== " ") { const c = way.letters.get(ch) ?? keep(way.letters, ch, painted([ch], m, colour, glow, Q)); ctx.drawImage(c, x0 + i * (GLYPH_W + GAP) * px - q, y0 - q, c.width / k, c.height / k); } i++; }
+      return w;
+    }
   }
+  const s = [...text];
   for (const pass of glow ? [glow, colour] : [colour]) {
     ctx.fillStyle = pass;
     const grow = pass === glow && glow ? px : 0;
