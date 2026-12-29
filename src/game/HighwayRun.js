@@ -36,6 +36,7 @@ import { enTick, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, H
 import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
+import { climbView, climbShow, climbBehind } from "./climb.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
@@ -240,9 +241,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const inside = insideNow();
     sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside });
     sc.world = hs.world; sc.me = hs.me;
-    if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
+    if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, ...(hs.climb ? { climb: hs.climb.met } : {}), why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */
-    if (pauseLeave) { stop(); onEnd({ endless: true, why: "quit", m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(pauseLeave === "restart" ? { again: true } : {}) }, { tape: null, def, ghost: taped() }); return; }
+    if (pauseLeave) { stop(); onEnd({ endless: true, ...(hs.climb ? { climb: hs.climb.met } : {}), why: "quit", m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(pauseLeave === "restart" ? { again: true } : {}) }, { tape: null, def, ghost: taped() }); return; }
 
     const me = hs.me, world = hs.world, t = world.t + owed;
     let all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(car.ups ? { ups: car.ups } : {}), ...(car.exhaust ? { exhaust: car.exhaust } : {}), ...(endless && watched(hs.end) ? { wrecked: true } : {}) } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks, and its id for its Blender model (three/actors.js carModelIdOf); after a crash it is `wrecked`, so its parts come off (three/actors.js breakCar)
@@ -400,15 +401,16 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       const near = 1 - Math.min(1, hb.d / HOT.WARN), on = Math.floor(now / (380 - 260 * near)) % 2 === 0, wr = warnRect(size, hb.across), cx = wr.cx, cy = wr.y;
       ctx.globalAlpha = on ? 1 : 0.45; ctx.fillStyle = "#ff3b3b"; ctx.strokeStyle = "#1a1c20"; ctx.lineWidth = 3;
       for (const dy of [0, 14]) { ctx.beginPath(); ctx.moveTo(cx - 22, cy + dy + 12); ctx.lineTo(cx, cy + dy); ctx.lineTo(cx + 22, cy + dy + 12); ctx.lineTo(cx + 22, cy + dy + 20); ctx.lineTo(cx, cy + dy + 8); ctx.lineTo(cx - 22, cy + dy + 20); ctx.closePath(); ctx.stroke(); ctx.fill(); }
-      const who = world.actors.find((a) => a.id === hb.id)?.race, words = who && !who.done && hs.race?.now?.id === hb.id ? `${who.name.toUpperCase()} IS COMING` : "FAST CAR BEHIND";   // a challenger (race.js) by name
+      const who = world.actors.find((a) => a.id === hb.id)?.race, words = who && !who.done && hs.race?.now?.id === hb.id ? `${who.name.toUpperCase()} IS COMING` : hs.climb ? `${(climbBehind(world)?.name ?? "Fast car").toUpperCase()} BEHIND` : "FAST CAR BEHIND";   // a challenger (race.js) by name, a climb's racer by theirs
       ctx.font = `700 11px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 3;
       if (sixOn) skin.text(ctx, words, cx, cy + 38, { px: 1.5, colour: SH.red, align: "center" }); else { ctx.strokeText(words, cx, cy + 38); ctx.fillText(words, cx, cy + 38); }
       ctx.globalAlpha = 1;
     }
     /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
     if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t, sixOn ? skin : null);
+    if (endless && hs.climb && watchAt == null) drawRace(ctx, size, { show: climbShow(hs.climb) }, climbView(hs.climb, world, hs.dist), world.t, sixOn ? skin : null);   // THE CLIMB (climb.js), the same places and boxes
     /* THE SIDE ROADS' CARD (sideroads.js): not over a challenger's banner, which stands in the same place for three seconds. */
-    const sCard = endless && watchAt == null && !hs.race?.show ? sideCard(hs) : null;
+    const sCard = endless && watchAt == null && !hs.race?.show && !hs.climb?.show ? sideCard(hs) : null;
     /* THE ROAD'S ICONS (roadicons.js): what the road under the car is doing to it. */
     if (endless && watchAt == null && !hs.end) { icons = settleIcons(icons, roadUnder(hs), world.t); drawRoadIcons(ctx, size, shownIcons(icons), nrOn, SH); }
     if (sCard) { const r = cardRect(size, sCard.rows.length); if (nrOn) drawRasterCard(ctx, r, sCard, skin); else drawSideCard(ctx, r, sCard); }
@@ -553,20 +555,27 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
 }
 
 function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit look's, null as it was
-  const colourOf = (name) => RIVALS.find((r) => r.name === name)?.colour ?? "#ff3b3b";
+  const colourOf = (x) => x.colour ?? RIVALS.find((r) => r.name === x.name)?.colour ?? "#ff3b3b";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  if (view) {
+  if (view?.hold != null) {   // THE CLIMB (climb.js): one being kept up with, and how much of the ten seconds is done
+    const say = hudSides(size) ? view.name.toUpperCase() : `STAY WITH ${view.name.toUpperCase()}`, side = hudSides(size), y0 = hudRows(size).race, px = 1.5;
+    ctx.font = `700 13px ${FONT}`;
+    const w = Math.min(size.w - 24, Math.max(170, (skin ? pixelWidth(say, px) : ctx.measureText(say).width) + 44)), x0 = side ? side.right - w : (size.w - w) / 2, bar = w - 20;
+    if (skin) { skin.box(ctx, x0, y0, w, 32, skin.H.panel, skin.H.border); ctx.fillStyle = colourOf(view); ctx.fillRect(Math.round(x0) + 9, y0 + 7, 10, 10); skin.text(ctx, say, x0 + 25, y0 + 7, { px, colour: skin.H.ink }); }
+    else { ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x0, y0, w, 32, 10); ctx.fill(); ctx.fillStyle = colourOf(view); ctx.beginPath(); ctx.arc(x0 + 15, y0 + 12, 5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#ffffff"; ctx.fillText(say, x0 + w / 2 + 8, y0 + 13); }
+    ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(x0 + 10, y0 + 23, bar, 4); ctx.fillStyle = skin ? skin.H.amber : AMBER; ctx.fillRect(x0 + 10, y0 + 23, bar * view.hold, 4);
+  } else if (view) {
     const ahead = view.gap > 0, m = Math.round(Math.abs(view.gap));
     const say = hudSides(size) ? `${ahead ? view.name.toUpperCase() : "YOU"} +${m} m · ${(view.left / 1000).toFixed(1)} km left` : `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;   // at the side, shorter, so it stays out of the road's middle
     if (skin) {
       const words = say.toUpperCase(), side = hudSides(size), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 34, x0 = side ? side.right - w : (size.w - w) / 2, y0 = hudRows(size).race;
-      skin.box(ctx, x0, y0, w, 26, skin.H.panel, skin.H.border); ctx.fillStyle = "#0a0c28"; ctx.fillRect(Math.round(x0) + 7, y0 + 7, 12, 12); ctx.fillStyle = colourOf(view.name); ctx.fillRect(Math.round(x0) + 8, y0 + 8, 10, 10);
+      skin.box(ctx, x0, y0, w, 26, skin.H.panel, skin.H.border); ctx.fillStyle = "#0a0c28"; ctx.fillRect(Math.round(x0) + 7, y0 + 7, 12, 12); ctx.fillStyle = colourOf(view); ctx.fillRect(Math.round(x0) + 8, y0 + 8, 10, 10);
       skin.text(ctx, words, x0 + 25, y0 + 8, { px, colour: ahead ? skin.H.amber : skin.H.green });
     } else {
     ctx.font = `700 15px ${FONT}`;
     const bw = ctx.measureText(say).width + 44, x = hudSides(size) ? hudSides(size).right - bw : (size.w - bw) / 2;   // sideways with the mirror, right-aligned beside the throttle (layout.js)
     ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(x, hudRows(size).race, bw, 26, 13); ctx.fill();
-    ctx.fillStyle = colourOf(view.name); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, hudRows(size).race + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = colourOf(view); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + 16, hudRows(size).race + 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = ahead ? AMBER : "#8fd694"; ctx.fillText(say, x + bw / 2 + 10, hudRows(size).race + 13);
     }
   }
@@ -574,19 +583,19 @@ function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit
   if (!show) { ctx.textBaseline = "top"; return; }
   const age = t - show.t, hold = show.kind === "appear" ? RACE.APPEAR_S : RACE.END_S;
   const a = Math.max(0, Math.min(1, age / 0.25, (hold - age) / 0.5));   // in quickly, out over the last half second
-  const top = show.kind === "appear" ? (show.names ? `${show.names.length} CHALLENGERS` : "A CHALLENGER APPEARS") : show.kind === "won" ? `YOU BEAT ${show.name.toUpperCase()}` : `${show.name.toUpperCase()} WINS`;
-  const sub = show.kind === "appear" ? `${(show.names ?? [show.name]).join(", ").toUpperCase()} · RACE ${(RACE.RACE_M / 1000).toFixed(0)} km` : show.kind === "won" ? (show.bonus ? `+${pointsText(show.bonus)}` : "") : "No points lost";
+  const top = show.top ?? (show.kind === "appear" ? (show.names ? `${show.names.length} CHALLENGERS` : "A CHALLENGER APPEARS") : show.kind === "won" ? `YOU BEAT ${show.name.toUpperCase()}` : `${show.name.toUpperCase()} WINS`);
+  const sub = show.sub ?? (show.kind === "appear" ? `${(show.names ?? [show.name]).join(", ").toUpperCase()} · RACE ${(RACE.RACE_M / 1000).toFixed(0)} km` : show.kind === "won" ? (show.bonus ? `+${pointsText(show.bonus)}` : "") : "No points lost");
   const cy = Math.round(size.h * 0.3), scale = show.kind === "appear" ? 1 + 0.25 * Math.max(0, 1 - age / 0.3) : 1;
   ctx.globalAlpha = a;
   if (skin) {
     const w = Math.min(size.w - 24, 340), fit = (s, px) => Math.min(px, (w - 24) / pixelWidth(s, 1)), H = skin.H, under = sub.toUpperCase();
-    skin.box(ctx, size.w / 2 - w / 2, cy - 38, w, 76, H.panel, show.kind === "lost" ? H.border : colourOf(show.name));
+    skin.box(ctx, size.w / 2 - w / 2, cy - 38, w, 76, H.panel, show.kind === "lost" ? H.border : colourOf(show));
     skin.text(ctx, top, size.w / 2, cy - 22, { px: fit(top, 2.5), colour: show.kind === "won" ? H.green : show.kind === "lost" ? H.ink : H.red, align: "center" });
     if (sub) skin.text(ctx, under, size.w / 2, cy + 10, { px: fit(under, 1.5), colour: show.kind === "won" ? H.amber : H.ink, align: "center" });
     ctx.globalAlpha = 1; ctx.textBaseline = "top"; return;
   }
   ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(size.w / 2 - Math.min(size.w - 24, 340) / 2, cy - 38, Math.min(size.w - 24, 340), 76, 14); ctx.fill();
-  ctx.fillStyle = show.kind === "lost" ? "rgba(255,255,255,0.35)" : colourOf(show.name); ctx.fillRect(size.w / 2 - 60, cy + 34, 120, 4);
+  ctx.fillStyle = show.kind === "lost" ? "rgba(255,255,255,0.35)" : colourOf(show); ctx.fillRect(size.w / 2 - 60, cy + 34, 120, 4);
   ctx.save(); ctx.translate(size.w / 2, cy - 12); ctx.scale(scale, scale);
   ctx.font = `800 ${size.w < 400 ? 20 : 24}px ${FONT}`; ctx.lineWidth = 4; ctx.strokeStyle = "#1a1c20"; ctx.fillStyle = show.kind === "won" ? "#8fd694" : show.kind === "lost" ? "#ffffff" : "#ff5a4a";
   ctx.strokeText(top, 0, 0); ctx.fillText(top, 0, 0); ctx.restore();

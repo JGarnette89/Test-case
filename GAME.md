@@ -262,3 +262,13 @@ How they look is `three/surroundings.js` section 3, by `roadLooks` ({ kind, snow
 ## Language
 
 North American road terms, American spelling: intersection, curb, crosswalk, yield, turn signal, color, center. Ontario's "licence" for the noun.
+
+## The night climb (Jay, 28 and 29 December; a TEST BUILD, not on main)
+
+"At the beginning, the user is simply trying to push through regular traffic, albeit at a very high speed. They will see other road users, such as the pink and green racers, initially dominate them in traffic. as they level up, they begin to be able to challenge these road users organically"; asked whether to build one night run of it as a test: "Build it".
+
+- **`play.html?climb`** opens it and nothing else does (`main.jsx`, `ClimbTest.jsx`): pick the Gust, the Gale or the Bernina, all stock, and drive a clear summer night. It keeps nothing: no best, credits, ghost or car.
+- **Four groups, each at its own pace whatever the player drives** (`climb.js` `GROUPS`): green 180 km/h, pink 215, Victor, Mason and Hannah 260, and your old car, yellow, 320, once from 50 s on. They replace the pink hotheads, the swimmers and the challengers on this run only (`newEndless` `climb`). One faster than the player has been driving comes from behind, a slower one is come up on ahead.
+- **Stay within 80 m for ten seconds and it is a race**, with nothing to press: first to 2 km, or 300 m clear. A win pays five links and the group's bonus; a loss costs nothing.
+- **Their lights** move the traffic over for them as the player's horn does (`sim/makeway.js` `flashed`), without the fright, and there is half the traffic. Without both, every group averaged the same speed: whatever the traffic allowed.
+- Checked by `tools/verify-climb.mjs`; `tools/measure/climb-met.mjs` says who passes whom with a fast hand at the wheel. Every number is [invented, for Jay].

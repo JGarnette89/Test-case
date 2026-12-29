@@ -70,7 +70,7 @@ export const nervesOf = (ratings) => ["observation", "confidence", "steering", "
 export const panicChance = (ratings, cfg = MAKE_WAY) => cfg.PANIC * Math.max(0, Math.min(1, (nervesOf(ratings) - cfg.NERVES_FROM) / (cfg.NERVES_TO - cfg.NERVES_FROM)));
 /* Whether this honk is one they overreact to: { dir, T }, the side they swerve to (-1 or 1) and how long they take over it (s), or null. One draw a honk, so asked again it is the same answer. */
 export function panicOf(world, me, cfg = MAKE_WAY) {
-  if ((me.kind ?? "car") !== "car" || me.hot) return null;
+  if ((me.kind ?? "car") !== "car" || me.hot || me.flashed === me.hornAt) return null;   // `flashed`: asked by a racer's lights and not by the player's horn (game/climb.js)
   const r = rng((world.seed ?? 1) * 6151 + (me.n ?? 0) * 104729 + Math.round(me.hornAt * 20) * 31 + 11);
   return r() < panicChance(me.ratings, cfg) ? { dir: r() < 0.5 ? -1 : 1, T: cfg.JERK[0] + (cfg.JERK[1] - cfg.JERK[0]) * r() } : null;
 }
