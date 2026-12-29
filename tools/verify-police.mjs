@@ -9,7 +9,8 @@
      5. THE PIT: beside a car with nobody else near, it is spun, by a push away from the police car; with somebody close behind it, or the player just behind, it is not, however long they stay there.
      6. CAUGHT ends the run, the car sliding; LOST pays once and is said.
      7. DRAWN: MapRoad.jsx's actorsOf hands it on, three/actors.js paints it and makes a speeder look like anybody else, three/patrol.js keeps the lights off until they are on.
-   Sabotaged once each (29 December): see SABOTAGE below.
+   Sabotaged once each (29 December), and failed as it should: an exit's pay left out (2); the line 20 km/h low (3); the care taken over the car behind left out, which cut in with no room at all (4: the least room left was added for it,
+   as the braking asked did not show it); the player never told (4); anybody near a spin ignored (4, 5); getting away not paid (6); the bar always lit (7).
    Usage: node tools/verify-police.mjs
    ===================================================================== */
 // check-input: ../src/apps/MapRoad.jsx
@@ -82,7 +83,7 @@ console.log("4. SWIMMING, AND CAREFUL");
 let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 0 };   // what policeView says of each chase
 
 {
-  let own = 0, chases = 0, secs = 0, moves = 0, hard = 0, seen = 0, honked = 0, both = 0; const bad = [];
+  let own = 0, chases = 0, secs = 0, moves = 0, hard = 0, seen = 0, honked = 0, both = 0, tight = Infinity; const bad = [];
   for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [42, 0, 700], [47, 0, 700], [47, 2, 700], [50, 0, 700], [64, 1, 700, 0.8]]) {
     let es = atTrap(seed, i, { car: CAR }, back); const pol = hand(aim), lc = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
     while (!es.end && es.world.t - t0 < 80) {
@@ -99,7 +100,7 @@ let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 
         secs += DT; both |= u.after === me(w).id ? 1 : 2;
         if (a.lc && !lc.get(a.id)) {   // a change just begun: what it asks of the car behind in the lane it goes into
           moves++; const back = w.actors.filter((o) => o.id !== a.id && !o.shadow && !o.crash).map((o) => ({ o, r: relOf(w, a, o) })).filter(({ r }) => r.turn < 30 && r.along < 0 && r.along > -80 && Math.abs(r.across + Math.sign(a.lc.L0) * 3.65) < 1.3).sort((p, q) => q.r.along - p.r.along)[0];
-          if (back) { const dv = (back.o.v ?? 0) - a.v, room = -back.r.along - 4.6, ask = dv > 0 ? (dv * dv) / (2 * Math.max(0.1, room)) : 0; if (ask > POLICE.CARE * 1.15) { hard++; bad.push(`seed ${seed}: ${ask.toFixed(1)} m/s^2 of ${back.o.id}`); } }
+          if (back) { const dv = (back.o.v ?? 0) - a.v, room = -back.r.along - 4.6, ask = dv > 0 ? (dv * dv) / (2 * Math.max(0.1, room)) : 0; tight = Math.min(tight, room); if (ask > POLICE.CARE * 1.15) { hard++; bad.push(`seed ${seed}: ${ask.toFixed(1)} m/s^2 of ${back.o.id}`); } }
         }
         lc.set(a.id, !!a.lc);
       }
@@ -111,6 +112,7 @@ let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 
   check(chases >= 6 && both === 3, `${chases} chases, ${(secs / 60).toFixed(1)} min of them, of the player and of others`);
   check(own === 0, `crashes a police car was in, not with the one it was after: ${own} ${bad.join("; ")}`);
   check(moves >= 20 && hard === 0, `${moves} lane changes, ${hard} that asked the car behind for more than ${POLICE.CARE} m/s^2`);
+  check(tight > 3, `the least room left in front of the car behind: ${tight.toFixed(1)} m, over 3`);
   check(seen === 0, `${seen} put in the player's sight`);
   check(told.yours >= 3 && told.ever === told.yours && told.early === 0 && told.other === 0, `of ${told.yours} chases of the player, ${told.ever} said so, none in its first second and all by ${KNOWN.S} s (${told.early} out of turn), and ${told.other} looks said so of somebody else's`);
   check(honked === 0, `nobody was honked at or moved over for one: ${honked}`);
