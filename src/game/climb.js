@@ -223,6 +223,8 @@ export function climbView(st, world, meDist, cfg = st?.cfg ?? CLIMB) {
   return a?.climb ? { name: a.climb.name, g: a.climb.g, colour: colourOf(a.climb.g, a.climb.name), hold: best.s / cfg.HOLD_S } : null;
 }
 export const nth = (n) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`;
+/* The line under the score in a race with a crew: the player's place, how far off the nearest one that matters is, and how far there is to go. Short enough for a narrow phone (seen drawn at 360 px, 29 December: with the name in it, it ran off both edges). */
+export const climbLine = (v) => `${nth(v.place).toUpperCase()} OF ${v.of} · ${Math.round(Math.abs(v.gap))} m ${v.gap > 0 ? "behind" : "clear"} · ${(v.left / 1000).toFixed(1)} km`;
 /* The words in the middle of the screen, for HighwayRun.js drawRace: { kind, t, colour, top, sub }, or null. */
 export function climbShow(st, cfg = st?.cfg ?? CLIMB) {
   const w = st?.show; if (!w) return null;
