@@ -414,7 +414,7 @@ const uri = (f) => `data:image/jpeg;base64,${readFileSync(join(OUT, f)).toString
 const rows = results.map((r) => ({ r, l: shots.filter((s) => s.name === r.name && !s.label.startsWith("menu")) })).filter((x) => x.l.length);
 await desk.setContent(`<style>body{margin:16px;background:#1a1c20;color:#e6e8ec;font:600 15px system-ui,sans-serif}div{display:flex;gap:10px;margin:6px 0 18px}img{height:300px;display:block;border-radius:4px}figcaption{font-weight:400;font-size:13px;margin-top:4px}figure{margin:0}</style>${rows.map(({ r, l }) => `<h4 style="margin:0">${esc(r.name)}${r.bad.length ? " (FAILED)" : ""}</h4><div>${l.map((s) => `<figure><img src="${uri(s.file)}"><figcaption>${esc(s.words)}</figcaption></figure>`).join("")}</div>`).join("")}`);
 await desk.waitForFunction(() => [...document.images].every((i) => i.complete));
-const wide = await desk.evaluate(() => Math.max(...[...document.querySelectorAll("div")].map((d) => d.scrollWidth)) + 32);
+const wide = await desk.evaluate(() => Math.max(400, ...[...document.querySelectorAll("div")].map((d) => d.scrollWidth)) + 32);
 await desk.setViewportSize({ width: Math.min(3200, wide), height: 900 });
 await desk.screenshot({ path: join(OUT, "overview.jpg"), type: "jpeg", quality: 85, fullPage: true });
 await browser.close(); server.close();
