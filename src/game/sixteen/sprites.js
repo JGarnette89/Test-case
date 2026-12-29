@@ -31,15 +31,16 @@ export const stepOf = (w) => (w < 12 ? Math.max(1, Math.round(w)) : w < 30 ? 2 *
 /* `to` degrees kept at the step it was at, `was`, until it is well past it */
 const held = (v, step, was) => { const n = Math.round(v / step); if (was == null) return n; const d = v / step - was; return Math.abs(d) <= TURN.hold ? was : n; };
 
-const LAY = `uniform vec2 res; varying vec2 vAt; varying float vMark, vLit;
-void lay(vec3 at, float pull, vec4 rect, vec2 foot, float scale, float flip) {   // a picture's rect on its sheet, its foot on the spot \`at\`, whole pixels to whole pixels
+const LAY = `uniform vec2 res; varying vec2 vAt; varying vec4 vLean; varying float vMark, vLit;
+void lay(vec3 at, float pull, vec4 rect, vec2 foot, float scale, float flip, float lean) {   // a picture's rect on its sheet, its foot on the spot \`at\`, whole pixels to whole pixels
   vec4 c = projectionMatrix * viewMatrix * vec4(at, 1.0), q = projectionMatrix * (viewMatrix * vec4(at, 1.0) + vec4(0.0, 0.0, pull, 0.0));
-  vec2 o = floor((c.xy / c.w * 0.5 + 0.5) * res + 0.5) - floor(foot * scale + 0.5) + position.xy * floor(rect.zw * scale + 0.5);
-  vLit = 0.0; vAt = rect.xy + vec2(flip > 0.5 ? 1.0 - position.x : position.x, position.y) * rect.zw;
+  float room = lean == 0.0 ? 0.0 : ceil(abs(lean) * rect.z) + 1.0;   // over and under it, for its columns to move up and down in
+  vec2 o = floor((c.xy / c.w * 0.5 + 0.5) * res + 0.5) - floor((foot + vec2(0.0, room)) * scale + 0.5) + position.xy * floor((rect.zw + vec2(0.0, 2.0 * room)) * scale + 0.5);
+  vLit = 0.0; vLean = lean == 0.0 ? vec4(0.0) : vec4(lean, rect.x + foot.x, rect.y, rect.y + rect.w); vAt = rect.xy + vec2(0.0, -room) + vec2(flip > 0.5 ? 1.0 - position.x : position.x, position.y) * (rect.zw + vec2(0.0, 2.0 * room));
   gl_Position = c.w > 0.5 && rect.z > 0.0 ? vec4(o / res * 2.0 - 1.0, q.z / max(q.w, 0.01), 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 /* the sheets hold the screen's own colours; the pass takes a scene's (pass.js plain), so they are given back to it that way */
-const FRAG = `uniform sampler2D map; uniform vec3 by, lift; varying vec2 vAt; varying float vMark, vLit; ${STEPPED} void main() { vec4 t = texelFetch(map, ivec2(vAt), 0); if (t.a < 0.5) discard; vec3 c = min(t.rgb * by * (t.a < 0.95 ? vec3(1.0) : mix(vec3(1.0), lift, stepped(vLit))), vec3(1.0)); gl_FragColor = vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)), t.a < 0.95 ? ${RASTER.spriteAlpha.toFixed(2)} : vMark); }`;
+const FRAG = `uniform sampler2D map; uniform vec3 by, lift; varying vec2 vAt; varying vec4 vLean; varying float vMark, vLit; ${STEPPED} void main() { ivec2 at = ivec2(floor(vAt)); if (vLean.x != 0.0) { at.y -= int(floor(vLean.x * (float(at.x) + 0.5 - vLean.y) + 0.5)); if (at.y < int(vLean.z + 0.5) || at.y >= int(vLean.w + 0.5)) discard; } vec4 t = texelFetch(map, at, 0); if (t.a < 0.5) discard; vec3 c = min(t.rgb * by * (t.a < 0.95 ? vec3(1.0) : mix(vec3(1.0), lift, stepped(vLit))), vec3(1.0)); gl_FragColor = vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)), t.a < 0.95 ? ${RASTER.spriteAlpha.toFixed(2)} : vMark); }`;
 const QUAD = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0; return g; };
 
 /* Pictures packed on one sheet: { tex, at: [[x, y, w, h, ax, ay]] in the order given } */
@@ -58,25 +59,29 @@ export function newSprites(renderer, scene) {
   const material = (vertexShader, uniforms) => new THREE.ShaderMaterial({ uniforms: { res, by: { value: white }, lift: photos.lift, ...uniforms }, vertexShader, fragmentShader: FRAG, blending: THREE.NoBlending, side: THREE.DoubleSide, toneMapped: false, fog: false });
   const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; group.add(o); return o; };
   const fill = (g, name, n, w) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * w), w).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; }, sent = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; };
-  const flatMat = (tex, dim) => material(`attribute vec4 aAt, aRect, aFoot; ${LAY} void main() { vMark = ${(dim ? PICTURE.flatMark : PICTURE.treeMark).toFixed(2)}; lay(aAt.xyz, aAt.w, aRect, aFoot.xy, aFoot.z, 0.0); vLit = aFoot.w; }`, { map: { value: tex }, ...(dim ? { by } : {}) });
+  const flatMat = (tex, dim) => material(`attribute vec4 aAt, aRect, aFoot; attribute float aLean; ${LAY} void main() { vMark = ${(dim ? PICTURE.flatMark : PICTURE.treeMark).toFixed(2)}; lay(aAt.xyz, aAt.w, aRect, aFoot.xy, aFoot.z, 0.0, aLean); vLit = aFoot.w; }`, { map: { value: tex }, ...(dim ? { by } : {}) });
   /* ---- a list of pictures laid one by one: the vehicles', and the signs' ---- */
   const pile = (most, tex, dim) => {
-    const g = QUAD(), A = ["aAt", "aRect", "aFoot"].map((k) => fill(g, k, most, 4)), m = flatMat(tex, dim), o = mesh(g, m); let n = 0;
-    return { mat: m, clear() { n = 0; }, add(x, y, z, pull, u, v, w, h, ax, ay, scale, lit = 0) { if (n >= most) return; const i = n * 4; A[0].array[i] = x; A[0].array[i + 1] = y; A[0].array[i + 2] = z; A[0].array[i + 3] = pull; A[1].array[i] = u; A[1].array[i + 1] = v; A[1].array[i + 2] = w; A[1].array[i + 3] = h; A[2].array[i] = ax; A[2].array[i + 1] = ay; A[2].array[i + 2] = scale; A[2].array[i + 3] = lit; n++; }, done() { g.instanceCount = n; o.visible = n > 0; if (n) for (const a of A) sent(a, n); return n; }, dispose() { g.dispose(); m.dispose(); } };
+    const g = QUAD(), A = [...["aAt", "aRect", "aFoot"].map((k) => fill(g, k, most, 4)), fill(g, "aLean", most, 1)], m = flatMat(tex, dim), o = mesh(g, m); let n = 0;
+    return { mat: m, clear() { n = 0; }, add(x, y, z, pull, u, v, w, h, ax, ay, scale, lit = 0, lean = 0) { if (n >= most) return; const i = n * 4; A[0].array[i] = x; A[0].array[i + 1] = y; A[0].array[i + 2] = z; A[0].array[i + 3] = pull; A[1].array[i] = u; A[1].array[i + 1] = v; A[1].array[i + 2] = w; A[1].array[i + 3] = h; A[2].array[i] = ax; A[2].array[i + 1] = ay; A[2].array[i + 2] = scale; A[2].array[i + 3] = lit; A[3].array[n] = lean; n++; }, done() { g.instanceCount = n; o.visible = n > 0; if (n) for (const a of A) sent(a, n); return n; }, dispose() { g.dispose(); m.dispose(); } };
   };
   const cars = pile(420, photos.texture, true), boards = pile(64, null, false);
 
   /* ---- the vehicles ---- */
   const Ri = new THREE.Matrix4(), C = new THREE.Vector3(), Q = new THREE.Vector3(), I = new THREE.Matrix4(), I2 = new THREE.Matrix4(), I3 = new THREE.Matrix4(), leant = new THREE.Matrix4(), partsOf = new WeakMap(), kept = new WeakMap(), M = new THREE.Matrix4(), tint = new THREE.Color();
-  let taken = 0, missing = 0, camera = null, focal = 1, far = 1e9, close = 1e9;
+  let taken = 0, missing = 0, camera = null, tipped = false, focal = 1, far = 1e9, close = 1e9;
   /* a fused kind's shapes in the vehicle's own frame, at rest: its wheels as they are, its body where it sits on them, whatever way it leans now */
   const shapesOf = (f, B, R) => { let p = partsOf.get(f); if (!p) { const m = Ri.copy(R).invert().multiply(B).elements; p = [{ geo: f.body.geo, matrix: new THREE.Matrix4().makeTranslation(m[12], m[13], m[14]) }, ...(f.base ? [{ geo: f.base.geo, matrix: I }] : [])]; partsOf.set(f, p); } return p; };
   const albumOf = (f, hex) => { let a = kept.get(f); if (!a) kept.set(f, a = new Map()); let b = a.get(hex); if (!b) a.set(hex, b = new Map()); return b; };
   /* a flat picture shows the side that faces the eye, so it is lit as far as its lamps shine from there too */
   const seenBy = (lamp, e) => { const ax = lamp.x - e[12], az = lamp.y - e[14], bx = camera.position.x - e[12], bz = camera.position.z - e[14]; return (ax * bx + az * bz) / Math.max(0.01, Math.hypot(ax, az) * Math.hypot(bx, bz)); };
+  /* How a vehicle lies across the picture on a banked bend, px up for each px to the right: the road's own fall under it along the picture, less the camera's lean. Under half a pixel over its width it is none (the shader's floor). */
+  const leanOn = (e, roll) => { const c = camera.matrixWorld.elements, l = Math.hypot(c[0], c[2]) || 1, w = Math.hypot(e[8], e[10]) || 1; return -Math.tan(roll) * ((c[0] * e[8] + c[2] * e[10]) / (l * w)) - c[1] / l; };
   /* one vehicle: `R` its root's matrix; `was` what it was drawn as last, kept by the caller */
   const vehicle = (R, f, parts, paint, tail, blink, L, W, H, was, mine, steer = 0, lamp = null) => {   // `lamp`: the headlights on it (three/carlight.js)
-    const e = R.elements; C.copy(camera.position).applyMatrix4(Ri.copy(R).invert()); const flat = Math.hypot(C.x, C.z) || 1, d = -Q.set(e[12], e[13], e[14]).applyMatrix4(camera.matrixWorldInverse).z;
+    const e = R.elements; C.copy(camera.position).applyMatrix4(Ri.copy(R).invert()); const roll = Math.atan2(-e[9], e[5]);
+    if (roll) { const c = Math.cos(roll), s = Math.sin(roll), y = C.y; C.y = y * c - C.z * s; C.z = y * s + C.z * c; }   // where the eye is, but for the vehicle's lean on a banked bend (game/bank.js): leaning turns nobody, and drawn turned a car seems to come across (Jay, 27 December); the lean itself is the picture's columns, below
+    const flat = Math.hypot(C.x, C.z) || 1, d = -Q.set(e[12], e[13], e[14]).applyMatrix4(camera.matrixWorldInverse).z;
     if (d < -L || d > far) return false;
     if (!mine && flat < NEAR_BY.of * L + NEAR_BY.and + (was.near ? NEAR_BY.keep : 0)) { was.near = true; was.q = null; return standing(R, parts, paint, tail, blink, L, W, H, lamp); } was.near = false; const cx = C.x / flat, cz = C.z / flat, off = Math.min(0.34 * (Math.abs(cx) * L + Math.abs(cz) * W), flat * 0.4);
     Q.set(cx * off, 0, cz * off).applyMatrix4(R); const fx = Q.x, fy = Q.y, fz = Q.z, depth = -Q.applyMatrix4(camera.matrixWorldInverse).z; if (depth < 1.5) return false;
@@ -94,7 +99,7 @@ export function newSprites(renderer, scene) {
       if (!q) { if (!old) { missing++; return false; } q = old; q.used = photos.frame; scale *= s / q.s; }
     }
     was.q = q; was.album = q.map; was.k = q.key;
-    cars.add(fx, fy, fz, Math.min(1.2, depth * 0.1), q.u, q.v, q.w, q.h, q.ax, q.ay, scale, lamp ? lamp.k * Math.max(0, seenBy(lamp, e)) : 0); return true;
+    cars.add(fx, fy, fz, Math.min(1.2, depth * 0.1), q.u, q.v, q.w, q.h, q.ax, q.ay, scale, lamp ? lamp.k * Math.max(0, seenBy(lamp, e)) : 0, roll || tipped ? leanOn(e, roll) : 0); return true;
   };
   /* CLOSE BY, the model itself (photo.js near): its shapes, and its shadow flat on the road */
   const nearMat = photos.near(by), shadeMat = photos.shade(by), disc = new THREE.CircleGeometry(1, 22).rotateX(-Math.PI / 2), stood = []; let up = 0;
@@ -119,7 +124,7 @@ export function newSprites(renderer, scene) {
 void main() {   // aAt: where it stands and how tall, m; aAs: which kind, and whether it is drawn the other way round
   float d = -(viewMatrix * vec4(aAt.xyz, 1.0)).z, px = aAt.w * projectionMatrix[1][1] * res.y * 0.5 / max(d, 0.1), k = clamp(floor(log(px / ${TREE.tall.toFixed(1)}) / log(${TREE.shrink}) + 0.5), 0.0, ${(TREE.steps - 1).toFixed(1)});
   vec4 q = d < 1.5 || px < 1.2 ? vec4(0.0) : texelFetch(tab, ivec2(int(k), int(aAs.x + 0.5)), 0);
-  vMark = ${PICTURE.treeMark.toFixed(2)}; lay(aAt.xyz, 0.0, q, vec2(q.z * 0.5, 1.0), px > ${(TREE.tall * 1.45).toFixed(1)} ? 2.0 : 1.0, aAs.y);
+  vMark = ${PICTURE.treeMark.toFixed(2)}; lay(aAt.xyz, 0.0, q, vec2(q.z * 0.5, 1.0), px > ${(TREE.tall * 1.45).toFixed(1)} ? 2.0 : 1.0, aAs.y, 0.0);
 }`, { map: tMap, tab: tTab }));
   const CELL = 120; let cells = [], list = null, lastPack = null, drawn = 0;
   const sort = (all) => { const by = new Map(); for (const t of all) { const i = Math.floor(t.x / CELL), j = Math.floor(t.y / CELL), k = i * 10007 + j; let c = by.get(k); if (!c) by.set(k, c = { x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, list: [] }); c.list.push(t); } cells = [...by.values()]; };
@@ -159,7 +164,7 @@ void main() {   // aAt: where it stands and how tall, m; aAs: which kind, and wh
     /* One frame: through `cam` onto a picture nw by nh px; `actors` = [{ id, player }] and their built entries `byId` (three/actors.js), the other carriageway's `oncoming` meshes, `all` the trees of the lap, `air` m to where the haze hides
        the land, `carFar` m to where it hides a vehicle (from `carNear` on; as it comes out of it, it grows to its size, as nightraster/far.js has it), `dim` what a tunnel makes of a vehicle's colours, `steer` the player's wheel, -1 to 1. */
     update({ cam, nw, nh, world, key, actors, byId, lit = null, oncoming, all, air, carNear = 1e6, carFar, dim = 1, steer = 0 }) {
-      camera = cam; focal = (cam.projectionMatrix.elements[5] * nh) / 2; cam.userData.wide = 1.15 / cam.projectionMatrix.elements[0]; far = carFar; close = carNear; res.value.set(nw, nh); by.value.setScalar(dim); taken = missing = 0;
+      camera = cam; tipped = Math.abs(cam.matrixWorld.elements[1]) > 1e-6; focal = (cam.projectionMatrix.elements[5] * nh) / 2; cam.userData.wide = 1.15 / cam.projectionMatrix.elements[0]; far = carFar; close = carNear; res.value.set(nw, nh); by.value.setScalar(dim); taken = missing = 0;
       if (world !== world0) { world0 = world; readSigns(world); }
       api.dress(key); cars.clear(); up = 0;
       for (const a of actors) { const e = byId.get(a.id); if (e?.fleet && e.show) vehicle(e.root.matrixWorld, e.fleet, shapesOf(e.fleet, e.body.matrixWorld, e.root.matrixWorld), e.show.colour, e.show.tail, e.show.blink, e.L ?? 4.5, e.W ?? 1.85, e.H ?? 1.4, e.six ??= {}, !!a.player, a.wrecked ? 0 : steer, lit?.get(a.id) ?? null); }

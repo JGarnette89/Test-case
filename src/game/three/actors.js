@@ -557,6 +557,7 @@ export function updateActors(A, actors, t, limit = actors.length) {
     r.rotation.order = "YZX";
     r.rotation.y = -hd;
     if (G && !a.ped) { const half = (a.length ?? CAR.length) / 2, cx = Math.cos(hd) * half, cy = Math.sin(hd) * half; r.rotation.z = Math.atan2(G(at.x + cx, at.y + cy) - G(at.x - cx, at.y - cy), 2 * half); } else r.rotation.z = 0;
+    r.rotation.x = A.slopeAt && !a.ped ? Math.atan(A.slopeAt(at.x, at.y, hd)) : 0;   // and on a banked bend it leans with the road (game/bank.js), a wreck lying across it too
     if (a.ped) poseOfPerson(e, a, t);
     else {
       /* the car's velocity on the road, from frame to frame, kept from before a crash (the debris carries it) */

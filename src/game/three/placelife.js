@@ -40,7 +40,7 @@ export const AIRY = { day: 0.55, dusk: 0.35, night: 0.15 };   // how much of the
 export const AIRY_RASTER = { ...AIRY, day: 0.68 };
 const WHITE_AIR = { day: new THREE.Color(0xdfe6ea), dusk: new THREE.Color(0xc79a9c), night: new THREE.Color(0x46536a) };   // what the mist's own drops send back, over the sky's colour [invented]
 export function newPlaceLife(scene, places) {
-  const { site, woods, turbines, kit } = places, lay = site.lay, group = new THREE.Group(); group.userData.kind = "place-life"; scene.add(group);
+  const { site, woods, turbines, kit } = places, bank = places.bank ?? null, lay = site.lay, group = new THREE.Group(); group.userData.kind = "place-life"; scene.add(group);
   /* the oncoming traffic */
   const R = stream(977), cars = [];
   ONCOMING.forEach((L, k) => { const n = Math.floor(LAP / L.gap); for (let i = 0; i < n; i++) cars.push({ k, u0: (i + (R() - 0.5) * 0.5) * (LAP / n), v: L.kmh / 3.6, truck: k >= 2 && R() < TRUCK, paint: Math.floor(R() * PAINT.length) }); for (const c of cars) if (c.truck) c.paint = [0, 0, 1, 7, 4][c.paint % 5]; });
@@ -78,10 +78,10 @@ export function newPlaceLife(scene, places) {
         const q = wrap(c.u0 - c.v * t), d = wrap(q - u + LAP / 2) - LAP / 2; if (d < -back || d > reach + 20) continue;
         if (site.beside(q) < 0.04) continue;
         const k = c.truck ? 1 : 0, o = kinds[k]; if (n[k] >= MAX) continue;
-        const off = -(site.otherIn(q) + (c.k + 0.5) * OTHER.lane), a = site.spot(q, off), b = site.spot(q - 6, -(site.otherIn(q - 6) + (c.k + 0.5) * OTHER.lane)), za = site.roadZ(q), zb = site.roadZ(q - 6), l = Math.hypot(b.x - a.x, b.y - a.y) || 1, cx = (b.x - a.x) / l, cy = (b.y - a.y) / l, g = (zb - za) / l;
-        M.set(cx, 0, -cy, a.x, g, 1, 0, za, cy, 0, cx, a.y, 0, 0, 0, 1);
+        const off = -(site.otherIn(q) + (c.k + 0.5) * OTHER.lane), a = site.spot(q, off), b = site.spot(q - 6, -(site.otherIn(q - 6) + (c.k + 0.5) * OTHER.lane)), up = bank ? bank.lift(a.x, a.y) : 0, za = site.roadZ(q) + up, zb = site.roadZ(q - 6) + (bank ? bank.lift(b.x, b.y) : 0), l = Math.hypot(b.x - a.x, b.y - a.y) || 1, cx = (b.x - a.x) / l, cy = (b.y - a.y) / l, g = (zb - za) / l, over = bank ? -bank.slope(a.x, a.y, Math.atan2(cy, cx)) : 0;   // `over`: how its right side lies on a banked bend
+        M.set(cx, 0, -cy, a.x, g, 1, over, za, cy, 0, cx, a.y, 0, 0, 0, 1);
         o.setMatrixAt(n[k], M); col.set(PAINT[c.paint]); o.setColorAt(n[k], col); n[k]++;
-        if (time !== "day" && h < MAX * 2) { const nose = c.truck ? 7.45 : 2.32; M.set(cx, 0, -cy * (c.truck ? 1.25 : 1), a.x + cx * nose, g, 1, 0, za + g * nose + (c.truck ? 0.35 : 0), cy, 0, cx * (c.truck ? 1.25 : 1), a.y + cy * nose, 0, 0, 0, 1); head.setMatrixAt(h++, M); if (wet?.open) wet.add("head", M.elements[12], za + 0.65, M.elements[14], cx, cy, c.truck ? 0.9 : 0.7, 1.4, null, site.acrossTo(off, here), site.roadBy); }   // as far as the median's wall, which its light does not pass
+        if (time !== "day" && h < MAX * 2) { const nose = c.truck ? 7.45 : 2.32; M.set(cx, 0, -cy * (c.truck ? 1.25 : 1), a.x + cx * nose, g, 1, over, za + g * nose + (c.truck ? 0.35 : 0), cy, 0, cx * (c.truck ? 1.25 : 1), a.y + cy * nose, 0, 0, 0, 1); head.setMatrixAt(h++, M); if (wet?.open) wet.add("head", M.elements[12], za + 0.65, M.elements[14], cx, cy, c.truck ? 0.9 : 0.7, 1.4, null, site.acrossTo(off, here), site.roadBy); }   // as far as the median's wall, which its light does not pass
       }
       kinds.forEach((o, k) => { o.count = n[k]; o.visible = n[k] > 0; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; }); head.count = h; head.visible = h > 0; head.instanceMatrix.needsUpdate = true;
       if (blades) {
