@@ -58,7 +58,7 @@ export const POLICE = Object.freeze({
   /* THE WORDS on the screen, s. */
   SAY_S: 3,
 });
-/* When the player is told it is them: once it is this near behind them, or has been after them this long, s. */
+/* When the player is told it is them: once it is this near behind them and gaining, or has been after them this long, s. Not as it pulls out, when it is near them but slower: whom it is after is theirs to wonder. */
 export const KNOWN = Object.freeze({ M: 110, S: 6 });
 /* ITS PAINT AND ITS BODY (cars.js BODY_IDS): an invented force's; the rest of its look is three/patrol.js's. */
 export const POLICE_PAINT = "#e9ecef", POLICE_BODY = "sportsedan";
@@ -251,7 +251,7 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
       if (u.pit) lane = at.pos;
     }
     const aT = close ? 0.85 * (u0.aT ?? 0) + (0.15 * (vT - (u0.vT ?? vT))) / DT : 0;   // whether they are speeding up or slowing, smoothed: it goes with them, not after them
-    u.vT = vT; u.aT = aT;
+    u.vT = vT; u.aT = aT; u.known = !!u0.known || t - u0.t > KNOWN.S || (same && r.along < KNOWN.M && r.along > -20 && (a.v ?? 0) > vT);
     const gap = close ? slotOff : Math.max(slotOff, 0), want = Math.min(cfg.TOP, Math.max(close ? 0 : postedOf(world, a) / KMH, vT + Math.max(-cfg.DROP, Math.min(cfg.CATCH, gap * cfg.PULL, gap > 0 ? Math.sqrt(2 * cfg.EASE * 0.7 * gap) : 0)) + aT));
     let v = Math.max(want, (a.hot.base ?? want) > (a.v ?? 0) ? Math.min(a.hot.base, Math.max(want, (a.v ?? 0) - cfg.EASE * DT)) : a.hot.base - cfg.EASE * DT);
 

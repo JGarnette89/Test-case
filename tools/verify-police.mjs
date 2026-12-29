@@ -5,7 +5,7 @@
      2. THE TRAPS: on seeds 1-12 every lap has some on the highway, GAP m apart or more, and at least one exit that says so in its name and its line and pays for it; each has a wide shoulder and a place in the right lane to stand by.
      3. THE RADAR: the one who passes under the line is left alone and the one who passes over it is gone after, the player and the traffic alike; the line is Ontario's.
      4. SWIMMING, AND CAREFUL: over chases driven from traps on several seeds, no police car is in a crash with anybody but the one it was after; none starts a lane change that asks the car behind for more than CARE; it comes out of sight of
-        the player; and nobody is honked at or makes way because of one.
+        the player; the player is told of every one that is after them, not as it pulls out, and of nobody else's; and nobody is honked at or makes way because of one.
      5. THE PIT: beside a car with nobody else near, it is spun, by a push away from the police car; with somebody close behind it, or the player just behind, it is not, however long they stay there.
      6. CAUGHT ends the run, the car sliding; LOST pays once and is said.
      7. DRAWN: MapRoad.jsx's actorsOf hands it on, three/actors.js paints it and makes a speeder look like anybody else, three/patrol.js keeps the lights off until they are on.
@@ -15,7 +15,7 @@
 // check-input: ../src/apps/MapRoad.jsx
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { POLICE, POLICE_PAINT, tripAt, policeTick, policeView, newPolice, clearRound, spotOf, patrolAt, inHurry, sirens } from "../src/game/police.js";
+import { POLICE, KNOWN, POLICE_PAINT, tripAt, policeTick, policeView, newPolice, clearRound, spotOf, patrolAt, inHurry, sirens } from "../src/game/police.js";
 import { TRAPS, trapsOn } from "../src/game/traps.js";
 import { TRAPPED, WORDS, sidePay } from "../src/game/sideroads.js";
 import { newEndless, enTick, END_WORDS } from "../src/game/endless.js";
@@ -79,7 +79,8 @@ const lap = (w0, st0, secs, move) => { let w = w0, st = st0, out = null; for (le
 }
 
 console.log("4. SWIMMING, AND CAREFUL");
-let pit = null, lost = null;
+let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 0 };   // what policeView says of each chase
+
 {
   let own = 0, chases = 0, secs = 0, moves = 0, hard = 0, seen = 0, honked = 0, both = 0; const bad = [];
   for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [42, 0, 700], [47, 0, 700], [47, 2, 700], [50, 0, 700], [64, 1, 700, 0.8]]) {
@@ -87,6 +88,9 @@ let pit = null, lost = null;
     while (!es.end && es.world.t - t0 < 80) {
       const was = es; es = enTick(es, pol(es)); const w = es.world, st = es.police;
       if (es.police.show && !was.police.show) lost ??= { was, es };
+      const mine = Object.entries(st.units).find(([, u]) => u.state === "chase" && u.after === me(w).id), say = policeView(st, w);
+      if (mine) { const key = `${seed}/${i}/${mine[0]}`, on = w.t - mine[1].t; if (!told[key]) { told[key] = 1; told.yours++; } if (say && on < 1) told.early++; if (say && told[key] === 1) { told[key] = 2; told.ever++; } else if (!say && on > KNOWN.S + DT) told.early = NaN; }
+      else if (say) told.other++;
       for (const a of w.actors) {
         if (a.hornAt != null && !a.player) honked++;
         if (!a.police) continue;
@@ -108,6 +112,7 @@ let pit = null, lost = null;
   check(own === 0, `crashes a police car was in, not with the one it was after: ${own} ${bad.join("; ")}`);
   check(moves >= 20 && hard === 0, `${moves} lane changes, ${hard} that asked the car behind for more than ${POLICE.CARE} m/s^2`);
   check(seen === 0, `${seen} put in the player's sight`);
+  check(told.yours >= 3 && told.ever === told.yours && told.early === 0 && told.other === 0, `of ${told.yours} chases of the player, ${told.ever} said so, none in its first second and all by ${KNOWN.S} s (${told.early} out of turn), and ${told.other} looks said so of somebody else's`);
   check(honked === 0, `nobody was honked at or moved over for one: ${honked}`);
 }
 

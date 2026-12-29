@@ -20,7 +20,7 @@
 import { emptyMap, road, LANE } from "../map/format.js";
 import { rng } from "../core/rng.js";
 import { placesFor, windsFor, windAt, windSlope, tunnelsFor, fillSpots, fillTunnels, woodsIn, FILL } from "./places.js";
-import { KINDS, PAIR_KINDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, planOf, buildSide, nameSides, plowSides, trapSides } from "./sideroads.js";
+import { KINDS, PAIR_KINDS, kindOf, isSide, bigSigns, drawSide, climbsAlong, sideZ, planAt, twinsApart, TWIN, followOf, planOf, buildSide, nameSides, plowSides, trapSides, nameTraps } from "./sideroads.js";
 import { trapSpots } from "./traps.js";
 
 /* The loop: STRAIGHT m straights, BEND_R m bends [invented: longer than testLoop's 3300 so the sections and both interchanges fit on the straights]. */
@@ -797,6 +797,7 @@ function draftSides(rand, seed, want) {   // `want`: what the seed asks for whil
   lay.sides = plowSides(lay.sides, rng((roadSeedOf(seed) ^ 0x3b9ac9f1) >>> 0));   // the plows, from a stream of their own
   lay.sides = trapSides(lay.sides, rng((roadSeedOf(seed) ^ 0x1f83d9ab) >>> 0));   // the speed traps, the same way
   lay.sides = nameSides(lay.sides, rand);   // last, so the names take nothing from the road's own draws
+  lay.sides = nameTraps(lay.sides, rng((roadSeedOf(seed) ^ 0x5be0cd19) >>> 0));
   return lay;
 }
 /* The m a stretch's blocks need: their spans and what each needs after it, the last one's too unless the straight ends there. */
