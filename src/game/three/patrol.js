@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { ADD_LIGHT } from "./kit.js";
 import * as TX from "./textures.js";
 
-export const PATROL = Object.freeze({ NAVY: 0x16244a, GOLD: 0xd9a92c, RED: 0xe0202a, BLUE: 0x2350ff, BAR: Object.freeze({ L: 0.3, H: 0.13, W: 1.16 }), HZ: 2.6, GLOW: 1.5, FAR: 0.016, MOST: 7, POOL: 7 });
+export const PATROL = Object.freeze({ NAVY: 0x16244a, GOLD: 0xd9a92c, RED: 0xe0202a, BLUE: 0x2350ff, BAR: Object.freeze({ L: 0.3, H: 0.13, W: 1.16 }), HZ: 2.6, GLOW: 1.5, FAR: 0.016, MOST: 7, POOL: 7, BULB: 0.34, BULB_FAR: 0.016, BULB_MOST: 3.4 });
 
 /* Triangles cut by a plane across axis `k` at `at`: every triangle on one side or the other. `tris`: arrays of three [x, y, z, nx, ny, nz]. */
 const mix = (p, q, f) => p.map((v, i) => v + (q[i] - v) * f);
@@ -76,8 +76,10 @@ export function patrolOf(tpl) {
 }
 
 let SPR = null;
+const OVER = Object.freeze({ blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });   // laid over what is behind it, the picture's own alpha left as it was (kit.js ADD_LIGHT)
 const sprites = () => (SPR ??= [PATROL.RED, PATROL.BLUE].map((color) => ({
   glow: new THREE.SpriteMaterial({ color, map: TX.glow?.() ?? null, transparent: true, opacity: 1, ...ADD_LIGHT, depthWrite: false, fog: false }),
+  bulb: new THREE.SpriteMaterial({ color, map: TX.bulb?.() ?? null, transparent: true, ...OVER, depthWrite: false, fog: false }),
   pool: new THREE.MeshBasicMaterial({ color, map: TX.glow?.() ?? null, transparent: true, opacity: 0.35, ...ADD_LIGHT, depthWrite: false, fog: false }),
 })));
 const FLAT = new THREE.PlaneGeometry(1, 1); FLAT.rotateX(-Math.PI / 2);
@@ -92,10 +94,12 @@ export function patrolLights(e, a, t, eye, lit) {
     [-1, 1].forEach((s, i) => {
       const sp = new THREE.Sprite(sprites()[i].glow); sp.position.set(x, y + 0.12, s * PATROL.BAR.W * 0.27); sp.renderOrder = 4; P.add(sp);
       const q = new THREE.Mesh(FLAT, sprites()[i].pool); q.position.set(0, 0.04, s * 1.7); q.scale.set(PATROL.POOL, 1, PATROL.POOL * 0.8); q.renderOrder = 1; q.userData.effect = true; P.add(q);
+      const b = new THREE.Sprite(sprites()[i].bulb); b.position.set(x, y + 0.06, s * PATROL.BAR.W * 0.27); b.renderOrder = 3; b.userData.bulb = true; P.add(b);   // the lamp itself: by day the glow is lost against a pale sky, in the mirror above all
     });
     e.root.add(P); e.lamps.patrol = P;
   }
   P.visible = true;
   const which = flashAt(t, a.n ?? 0), r = e.root.position, d = eye ? Math.hypot(r.x - eye.x, r.z - eye.z) : 0, size = Math.min(PATROL.MOST, Math.max(PATROL.GLOW, d * PATROL.FAR));
-  P.children.forEach((o, i) => { o.visible = which === i >> 1 && (o.isSprite || lit); if (o.isSprite) o.scale.set(size, size, 1); });
+  const bulb = Math.min(PATROL.BULB_MOST, Math.max(PATROL.BULB, d * PATROL.BULB_FAR));
+  P.children.forEach((o, i) => { o.visible = which === Math.floor(i / 3) && (o.isSprite || lit); if (o.isSprite) { const w = o.userData.bulb ? bulb : size; o.scale.set(w, w, 1); } });
 }

@@ -55,6 +55,8 @@ export function facade(seed) {
 }
 /* The pool of light under a lamp and the soft shadow blob [a map symbol]. */
 export const glow = () => make(128, 128, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, w); }, { repeat: false });
+/* A lamp seen lit: solid to half way out, then gone; for one that must show against a pale sky, where an added glow is lost. */
+export const bulb = () => make(64, 64, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.55, "rgba(255,255,255,1)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, w); }, { repeat: false });
 
 /* THE HORN'S ANSWER (slice 35, hornCue.js): a white disc with a black "!" for a driver who has noticed, an amber disc with a black arrow pointing to the right of the screen for one who is moving over (the sprite's own rotation turns it to the left). */
 const CUE = new Map();

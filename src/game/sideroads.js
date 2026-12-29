@@ -101,7 +101,7 @@ export const WORDS = Object.freeze({
   ridge: ["Ridge", "Summit", "Peak"], trucks: ["Truck", "Freight", "Cargo"], express: ["Express", "Freeway"], wide: ["Speedway", "Strip"], hurried: ["Rushing", "Flying", "Hurried"], trap: ["Radar", "Patrolled", "Speed Trap"],
   bad: ["Chaos", "Gamble", "Mayhem", "Scramble"], good: ["Drive", "Cruise", "Stroll"],
 });
-export const standsOut = (s) => { const g = s.steep ?? 0; return s.trap ? "trap" : s.extra === "fast" ? "hurried" : s.plow ? (s.extra === "deep" ? "dug" : "plowed") : s.extra ?? (s.kind === "ridge" ? (g >= STEEP ? "steep" : "winding") : g >= ROLLING ? "rolling" : s.kind === "trucks" ? "laden" : "fast"); };
+export const standsOut = (s) => { const g = s.steep ?? 0; return s.extra === "fast" ? "hurried" : s.plow ? (s.extra === "deep" ? "dug" : "plowed") : s.extra ?? (s.kind === "ridge" ? (g >= STEEP ? "steep" : "winding") : g >= ROLLING ? "rolling" : s.kind === "trucks" ? "laden" : "fast"); };
 export function nameSides(sides, rand) {
   const used = new Set();
   return sides.map((s) => {
@@ -113,6 +113,17 @@ export function nameSides(sides, rand) {
     }
     for (const q of [...best.w, best.name]) used.add(q);
     return { ...s, name: best.name };
+  });
+}
+/* A side road with a speed trap says that first, in place of what else stands out, and keeps the rest of its name where that fits the sign. Done after the names are made, so every other road keeps the one its road code always gave it. */
+export function nameTraps(sides, rand) {
+  const all = new Set(sides.map((s) => s.name)), firsts = [];
+  return sides.map((s) => {
+    if (!s.trap) return s;
+    const at = Math.floor(rand() * WORDS.trap.length), ends = s.name.split(" ").slice(-2), first = WORDS.trap.map((_, i) => WORDS.trap[(at + i) % WORDS.trap.length]);
+    const can = first.flatMap((f, i) => WORDS[s.kind].flatMap((k) => WORDS[s.drivers].map((d) => ({ f, name: `${f} ${k} ${d}`, off: (k !== ends[0]) + (d !== ends[1]) + 0.1 * i + 1.5 * firsts.filter((x) => x === f).length })))).filter((c) => c.name.length <= NAME_MOST && !all.has(c.name)).sort((a, b) => a.off - b.off);
+    firsts.push(can[0].f); all.add(can[0].name);
+    return { ...s, name: can[0].name };
   });
 }
 export const nameOf = (s) => (s.name ?? KINDS[s.kind].name).toUpperCase();

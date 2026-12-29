@@ -159,6 +159,18 @@ How they look is `three/surroundings.js` section 3, by `roadLooks` ({ kind, snow
 - **Drivers who swim** (`swim.js`): one to three cars of the traffic, by the wave, in lime green sports cars, want the player's speed and weave for it, trade places with the player for half a minute or so, then leave. Most of them overdo it as they go and hit somebody, far enough ahead to stop or steer, never on a road of two lanes. They judge the player's own car truly, and never slow down in front of the player in the player's lane. On every road, two lanes and snow included. A road can ask for more of them (`swimmers` on its extra).
 - Checked by `tools/verify-swim.mjs` and `verify-race.mjs` section 6; `tools/measure/swim-met.mjs` says how often they are met. Every number is [invented, for Jay].
 
+## Police and speed traps (Jay, 29 December; a TEST BUILD, not on main)
+
+Jay: "add police/speed traps, who would chase both the player and NPC cars. Seeing them take off from the rear view or ahead of you at a car speeding off would be an experience ... traffic NOT to effectively move over for the police and instead the police car driver is also swimming through the traffic, but very intolerant of causing an accident (aside from the chased car which gets a PIT maneuver). This could be a modifier on an exit or along the main highway."
+
+- **The traps** (`traps.js`): three to five on a lap's highway, and one exit or more that says "speed trap" and pays for it (`sideroads.js` TRAPPED). A marked car stands on a wide shoulder; four times in five somebody is there.
+- **What sets it off** (`police.js`): the first to pass at 50 km/h over the limit or more, 40 over where the limit is under 80 (Ontario's own line for stunt driving), the player or anybody else. At most traps a car of the traffic has lost patience and is the one caught.
+- **The chase**: it runs up along the shoulder, merges when nobody has to brake hard for it, and weaves as a reckless driver does but never into a gap that would make the car behind brake harder than CARE. Nobody moves over for it.
+- **The PIT**: level with the chased car's rear wheel, with nobody near enough to be hurt, it leans in. So traffic is the player's cover, and an empty road is the dangerous one. The player spun out is the end of the run (Jay, 3 December: "Getting caught ... ends the run").
+- **Getting away**: LOSE.M m clear for LOSE.S s, another road, or GIVE_UP s; paid as a race won is.
+- **Told**: nothing at first, for nobody knows whom it is after; once it is close, a small line under the score. Drawn by `three/patrol.js` (an invented force's markings); heard by `sound.js` sirenOf.
+- Checked by `tools/verify-police.mjs`; `tools/measure/police-met.mjs` says what they do over many drives. Every number is [invented, for Jay] but the speeds that set it off.
+
 ## Wanted later: drivers who swerve (Jay, 1 December; NOT BUILT)
 
 - **Jay: "Noted that cars dont ever swerve... Look into adding this at an opportune time, would add some good visual flare and maybe even cause some pileups from a poor merge."**
