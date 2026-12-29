@@ -3437,6 +3437,10 @@ export function wideAt(world, actor) {
    with wrecks. */
 export const CRASH_CLEAR = 45;
 
+/* A CAR SPUN ROUND BY ANOTHER LEANING ON IT ON PURPOSE (its crash's `shover`: game/police.js) is still against it for a moment as it comes round, and that touch is the push itself, not a second crash. */
+const SHOVED_S = 3;
+const shoved = (a, b, t) => a.crash?.shover === b.id && t - a.crash.t < SHOVED_S;
+
 /* Pairs of cars in contact now, among cars that could meet (the neighbour
    index), on the same level; `fresh` when this is not a crash already
    recorded between the same two. The player is left out: the screen tests
@@ -3451,6 +3455,7 @@ export function contactsIn(world) {
     if (Math.abs(A.p.x - B.p.x) > near || Math.abs(A.p.y - B.p.y) > near) return;
     if (Math.abs((A.p.z ?? 0) - (B.p.z ?? 0)) > 2.0) return;
     if (!boxesOverlap(A.box, B.box)) return;
+    if (shoved(a, b, world.t) || shoved(b, a, world.t)) return;
     const known = a.crash?.with === b.id || b.crash?.with === a.id;
     out.push({ a: a.id, b: b.id, at: { x: (A.p.x + B.p.x) / 2, y: (A.p.y + B.p.y) / 2, z: A.p.z ?? 0 }, fresh: !known });
     return true;

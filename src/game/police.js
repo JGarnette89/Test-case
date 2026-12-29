@@ -264,7 +264,7 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
         count("pits"); log = [...log, { t, what: "pit", after: u0.after }];
         const dir = u.pit.dir, push = clearRound({ ...world, actors }, a, T, dir, cfg) ? 1 : cfg.LIGHT;   // somebody in the lane they would be sent into: lightly, so they stay out of it
         if (mine) { result = { kind: "pit", dir: dir * push, by: id }; }
-        else { const p = poseOf(world, T); actors = actors.map((x) => (x.id === T.id ? { ...x, v: 0, a: 0, crash: { t, with: "road", at: { x: p.x, y: p.y }, speed: vT, spun: dir * push, nose: -dir, by: "police" } } : x)); if (bait?.id === T.id) bait = null; }
+        else { const p = poseOf(world, T); actors = actors.map((x) => (x.id === T.id ? { ...x, v: 0, a: 0, crash: { t, with: "road", at: { x: p.x, y: p.y }, speed: vT, spun: dir * push, nose: -dir, by: "police", shover: id } } : x)); if (bait?.id === T.id) bait = null; }
         u.pit = null; u.rest = 99; u.spun = dir;
       }
     } else {
