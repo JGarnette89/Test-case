@@ -42,7 +42,7 @@ export default function ClimbTest() {
       const seed = (Math.random() * 2 ** 31) >>> 0, cond = conditionsFor(seed, { time: "night", season: "summer", weather: "clear" });
       const hs0 = withLowCam(newEndless(seed, { car, sections: true, vary: true, sides: true, cond, reckless: true, keep: true, pace: true, climb: true }));
       stop = runHighwayDrive({ canvas: canvas.current, gl: able ? gl.current : null, hs0, low: able, raster: able && look.raster, sixteen: able && look.sixteen && !look.raster, dash: able && look.dash && !look.raster,
-        onEnd: (v) => { if (v.again) setRun((n) => n + 1); else { setEnd({ ...v, car }); setPhase("pick"); } } });
+        onEnd: (v) => { if (v.again) setRun((n) => n + 1); else { setEnd({ ...v, car, at: performance.now() }); setPhase("pick"); } } });
     }, 60);
     return () => { clearTimeout(h); stop?.(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -61,7 +61,7 @@ export default function ClimbTest() {
         : <><h1>Night climb</h1><p className="sub">Racers drive at their own speed tonight, whatever you drive. Stay close to one for {CLIMB.HOLD_S} seconds and it's a race, first to {CLIMB.RACE_M / 1000} km. Your old car comes by too.</p></>}
       <div className="rungs" role="group" aria-label="Car">{PICKS.map(([id, what]) => <button key={id} data-car={id} aria-pressed={car === id} onClick={() => setCar(id)}>
         {pics[id] ? <img src={pics[id]} alt="" /> : <span className="shape" />}<b>{CARS[id].name}</b><span>{what}</span><span>{statsOf(CARS[id]).top} km/h</span></button>)}</div>
-      <button className="slab" data-go="drive" onClick={() => { setRun((n) => n + 1); setPhase("drive"); }}><b>{end && end.car === car ? "Again" : `Drive the ${CARS[car].name}`}</b><i aria-hidden="true">→</i></button>
+      <button className="slab" data-go="drive" onClick={() => { if (end && performance.now() - end.at < 600) return; /* a second tap on the pause menu's End run, which stands in the same place */ setRun((n) => n + 1); setPhase("drive"); }}><b>{end && end.car === car ? "Again" : `Drive the ${CARS[car].name}`}</b><i aria-hidden="true">→</i></button>
       <p className="note">A test. Nothing here changes your garage, credits or bests.</p>
     </div></div></div>;
 }

@@ -567,7 +567,7 @@ function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit
     ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(x0 + 10, y0 + 20, bar, 3); ctx.fillStyle = skin ? skin.H.amber : AMBER; ctx.fillRect(x0 + 10, y0 + 20, bar * view.hold, 3);
   } else if (view) {
     const ahead = view.gap > 0, m = Math.round(Math.abs(view.gap));
-    const say = hudSides(size) ? `${ahead ? view.name.toUpperCase() : "YOU"} +${m} m · ${(view.left / 1000).toFixed(1)} km left` : `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;   // at the side, shorter, so it stays out of the road's middle
+    const say = hudSides(size) || view.g ? `${ahead ? view.name.toUpperCase() : "YOU"} +${m} m · ${(view.left / 1000).toFixed(1)} km left` : `${ahead ? `${view.name.toUpperCase()} LEADS` : "YOU LEAD"} BY ${m} m · ${(view.left / 1000).toFixed(1)} km to go`;   // at the side, shorter, so it stays out of the road's middle
     if (skin) {
       const words = say.toUpperCase(), side = hudSides(size), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 34, x0 = side ? side.right - w : (size.w - w) / 2, y0 = row;
       skin.box(ctx, x0, y0, w, 26, skin.H.panel, skin.H.border); ctx.fillStyle = "#0a0c28"; ctx.fillRect(Math.round(x0) + 7, y0 + 7, 12, 12); ctx.fillStyle = colourOf(view); ctx.fillRect(Math.round(x0) + 8, y0 + 8, 10, 10);
@@ -598,7 +598,8 @@ function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit
   ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(size.w / 2 - Math.min(size.w - 24, 340) / 2, cy - 38, Math.min(size.w - 24, 340), 76, 14); ctx.fill();
   ctx.fillStyle = show.kind === "lost" ? "rgba(255,255,255,0.35)" : colourOf(show); ctx.fillRect(size.w / 2 - 60, cy + 34, 120, 4);
   ctx.save(); ctx.translate(size.w / 2, cy - 12); ctx.scale(scale, scale);
-  ctx.font = `800 ${size.w < 400 ? 20 : 24}px ${FONT}`; ctx.lineWidth = 4; ctx.strokeStyle = "#1a1c20"; ctx.fillStyle = show.kind === "won" ? "#8fd694" : show.kind === "lost" ? "#ffffff" : "#ff5a4a";
+  ctx.font = `800 ${size.w < 400 ? 20 : 24}px ${FONT}`; const wide = ctx.measureText(top).width, most = Math.min(size.w - 24, 340) - 24; if (wide > most) ctx.scale(most / wide, most / wide);   // long words fit the box
+  ctx.lineWidth = 4; ctx.strokeStyle = "#1a1c20"; ctx.fillStyle = show.kind === "won" ? "#8fd694" : show.kind === "lost" ? "#ffffff" : "#ff5a4a";
   ctx.strokeText(top, 0, 0); ctx.fillText(top, 0, 0); ctx.restore();
   if (sub) { ctx.font = `700 15px ${FONT}`; ctx.fillStyle = show.kind === "won" ? AMBER : "rgba(230,232,236,0.9)"; ctx.fillText(sub, size.w / 2, cy + 18); }
   ctx.globalAlpha = 1; ctx.textBaseline = "top";
