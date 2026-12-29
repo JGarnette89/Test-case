@@ -1926,13 +1926,14 @@ console.log("\n25. SCORING BY REACTION, AND THE REASONING DRAWN (WORK-game-slice
     check(wordsMoving >= 3, `EXPOSURE + words: ${wordsMoving} frames say a moving holder's seconds ("... s away") and the number is the car's distance to the conflict over its speed (at least 3) [M, this run]`);
 
     /* ONE drawReasoning, used by the replay and by the live toggle: source text. */
-    const gsrc = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), rsrc = readFileSync(new URL("../src/game/reason.js", import.meta.url), "utf8");
+    const gsrc = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8"), rsrc = readFileSync(new URL("../src/game/reason.js", import.meta.url), "utf8"), msrc = readFileSync(new URL("../src/game/menu/Menu.jsx", import.meta.url), "utf8");
     const others = ["round.js", "rounds.js", "stage.js", "box.js", "words.js", "look.js", "control.js", "boost.js", "autopilot.js"].filter((f) => /function drawReasoning|drawReasoning\s*=/.test(readFileSync(new URL(`../src/game/${f}`, import.meta.url), "utf8")));
     const live = gsrc.slice(gsrc.indexOf("export function runRound"), gsrc.indexOf("export const REPLAY_TAIL")), replay = gsrc.slice(gsrc.indexOf("export function runReplay"), gsrc.indexOf("export default function"));
     check((rsrc.match(/export function drawReasoning/g) ?? []).length === 1 && others.length === 0 && !/function drawReasoning/.test(gsrc) && /import \{ drawReasoning \} from "\.\/reason\.js"/.test(gsrc), "there is ONE drawReasoning, in reason.js, and Game.jsx imports it rather than drawing its own (source text)");
     check(/learn && !rp && intro >= INTRO_END\) drawReasoning\(ctx,/.test(live) && /drawReasoning\(ctx, \{ \.\.\.view, size \}/.test(replay) && (gsrc.match(/drawReasoning\(ctx/g) ?? []).length === 2, "the live toggle (runRound, while `learn`, after the arrival's replay) and the replay (runReplay) call it, and nothing else does (source text)");
     check(!/useState|setState|useReducer/.test(replay) && replay.length > 2000 && /requestAnimationFrame/.test(replay), `no React state is written inside runReplay's frame loop (${replay.length} characters of source text read)`);
     check(/<Eye size=\{18\} \/> See why/.test(gsrc) && /setPhase\("replay"\)/.test(gsrc) && /runReplay\(\{ canvas: canvasRef\.current, (gl: [^,]+, )?run: runRef\.current/.test(gsrc), "the result card has a \"See why\" button that plays the replay of the round just played (source text)");
+    check(/replay: runRef\.current\?\.tape\?\.length > 1 \? \(\) => setPhase\("replay"\) : null/.test(gsrc) && /flipReasoning: flipLearn/.test(gsrc) && /onClick=\{L\.replay\}>See why/.test(msrc) && /toggle\("Reasoning", L\.reasoning, L\.flipReasoning/.test(msrc), "and the menu's own verdict and Learn to drive screens (28 December) have both, on the same replay and the same switch (source text)");
     check(/readJSON\(LEARN_KEY/.test(gsrc) && /writeJSON\(LEARN_KEY/.test(gsrc) && !/localStorage/.test(gsrc) && /Reasoning: \{learn \? "on" : "off"\}/.test(gsrc) && /phase === "learnmenu"[\s\S]*?onClick=\{flipLearn\}/.test(gsrc) && /canvas: canvasRef\.current, (gl: [^,]+, )?rs0: frozen\.current, learn,/.test(gsrc), "the Learn switch (labelled Reasoning) is on the Learn to drive menu, kept through src/storage.js (readJSON and writeJSON, never localStorage), and handed to the round (source text)");
   }
 
@@ -2326,7 +2327,7 @@ console.log(`\n26. A YIELD ENTRY, AN ACCELERATION-LANE MERGE, AND A SET OF SIX (
     const gone = release(tapped);
     check(gone.phase === "gone" && gone.decision.mergeAt === gone.world.t && gone.react.entitled.length >= 0 && gone.target === tapped.target, "MERGE is the go: it records the moment, fixes who is entitled, and keeps the thumb's speed");
     check(stopNow(aimed).stop === true && stopNow(aimed).target === 0 && stopNow(rs) === rs, "STOP works while waiting (the speed pad's tap) and does nothing at the freeze");
-    check(/signalTap\(rs\)/.test(gsrc) && /mergeNow\(\)/.test(gsrc) && /mergeButtons\(size\)/.test(gsrc) && /mergeRects\(box, BUTTON_MARGIN, BUTTON_H, BUTTON_FROM_BOTTOM\)/.test(gsrc) && /"SIGNAL"/.test(gsrc) && /"MERGE"/.test(gsrc), "Game.jsx draws SIGNAL and MERGE and calls signalTap and release for them (source text)");
+    check(/signalTap\(rs\)/.test(gsrc) && /mergeNow\(\)/.test(gsrc) && /mergeButtons\(size\)/.test(gsrc) && /mergeRects\(box, BUTTON_MARGIN, BUTTON_H, BUTTON_FROM_BOTTOM\)/.test(gsrc) && /"Signal"/.test(gsrc) && /"Merge"/.test(gsrc), "Game.jsx draws Signal and Merge (REVISED 28 December, the words as the menu says them) and calls signalTap and release for them (source text)");
   }  } // RETIRED_ACCEL
 }
 

@@ -43,6 +43,7 @@ for (const size of [{ w: 360, h: 640 }, { w: 412, h: 915 }]) {
   check(m.map((r) => r.kind).join() === "resume,restart,quit", `the menu: ${m.map((r) => r.label).join(", ")}`);
   check(m.every((r) => r.w >= 44 && r.h >= 44 && r.x >= 0 && r.y >= 0 && r.x + r.w <= size.w && r.y + r.h <= size.h), "each on the floor and on the screen");
   check(m.every((r, i) => m.every((s, j) => i === j || !overlap(r, s))), "apart from each other");
+  check(m[0].y > size.h * 0.6 && m[0].w * m[0].h > m[1].w * m[1].h && m[0].w * m[0].h > m[2].w * m[2].h, "RESUME is the largest of them, in the lower part of the screen where a thumb is (28 December)");
 }
 
 console.log("2. WHEN A RUN CAN BE PAUSED");
@@ -100,7 +101,7 @@ async function play(hs0, { low = true, raster = false } = {}) {
   return { frame, tap, key, hide, ended, alive: () => pending != null };
 }
 const size = { w: W, h: H }, btn = pauseRect(size), menu = Object.fromEntries(pauseMenuRects(size).map((r) => [r.kind, r]));
-const showsMenu = (text) => text.includes(PAUSE_TITLE) && ["RESUME", "RESTART", "QUIT"].every((l) => text.includes(l));
+const showsMenu = (text) => text.includes(PAUSE_TITLE) && ["Resume", "Restart", "End run"].every((l) => text.includes(l));   // REVISED 28 December: the words as the menu says them (menu/onroad.js); they were RESUME, RESTART and QUIT
 const showsButton = (text) => text.includes(btn.label);
 const frames = (run, n) => { let f = null; for (let i = 0; i < n; i++) f = run.frame(); return f; };
 

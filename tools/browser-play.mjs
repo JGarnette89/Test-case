@@ -108,7 +108,7 @@ function probe({ FPS, EVERY }) {
     const now = queue; queue = []; P.frames++; t += 1000 / FPS; calls = tris = 0; fill = (P.start == null && !P.quick) || P.frames % EVERY === 0 || P.until - P.frames < 3;
     for (const c of now) { if (c.off) continue; c.off = true; try { c.cb(t); } catch (e) { window.reportError(e); } }
     if (calls) P.drawn.push([P.frames, calls, Math.round(tris)]);
-    if (P.arm && calls && !document.querySelector("button")) { P.arm = false; P.start = P.until = P.frames; }   // the run's first picture: hold there, so every run is counted from the same frame
+    if (P.arm && calls && !document.querySelector("button, [data-menu]")) { P.arm = false; P.start = P.until = P.frames; }   // the run's first picture: hold there, so every run is counted from the same frame
     kick();
   }
   window.requestAnimationFrame = (cb) => { const c = { id: ++id, cb, off: false }; queue.push(c); kick(); return c.id; };
@@ -189,8 +189,21 @@ const cards = (page) => page.locator("button:not([disabled])").filter({ hasText:
 
 /* The cars also pictured from the front, by region (the garage's own pictures are from behind). */
 const FRONTS = { europe: ["Albula"], asia: ["Merlin", "Peregrine"] };
-const turned = async (page) => { await page.waitForFunction((n) => window.__play.frames > n, await page.evaluate(() => window.__play.frames + 20), { polling: 100 }); };   // the turntable, twenty frames round
+const turned = async (page) => { await page.waitForFunction((n) => window.__play.frames > n, await page.evaluate(() => window.__play.frames + 20), { polling: 100, timeout: 180000 }); };   // the turntable, twenty frames round
 
+/* THE MENU (menu/Menu.jsx, 28 December): the garage the game opens in. True where this build has it; a build from before it opens on a title with Endless, and is played as it was, so the two can be compared. */
+const hasMenu = async (page) => { await page.locator("[data-menu], button").first().waitFor({ state: "attached" }); await page.waitForFunction(() => document.querySelector("[data-menu]") || [...document.querySelectorAll("button")].some((b) => /Endless/.test(b.textContent) && b.checkVisibility({ visibilityProperty: true })), null, { polling: 100 }); return page.evaluate(() => !!document.querySelector("[data-menu]")); };
+const roomDrawn = async (page, bad) => { await page.locator("[data-menu][data-ready]").waitFor({ timeout: 120000 }).catch(() => bad.push("the garage was never drawn")); await turned(page); };
+/* The garage, by way of the main menu where the game opens on it. */
+const garageDrawn = async (page, bad) => { await roomDrawn(page, bad); if (await page.locator('[data-menu="title"]').count()) { await page.locator('[data-go="play"]').click(); await page.locator('[data-menu="home"]').waitFor(); await turned(page); } };
+/* Drive, and past How to play, where a new player's first drive stops. */
+const setOff = async (page, press) => { await press.click(); if (await page.locator('[data-menu="how"]').count()) await page.locator('[data-go="drive"]').click(); };
+/* A car put in the garage from its region's row, whatever is in it now. */
+async function putIn(page, region, name) {
+  await page.locator('[data-go="cars"]').click(); await page.locator(`[data-region="${region}"]`).click();
+  for (let i = 0; i < 12 && (await page.locator("h1").innerText()).trim() !== name; i++) await page.getByRole("button", { name: "Next car" }).click();
+  await page.locator('[data-act="equip"], [data-act="home"]').click(); await page.locator('[data-menu="home"]').waitFor();
+}
 /* Let the page draw n frames, then hold it. A page that stops asking for frames never gets there, and says so within a few seconds. */
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const frames = async (page, n) => {
@@ -206,6 +219,18 @@ const frames = async (page, n) => {
 async function drive(d, { page, bad, res, shoot }) {
   await page.addInitScript((k) => { for (const [a, b] of Object.entries(k)) localStorage.setItem(a, JSON.stringify(b)); }, d.keys);
   await page.goto(`${HOST}/play.html?cars=all&road=${roadOf({ sky: false, ...d.road }).code}`);
+  const go = page.getByRole("button", { name: /^Drive\b/ });
+  if (await hasMenu(page)) {
+    await garageDrawn(page, bad); await putIn(page, "america", "Gust");
+    if (d.menus) {
+      await turned(page); await turned(page); await shoot("menu-1-garage", "the garage");
+      await page.locator('[data-go="build"]').click();
+      for (const job of ["exhaust", "engine", "brakes", "handling", "tires"]) { await page.locator(`[data-job="${job}"]`).click(); await page.locator("[data-part]").last().click(); await turned(page); await turned(page); await shoot(`menu-2-${job}`, `Build, ${job}`); }
+      await page.locator("header .back").click(); await page.locator('[data-go="cars"]').click();
+      for (const r of ["america", "europe", "asia"]) { await page.locator(`[data-region="${r}"]`).click(); for (const n of ["", "-later"]) { for (let i = 0; n && i < 3; i++) await page.getByRole("button", { name: "Next car" }).click(); await turned(page); await turned(page); await shoot(`menu-3-${r}${n}`, `Cars, ${await page.locator("h1").innerText()}`); } }
+      await page.locator("header .back").click(); await page.locator('[data-go="road"]').click(); await turned(page); await shoot("menu-4-road", "Road"); await page.locator("header .back").click();
+    }
+  } else {
   await button(page, /^\s*Endless/).waitFor();
   if (d.menus) await shoot("menu-1-title", "the title");
   await button(page, /^\s*Endless/).click();
@@ -230,13 +255,13 @@ async function drive(d, { page, bad, res, shoot }) {
   }
   if (regions.length) await page.locator("[data-region]").first().click();
   await cards(page).first().click();
-  const go = page.getByRole("button", { name: "Drive", exact: true });
   await go.waitFor();
   if (d.menus) { await turned(page); await shoot("menu-9-car", "the chosen car", true); }
+  }
 
   /* The drive: up to speed, along with the traffic, then flat out until it crashes. */
   await page.evaluate(() => { window.__play.arm = true; });
-  await go.click();
+  await setOff(page, go);
   await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 }).catch(() => { throw new Error("the run never drew a picture"); });
   const pics = [], see = async (label, words) => {
     const p = await shoot(label, words); pics.push(p);
@@ -269,9 +294,10 @@ async function drive(d, { page, bad, res, shoot }) {
   /* A drive that crashes on its last frames has its buttons still coming up when the first Escape is pressed, which then does nothing: pressed again, it is SCORE [seen 26 December 2026, three drives into the wide highway's traffic] */
   if (!(await card.waitFor({ timeout: 10000 }).then(() => true, () => false))) await page.keyboard.press("Escape");
   await card.waitFor({ timeout: 60000 }).catch(() => { throw new Error("the run never came to its end card"); });
-  const said = await card.innerText();
-  res.km = Number(/([\d.]+) km/.exec(said)?.[1]); res.why = await card.locator("xpath=following-sibling::*[1]").innerText();
+  const said = await card.innerText(), why = page.locator("[data-why]");
+  res.km = Number(/([\d.]+) km/.exec(said)?.[1]); res.why = await ((await why.count()) ? why : card.locator("xpath=following-sibling::*[1]")).innerText();
   if (!(res.km > 0.1)) bad.push(`the car went nowhere (${said})`);
+  if (await page.locator("[data-menu]").count()) await garageDrawn(page, bad);   // the room is made again after a run
   if (d.menus) await shoot("6-end", "the end card", true);
 }
 
@@ -279,12 +305,20 @@ async function drive(d, { page, bad, res, shoot }) {
 async function swap({ page, bad, shoot }, size, car) {
   const side = size.width > size.height, midX = size.width * (side ? 0.34 : 0.5);   // held sideways the car stands to the left of the words
   await page.goto(`${HOST}/play.html?cars=all&credits=1000&road=${roadOf({ sky: false, seed: 7, time: "day", season: "summer", weather: "clear" }).code}`);
+  const menu = await hasMenu(page), wait = (n) => frames(page, n);   // the page is held between waits, and only its last frames are filled in
+  if (menu) {   // the part is bought in Build, and the car goes straight up (a purse of 1,000: 900 buys the race muffler, and nothing buys the header)
+    await garageDrawn(page, bad); await putIn(page, car.region, car.name); await page.locator('[data-go="build"]').click(); await page.locator('[data-section="header"]').click(); await page.locator('[data-part="header-41"]').click();
+    if (await page.locator('[data-act="buy"]').count()) bad.push("Build sells a part the purse is too short for");
+    await page.locator('[data-section="muffler"]').click(); await page.locator('[data-part="muffler-can"]').click(); await turned(page); await turned(page); await shoot("menu-1-build", "the part on the car before it is bought");
+    await page.locator('[data-act="buy"]').click(); await page.locator("[data-begin]").waitFor({ timeout: 120000 }); await page.evaluate(() => { window.__play.quick = true; }); await wait(90); await shoot("menu-4-lifted", "on the lift", true);
+  } else {
   await button(page, /^\s*Endless/).click(); await page.locator('[data-region="' + car.region + '"]').click(); await cards(page).filter({ hasText: car.name }).first().click();
   await turned(page); await page.locator("[data-exhaust]").scrollIntoViewIfNeeded(); await shoot("menu-1-garage", "the garage", true);
   await page.locator("[data-exhaust] button").click(); await page.locator("[data-start]").waitFor({ timeout: 120000 });
-  await page.evaluate(() => { window.__play.quick = true; }); const wait = (n) => frames(page, n);   // the page is held between waits, and only its last frames are filled in
+  await page.evaluate(() => { window.__play.quick = true; });
   await wait(20); await shoot("menu-2-shop", "on its wheels", true); await page.locator("[data-start]").click(); await wait(15); await shoot("menu-3-running", "the engine running", true);
   await page.locator("[data-up]").click(); await wait(90); await shoot("menu-4-lifted", "on the lift", true);
+  }
   await page.locator("[data-begin]").click(); await wait(50); if (!(await page.locator('[data-next="undo"]').count())) bad.push("at the bolts, nothing says how to work them"); await shoot("menu-5-bolts", "at the bolts", true);
   const spot = (f) => page.evaluate((k) => { const p = document.querySelector("[data-lift]").lift.pressAt(k); return [p.x, p.y]; }, f), state = (f) => page.evaluate((k) => document.querySelector("[data-lift]").lift.job.done[k], f);
   const work = async (f, pic = null) => { const [x, y] = await spot(f), was = await state(f); await page.mouse.move(x, y); await page.mouse.down(); await wait(10); if (pic) await shoot(...pic, true); for (let k = 0; k < 40 && (await state(f)) === was; k++) await wait(5); await page.mouse.up(); if ((await state(f)) === was) bad.push(`${f} could not be worked by touch`); await wait(45); };
@@ -293,11 +327,13 @@ async function swap({ page, bad, shoot }, size, car) {
   const seen = await page.evaluate(() => [...document.querySelectorAll("[data-shelf] img")].filter((i) => i.naturalWidth > 0).length); if (seen !== 3) bad.push(`the shelf shows ${seen} pictures for 3 parts`);
   /* the race muffler is not owned yet: its card goes to the shop, over the lift, where 1,000 credits buy it (900) and not the header (1,500); back on the shelf it can be carried */
   const can = page.locator('[data-pipe="muffler-can"]'), buy = (id) => page.locator(`[data-benchshop] [data-shop="${id}"] button`);
+  if (menu) { if ((await can.getAttribute("data-mine")) !== "true") bad.push("the part bought in Build is not on the shelf"); } else {
   if ((await can.getAttribute("data-mine")) !== "false") bad.push("the shelf gives away a part that was not bought");
   await can.click(); await buy("muffler-can").waitFor({ timeout: 30000 }); if (await buy("header-41").isEnabled()) bad.push("the shop sells a part the purse is too short for");
   await shoot("menu-8b-shop", "the exhaust in the parts shop", true); await buy("muffler-can").click(); await page.locator('[data-benchshop] [data-shop="muffler-can"]').getByText("Owned").waitFor({ timeout: 30000 });
   if (!/Credits: 100\b/.test(await page.locator("[data-benchshop]").innerText())) bad.push("the purse is not 900 lighter");
   await shoot("menu-8c-bought", "bought", true); await page.locator("[data-benchshop]").getByRole("button", { name: /Back/ }).click(); await wait(5);
+  }
   const box = await page.locator('[data-pipe="muffler-can"]').boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + 30); await page.mouse.down(); await page.mouse.move(midX, size.height * 0.6, { steps: 8 }); await wait(4); await shoot("menu-9-carried", "carried up", true); await page.mouse.move(midX, size.height / 2 + 40, { steps: 6 }); await wait(3); await page.mouse.up(); await wait(60);
   for (const f of ["hangrear:0", "hangrear:1", "rear:0", "rear:1"]) await work(f); await shoot("menu-a-fitted", "the new one on", true);
   await page.getByRole("button", { name: /Start it up/ }).click(); await wait(80); await page.locator("[data-start]").click(); await wait(12);
@@ -305,13 +341,41 @@ async function swap({ page, bad, shoot }, size, car) {
   await page.evaluate(() => { window.__play.arm = true; }); await page.evaluate(() => { window.__play.go(Infinity); }); await page.locator("[data-drive]").click(); await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 });
   await frames(page, S(4)); await shoot("1-driving", "driving off with it");
   /* the next visit: Endless opens on the car as it was left, in the garage, and another car can be put in */
-  await page.goto(`${HOST}/play.html?cars=all`); await button(page, /^\s*Endless/).click(); await page.locator("[data-cars]").waitFor({ timeout: 30000 }).catch(() => bad.push("Endless does not open on the car in the garage"));
+  await page.goto(`${HOST}/play.html?cars=all`);
+  if (menu) {
+    await garageDrawn(page, bad); if ((await page.locator("h1").innerText()).trim() !== car.name) bad.push("the game does not open on the car as it was left"); if ((await page.locator(".purse").getAttribute("data-credits")) > 900) bad.push("the purse is not 900 lighter");
+    await page.locator('[data-go="build"]').click(); if (!/On the car/.test(await page.locator('[data-part="muffler-can"]').innerText())) bad.push("the garage forgot the muffler that was fitted"); await turned(page); await shoot("menu-c-home", "the garage, on the next visit"); return;
+  }
+  await button(page, /^\s*Endless/).click(); await page.locator("[data-cars]").waitFor({ timeout: 30000 }).catch(() => bad.push("Endless does not open on the car in the garage"));
   if (!(car.can).test(await page.locator("[data-exhaust]").innerText())) bad.push("the garage forgot the muffler that was fitted");
   await page.waitForFunction(() => document.querySelectorAll("[data-equip] img").length > 20, null, { polling: 200, timeout: 120000 }).catch(() => bad.push("the player's cars have no pictures")); await turned(page); await shoot("menu-c-home", "the garage, on the next visit", true);
   await page.locator(`[data-equip="${car.other}"]`).click(); await turned(page); if ((await page.locator(`[data-equip="${car.other}"]`).getAttribute("aria-pressed")) !== "true") bad.push("another car cannot be put in the garage"); await shoot("menu-d-other", "another car in the garage");
 }
 const KESTREL = { name: "Kestrel", region: "asia", can: /Titanium big can/, other: "hatch" }, GUST = { name: "Gust", region: "america", can: /Titanium big cans/, other: "quattro" };
+/* BUYING A CAR (menu/scene.js): let go too soon and nothing is spent; held, it is the player's, and it drives out of the door. */
+async function purchase({ page, bad, shoot }) {
+  await page.goto(`${HOST}/play.html?credits=5000&road=${roadOf({ sky: false, seed: 7, time: "day", season: "summer", weather: "clear" }).code}`); if (!(await hasMenu(page))) return;
+  await garageDrawn(page, bad); await page.locator('[data-go="cars"]').click(); await page.locator('[data-region="asia"]').click(); await turned(page); await turned(page); if ((await page.locator("h1").innerText()).trim() !== "Hobby") bad.push("Asia does not start with the Hobby"); await shoot("menu-1-locked", "a car not owned yet");
+  const purse = async () => Number(await page.locator(".purse").getAttribute("data-credits")), b = await page.locator('[data-hold="buy"]').boundingBox(), down = async () => { await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); };
+  await down(); await frames(page, 20); await shoot("menu-2-held", "Buy held"); await page.mouse.up(); await frames(page, 20); if ((await purse()) !== 5000 || !(await page.locator('[data-hold="buy"]').count())) bad.push("letting go early still bought the car");
+  await down(); await frames(page, 56); await page.mouse.up(); await pause(500); await frames(page, 24); await shoot("menu-3-dark", "the engine catches"); await frames(page, 20); await shoot("menu-4-light", "the light goes over it"); await page.evaluate(() => window.__play.go(Infinity));
+  await page.locator('[data-menu="bought"]').waitFor({ timeout: 120000 }).catch(() => bad.push("the car never came into the light")); await turned(page); await shoot("menu-5-yours", "it's yours"); const left = await page.evaluate(() => JSON.parse(localStorage.getItem("yourturn.credits")));
+  if (left !== 3500) bad.push(`the Hobby costs 1,500 and the purse went from 5,000 to ${left}`);
+  await page.evaluate(() => { window.__play.arm = true; }); await page.locator('[data-go="drive"]').click(); await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 }).catch(() => bad.push("the car never got on the road")); await frames(page, 30); await shoot("1-driving", "driving it out");
+}
 const visits = [["exhaust-swap", UPRIGHT, KESTREL], ["exhaust-swap-sideways", SIDEWAYS, GUST]].map(([n, size, car]) => [n, size, (v) => swap(v, size, car)]);
+/* LEARN TO DRIVE, from the garage: its screen, a round, and the round's verdict back in the room. */
+async function lesson({ page, bad, shoot }) {
+  await page.goto(`${HOST}/play.html`); if (!(await hasMenu(page))) return;
+  await roomDrawn(page, bad); if (!(await page.locator('[data-menu="title"]').count())) bad.push("the game does not open on its main menu"); await shoot("menu-0-main", "the main menu");
+  await page.locator('[data-go="how"]').click(); await turned(page); await shoot("menu-0-how", "How to play"); await page.locator("header .back").click(); await page.locator('[data-menu="title"]').waitFor();
+  await page.locator('[data-go="learn"]').click(); if (!(await page.locator('[data-menu="learn"]').count())) return bad.push("the main menu does not lead to Learn to drive"); await turned(page); await turned(page); await shoot("menu-1-learn", "Learn to drive");
+  await page.locator('[data-go="lessons"]').click(); await page.locator("[data-menu]").waitFor({ state: "detached", timeout: 120000 }); await page.evaluate(() => window.__play.go(Infinity)); await page.waitForTimeout(9000);
+  const s = page.viewportSize(), x = s.width / 2; await page.mouse.move(x, s.height - 75); await page.mouse.down(); await page.mouse.move(x, s.height - 330, { steps: 6 }); await page.mouse.up(); await pause(500); await frames(page, 2); await shoot("menu-2-round", "a round, after GO"); await page.evaluate(() => window.__play.go(Infinity));
+  await page.locator('[data-menu="verdict"]').waitFor({ timeout: 240000 }).catch(() => bad.push("the round never came to its verdict")); await garageDrawn(page, bad); await shoot("menu-3-verdict", "the round's verdict");
+}
+visits.push(["learn-to-drive", UPRIGHT, lesson]);
+visits.push(["buy-a-car", UPRIGHT, purchase]);
 visits.push(...DRIVES.map((d) => [d.name, d.size, (v) => drive(d, v)]));
 visits.push(["developer-app", SIDEWAYS, async ({ page, bad, shoot }) => {   // index.html, built beside the game
   await page.goto(`${HOST}/index.html`);

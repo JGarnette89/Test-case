@@ -65,7 +65,8 @@ export function drawRasterHud(ctx, size, run, { H, box, text, gauges = null } = 
   }
   /* the speed, where the readout was */
   const dials = gauges && gaugesRect(size);
-  if (dials) gauges(ctx, dials, { kmh: run.kmh ?? 0, top: run.top ?? 200, engine: run.engine ?? null });
+  if (run.kmh === null) { /* a crash being watched: its words stand here (menu/onroad.js) */ }
+  else if (dials) gauges(ctx, dials, { kmh: run.kmh ?? 0, top: run.top ?? 200, engine: run.engine ?? null });
   else { const sp = speedSpot(size); if (sp.panel) box(ctx, sp.x - 4, sp.y - 5, pixelWidth(s.speed, 2) + 12, 24, H.panel, H.border); text(ctx, s.speed, sp.x + 2, sp.y, { px: 2, colour: H.ink, rim: !sp.panel }); }   // layout.js: upright over the look row, sideways under the LOOK toggle
   ctx.restore();
 }
