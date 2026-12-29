@@ -16,6 +16,7 @@ import { conditionsFor } from "./conditions.js";
 import { inkOn } from "./menu/onroad.js";
 import { noUps } from "./upgrades.js";
 import { GROUPS, CLIMB, PICKS, metWords } from "./climb.js";
+import { threader, withRacers } from "../../tools/lib/threader.mjs";
 import { readJSON } from "../storage.js";
 
 const PLURAL = { green: "Green racers", pink: "Pink racers", named: "Victor, Mason, Hannah", old: "Your old car" };
@@ -41,6 +42,7 @@ export default function ClimbTest() {
     const h = setTimeout(() => {
       const seed = (Math.random() * 2 ** 31) >>> 0, cond = conditionsFor(seed, { time: "night", season: "summer", weather: "clear" });
       const hs0 = withLowCam(newEndless(seed, { car, sections: true, vary: true, sides: true, cond, reckless: true, keep: true, pace: true, climb: true }));
+      window.__bot = threader(CARS[car], { brake: 0.75, nerve: 1.8, T: 1, pace: withRacers(), wake: true });
       stop = runHighwayDrive({ canvas: canvas.current, gl: able ? gl.current : null, hs0, low: able, raster: able && look.raster, sixteen: able && look.sixteen && !look.raster, dash: able && look.dash && !look.raster,
         onEnd: (v) => { if (v.again) setRun((n) => n + 1); else { setEnd({ ...v, car }); setPhase("pick"); } } });
     }, 60);

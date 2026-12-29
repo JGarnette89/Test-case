@@ -36,6 +36,7 @@ import { enTick, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, H
 import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
+import { relOf } from "./hothead.js";
 import { climbView, climbShow, climbBehind } from "./climb.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
@@ -232,7 +233,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       owed -= DT;
       if (watching) { hs = enTick(hs, HANDS_OFF); continue; }   // after the crash the world goes on with the player's hands off (watch.js); the score is already settled
       const sent = ctl.state.signal;
-      hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent, ...(hornQ ? { horn: true } : {}) }); hornQ = false;   // a horn press is one tick's input
+      const bot = win?.__bot?.(hs); if (bot) { ctl.state.slider = bot.slider; ctl.state.steer = bot.steer; }
+      hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent, ...(hornQ ? { horn: true } : {}) });
+      if (win && hs.climb) { const pl = hs.world.actors.find((a) => a.player); win.__see = { t: hs.world.t - hs.t0, v: Math.round(hs.me.v * 3.6), end: hs.end?.why ?? null, view: climbView(hs.climb, hs.world, hs.dist), show: hs.climb.show, age: hs.climb.show ? hs.world.t - hs.climb.show.t : 0, behind: climbBehind(hs.world), near: hs.world.actors.filter((a) => a.climb).map((a) => { const r = relOf(hs.world, pl, a); return { g: a.climb.g, y: r.along, x: r.across }; }) }; } hornQ = false;   // a horn press is one tick's input
       if (sent && !hs.me.signal) ctl.state.signal = null;   // a lane change cancels the stalk, as a car's does
       if (tape && dueAt(tape, hs.world.t - hs.t0)) recordAt(tape, hs.world.t - hs.t0, driverPose(hs.me, hs.world.course), hs.dist);
       if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }

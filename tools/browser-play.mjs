@@ -382,6 +382,26 @@ visits.push(["developer-app", SIDEWAYS, async ({ page, bad, shoot }) => {   // i
   await page.waitForFunction(() => document.getElementById("root")?.innerText.trim().length > 20, null, { polling: 100, timeout: 30000 }).catch(() => bad.push("the developer app is empty"));
   await shoot("1-menu", "the developer app");
 }]);
+
+visits.length = 0;
+const climb = (carId, secs) => async ({ page, bad, res, shoot }, keys) => {
+  await page.addInitScript((k) => { for (const [a, b] of Object.entries(k)) localStorage.setItem(a, JSON.stringify(b)); }, keys);
+  await page.goto(`${HOST}/play.html?climb`); await page.locator('[data-go="drive"]').waitFor();
+  await page.waitForFunction(() => document.querySelectorAll(".rungs img").length === 3, null, { polling: 200, timeout: 120000 }).catch(() => bad.push("the three cars have no pictures"));
+  await shoot("1-pick", "the pick"); await page.locator(`[data-car="${carId}"]`).click(); await shoot("2-picked", "picked");
+  await page.evaluate(() => { window.__play.arm = true; }); await page.locator('[data-go="drive"]').click();
+  await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 });
+  const got = new Set(), want = { behind: (s) => s.behind && s.behind.d < 60, green: (s) => s.near.some((n) => n.g === "green" && n.y > 6 && n.y < 28), pink: (s) => s.near.some((n) => n.g === "pink" && n.y > 6 && n.y < 28), named: (s) => s.near.some((n) => n.g === "named" && n.y > 6 && n.y < 28), old: (s) => s.near.some((n) => n.g === "old" && n.y > 4 && n.y < 40), hold: (s) => s.view?.hold > 0.45, race: (s) => s.show?.kind === "race" && s.age > 0.5, racing: (s) => s.view?.left < 1700, result: (s) => s.show && s.show.kind !== "race" && s.age > 0.5 };
+  let s = null;
+  for (let f = 0; f < secs * FPS && got.size < 9; f += 10) { await frames(page, 10); s = await page.evaluate(() => window.__see); if (!s) continue; if (s.end) break; for (const [k, ok] of Object.entries(want)) if (!got.has(k) && ok(s)) { got.add(k); await shoot(`3-${k}`, `${k} at ${s.t.toFixed(1)} s, ${s.v} km/h`); } }
+  res.why = `${[...got].join(" ")}; ${s?.t.toFixed(0)} s; ${s?.end ?? "on"}`;
+  await page.keyboard.press("Escape"); await page.evaluate(() => window.__play.go(Infinity)); await pause(1500);
+  const z = page.viewportSize(), q = pauseMenuRects({ w: z.width, h: z.height }).find((r) => r.kind === "quit"), done = page.locator("[data-score]");
+  for (let i = 0; i < 4 && !(await done.count()); i++) { if (s?.end) await page.keyboard.press("Escape"); else await page.touchscreen.tap(q.x + q.w / 2, q.y + q.h / 2); await pause(3000); }
+  await done.waitFor({ timeout: 60000 }); await pause(1500); await shoot("4-end", "the end card");
+  const kept = await page.evaluate(() => Object.keys(localStorage)); if (kept.length !== Object.keys(keys).length) bad.push(`something was kept: ${kept.join(" ")}`);
+};
+if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-gale", UPRIGHT, "wingedhatch", 100, NIGHT], ["climb-sixteen-gust", SIDEWAYS, "hatch", 90, SIXTEEN], ["climb-smooth-bernina", UPRIGHT, "mclarenf1", 70, SMOOTH], ["climb-raster-gust-sideways", SIDEWAYS, "hatch", 80, NIGHT], ["climb-dash-gale", SIDEWAYS, "wingedhatch", 40, DASH]]) visits.push([n, size, (v) => climb(car, secs)(v, keys)]);
 const wanted = visits.filter(([n]) => !only || only.includes(n)), queue = wanted.slice(), ORDER = wanted.map(([n]) => n);
 await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) await visit(...queue.shift()); }));   // two at once: the clock is the frame count, so neither changes the other's run
 results.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
