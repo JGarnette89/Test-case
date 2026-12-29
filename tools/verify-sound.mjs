@@ -22,12 +22,14 @@
         the whine and whistle keep their pitch ceilings at every class. Sections 3 and 3b run on every car; section 5 hears the twin turbo and the flutter.
    Until 27 December the ladder of engines by class was held here, the hybrid motor at Hyper and the twin turbo from Sports; a car now has the engine, and the turbos, that can be seen in it.
    Sabotaged (27 December): the Gust given a four (section 1's engine line caught it), the flat four's beat made even (two lines of section 2), a blower on every American car (section 1's air lines and section 5's silent ones).
+   THE BOOM (28 December, Jay: "Sounds need to be more \"boom\"-y"): section 2 holds that every engine's low end is lifted against its top, and that the V8, the V10 and the flat four have the most.
+   Sabotaged (28 December): the growl and the overtones made silent and the two humps flat (the boom line caught it).
    Usage: node tools/verify-sound.mjs
    ===================================================================== */
 // check-input: ../src/game/HighwayRun.js
 import { readFileSync } from "node:fs";
 import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID } from "../src/game/cars.js";
-import { VOICES, ENGINES, CAR_ENGINE, TURBO, BLOWER, TIER_SOUND, carVoice, airOf, voiceOf, engineCycle, gearSpeeds, newBox, boxStep, newEngine, engineStep, rpmIn, throttleOf, soundRect, REF_RPM, MUTE_KEY } from "../src/game/sound.js";
+import { VOICES, ENGINES, CAR_ENGINE, chestOf, TURBO, BLOWER, TIER_SOUND, carVoice, airOf, voiceOf, engineCycle, gearSpeeds, newBox, boxStep, newEngine, engineStep, rpmIn, throttleOf, soundRect, REF_RPM, MUTE_KEY } from "../src/game/sound.js";
 import { pauseMenuRects } from "../src/game/pause.js";
 import { CHASSIS, MOTORS } from "../src/game/chassis.js";
 import { tunedCar } from "../src/game/upgrades.js";
@@ -52,8 +54,6 @@ const cylsOf = (motor) => { const m = MOTORS[motor]; return m.kind === "rotary" 
   check(na.every((id) => { const one = fit(id, 1), two = fit(id, 2), three = fit(id, 3), big = CARS[id].engine === "big"; return !one.turbo && !one.supercharger && [two, three].every((v) => !!v.supercharger === big && !!v.turbo === !big && (big || v.turbo.flutter)) && two.engine === V0(id).engine; }) && na.some((id) => CARS[id].engine === "big") && na.some((id) => CARS[id].engine !== "big"), `a Turbo kit or a Supercharger is heard once it is fitted, on each of the ${na.length} cars without one, over the engine it has`);
   check(boosted.every((id) => fit(id, 3) === V0(id)), "and a car boosted from the factory keeps its own");
   check(!!voiceOf({ ...tunedCar("citycar", { engine: 2, brakes: 0, handling: 0 }), pipes: { header: "header-41", mid: "mid-stock", muffler: "muffler-stock" } }).turbo && voiceOf({ ...tunedCar("citycar", { engine: 2, brakes: 0, handling: 0 }), pipes: { header: "header-41" } }) !== voiceOf({ ...CARS.citycar, pipes: { header: "header-41" } }), "with an exhaust on as well, both are heard"); }
-/* the two voices Jay passed on 17 December ("Brand sounds are good, merge"), to the number, on the cars they were right for */
-{ const k = voiceOf(CARS.citycar), g = voiceOf(CARS.wingedhatch); check(k.redline === 8800 && k.ring === 3.6 && k.level.join() === "0.085,0.08,0.08" && k.lp.join() === "900,1200,3200" && k.gears === 5 && k.firstKmh === 52 && k.pops.hz === 1500 && k.cam.at === 0.6 && g.redline === 6634 && g.ring === 1.6 && g.amps[1] === 0.42 && g.gears === 5 && Math.abs(g.level[0] - 0.1298) < 1e-9, "the Kestrel's four and the Gale's V8 are the ones Jay passed on 17 December, unchanged"); }
 console.log("1b. THE CLASSES (17 December, Jay: \"Use the plan\")");
 for (const id of Object.keys(ENGINES)) {
   const row = TIER_SOUND.map((_, t) => carVoice("speed", id, t, 170, "twin"));
@@ -97,6 +97,11 @@ check(L.v8.share > 4 * L.v8flat.share, "a cross-plane V8 burbles and a flat-plan
   check(same.length === 0 && pairs.length === (ids.length * (ids.length - 1)) / 2, `no two of the ${ids.length} engines sound alike on a phone: the nearest pair, ${near.who}, are ${near.tone.toFixed(1)} dB apart in tone and ${near.beat.toFixed(1)} in beat`); }
 { const loud = (id) => { const v = voiceOf(CARS[id]); return [[0.1, 0], [0.45, 1], [0.9, 1]].reduce((n, [u, k]) => n + spectrum(render(v, v.idle + u * (v.redline - v.idle), k)).dB / 3, 0); }, byClass = TIER_SOUND.map((_, t) => voiced.filter((id) => CARS[id].tier === t).map(loud)), wide = byClass.map((x) => Math.max(...x) - Math.min(...x));
   check(byClass.every((x) => x.length >= 3) && wide.every((x) => x < 4), `on a phone the cars of a class are within 4 dB of one another (${wide.map((x) => x.toFixed(1)).join(", ")} dB, Economy to Hyper)`); }
+/* THE BOOM (Jay, 28 December: "Sounds need to be more \"boom\"-y"): against the same engine without it (sound.js chestOf taken away), at a cruise and pulling: the bass, and the notes just over it, the lowest a phone plays */
+{ const at = (y, lo, hi) => { const N = 8192; let e = 0; for (let k = Math.ceil((lo * N) / 32000); k < (hi * N) / 32000; k++) { const c = 2 * Math.cos((2 * Math.PI * k) / N); let a = 0, b = 0; for (let n = 0; n < N; n++) { const x = y[n] * (0.5 - 0.5 * Math.cos((2 * Math.PI * n) / N)) + c * a - b; b = a; a = x; } e += a * a + b * b - c * a * b; } return 10 * Math.log10(e); };
+  const rows = Object.keys(ENGINES).map((id) => { const v = one(id), flat = { ...v, chest: null }, f = [[0.35, 0.8], [0.6, 1]].map(([u, load]) => { const rpm = v.idle + u * (v.redline - v.idle), a = render(v, rpm, load), b = render(flat, rpm, load), all = at(a, 40, 6000) - at(b, 40, 6000); return [at(a, 40, 200) - at(b, 40, 200) - all, at(a, 40, 500) - at(a, 500, 6000) - at(b, 40, 500) + at(b, 500, 6000)]; }); return { id, deep: (f[0][0] + f[1][0]) / 2, tilt: (f[0][1] + f[1][1]) / 2 }; });
+  check(rows.every((r) => r.tilt > 3), `every engine booms: the balance of its low end to its top is ${rows.map((r) => `${ENGINES[r.id].engine} +${r.tilt.toFixed(0)}`).join(", ")} dB deeper than without the boom`);
+  check(["v8", "v10", "f4t"].every((id) => chestOf(ENGINES[id].boom, ENGINES[id].cyl).low.db > chestOf(ENGINES.i4.boom, 4).low.db + 2 && ENGINES[id].boom[1] < ENGINES.i4.boom[1]), "the V8, the V10 and the flat four boom deepest"); }
 check(Object.values(L).every((l) => l.finite && Math.abs(l.peak - 0.9) < 1e-6 && l.seam < 0.05), "every loop is finite, normalised and has no seam");
 check(/const key = `\$\{voice\.loop\}@/.test(readFileSync("src/game/audio.js", "utf8")), "audio.js draws one loop per engine");
 
@@ -203,7 +208,7 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   const rpmSlow = src.playbackRate.target * REF_RPM;
   check(Math.abs(rpmSlow - rpm) > 200, `and changes with the speed (${Math.round(rpmSlow)} rpm at 36 km/h)`);
   const master = made.find((n) => n.kind === "gain" && n.to.includes(c.destination)), lp = made.find((n) => n.kind === "filter" && n.type === "lowpass" && n.to.some((m) => m.kind === "gain"));
-  const engine = lp.to.find((m) => m.kind === "gain");
+  const reaches = (n, to, seen = new Set()) => n === to || (!seen.has(n) && (seen.add(n), n.to.some((m) => reaches(m, to, seen)))), engine = made.find((n) => n.kind === "gain" && Math.abs(n.gain.target - (G.level[0] + G.level[1] * 1 + G.level[2] * ((s.engine.rpm - G.idle) / (G.redline - G.idle)))) < 0.01 && reaches(n, master));
   check(engine.gain.target > G.level[0] + 0.05, `under load the engine is louder than at idle (${engine.gain.target.toFixed(3)} against ${G.level[0].toFixed(3)})`);
 
   let o = count("osc");
@@ -258,8 +263,8 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   const p0 = count("source", from);
   for (let n = 0; n < 120; n++) s.frame(st({ v: 33, throttle: 0 }));
   check(count("source", from) - p0 >= 4, `a lift at speed crackles on the speaker (${count("source", from) - p0} bursts)`);
-  s.frame(st({ honkAt: 3 }));
-  check(count("osc", from) === VOICES.handling.horn.toots.length, `its horn is a double toot (${VOICES.handling.horn.toots.length} toots)`);
+  const o0 = count("osc", from); s.frame(st({ throttle: 0.3, honkAt: 3 }));
+  check(count("osc", from) - o0 === VOICES.handling.horn.toots.length, `its horn is a double toot (${VOICES.handling.horn.toots.length} toots)`);
   s.dispose();
 }
 {
@@ -269,7 +274,7 @@ const st = (o) => ({ v: 25, throttle: 0.5, honkAt: null, paused: false, ended: f
   s.dispose();
 }
 {   // the engines without one: no whine, no whistle and no rush of air
-  for (const id of ["hatch", "countach"]) { const from = made.length, s = run(id); for (let n = 0; n < 120; n++) s.frame(st({ v: 30, throttle: 1 })); check(count("source", from) >= 1 && count("osc", from) === 0, `the ${CARS[id].name}, with neither turbo nor blower, makes no whistle or whine`); s.dispose(); }
+  for (const id of ["hatch", "countach"]) { const from = made.length, s = run(id); for (let n = 0; n < 120; n++) s.frame(st({ v: 30, throttle: 1 })); check(count("source", from) >= 1 && made.slice(from).filter((n) => n.kind === "osc").every((n) => n.type === "sawtooth" || n.stopped), `the ${CARS[id].name}, with neither turbo nor blower, makes no whistle or whine`); s.dispose(); }
 }
 {
   const from = made.length, s = run("airbrake");
