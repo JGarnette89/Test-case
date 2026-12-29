@@ -33,14 +33,16 @@ import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { conditionsFor, skyPlan, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS, WEATHER_NAMES } from "./conditions.js";
-import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, REGIONS, REGION, BODY_IDS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig, carIn } from "./cars.js";
+import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, REGIONS, REGION, BODY_IDS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig } from "./cars.js";
 import { OWNED_KEY, FREE_IDS, carsOf, cleanOwned, ownedFromOld, owns, buyCar } from "./garage.js";
-import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, creditsFor, creditsFromSearch, BAR_OF, G, upgradable, gainOf } from "./upgrades.js";
+import { SLOTS, SLOT_NAMES, LEVELS as UP_LEVELS, UPGRADES_KEY, CREDITS_KEY, CREDIT_PER, cleanCredits, upsOf, isStock, levelsOf, tunedCar, tunedBars, creditsFor, creditsFromSearch, BAR_OF, upgradable, gainOf } from "./upgrades.js";
 import { PARTS_KEY, PARTS, PART, GRADE_NAMES, FAMILY_WORDS, emptyParts, cleanParts, upgradesOf, migrate, partsFor, ownedOf, whereIs, fittedIn, fit, takeOff, buyPart, PART_SLOTS, TIRE_SLOT } from "./parts.js";
-import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires, onTires, comparingTires } from "./tires.js";
+import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires, comparingTires } from "./tires.js";
 import { EXHAUST_KEY, hasExhaust, cleanExhausts, cleanSystem, isStockSystem, SECTIONS as PIPE_SECTIONS, SECTION_NAMES as PIPE_SECTION_NAMES, pipeOn, SOLD as PIPES_SOLD, PIPES_KEY, cleanPipes, pipesFor, hasPipe, buyPipe, soundWords } from "./exhaust.js";
 import Workbench from "./Workbench.jsx";
-import { stopDistance, T_REACT } from "./lowcam.js";
+import Menu, { Brief } from "./menu/Menu.jsx";
+import { drawLine } from "./menu/onroad.js";
+import { stopFrom100, statsOf, stopOnTires } from "./carstats.js";
 import { lookOf, nextLook, LOOK_LABEL } from "./dashcam.js";
 import { pointsText, multText } from "./chain.js";
 import { STATS_KEY } from "./stats.js";
@@ -80,13 +82,14 @@ const CAR_MODEL_KEY = "yourturn.carModels";   // the cars' look in 3D (Jay, 15 D
 const TRUCK_MODEL_KEY = "yourturn.truckModel";   // the truck's look in 3D (Jay, 14 December: "Model the truck"): true draws the Blender model (three/rigmodel.js), false the code-built boxes; ON by default, a stored false kept
 const LOOKS_KEY = "yourturn.lookButtons";   // the look buttons in Endless (glance.js THE TOGGLE; Jay, 15 December: hidden "for all vehicles by default"): true shows them, through src/storage.js; OFF by default, a stored true (the player turned them on) kept
 const LOOK_KEY = "yourturn.look";   // "3d" or "classic", through src/storage.js (slice 16); 3D by default
+const SAVING_KEY = "yourturn.garage.saving";   // the car the player is saving for (menu/Menu.jsx), through src/storage.js
 const LEARN_KEY = "yourturn.learn";   // the reasoning switch (slice 13's "Learn"; labelled "Reasoning" since it moved into the Learn to drive menu), through src/storage.js
 /* THE TITLE (Jay, 14 December: "Your Turn should be retired, or put behind a tutorial/learning menu"): the game opens on driving (Endless), and Your Turn's
    rounds sit behind LEARN TO DRIVE. The game has no name yet, so the title is a plain placeholder until Jay picks one; play.html's <title> matches it. */
 const GAME_NAME = "Drive";
 const AFTER_END = 600;    // ms the round keeps drawing after it ends, so the player sees what happened [invented; slice 4: from 1000]
-const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", BG = "#1A1C20";
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const TEXT = "#E6E8EC", DIM = "#9AA3B2", AMBER = "#F2B84B", BG = "#08090b", INK = "#0b0c0e";
+const FONT = "Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 /* THE DECISION CAMERA holds the decision FRAME (stage.js decisionFrame: the box, the player's stop pose and the cars that decide it, from the
    first frame to GO); after GO it eases into the chase camera over BLEND ms [invented]. The player may pan and pinch while frozen or waiting
@@ -451,36 +454,37 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
 
     /* THE HUD, all on the canvas. */
     ctx.textAlign = "center"; ctx.textBaseline = "top";
-    ctx.fillStyle = AMBER; ctx.font = `700 22px ${FONT}`;
+    topShade(ctx, size);
+    ctx.fillStyle = "#ffffff"; ctx.font = `800 24px ${FONT}`;
     ctx.fillText(TASK_WORDS[def.task] ?? def.task, size.w / 2, 14);
     ctx.fillStyle = "rgba(230,232,236,0.8)"; ctx.font = `13px ${FONT}`;
     ctx.fillText(def.say, size.w / 2, 42);
     if (def.light) drawLight(ctx, playerBall(rs, drawMe, world), playerArrow(rs, drawMe, world));   // the round is about a light: the player's own, from the call the sim's drivers obey (round.js)
     if (rs.phase === "frozen") {
-      ctx.fillStyle = "rgba(20,22,26,0.7)"; ctx.fillRect(size.w - 92, 12, 80, 24);
-      ctx.fillStyle = "#ffffff"; ctx.font = `700 12px ${FONT}`; ctx.textBaseline = "middle"; ctx.fillText("FROZEN", size.w - 52, 24); ctx.textBaseline = "top";
+      ctx.fillStyle = "rgba(8,9,11,0.72)"; ctx.fillRect(size.w - 84, 12, 72, 26);
+      ctx.fillStyle = "#ffffff"; ctx.font = `600 14px ${FONT}`; ctx.textBaseline = "middle"; ctx.fillText("Frozen", size.w - 48, 26); ctx.textBaseline = "top";
     } else if (rs.phase === "waiting") {
       ctx.fillStyle = "#ffffff"; ctx.font = `700 34px ${FONT}`;
       ctx.fillText(`${(world.t - rs.decision.decideAt).toFixed(1)} s`, size.w / 2, 66);
     }
     if (def.accel && rs.phase !== "gone" && intro >= INTRO_END) {
       /* THE MERGE'S THREE CONTROLS (slice 14b): SIGNAL (green once on), MERGE, and the speed pad with its one line of words. */
-      const mb = mergeButtons(size), on = rs.decision.blinker, small = size.w < 360 ? 13 : 16;
+      const mb = mergeButtons(size), on = rs.decision.blinker, small = size.w < 360 ? 15 : 18;
       const btn = (r, fill, text, sub) => {
         ctx.fillStyle = fill; ctx.fillRect(r.x, r.y, r.w, r.h);
-        ctx.fillStyle = "#1a1c20"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `700 ${small}px ${FONT}`;
+        ctx.fillStyle = INK; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `750 ${small}px ${FONT}`;
         ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 - (sub ? 9 : 0));
-        if (sub) { ctx.font = `11px ${FONT}`; ctx.fillText(sub, r.x + r.w / 2, r.y + r.h / 2 + 12); }
+        if (sub) { ctx.font = `500 13px ${FONT}`; ctx.fillText(sub, r.x + r.w / 2, r.y + r.h / 2 + 12); }
       };
-      btn(mb.signal, on ? "#8fd694" : AMBER, on ? "SIGNAL ON" : "SIGNAL", on ? "" : "2 s before");
-      btn(mb.merge, AMBER, "MERGE", "move over");
-      btn(mb.speed, "#9AA3B2", "SPEED", "drag up · tap stop");
+      btn(mb.signal, on ? "#8fd694" : "#ffffff", on ? "Signal on" : "Signal", on ? "" : "2 s before");
+      btn(mb.merge, "#ffffff", "Merge", "move over");
+      btn(mb.speed, "#a9afb9", "Speed", "drag up, tap to stop");
     } else if (rs.phase !== "gone" && intro >= INTRO_END) {
       const r = buttonRect(size), held = rs.phase === "waiting";
-      ctx.fillStyle = held ? "#8fd694" : AMBER;
+      ctx.fillStyle = held ? "#8fd694" : "#ffffff";
       ctx.fillRect(r.x, r.y, r.w, r.h);
-      ctx.fillStyle = "#1a1c20"; ctx.textBaseline = "middle"; ctx.font = `700 ${size.w < 360 ? 15 : 18}px ${FONT}`;
-      ctx.fillText(held ? "WAITING · DRAG UP TO GO" : "HOLD TO WAIT · DRAG UP TO GO", size.w / 2, r.y + r.h / 2);
+      ctx.fillStyle = INK; ctx.textBaseline = "middle"; ctx.font = `750 ${size.w < 360 ? 18 : 21}px ${FONT}`;
+      ctx.fillText(held ? "Waiting. Drag up to go" : "Hold to wait, drag up to go", size.w / 2, r.y + r.h / 2);
     }
     /* THE SPEED BAR (slice 7): from the press point, a vertical bar showing the target (0 to the limit, the dead zone marked), and beside it the
        car's own speed on the same scale. Drawn from the last press point after the finger lifts, so the kept speed stays on the screen. */
@@ -496,12 +500,13 @@ export function runRound({ canvas, gl = null, rs0, onEnd, learn = false, raf: sc
     }
     /* After GO, one small line says what a tap does. It says nothing of any hazard: nothing here announces one (slice 8). */
     if (rs.phase === "gone" && !rs.end && intro >= INTRO_END) {
-      ctx.fillStyle = "rgba(230,232,236,0.6)"; ctx.font = `12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-      ctx.fillText(def.accel ? "WATCH THE TRAFFIC BEHIND YOU" : "TAP TO STOP · DRAG TO SET SPEED", size.w / 2, size.h - 10);
+      ctx.fillStyle = "rgba(8,9,11,0.66)"; ctx.fillRect(0, size.h - 38, size.w, 38);
+      ctx.fillStyle = "#ffffff"; ctx.font = `500 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.fillText(def.accel ? "Watch the traffic behind you" : "Tap to stop, drag to set your speed", size.w / 2, size.h - 10);
     }
     /* The round is over: say so on the canvas for the second it is still drawn. */
     if (endAt != null) {
-      ctx.fillStyle = "rgba(20,22,26,0.7)"; ctx.fillRect(0, size.h / 2 - 28, size.w, 56);
+      ctx.fillStyle = "rgba(8,9,11,0.8)"; ctx.fillRect(0, size.h / 2 - 32, size.w, 64);
       ctx.fillStyle = "#ffffff"; ctx.font = `700 24px ${FONT}`; ctx.textBaseline = "middle";
       ctx.fillText(rs.end.why === "through" ? "Through" : END_WORDS[rs.end.why] ?? rs.end.why, size.w / 2, size.h / 2);
     }
@@ -558,20 +563,22 @@ export function runReplay({ canvas, gl = null, run, onDone, raf: schedule = requ
     if (strength && !stage) drawBeams(ctx, { ...view, size }, world, actors, null, strength);   // the plain 2D look's; the 3D look has the mesh in the stage (slice 35)
     drawReasoning(ctx, { ...view, size }, { def, me, decision: run.decision, tape }, world);
     ctx.textAlign = "center"; ctx.textBaseline = "top";
-    ctx.fillStyle = AMBER; ctx.font = `700 22px ${FONT}`;
-    ctx.fillText("SEE WHY", size.w / 2, 14);
+    topShade(ctx, size);
+    ctx.fillStyle = "#ffffff"; ctx.font = `800 24px ${FONT}`;
+    ctx.fillText("See why", size.w / 2, 14);
     ctx.fillStyle = "rgba(230,232,236,0.8)"; ctx.font = `13px ${FONT}`;
     ctx.fillText(`${(simT - t0).toFixed(1)} s from the freeze`, size.w / 2, 42);
     if (def.light) drawLight(ctx, playerBall(null, me, world), playerArrow(null, me, world));
     const r = closeRect(size);
-    ctx.fillStyle = "rgba(20,22,26,0.85)"; ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#ffffff"; ctx.font = `700 15px ${FONT}`; ctx.textBaseline = "middle"; ctx.fillText("CLOSE", r.x + r.w / 2, r.y + r.h / 2);
+    drawLine(ctx, r, "Close");
     handle = schedule(tick);
   };
   handle = schedule(tick);
   return stop;
 }
+
+/* The dark the words at the top of a round stand on, by day too. */
+const topShade = (ctx, size) => { const g = ctx.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, "rgba(8,9,11,0.82)"); g.addColorStop(0.55, "rgba(8,9,11,0.6)"); g.addColorStop(1, "rgba(8,9,11,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, size.w, 96); };
 
 /* NO DO NOT ENTER WHERE NOBODY CAN ENTER (slice 14a review): graph.js posts DO NOT ENTER where a one-way road arrives at a node, for a driver at that node who might turn
    into it the wrong way. Where EVERY road at the node is one-way -- a merge, a yield entry -- nobody at the node is ever heading against it, and under the game look (a face turned
@@ -712,13 +719,9 @@ export function CarChoice({ bests = {}, last = DEFAULT_CAR, onPick, onBack, back
    points/currency to upgrade their car at the current tier and can see the change in appearance clearly"). Opened by picking a car: the car turning in 3D (three/showroom.js, where
    the device has WebGL), its numbers as the run will drive it, and its three upgrade slots (upgrades.js), each with its levels, what the next one changes and its price in credits.
    Pure props apart from the turntable's own effect, so a check renders it. */
-const stopCache = new Map();
-/* Metres from 100 km/h to a stop at full brake (lowcam.js stopDistance, less its reaction run) [D: the stepped sim]. */
-export const stopFrom100 = (car) => { const k = `${car.id}:${car.brake}`; let d = stopCache.get(k); if (d == null) { d = stopDistance(car, 100 / 3.6) - (100 / 3.6) * T_REACT; stopCache.set(k, d); } return d; };
-/* On a clear road, on the tires fitted (cars.js carIn). */
-const statsOf = (own) => { const c = carIn(own); return { top: Math.round(c.topKmh), t100: c.t100, stop: stopFrom100(c), grip: c.grip / G }; };
+export { stopFrom100 };
 /* What a set of tires does on this car, in the metres it takes to stop from 100 km/h on a clear road and in snow. */
-const tireWords = (car, t) => { const c = onTires({ ...car, tires: undefined }, t), m = (w) => Math.round(stopFrom100(carIn(c, w))); return `Stops from 100 in ${m("clear")} m on a clear road, ${m("snow")} m in snow`; };
+const tireWords = (car, t) => { const m = (w) => Math.round(stopOnTires(car, t, w)); return `Stops from 100 in ${m("clear")} m on a clear road, ${m("snow")} m in snow`; };
 /* What a slot's next level changes, in words. */
 function nextWords(slot, now, next) {
   const a = statsOf(now), b = statsOf(next);
@@ -1118,24 +1121,22 @@ export default function Game() {
     setCredits((c) => c + n);
     readJSON(CREDITS_KEY, 0).then((was) => { const now = cleanCredits(was) + n; setCredits(now); return writeJSON(CREDITS_KEY, now); }).catch(() => {});
   };
-  /* Buying a part for car `id` (it is fitted at once); fitting an owned part; taking one off. */
-  const buyOn = (partId) => {
+  /* Buying a part, on the shelf, or fitted to car `carId` at once where one is given. Each of these answers whether it was done. */
+  const buyOn = (partId, carId = null) =>
     Promise.all([readParts(), readJSON(CREDITS_KEY, 0)]).then(([p, c]) => {
-      const r = buyPart(p, cleanCredits(c), partId);
-      if (!r) { setParts(p); setCredits(cleanCredits(c)); return null; }
+      const r = buyPart(p, cleanCredits(c), partId, carId);
+      if (!r) { setParts(p); setCredits(cleanCredits(c)); return false; }
       setParts(r.parts); setCredits(r.credits);
-      return Promise.all([writeJSON(PARTS_KEY, r.parts), writeJSON(CREDITS_KEY, r.credits)]);
-    }).catch(() => {});
-  };
+      return Promise.all([writeJSON(PARTS_KEY, r.parts), writeJSON(CREDITS_KEY, r.credits)]).then(() => true);
+    }).catch(() => false);
   /* Buying an exhaust part: the stored list and purse read again first, as for parts. */
-  const buyPipeOn = (id, carId) => {
+  const buyPipeOn = (id, carId) =>
     Promise.all([readPipes(), readJSON(CREDITS_KEY, 0)]).then(([o, c]) => {
       const r = buyPipe(o, cleanCredits(c), id, carId);
-      if (!r) { setPipes(o); setCredits(cleanCredits(c)); return null; }
+      if (!r) { setPipes(o); setCredits(cleanCredits(c)); return false; }
       setPipes(r.owned); setCredits(r.credits);
-      return Promise.all([writeJSON(PIPES_KEY, r.owned), writeJSON(CREDITS_KEY, r.credits)]);
-    }).catch(() => {});
-  };
+      return Promise.all([writeJSON(PIPES_KEY, r.owned), writeJSON(CREDITS_KEY, r.credits)]).then(() => true);
+    }).catch(() => false);
   /* THE CARS OWNED (garage.js), through src/storage.js: read once; a device with none stored yet gets the cars its old ladder had opened (its stored bests and unlocks, read here). */
   const [owned, setOwned] = useState(FREE_IDS);
   const [region, setRegion] = useState(null);
@@ -1148,15 +1149,18 @@ export default function Game() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /* Buying a car: the stored list and purse read again first, as for parts. */
-  const buyCarOn = (id) => {
+  const buyCarOn = (id) =>
     Promise.all([readOwned(), readJSON(CREDITS_KEY, 0)]).then(([o, c]) => {
       const r = buyCar(o, cleanCredits(c), id);
-      if (!r) { setOwned(o); setCredits(cleanCredits(c)); return null; }
+      if (!r) { setOwned(o); setCredits(cleanCredits(c)); return false; }
       setOwned(r.owned); setCredits(r.credits);
-      return Promise.all([writeJSON(OWNED_KEY, r.owned), writeJSON(CREDITS_KEY, r.credits)]);
-    }).catch(() => {});
-  };
-  const changeParts = (f) => { readParts().then((p) => { const n = f(p); if (!n) { setParts(p); return null; } setParts(n); return writeJSON(PARTS_KEY, n); }).catch(() => {}); };
+      return Promise.all([writeJSON(OWNED_KEY, r.owned), writeJSON(CREDITS_KEY, r.credits)]).then(() => true);
+    }).catch(() => false);
+  const changeParts = (f) => readParts().then((p) => { const n = f(p); if (!n) { setParts(p); return false; } setParts(n); return writeJSON(PARTS_KEY, n).then(() => true); }).catch(() => false);
+  /* THE CAR BEING SAVED FOR (menu/Menu.jsx): the player's pick; without one, the cheapest they don't have. */
+  const [saving, setSaving] = useState(null);
+  useEffect(() => { let off = false; readJSON(SAVING_KEY, null).then((v) => { if (!off && CAR_IDS.includes(v)) setSaving(v); }).catch(() => {}); return () => { off = true; }; }, []);
+  const saveFor = (id) => { setSaving(id); writeJSON(SAVING_KEY, id).catch(() => {}); };
   /* THE CAR CHOICE'S PICTURES (three/showroom.js thumbsOf): each car drawn as upgraded, when the choice opens and the 3D cars are on. */
   const [thumbs, setThumbs] = useState({});
   useEffect(() => {
@@ -1215,7 +1219,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
-      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, sixteen: useLow && sixteen && !raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, statsOn: statsRef.current, onStatsOn: pickStats, onEnd: (v, run) => {
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, sixteen: useLow && sixteen && !raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, statsOn: statsRef.current, onStatsOn: pickStats, coach: coachRef.current, onEnd: (v, run) => { coachRef.current = false;
         /* THE RUN'S CREDITS (upgrades.js): every run's score earns them, a test drive's too. */
         const earned = creditsFor(v.score);
         bank(v.score);
@@ -1270,10 +1274,23 @@ export default function Game() {
     return runReplay({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, run: runRef.current, onDone: () => setPhase("result") });
   }, [phase]);
 
+  /* THE MENU (menu/Menu.jsx; Jay, 28 December: "Build and install"): the garage the game opens in, wherever the device can draw it. A device that cannot, and the two test pages (?compare=), keep the plain screens below.
+     `veil` the color of the light the car drove out into, over the run's first moments; `menuAt` where the menu was left, so coming back from the lift or a run opens it there. */
+  const [veil, setVeil] = useState(null);
+  /* A NEW PLAYER (Jay, 28 December: "A new player will have no idea what to do"): nobody has read How to play here and no car has a best yet. The garage then says what its ways on are for, the first Drive stops at How to play, and
+     that run says its controls as it goes (HighwayRun.js `coach`). ?start=new shows it to someone who is not one, for testing, as ?credits= and ?cars= do. */
+  const [howSeen, setHowSeen] = useState(null), [asNew, setAsNew] = useState(() => typeof window !== "undefined" && /[?&]start=new\b/.test(window.location?.search ?? "")), coachRef = useRef(false);
+  useEffect(() => { let off = false; readJSON(HOW_KEY, false).then((v) => { if (!off) setHowSeen(v === true); }).catch(() => {}); return () => { off = true; }; }, []);
+  const newcomer = asNew || (howSeen === false && !Object.values(bests).some((b) => b > 0));
+  const sawHow = () => { coachRef.current = newcomer; setAsNew(false); setHowSeen(true); writeJSON(HOW_KEY, true).catch(() => {}); };
+  const menuAt = useRef({ view: "title" }), bodyRef = useRef(null), liftFor = useRef(null);
+  const menuOn = glOk === true && !compare && !compareTires;
+  if (!isRig(car) && hasCar(car)) bodyRef.current = car;   // the garage holds the last car, not the truck
+  const inGarage = bodyRef.current ?? CAR_IDS.find(hasCar) ?? FREE_IDS[0];
   const total = stars.reduce((s, n) => s + (n ?? 0), 0);
   const isLast = ix >= plan.length - 1;
   /* The set's seed is taken here, when Play is pressed: never inside a render or a useMemo (GAME.md). */
-  const playEndless = (id = car, r = road, tires = r && r === road ? tryTiresRef.current : null) => { testRef.current = null; tryTiresRef.current = tires; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setRoad(r); setRoadNote(null); setEndSeed(r ? r.seed : (Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
+  const playEndless = (id = car, r = road, tires = r && r === road ? tryTiresRef.current : null, light = null) => { setVeil(light); testRef.current = null; tryTiresRef.current = tires; setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setEndless(true); setRoad(r); setRoadNote(null); setEndSeed(r ? r.seed : (Math.random() * 2 ** 31) >>> 0); setEndRes(null); setAttempt((a) => a + 1); setPhase("building"); };
   /* THE TEST DRIVE of tier `ti` in car `id` (unlocks.js): the run is held at the tier's gate wave and ends after TEST_S; the last car stays the one the player chose. */
   /* PICKING A CAR opens its showcase (the truck, which has no upgrades, goes straight to its run). */
   const showcase = (id) => { if (isRig(id)) { playEndless(id); return; } testRef.current = null; setEquipped(true); setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); setPhase("showcase"); };
@@ -1282,17 +1299,36 @@ export default function Game() {
 
   const driveSet = { lowCam, onLowCam: glOk === true ? pickLowCam : null, raster, onRaster: glOk === true ? pickRaster : null, sixteen, onSixteen: glOk === true ? pickSixteen : null, dash, onDash: glOk === true ? pickDash : null, stats, onStats: glOk === true ? pickStats : null, road, onRoad: setRoad, cond: condLock, onCond: pickCond, condOpen, onCondOpen: setCondOpen };   // what the garage and the car choice both set
 
+  const runEnd = phase === "endresult" && endRes && !endRes.test, making = phase === "building" && endless && testRef.current == null;
+  const lesson = phase === "result" && verdict && def ? "verdict" : phase === "summary" ? "set" : null;   // Learn to drive's own screens, in the menu since 28 December
+  const inMenu = menuOn && (["title", "showcase", "carchoice", "shop", "learnmenu"].includes(phase) || runEnd || making || lesson);
+  const menu = {
+    garage: inGarage, car, has: hasCar, credits, parts, upgrades, exhausts, pipes, bests, saving, saveFor, truck: hasCar(RIG_ID), road, setRoad, cond: condLock, setCond: pickCond, raster, dash, sixteen, lowCam, setLowCam: pickLowCam, stats, setStats: pickStats, veil,
+    setLook: (k) => { if (!lowCam) pickLowCam(true); pickRaster(k === "raster"); pickSixteen(k === "sixteen"); pickDash(k === "dashcam"); },
+    models: carModels && truckModel, setModels: (on) => { pickCarModels(on); pickTruckModel(on); },
+    end: endRes, roadNote, statsNote, shareRoad, copyStats: () => { const t = endRes.stats.join("\n"); copyText(t).then((how) => setStatsNote(how === "selected" ? "Copy the lines above." : "Stats copied.")).catch(() => setStatsNote("Copy the lines above.")); },
+    name: GAME_NAME, newcomer, sawHow,
+    lessons: { size: SET_SIZE, level, levels: LEVELS.map((L) => [L, sentence(LEVEL_NAMES[L])]), levelName: (L) => sentence(LEVEL_NAMES[L ?? level]), pickLevel, reasoning: learn, flipReasoning: flipLearn, look, pickLook, play, plan, ix, stars, verdict, title: def?.title, last: isLast,
+      replay: runRef.current?.tape?.length > 1 ? () => setPhase("replay") : null, again: () => { setAttempt((a) => a + 1); setPhase("building"); }, next: () => { if (isLast) setPhase("summary"); else { setIx(ix + 1); setPhase("building"); } }, toLearn: () => setPhase("learnmenu"), toGarage: () => { menuAt.current = { view: "home" }; setPhase("title"); } },
+    toLift: (what) => { liftFor.current = what; setCar(inGarage); setPhase("exhaust"); },
+    buyPart: buyOn, buyPipe: buyPipeOn, buyCar: buyCarOn, fit: (uid, id) => changeParts((p) => fit(p, uid, id)), takeOff: (id, slot) => changeParts((p) => takeOff(p, id, slot)),
+    equip: (id) => { setEquipped(true); setCar(id); writeJSON(LAST_CAR_KEY, id).catch(() => {}); }, drive: (id, light, r = road) => playEndless(id, r, null, light),
+  };
+
   if (phase === "round" || phase === "replay") {
     return (
       <div style={S.fill}>
         {use3d && <canvas ref={glRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", pointerEvents: "none" }} />}
         <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", touchAction: "none" }} />
+        {phase === "round" && veil && <div style={{ position: "absolute", inset: 0, background: veil, pointerEvents: "none", animation: "mn-veil 0.7s ease-out both" }} />}
       </div>
     );
   }
+  if (inMenu) return <Menu key={runEnd ? `end${attempt}` : making ? `run${attempt}` : lesson ? `round${ix}-${attempt}` : "menu"} g={menu} start={runEnd ? { ...menuAt.current, view: "result" } : lesson ? { ...menuAt.current, view: lesson, now: true } : phase === "learnmenu" ? { ...menuAt.current, view: "learn" } : menuAt.current} building={making} onView={(v) => { menuAt.current = ["result", "out", "buying", "verdict", "set"].includes(v.view) ? { ...v, view: "home" } : v; }} />;
+  if (menuOn && phase === "building" && !endless && def) return <Brief paint={CARS[inGarage].colour} ix={ix} of={plan.length} title={TASK_WORDS[def.task]} say={def.brief} hint={ix === 0 && attempt === 1 ? FIRST_HINT : null} />;
 
   return (
-    <div style={S.page}>
+    <div style={{ ...S.page, ...(glOk == null && !compare ? { visibility: "hidden" } : {}) }}>
       {phase === "title" && (
         <div style={S.card}>
           <div style={S.big}>{GAME_NAME}</div>
@@ -1327,7 +1363,7 @@ export default function Game() {
         </div>
       )}
 
-      {phase === "exhaust" && CARS[car] && <Workbench key={car} id={car} ups={upsOf(upgrades, car)} owned={pipesFor(pipes, car)} onShop={() => setBenchShop(true)} onSave={(s) => keepExhaust(car, s)} onDrive={(s) => keepExhaust(car, s).then(() => playEndless(car))} onBack={() => setPhase("showcase")} />}
+      {phase === "exhaust" && CARS[car] && <Workbench key={car} id={car} ups={upsOf(upgrades, car)} owned={pipesFor(pipes, car)} credits={credits} want={menuOn ? liftFor.current : null} onBuy={menuOn ? (pid) => buyPipeOn(pid, car) : null} onShop={() => setBenchShop(true)} onSave={(s) => keepExhaust(car, s)} onDrive={(s) => keepExhaust(car, s).then(() => playEndless(car))} onBack={() => setPhase(menuOn ? "title" : "showcase")} />}
       {phase === "exhaust" && benchShop && <div data-benchshop="" style={{ ...S.fill, zIndex: 5, overflowY: "auto", display: "flex", justifyContent: "center", padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))", boxSizing: "border-box" }}><div style={{ width: "100%", maxWidth: 460, margin: "0 auto" }}><PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} exhaustCar={car} exhaustFirst onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setBenchShop(false)} /></div></div>}
       {phase === "showcase" && CARS[car] && <Showcase id={car} parts={parts} credits={credits} exhaust={exhausts[car] ?? null} onExhaust={carModels ? () => setPhase("exhaust") : null} onFit={(uid) => changeParts((p) => fit(p, uid, car))} onTakeOff={(slot) => changeParts((p) => takeOff(p, car, slot))} onShop={() => { setShopBack("showcase"); setPhase("shop"); }} onDrive={() => playEndless(car)} backTo="Title" onBack={() => setPhase("title")} mine={CAR_IDS.filter(hasCar)} onEquip={showcase} onCars={() => { setRegion(null); setPhase("carchoice"); }} thumbs={carModels ? thumbs : {}} settings={<DriveSettings {...driveSet} />} settingsOpen={settingsOpen} onSettings={setSettingsOpen} gl={glOk === true} carLook={carModels} />}
       {phase === "shop" && <PartsShop parts={parts} credits={credits} owned={owned} all={unlocks.all} pipes={pipes} exhaustCar={CARS[car] ? car : DEFAULT_CAR} onBuy={buyOn} onBuyPipe={buyPipeOn} onBack={() => setPhase(shopBack)} />}
@@ -1389,7 +1425,7 @@ export default function Game() {
           <div style={S.dim}>Round {ix + 1} of {plan.length}</div>
           <div style={S.big}>{TASK_WORDS[def.task]}</div>
           <div style={S.sub}>{def.brief}</div>
-          {ix === 0 && attempt === 1 && <div style={S.hint}>Hold the big button to let the traffic move while you wait. Drag up to go: the further up, the faster. Let go and the car keeps its speed.</div>}
+          {ix === 0 && attempt === 1 && <div style={S.hint}>{FIRST_HINT}</div>}
         </div>
       )}
 
@@ -1430,21 +1466,24 @@ export default function Game() {
   );
 }
 
+const HOW_KEY = "yourturn.howto";   // true once How to play has been read before a drive
+const sentence = (w) => w.charAt(0) + w.slice(1).toLowerCase();
+const FIRST_HINT = "Hold the big button to let the traffic move while you wait. Drag up to go: the further up, the faster. Let go and the car keeps its speed.";
 const pad = "max(16px, env(safe-area-inset-left))";
 const S = {
   fill: { position: "fixed", inset: 0, height: "100dvh", background: BG },
   page: { minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", background: BG, color: TEXT, fontFamily: FONT, padding: `max(16px, env(safe-area-inset-top)) ${pad} max(16px, env(safe-area-inset-bottom)) ${pad}` },
-  card: { width: "100%", maxWidth: 420, display: "flex", flexDirection: "column", gap: 14, alignItems: "stretch", textAlign: "center" },
-  big: { fontSize: 36, fontWeight: 700, color: "#fff" },
+  card: { width: "100%", maxWidth: 420, display: "flex", flexDirection: "column", gap: 14, alignItems: "stretch", textAlign: "left" },
+  big: { fontSize: 44, lineHeight: 0.98, fontWeight: 800, fontStretch: "118%", letterSpacing: "-0.03em", color: "#fff" },
   sub: { fontSize: 16, color: TEXT, lineHeight: 1.4 },
   dim: { fontSize: 13, color: DIM },
-  hint: { fontSize: 14, color: AMBER, lineHeight: 1.4 },
+  hint: { fontSize: 14, color: "rgba(255,255,255,0.78)", lineHeight: 1.4 },
   stamp: { fontSize: 11, color: "rgba(154,163,178,0.6)" },
-  btn: { minHeight: 48, padding: "0 20px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 10, border: "none", background: AMBER, color: "#1a1c20", fontSize: 17, fontWeight: 700, fontFamily: FONT },
-  btnGhost: { minHeight: 48, padding: "0 20px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 10, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: TEXT, fontSize: 16, fontFamily: FONT },
-  row: { display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" },
-  starsRow: { fontSize: 48, color: AMBER, letterSpacing: 6 },
-  starsSmall: { fontSize: 20, color: AMBER, letterSpacing: 3 },
+  btn: { minHeight: 48, padding: "0 20px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, border: "none", background: "#fff", color: "#0b0c0e", fontSize: 17, fontWeight: 700, fontFamily: FONT },
+  btnGhost: { minHeight: 48, padding: "0 20px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: TEXT, fontSize: 16, fontFamily: FONT },
+  row: { display: "flex", gap: 8, flexWrap: "wrap" },
+  starsRow: { fontSize: 48, color: "#fff", letterSpacing: 6 },
+  starsSmall: { fontSize: 20, color: "#fff", letterSpacing: 3 },
   fault: { fontSize: 16, color: "#ff9a8f", lineHeight: 1.35 },
   note: { fontSize: 15, color: DIM, lineHeight: 1.35 },
   praise: { fontSize: 16, color: "#8fd694", lineHeight: 1.35 },
