@@ -1,0 +1,4 @@
+[
+ {"name":"chased","seed":61,"i":0,"aim":0.8,"back":700,"see":[[18.6,"parked","the trap just ahead"],[22.3,"mirror","it pulls out, in the mirror"],[44.6,"coming","coming up"],[60.1,"beside","beside the player"]]},
+ {"name":"ahead","side":true,"seed":14,"i":1,"aim":0.7,"back":420,"see":[[13.6,"parked","the trap ahead"],[21,"chase","after somebody ahead"],[33,"near","nearer"],[54.2,"spun","one spun out behind"]]}
+]
