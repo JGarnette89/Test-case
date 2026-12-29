@@ -77,7 +77,7 @@ export function slideStep(sl, dt = DT) {
 /* AFTER A TICK: `prev` is the world before it, `world` after it (crashes found, the player's included). A wreck already sliding is
    moved on; a car that crashed this tick starts to slide. The player's car starts to slide on the tick that ends the run by a crash
    (`ended`), by the same rule, against the car it hit, so it too is left across the road; endless.js keeps the slide on the driver. */
-/* `spun`: the player was turned round by a police car leaning on them (game/police.js), 1 or -1 the way they are pushed: they slide as a car that spun does, the nose coming round toward the police car, whose bumper has pushed the tail away (a crash record's `nose` is that way round for one of the traffic). */
+/* `spun`: the player was turned round by a police car leaning on them (game/police.js), the way they are pushed, 1 or -1, or less for a lighter push: they slide as a car that spun does, the nose coming round toward the police car, whose bumper has pushed the tail away (a crash record's `nose` is that way round for one of the traffic). */
 export function slideWrecks(prev, world, { ended = false, spun = 0 } = {}) {
   const spinning = (a, pose, self, dir, t, nose = dir) => { const h = pose.rot * RAD, d = dir * WRECK.OUT; return { ...startSlide(pose, self, { ...self, x: pose.x, y: pose.y }, { t, s: a.s, k: a.k, route: a.route }), vx: WRECK.SPUN * self.vx - Math.sin(h) * d, vy: WRECK.SPUN * self.vy + Math.cos(h) * d, w: nose * WRECK.SPUN_W }; };
   const before = new Map(prev.actors.map((a) => [a.id, a]));
@@ -96,7 +96,7 @@ export function slideWrecks(prev, world, { ended = false, spun = 0 } = {}) {
       if (!ended) return a;
       const hit = (world.crashes ?? []).filter((c) => c.t === world.t && (c.a === "player" || c.b === "player")).at(-1);
       const pose = poseOf(world, a), self = { ...pose, ...velOf(prev, player) }, other = hit ? posOf(hit.a === "player" ? hit.b : hit.a) : null;
-      if (spun && player) { changed = true; return { ...a, slide: spinning(a, pose, self, spun, world.t, -spun) }; }
+      if (spun && player) { changed = true; return { ...a, slide: spinning(a, pose, self, spun, world.t, -Math.sign(spun)) }; }
       if (!other || !player) return a;
       changed = true;
       return { ...a, slide: startSlide(pose, self, other, { t: world.t, s: a.s, k: a.k, route: a.route }) };
