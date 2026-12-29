@@ -20,6 +20,7 @@ jobs:
       matrix:
         visits:
           - exhaust-swap,exhaust-swap-sideways
+          - learn-to-drive,buy-a-car
           - night-raster-upright,night-raster-sideways
           - dashcam-upright,dashcam-sideways,developer-app,tunnel-sideways
           - side-road-upright,sixteen-upright,sixteen-sideways
