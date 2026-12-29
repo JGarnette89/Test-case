@@ -219,5 +219,30 @@ for (const id of BUILT) {
 }
 setCarModels(null);
 
+/* 6. THE PACKS (29 December; src/game/three/modelpack.js, tools/pack-models.mjs): a build sends each file as packs in place of its 17 MB of text. Every car in both files comes back from its pack with the same pieces, names,
+   materials, lamp places and triangles, each point within half a grid step of the file's own and each normal within a 16-bit step, and the garage's cars together come to under a sixth of the .glb.js.
+   SABOTAGE (run 29 December): STEP doubled in unpack alone FAILED every "points" line; a normal's sign lost in pack FAILED the normals. */
+console.log("6. the packs a build sends");
+{
+  const { pack, unpack, readGlb, STEP } = await import("../src/game/three/modelpack.js"), { carsIn, ofCar } = await import("./pack-models.mjs"), { gzipSync } = await import("node:zlib");
+  const lists = (bytes) => { const { json, bin } = readGlb(bytes), read = (i) => { const a = json.accessors[i], v = json.bufferViews[a.bufferView], n = a.count * { SCALAR: 1, VEC3: 3 }[a.type], from = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), raw = bin.slice(from, from + n * (a.componentType === 5126 ? 4 : 2)); return a.componentType === 5126 ? new Float32Array(raw.buffer) : new Uint16Array(raw.buffer); };
+    return new Map(json.nodes.map((n) => [n.name, { n, prims: n.mesh == null ? [] : json.meshes[n.mesh].primitives.map((p) => ({ m: JSON.stringify(json.materials?.[p.material] ?? null), pos: read(p.attributes.POSITION), nor: read(p.attributes.NORMAL), idx: read(p.indices), keys: Object.keys(p.attributes).sort().join() })) }])); };
+  const plainNode = ({ mesh, children, ...n }) => JSON.stringify(n), off = (a, b) => { let d = a.length === b.length ? 0 : Infinity; for (let i = 0; i < a.length && d < 1; i++) d = Math.max(d, Math.abs(a[i] - b[i])); return d; };
+  for (const [name, bytes, cars] of [["cars.glb", new Uint8Array(buf), null], ["heroes.glb", new Uint8Array(hbuf), carsIn(new Uint8Array(hbuf), "hero_")]]) {
+    const was = lists(bytes); let size = 0, same = true, points = 0, normals = 0, nodes = 0, tris = 0;
+    for (const car of cars ?? [null]) {
+      const p = pack(bytes, car ? ofCar(car) : undefined); size += gzipSync(p, { level: 9 }).length;
+      for (const [n, now] of lists(unpack(p))) {
+        const old = was.get(n); nodes++; if (!old || plainNode(old.n) !== plainNode(now.n) || old.prims.length !== now.prims.length) { same = false; continue; }
+        now.prims.forEach((q, i) => { const o = old.prims[i]; if (o.m !== q.m || o.keys !== q.keys || off(o.idx, q.idx) !== 0) same = false; points = Math.max(points, off(o.pos, q.pos)); normals = Math.max(normals, off(o.nor, q.nor)); tris += q.idx.length / 3; });
+      }
+    }
+    check(same && nodes === was.size, `${name}: ${nodes} of ${was.size} pieces, the same names, materials, places and ${Math.round(tris)} triangles`);
+    check(points <= STEP / 2 + 1e-6, `${name}: points within ${(points * 1000).toFixed(3)} mm of the file's`);
+    check(normals <= 0.5 / 32767 + 1e-6, `${name}: normals within ${normals.toExponential(1)}`);
+    if (cars) check(cars.length === 24 && size < 17149021 / 6, `${name}: ${cars.length} packs, ${(size / 1e6).toFixed(2)} MB on the way`);
+  }
+}
+
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);

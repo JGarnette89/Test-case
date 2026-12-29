@@ -89,6 +89,7 @@ export class GL {
   gather(n, m, out, flip = false) { if (!n.visible || (flip && n.inside)) return; const w = mul(m, n.local()); if (n.mat) out.push([n, w]); for (const k of n.kids) this.gather(k, w, out, flip); }
   /* solid things, one list; `flip` draws the cars' picture in the floor */
   solids(list, flip) {
+    if (!flip) list.sort((a, b) => !a[0].mat.U - !b[0].mat.U);   // the cars first, so the wall behind them isn't worked out where they hide it
     const g = this.g, { p, u } = this.main; g.useProgram(p); g.vertexAttrib3f(2, 1, 1, 1); g.uniformMatrix4fv(u.uVP, false, this.VP); g.uniform3fv(u.uEye, this.eye); g.uniform1fv(u.uBank, this.banks); g.uniform1f(u.uOn, this.on); g.uniform3fv(u.uSkyDoor, this.sky); g.uniform4fv(u.uHead, this.head); g.uniform1f(u.uFog, this.fog ?? 12); g.uniform1f(u.uFlip, flip ? 1 : 0); let car = 0;
     for (const [n, w] of list) { const m = n.mat; g.uniformMatrix4fv(u.uM, false, w); g.uniform3fv(u.uCol, m.c); g.uniform3fv(u.uEm, m.em ?? [0, 0, 0]); g.uniform1f(u.uMetal, m.metal ?? 0); g.uniform1f(u.uRough, m.rough ?? 0.8); g.uniform1f(u.uCoat, m.coat ?? 0); g.uniform1f(u.uAlpha, m.alpha ?? 1); g.uniform1i(u.uKind, m.kind ?? 0);
       if (m.U !== car) { car = m.U; g.uniform1f(u.uCar, car ? 1 : 0); if (car) { g.uniform1f(u.uSweep, car.sweep); g.uniform1f(u.uRim, car.rim); g.uniform1f(u.uEdge, car.edge); g.uniform1f(u.uX, car.x); g.uniform1f(u.uSave, car.save); } } else if (!car && car !== 0) g.uniform1f(u.uCar, 0);

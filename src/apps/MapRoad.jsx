@@ -93,11 +93,11 @@ import { CARS, carsFor, carsMaxFor, cleanCarsFor } from "../map/cars.js";
    map, the player starts at the first edge `loadMap` finds
    (`map/edges.js` -- a plain module, not this one, so a headless check
    can ask the same question without Node trying to parse JSX). */
-export function sceneFor(seed, kmh, every, drive, cars = null, rawMap = null, startAt = null, lookAway = false, unshaped = false, checks = false, mergeTol = DEFAULT_MERGE_TOLERANCE) {
-  /* The world is built in sim/scene.js, where the sim's worker builds the
+export function sceneFor(seed, kmh, every, drive, cars = null, rawMap = null, startAt = null, lookAway = false, unshaped = false, checks = false, mergeTol = DEFAULT_MERGE_TOLERANCE, made = null) {
+  /* `made` = { loaded, world, me }: a caller that has its world already (game/HighwayRun.js) gives it, and none is built here. The world is built in sim/scene.js, where the sim's worker builds the
      same one from the same arguments (sim/remote.js). */
   const args = [seed, kmh, every, drive, cars, rawMap, startAt, lookAway, unshaped, { checks, mergeTolerance: mergeTol || null, preroll: PREROLL }];
-  const { loaded, world, me } = worldFor(...args);
+  const { loaded, world, me } = made ?? worldFor(...args);
   const b = loaded.bounds;
   const ground = groundFor(loaded, { cell: 20 });
   return {

@@ -3365,7 +3365,7 @@ export function poseOf(world, actor) {
    the pose -- a lane change's lateral offset and its turn (`lateralOf`, `lateralRate`, both of `world.t`) -- has to be read at the carried time too, or the car moves along the road at the frame rate and
    SIDEWAYS IN 50 ms STEPS: every lane-changing car on the screen stepped sideways twenty times a second (found 13 November by reading `poseOf`, DECISIONS 10.70). `carriedWorld` is made ONCE a frame (a copy of the
    world per car per frame would be garbage); `carriedPose` is the one implementation the screen and `verify-carry` share. */
-export const carriedWorld = (world, carry) => (carry ? { ...world, t: world.t + carry } : world);
+export const carriedWorld = (world, carry) => (carry ? { ...world, t: world.t + carry, carried: true } : world);   // `carried`: its cars are copies made for one picture (bare.js placeOn)
 export function carriedPose(carried, a, carry) {
   if (a.slide) return slidePose(a.slide, carry);   // a sliding wreck is carried along its own motion (sim/wreck.js)
   return poseOf(carried, { ...a, s: Math.min(a.s + a.v * carry, carried.course.at[a.k].layout.paths[a.route].length) });
