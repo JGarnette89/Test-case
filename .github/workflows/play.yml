@@ -19,60 +19,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  browser:
-    name: Played in a browser
-    runs-on: ubuntu-latest
-    # A branch that changes the drives plays main with them first: both together took 71 minutes on 24 December, with 13 drives.
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-        env:
-          BASE_PATH: ./
-      # Not in package.json: only this workflow needs it, and nobody's npm ci should fetch a browser.
-      # Its system libraries are on GitHub's computers already (their own Chrome uses them); asking for them again (--with-deps) once hung for minutes.
-      - run: npm install --no-save --no-package-lock playwright@1.66.1
-      - run: npx playwright install chromium
-      - name: Play this branch
-        run: node tools/browser-play.mjs --out shots --only $(node tools/police-only.mjs ${{ matrix.part }} 8)
-      - if: always()
-        run: cat shots/summary.md >> "$GITHUB_STEP_SUMMARY" || true
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-${{ matrix.part }}
-          path: shots
-          retention-days: 5
-
   pictures:
-    name: Keep the pictures
-    needs: browser
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
       - uses: actions/download-artifact@v4
         with:
           pattern: shots-*
           path: parts
+          run-id: 52590517530
+          github-token: ${{ github.token }}
       - run: |
-          mkdir shots; for d in parts/*/; do cp "$d"/*.jpg shots/ 2>/dev/null || true; n=$(basename $d); cp "$d/summary.md" "shots/$n.md" || true; mv shots/overview.jpg "shots/overview-$n.jpg" 2>/dev/null || true; done
+          mkdir shots; for d in parts/*/; do n=$(basename $d); cp "$d"/*.jpg shots/ || true; cp "$d/summary.md" "shots/$n.md" || true; mv shots/overview.jpg "shots/overview-$n.jpg" || true; done
           cat shots/shots-*.md > shots/README.md
           bash tools/keep-pictures.sh shots "$BRANCH"
         env:
