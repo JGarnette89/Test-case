@@ -26,11 +26,11 @@ export const SECTION_NAMES = Object.freeze({ header: "Header", mid: "Mid pipe", 
 const part = (id, section, name, say, flow, price, note = {}) => Object.freeze({ id, section, name, say, flow, price, note: Object.freeze({ loud: 1, bright: 1, rasp: 1, pops: 1, boom: 0, ...note }) });
 export const PIPES = Object.freeze([
   part("header-stock", "header", "Cast manifold", "What the factory fitted: heavy iron, short ports.", 0, 0),
-  part("header-421", "header", "4-2-1 header", "Long stainless tubes that pair up. Better pull and a smoother note.", 0.28, 700, { loud: 1.32, bright: 1.15, rasp: 1.04, body: [[950, 1.1, 10]] }),
-  part("header-41", "header", "4-1 race header", "Four equal tubes into one collector. Best at the top, with a hard edge.", 0.4, 1500, { loud: 1.75, bright: 1.35, rasp: 1.2, pops: 1.25, body: [[1900, 1.1, 11]] }),
+  part("header-421", "header", "4-2-1 header", "Long stainless tubes that pair up. Better pull and a smoother note.", 0.28, 700, { loud: 1.5, bright: 1.18, rasp: 1.04, body: [[950, 1.1, 11]] }),
+  part("header-41", "header", "4-1 race header", "Four equal tubes into one collector. Best at the top, with a hard edge.", 0.4, 1500, { loud: 2.35, bright: 1.35, rasp: 1.2, pops: 1.25, body: [[1900, 1.1, 11]] }),
   part("mid-stock", "mid", "Stock mid pipe", "Narrow pipe, catalytic converter and a resonator.", 0, 0),
   part("mid-sport", "mid", "Sport mid pipe", "Wider pipe, a free-flowing cat and a slim resonator.", 0.2, 300, { loud: 1.28, bright: 1.18, pops: 1.4, body: [[600, 1, 10]] }),
-  part("mid-straight", "mid", "Straight pipe", "No cat and no resonator, for the track. It pops and crackles.", 0.3, 600, { loud: 1.95, bright: 1.45, rasp: 1.12, pops: 2.4, body: [[2700, 0.9, 10]] }),
+  part("mid-straight", "mid", "Straight pipe", "No cat and no resonator, for the track. It pops and crackles.", 0.3, 600, { loud: 2.45, bright: 1.45, rasp: 1.12, pops: 2.4, body: [[2700, 0.9, 10]] }),
   part("muffler-stock", "muffler", "Stock muffler", "A big quiet can with a small tip.", 0, 0),
   part("muffler-twin", "muffler", "Twin-tip muffler", "Polished oval can, two rolled tips. Deeper, and fine to live with.", 0.2, 400, { loud: 1.55, bright: 1.15, pops: 1.2, boom: 4, hz: 150, body: [[430, 1.1, 10]] }),
   part("muffler-can", "muffler", "Titanium big can", "Straight through, with a burnt blue tip. Loud.", 0.3, 900, { loud: 1.75, bright: 1.4, rasp: 1.08, pops: 1.8, boom: 4, hz: 115, body: [[820, 1.2, 11]] }),
@@ -156,7 +156,7 @@ export function noteOf(on, carId = null) {   // `carId`: whose engine it goes on
   return open == null && isStockSystem(on) ? null : { ...n, hz: Math.round(n.hz * up), body: n.body.map(([hz, q, db]) => [Math.round(hz * up), q, db]), open, key: SECTIONS.map((k) => on[k] ?? "open").join("|") };
 }
 /* A voice (sound.js) through a note. The stock system hands back the voice itself. Levels stay under LOUDEST times the car's own, and audio.js rounds off what is over full scale (SOFT), so an open header is loud and not a clipped one. */
-export const LOUDEST = 5, TRIM = 0.55;   // TRIM: the share of its rings' dB a pipe gives back in level, so a pipe changes the tone first and the loudness second
+export const LOUDEST = 7, TRIM = 0.55;   // TRIM: the share of its rings' dB a pipe gives back in level, so a pipe changes the tone first and the loudness second
 export function throughPipe(voice, note) {
   if (!voice || !note) return voice;
   const L = Math.min(LOUDEST, note.loud), T = L * Math.pow(10, (-TRIM * note.body.reduce((n, b) => n + b[2], 0)) / 20), popL = Math.min(3.2, note.pops), band = (b) => b && Object.freeze({ ...b, gain: b.gain * Math.sqrt(note.bright) });

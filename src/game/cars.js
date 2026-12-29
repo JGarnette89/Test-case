@@ -67,8 +67,8 @@ const ROWS = [
   ["aero", "asia", "handling", "Gyrfalcon", "mid-engine coupe", 4, 3.0, 325, 10.25, 9.5, "mid", "small", "aero", 28000],
 ];
 const LEADS = ["speed", "braking", "handling"];
-/* THE THREE REGIONS (Jay, 22 December: "Instead of three brands, let's do regions. America, Europe and Asia"). Each region keeps the voice its make had (sound.js VOICES: America the V8 line,
-   Europe the turbo six, Asia the high-revving four); `voice` is that key. */
+/* THE THREE REGIONS (Jay, 22 December: "Instead of three brands, let's do regions. America, Europe and Asia"). Each region keeps its make's horn, gearbox and shifts
+   (sound.js VOICES), and `voice` is that key; the engine a car sounds as is its own (sound.js CAR_ENGINE, 27 December). */
 export const REGIONS = Object.freeze([
   Object.freeze({ id: "america", name: "America", voice: "speed" }),
   Object.freeze({ id: "europe", name: "Europe", voice: "braking" }),
