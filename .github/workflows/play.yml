@@ -31,7 +31,7 @@ jobs:
         with:
           pattern: shots-*
           path: parts
-          run-id: 52590517530
+          run-id: 52595456599
           github-token: ${{ github.token }}
       - run: |
           mkdir shots; for d in parts/*/; do n=$(basename $d); cp "$d"/*.jpg shots/ || true; cp "$d/summary.md" "shots/$n.md" || true; mv shots/overview.jpg "shots/overview-$n.jpg" || true; done
