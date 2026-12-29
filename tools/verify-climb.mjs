@@ -46,7 +46,7 @@ console.log("2 and 3. THEIR OWN PACE, AND LEFT BEHIND");
     let es = start(seed, car); const t0 = es.world.t, bot = threader(CARS[car], { brake: 0.75, nerve: 1.8, T: 1 }); let old = false;
     while (es.world.t - t0 < secs && !es.end) {
       es = enTick(es, bot(es));
-      for (const a of es.world.actors) { if (a.hot && !a.climb) other++; if (!a.climb || a.crash) continue; const G = GROUPS[a.climb.g]; if ((a.v ?? 0) * 3.6 > G.kmh + 1) over++; (pace[a.climb.g] ??= new Set()).add(Math.round(a.v0 * 3.6)); if (a.climb.g === "old") { old = true; if (es.world.t - t0 < CLIMB.OLD_AT) early++; } }
+      for (const a of es.world.actors) { if (a.hot && !a.climb) other++; if (!a.climb || a.crash) continue; const G = GROUPS[a.climb.g]; if ((a.v ?? 0) * 3.6 > G.kmh + 1) over++; (pace[a.climb.g] ??= new Set()).add(Math.round(a.v0 * Math.max(1, es.world.weather?.pace ?? 1) * 3.6)); if (a.climb.g === "old") { old = true; if (es.world.t - t0 < CLIMB.OLD_AT) early++; } }
     }
     if (es.end?.why === "contact") { const c = es.world.crashes.at(-1); if (es.world.actors.some((a) => a.climb && (a.id === c.a || a.id === c.b) && relOf(es.world, me(es.world), a).along < 0)) ran++; }
     if (car === "hatch") { by.push(Object.values(es.climb.met).reduce((s, m) => s + m.by, 0)); if (old) oldRuns++; }

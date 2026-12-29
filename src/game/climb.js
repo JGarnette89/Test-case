@@ -70,7 +70,7 @@ export const newClimb = (t0, over = null, cfg = { ...CLIMB, ...over }) => ({ ...
 
 /* ONE TICK, after the sim's: `st` as above, `sec` the section the player is in, `meDist` the metres they have driven. Returns { world, st, result }: `result` { name, g, won } on the tick a race ends. */
 export function climbTick(st, world, { sec, meDist }, cfg = st.cfg ?? CLIMB) {
-  const pl = world.actors.find((a) => a.player), t = world.t;
+  const pl = world.actors.find((a) => a.player), t = world.t, quick = Math.max(1, world.weather?.pace ?? 1);   // `quick`: a road whose traffic is in a hurry (sideroads.js TEMPO) hurries everybody but these
   if (!pl) return { world, st, result: null };
   const vMe = pl.v ?? 0, pace = st.pace == null ? vMe : st.pace + (vMe - st.pace) * Math.min(1, DT / 6), rest = rng((world.seed ?? 1) * 2707 + st.n * 19 + 7);
   let { next, n, now, show, old, log } = st, result = null, changed = false, live = 0;
@@ -91,7 +91,7 @@ export function climbTick(st, world, { sec, meDist }, cfg = st.cfg ?? CLIMB) {
       ahead[a.id] = is;
       if (!a.climb.raced) { const c = (st.near[a.id] ?? 0) + (Math.abs(r.along) < cfg.CLOSE ? DT : -DT); if (c > 0) near[a.id] = Math.min(cfg.HOLD_S, c); }
     }
-    return { ...a, v0: v, hot: { ...a.hot, v, base: v, stuck, skirt: stuck >= HOT.STUCK_S } };
+    return { ...a, v0: v / quick, hot: { ...a.hot, v, base: v, stuck, skirt: stuck >= HOT.STUCK_S } };
   });
   /* THE LIGHTS: whoever they are coming up on is flashed, and makes way as for the player's horn (sim/makeway.js), without the fright. */
   for (const { a } of climbers) {
