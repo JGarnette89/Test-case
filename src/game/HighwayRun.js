@@ -37,12 +37,8 @@ import { enTick, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, H
 import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
-<<<<<<< HEAD
 import { relOf } from "./hothead.js";
-import { climbView, climbShow, climbBehind } from "./climb.js";
-=======
 import { climbView, climbShow, climbBehind, nth } from "./climb.js";
->>>>>>> night-climb
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
