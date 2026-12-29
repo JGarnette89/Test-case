@@ -120,7 +120,7 @@ if (on(2)) {
 function drive(seed, i, kmh) {
   const es0 = alone(newEndless(seed, { sections: true, vary: true, sides: true, pace: true, car: DEFAULT_CAR })), f = forkOf(es0.world.course, `lanes-10${i}-0`);
   let es = { ...es0, me: { ...es0.me, k: f.k, route: f.route, s: f.p.stopAt - 100, off: 0, v: kmh / 3.6, psi: 0 } };
-  const pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: kmh / 3.6 }, aimOfTop: 1, follow: false }), log = { kind: es0.lay.sides[i].kind, drivers: es0.lay.sides[i].drivers, extra: es0.lay.sides[i].extra, skill: [], jump: 0, on: null, off: null, pays: [], world: null };
+  const pol = swimmer({ car: { ...CARS[DEFAULT_CAR], top: kmh / 3.6 }, aimOfTop: 1, follow: false }), log = { kind: es0.lay.sides[i].kind, drivers: es0.lay.sides[i].drivers, extra: es0.lay.sides[i].extra, trap: es0.lay.sides[i].trap, skill: [], jump: 0, on: null, off: null, pays: [], world: null };
   es = enTick(es, { steer: 0, slider: 0 });
   let wave = es.wave, side = false;
   for (let t = 0; t < 230 && !es.end && !log.off; t += DT) {
