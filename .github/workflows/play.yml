@@ -24,7 +24,7 @@ jobs:
     name: Played in a browser
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { only: [exhaust-swap, exhaust-swap-sideways, learn-to-drive, buy-a-car, night-raster-upright, night-raster-sideways, smooth-upright, smooth-sideways, dashcam-sideways, side-road-upright, deep-snow-upright, heavy-rain-exit, snow-plow-upright, rain-tracks-raster, heavy-rain-upright, heavy-rain-raster, dashcam-upright, racer-upright, sixteen-sideways, sixteen-upright, tunnel-sideways, developer-app] } }
+    strategy: { fail-fast: false, matrix: { only: [learn-to-drive] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

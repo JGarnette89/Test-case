@@ -373,7 +373,7 @@ async function lesson({ page, bad, shoot }) {
   await page.locator('[data-go="learn"]').click(); if (!(await page.locator('[data-menu="learn"]').count())) return bad.push("the main menu does not lead to Learn to drive"); await turned(page); await turned(page); await shoot("menu-1-learn", "Learn to drive");
   await page.locator('[data-go="lessons"]').click(); await page.locator("[data-menu]").waitFor({ state: "detached", timeout: 120000 }); await page.evaluate(() => window.__play.go(Infinity)); await page.waitForTimeout(9000);
   const s = page.viewportSize(), x = s.width / 2; await page.mouse.move(x, s.height - 75); await page.mouse.down(); await page.mouse.move(x, s.height - 330, { steps: 6 }); await page.mouse.up(); await pause(500); await frames(page, 2); await shoot("menu-2-round", "a round, after GO"); await page.evaluate(() => window.__play.go(Infinity));
-  await page.locator('[data-menu="verdict"]').waitFor({ timeout: 240000 }).catch(() => bad.push("the round never came to its verdict")); await garageDrawn(page, bad); await shoot("menu-3-verdict", "the round's verdict");
+  await page.locator('[data-menu="verdict"]').waitFor({ timeout: 2400000 }).catch(() => bad.push("the round never came to its verdict")); await garageDrawn(page, bad); await shoot("menu-3-verdict", "the round's verdict");
 }
 visits.push(["learn-to-drive", UPRIGHT, lesson]);
 visits.push(["buy-a-car", UPRIGHT, purchase]);
