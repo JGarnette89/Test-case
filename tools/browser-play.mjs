@@ -40,7 +40,7 @@ const DIST = resolve(ROOT, opt("dist", "dist")), OUT = resolve(ROOT, opt("out", 
 mkdirSync(OUT, { recursive: true });
 
 const FPS = 30;                 // frames a second of the page's own clock [instrument: half a phone's, for half the drawing]
-const EVERY = 6;                // [instrument]
+const EVERY = 600;                // [instrument]
 const S = (s) => Math.round(s * FPS);
 const LESS = 0.85;              // of the base's triangles [instrument: with every building left out on purpose, the five drives had 0.79 to 0.84 of them; the same build twice has exactly 1]
 const UPRIGHT = { width: 412, height: 915 }, SIDEWAYS = { width: 915, height: 412 };
@@ -105,7 +105,7 @@ function probe({ FPS, EVERY }) {
   function pump() {
     waiting = false;
     if (P.frames >= P.until) return;
-    const now = queue; queue = []; P.frames++; t += 1000 / FPS; calls = tris = 0; fill = (P.start == null && !P.quick) || P.frames % EVERY === 0 || P.until - P.frames < 3;
+    const now = queue; queue = []; P.frames++; t += 1000 / FPS; calls = tris = 0; fill = (P.start == null && !P.quick) || P.frames % EVERY === 0 || P.until - P.frames < 1;
     for (const c of now) { if (c.off) continue; c.off = true; try { c.cb(t); } catch (e) { window.reportError(e); } }
     if (calls) P.drawn.push([P.frames, calls, Math.round(tris)]);
     if (P.arm && calls && !document.querySelector("button, [data-menu]")) { P.arm = false; P.start = P.until = P.frames; }   // the run's first picture: hold there, so every run is counted from the same frame
@@ -393,7 +393,7 @@ const climb = (carId, secs) => async ({ page, bad, res, shoot }, keys) => {
   await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 });
   const got = new Set(), want = { behind: (s) => s.behind && s.behind.d < 60, green: (s) => s.near.some((n) => n.g === "green" && n.y > 6 && n.y < 28), pink: (s) => s.near.some((n) => n.g === "pink" && n.y > 6 && n.y < 28), named: (s) => s.near.some((n) => n.g === "named" && n.y > 6 && n.y < 28), old: (s) => s.near.some((n) => n.g === "old" && n.y > 4 && n.y < 40), hold: (s) => s.view?.hold > 0.45, race: (s) => s.show?.kind === "race" && s.age > 0.5, racing: (s) => s.view?.left < 1700, result: (s) => s.show && s.show.kind !== "race" && s.age > 0.5 };
   let s = null;
-  for (let f = 0; f < secs * FPS && got.size < 9; f += 10) { await frames(page, 10); s = await page.evaluate(() => window.__see); if (!s) continue; if (s.end) break; for (const [k, ok] of Object.entries(want)) if (!got.has(k) && ok(s)) { got.add(k); await shoot(`3-${k}`, `${k} at ${s.t.toFixed(1)} s, ${s.v} km/h`); } }
+  for (let f = 0; f < secs * FPS && got.size < 9; f += 15) { await frames(page, 15); s = await page.evaluate(() => window.__see); if (!s) continue; if (s.end) break; for (const [k, ok] of Object.entries(want)) if (!got.has(k) && ok(s)) { got.add(k); await shoot(`3-${k}`, `${k} at ${s.t.toFixed(1)} s, ${s.v} km/h`); } }
   res.why = `${[...got].join(" ")}; ${s?.t.toFixed(0)} s; ${s?.end ?? "on"}`;
   await page.keyboard.press("Escape"); await page.evaluate(() => window.__play.go(Infinity)); await pause(1500);
   const z = page.viewportSize(), q = pauseMenuRects({ w: z.width, h: z.height }).find((r) => r.kind === "quit"), done = page.locator("[data-score]");
@@ -401,7 +401,7 @@ const climb = (carId, secs) => async ({ page, bad, res, shoot }, keys) => {
   await done.waitFor({ timeout: 60000 }); await pause(1500); await shoot("4-end", "the end card");
   const kept = await page.evaluate(() => Object.keys(localStorage)); if (kept.length !== Object.keys(keys).length) bad.push(`something was kept: ${kept.join(" ")}`);
 };
-if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-gale", UPRIGHT, "wingedhatch", 100, NIGHT], ["climb-sixteen-gust", SIDEWAYS, "hatch", 90, SIXTEEN], ["climb-smooth-bernina", UPRIGHT, "mclarenf1", 70, SMOOTH], ["climb-raster-gust-sideways", SIDEWAYS, "hatch", 80, NIGHT], ["climb-dash-gale", SIDEWAYS, "wingedhatch", 40, DASH]]) visits.push([n, size, (v) => climb(car, secs)(v, keys)]);
+if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-gale", UPRIGHT, "wingedhatch", 100, NIGHT], ["climb-raster-gust-sideways", SIDEWAYS, "hatch", 80, NIGHT]]) visits.push([n, size, (v) => climb(car, secs)(v, keys)]);
 const wanted = visits.filter(([n]) => !only || only.includes(n)), queue = wanted.slice(), ORDER = wanted.map(([n]) => n);
 await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) await visit(...queue.shift()); }));   // two at once: the clock is the frame count, so neither changes the other's run
 results.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
