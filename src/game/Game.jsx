@@ -1207,7 +1207,7 @@ export default function Game() {
       const sky = pinned ? (pinned.sky ? skyPlan(endSeed, cond.season, cond.weather) : null) : cond && cleanLock(condLock).weather === REAL ? skyPlan(endSeed, cond.season, cond.weather) : null;
       lastRoadRef.current = endless && ti == null ? roadOfRun(endSeed, cond, sky) : null;
       const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, vary: true, sides: true, cond, sky, reckless: true, spec, keep: true, pace: true }) : null;
-      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, spec, keep: true, pace: true })) : newEndless(endSeed, { car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, spec, keep: true, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
+      const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, police: true, spec, keep: true, pace: true })) : newEndless(endSeed, { car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, police: true, spec, keep: true, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
       frozen.current = rs;
       setPhase(rs ? "round" : "summary");

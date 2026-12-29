@@ -5,7 +5,7 @@
    starts a run is the one that lets it sound. Where there is no Web Audio (Node, the checks) everything here is a quiet no-op.
    THE MUTE is kept through src/storage.js and holds across runs and reloads.
    ===================================================================== */
-import { voiceOf, gearSpeeds, newEngine, engineStep, engineCycle, underAt, ceiling, REF_RPM, MUTE_KEY } from "./sound.js";
+import { voiceOf, gearSpeeds, newEngine, engineStep, engineCycle, underAt, ceiling, REF_RPM, MUTE_KEY, SIREN } from "./sound.js";
 import { readJSON, writeJSON } from "../storage.js";
 
 const AC = typeof globalThis !== "undefined" ? globalThis.AudioContext ?? globalThis.webkitAudioContext ?? null : null;
@@ -67,7 +67,7 @@ export function playHorn(c, dest, horn, at = c.currentTime) {
   setTimeout(() => { try { out.disconnect(); } catch { /* gone already */ } }, (end - c.currentTime + 0.3) * 1000);
 }
 
-/* A run's sound for `car` (cars.js). `frame(state)` once a drawn frame: { v (m/s), throttle (0 to 1), honkAt (the player's last honk, sim time, or null), paused, ended, dt (s, the frame's), inside (0 to 1, a tunnel) }. */
+/* A run's sound for `car` (cars.js). `frame(state)` once a drawn frame: { v (m/s), throttle (0 to 1), honkAt (the player's last honk, sim time, or null), paused, ended, dt (s, the frame's), inside (0 to 1, a tunnel), siren (sirenOf's answer, or null) }. */
 export function carSound(car, { neutral = false } = {}) {   // `neutral`: one gear, for the garage's revving (benchsound.js)
   const own = voiceOf(car), voice = own && neutral ? { ...own, gears: 1 } : own;
   const speeds = voice ? gearSpeeds(voice, car.top) : null;
@@ -83,6 +83,22 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
       g.wet = wet;
     }
     g.wet.gain.setTargetAtTime(0.55 * k, c.currentTime, 0.06);
+  };
+  /* A SIREN (game/police.js; [invented, for Jay]): a wail up and down, a quick yelp once it is close, louder and brighter the nearer it is; two tones a little apart through one band. Built the first time one is heard, and stopped a
+     while after the last. */
+  const siren = (c, s) => {
+    let q = g.siren; if (!q) {
+      if (!s) return;
+      const a = c.createOscillator(), b = c.createOscillator(), bp = c.createBiquadFilter(), lp = c.createBiquadFilter(), gain = c.createGain();
+      a.type = "square"; b.type = "sawtooth"; b.detune.value = 9; bp.type = "bandpass"; bp.frequency.value = 1150; bp.Q.value = 0.8; lp.type = "lowpass"; lp.frequency.value = 900; gain.gain.value = 0;
+      a.connect(bp); b.connect(bp); bp.connect(lp); lp.connect(gain); gain.connect(g.master); a.start(); b.start(); g.loops.push(a, b); q = g.siren = { a, b, lp, gain, p: 0, quiet: 0 };
+    }
+    const now = c.currentTime; q.quiet = s ? 0 : q.quiet + 1;
+    if (!s) { q.gain.gain.setTargetAtTime(0, now, 0.25); if (q.quiet > 240) { for (const o of [q.a, q.b]) { try { o.stop(); } catch { /* gone already */ } g.loops = g.loops.filter((n) => n !== o); } q.gain.disconnect(); g.siren = null; } return; }
+    q.p = (q.p + s.dt * s.rate) % 1;
+    const hz = SIREN.LO + (SIREN.HI - SIREN.LO) * (q.p < 0.5 ? Math.sin(Math.PI * q.p) : 1 - Math.sin(Math.PI * (q.p - 0.5)));
+    q.a.frequency.setTargetAtTime(hz, now, 0.015); q.b.frequency.setTargetAtTime(hz, now, 0.015);
+    q.lp.frequency.setTargetAtTime(s.lp, now, 0.1); q.gain.gain.setTargetAtTime(s.gain, now, 0.1);
   };
   const r = {
     level() { if (g) g.master.gain.setTargetAtTime(muted || pausedNow ? 0 : 1, g.c.currentTime, 0.04); },
@@ -107,6 +123,7 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
       if (!!s.paused !== pausedNow) { pausedNow = !!s.paused; r.level(); }
       if (honked && !s.paused && !s.ended && voice) playHorn(c, g.master, voice.horn);
       if (bumped && !s.paused && !s.ended) thump(c);
+      if (!s.paused) siren(c, s.siren && !s.ended ? { ...s.siren, dt } : null);
       if (!voice || dead || s.paused) return;
       if (s.ended) {   // the crash: the engine winds down and dies
         dead = true;

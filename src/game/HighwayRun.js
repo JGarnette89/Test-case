@@ -37,6 +37,7 @@ import { enTick, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, H
 import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
+import { policeView, sirens, POLICE } from "./police.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
@@ -60,7 +61,7 @@ import { newStats, noteFrame, fullLines, drawStats, drawSheet, statsButton, stat
 import { BUILD } from "../iso/perf.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause, pauseHead } from "./pause.js";
 import { drawPaused, drawCrashed, wantFont, newCoach, coachStep, coachLine, coachSpot, drawCoach } from "./menu/onroad.js";
-import { throttleOf, soundRect, soundLabel } from "./sound.js";
+import { throttleOf, soundRect, soundLabel, sirenOf } from "./sound.js";
 import { carSound } from "./audio.js";
 import { joltOf } from "./potholes.js";
 import { DASH_SEES } from "./drivetrain.js";
@@ -239,7 +240,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
     const inside = insideNow();
-    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside });
+    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside, siren: hs.police ? sirenOf(sirens(hs.world)[0]?.d) : null });
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */
@@ -408,8 +409,10 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
     if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t, sixOn ? skin : null);
+    /* THE POLICE (police.js): once it is plain that the player is the one they are after, how far behind they are, in the race's row; and that they have lost them. */
+    if (hs.police && watchAt == null && !hs.end) drawPolice(ctx, size, policeView(hs.police, world), hs.police.show, world.t, !!raceView(hs.race ?? {}, world, hs.dist), sixOn ? skin : null);
     /* THE SIDE ROADS' CARD (sideroads.js): not over a challenger's banner, which stands in the same place for three seconds. */
-    const sCard = endless && watchAt == null && !hs.race?.show ? sideCard(hs) : null;
+    const sCard = endless && watchAt == null && !hs.race?.show && !hs.police?.show ? sideCard(hs) : null;
     /* THE ROAD'S ICONS (roadicons.js): what the road under the car is doing to it. */
     if (endless && watchAt == null && !hs.end) { icons = settleIcons(icons, roadUnder(hs), world.t); drawRoadIcons(ctx, size, shownIcons(icons), nrOn, SH); }
     if (sCard) { const r = cardRect(size, sCard.rows.length); if (nrOn) drawRasterCard(ctx, r, sCard, skin); else drawSideCard(ctx, r, sCard); }
@@ -427,7 +430,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const blink = Math.floor(now / 400) % 2 === 0;
     /* THE WATCH (watch.js): AGAIN and SCORE in the signals' row, faint until they take a tap; the signals, the horn, the pedal and the wheel are not drawn. */
     if (watchAt != null) {
-      drawCrashed(ctx, size, { buttons: watchRects(size), title: "Crashed.", line: lowOn ? "Drag to look around, or go again." : "Watch the traffic, or go again.", paint: car?.colour ?? AMBER, armed: now - watchAt >= WATCH.armMs });
+      drawCrashed(ctx, size, { buttons: watchRects(size), title: hs.end?.why === "pit" ? "Caught." : "Crashed.", line: lowOn ? "Drag to look around, or go again." : "Watch the traffic, or go again.", paint: car?.colour ?? AMBER, armed: now - watchAt >= WATCH.armMs });
     }
     if (watchAt == null) for (const r of signalRects(size)) {
       const on = ctl.state.signal === r.kind, lit = on && blink;
@@ -553,6 +556,30 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
   ctx.beginPath(); ctx.arc(cx + s * half, cy, 7, 0, Math.PI * 2); ctx.fill();
 }
 
+/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `show` that they are lost, `raced` whether the race has its row, when this stands under it. Red and blue in turn, as their lights; a bar fills under the words as they line up. */
+const POLICE_RED = "#ff4a4a", POLICE_BLUE = "#5a86ff";
+function drawPolice(ctx, size, view, show, t, raced, skin = null) {
+  if (view) {
+    const which = Math.floor(t * 5) % 2, say = view.side ? (view.side < 0 ? "◀ POLICE BESIDE YOU" : "POLICE BESIDE YOU ▶") : view.losing ? `LOSING THEM · ${Math.round(view.d)} m` : `POLICE · ${Math.round(view.d / 5) * 5} m`, y = hudRows(size).race + (raced ? 32 : 0), side = hudSides(size), hot = view.side !== 0 || view.d < 40;
+    if (skin) {
+      const words = say.replace(/[◀▶]/g, "").trim().toUpperCase(), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 46, x = side ? side.right - w : (size.w - w) / 2;
+      skin.box(ctx, x, y, w, 26, skin.H.panel, skin.H.border);
+      [POLICE_RED, POLICE_BLUE].forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.fillRect(Math.round(x) + 8 + i * 12, y + 8, 10, 10); }); ctx.globalAlpha = 1;
+      skin.text(ctx, words, x + 37, y + 8, { px, colour: hot ? skin.H.red : skin.H.amber });
+      if (view.hold > 0) { ctx.fillStyle = skin.H.red; ctx.fillRect(x + 4, y + 21, (w - 8) * view.hold, 2); }
+    } else {
+      ctx.font = `700 15px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      const w = ctx.measureText(say).width + 58, x = side ? side.right - w : (size.w - w) / 2;
+      ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(x, y, w, 26, 13); ctx.fill();
+      [POLICE_RED, POLICE_BLUE].forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + 15 + i * 13, y + 13, 5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
+      ctx.fillStyle = hot ? "#ff8a7a" : "#ffffff"; ctx.fillText(say, x + 42, y + 13);
+      if (view.hold > 0) { ctx.fillStyle = POLICE_RED; ctx.fillRect(x + 13, y + 23, (w - 26) * view.hold, 2); }
+    }
+    ctx.textBaseline = "top";
+  }
+  if (show) drawBanner(ctx, size, { top: "YOU LOST THE POLICE", sub: show.bonus ? `+${pointsText(show.bonus)}` : "", good: true, colour: POLICE_BLUE }, t - show.t, POLICE.SAY_S, skin);
+}
+
 function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit look's, null as it was
   const colourOf = (name) => RIVALS.find((r) => r.name === name)?.colour ?? "#ff3b3b";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -573,24 +600,27 @@ function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit
   }
   const show = rs.show;
   if (!show) { ctx.textBaseline = "top"; return; }
-  const age = t - show.t, hold = show.kind === "appear" ? RACE.APPEAR_S : RACE.END_S;
-  const a = Math.max(0, Math.min(1, age / 0.25, (hold - age) / 0.5));   // in quickly, out over the last half second
   const top = show.kind === "appear" ? (show.names ? `${show.names.length} CHALLENGERS` : "A CHALLENGER APPEARS") : show.kind === "won" ? `YOU BEAT ${show.name.toUpperCase()}` : `${show.name.toUpperCase()} WINS`;
   const sub = show.kind === "appear" ? `${(show.names ?? [show.name]).join(", ").toUpperCase()} · RACE ${(RACE.RACE_M / 1000).toFixed(0)} km` : show.kind === "won" ? (show.bonus ? `+${pointsText(show.bonus)}` : "") : "No points lost";
-  const cy = Math.round(size.h * 0.3), scale = show.kind === "appear" ? 1 + 0.25 * Math.max(0, 1 - age / 0.3) : 1;
-  ctx.globalAlpha = a;
+  drawBanner(ctx, size, { top, sub, good: show.kind === "won", flat: show.kind === "lost", grows: show.kind === "appear", colour: show.kind === "lost" ? null : colourOf(show.name) }, t - show.t, show.kind === "appear" ? RACE.APPEAR_S : RACE.END_S, skin);
+}
+/* A BANNER in the middle of the screen for `hold` s, `age` s into it: `top` and `sub` its words, `colour` its line; `good` news in green, `flat` with no colour of its own, else in red; `grows`: it comes in large. */
+function drawBanner(ctx, size, { top, sub, good = false, flat = false, grows = false, colour = null }, age, hold, skin) {
+  const a = Math.max(0, Math.min(1, age / 0.25, (hold - age) / 0.5));   // in quickly, out over the last half second
+  const cy = Math.round(size.h * 0.3), scale = grows ? 1 + 0.25 * Math.max(0, 1 - age / 0.3) : 1;
+  ctx.globalAlpha = a; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   if (skin) {
     const w = Math.min(size.w - 24, 340), fit = (s, px) => Math.min(px, (w - 24) / pixelWidth(s, 1)), H = skin.H, under = sub.toUpperCase();
-    skin.box(ctx, size.w / 2 - w / 2, cy - 38, w, 76, H.panel, show.kind === "lost" ? H.border : colourOf(show.name));
-    skin.text(ctx, top, size.w / 2, cy - 22, { px: fit(top, 2.5), colour: show.kind === "won" ? H.green : show.kind === "lost" ? H.ink : H.red, align: "center" });
-    if (sub) skin.text(ctx, under, size.w / 2, cy + 10, { px: fit(under, 1.5), colour: show.kind === "won" ? H.amber : H.ink, align: "center" });
+    skin.box(ctx, size.w / 2 - w / 2, cy - 38, w, 76, H.panel, colour ?? H.border);
+    skin.text(ctx, top, size.w / 2, cy - 22, { px: fit(top, 2.5), colour: good ? H.green : flat ? H.ink : H.red, align: "center" });
+    if (sub) skin.text(ctx, under, size.w / 2, cy + 10, { px: fit(under, 1.5), colour: good ? H.amber : H.ink, align: "center" });
     ctx.globalAlpha = 1; ctx.textBaseline = "top"; return;
   }
   ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(size.w / 2 - Math.min(size.w - 24, 340) / 2, cy - 38, Math.min(size.w - 24, 340), 76, 14); ctx.fill();
-  ctx.fillStyle = show.kind === "lost" ? "rgba(255,255,255,0.35)" : colourOf(show.name); ctx.fillRect(size.w / 2 - 60, cy + 34, 120, 4);
+  ctx.fillStyle = colour ?? "rgba(255,255,255,0.35)"; ctx.fillRect(size.w / 2 - 60, cy + 34, 120, 4);
   ctx.save(); ctx.translate(size.w / 2, cy - 12); ctx.scale(scale, scale);
-  ctx.font = `800 ${size.w < 400 ? 20 : 24}px ${FONT}`; ctx.lineWidth = 4; ctx.strokeStyle = "#1a1c20"; ctx.fillStyle = show.kind === "won" ? "#8fd694" : show.kind === "lost" ? "#ffffff" : "#ff5a4a";
+  ctx.font = `800 ${size.w < 400 ? 20 : 24}px ${FONT}`; ctx.lineWidth = 4; ctx.strokeStyle = "#1a1c20"; ctx.fillStyle = good ? "#8fd694" : flat ? "#ffffff" : "#ff5a4a";
   ctx.strokeText(top, 0, 0); ctx.fillText(top, 0, 0); ctx.restore();
-  if (sub) { ctx.font = `700 15px ${FONT}`; ctx.fillStyle = show.kind === "won" ? AMBER : "rgba(230,232,236,0.9)"; ctx.fillText(sub, size.w / 2, cy + 18); }
+  if (sub) { ctx.font = `700 15px ${FONT}`; ctx.fillStyle = good ? AMBER : "rgba(230,232,236,0.9)"; ctx.fillText(sub, size.w / 2, cy + 18); }
   ctx.globalAlpha = 1; ctx.textBaseline = "top";
 }

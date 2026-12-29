@@ -7,7 +7,8 @@
    Every number is [invented, for Jay].
    ===================================================================== */
 import * as THREE from "three";
-import { TX, ADD_LIGHT } from "./kit.js";
+import { ADD_LIGHT } from "./kit.js";
+import * as TX from "./textures.js";
 
 export const PATROL = Object.freeze({ NAVY: 0x16244a, GOLD: 0xd9a92c, RED: 0xe0202a, BLUE: 0x2350ff, BAR: Object.freeze({ L: 0.3, H: 0.13, W: 1.16 }), HZ: 2.6, GLOW: 1.5, FAR: 0.016, MOST: 7, POOL: 7 });
 

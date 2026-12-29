@@ -50,14 +50,16 @@ export const POLICE = Object.freeze({
   EASE: 3.5, CATCH: 60 / KMH, PULL: 0.6, DROP: 9, NEAR: 60,
   /* THE PIT: its middle this far behind theirs, m, so its nose is beside their rear wheel, and no more than SLIP off that; HOLD s there, ROOM m of it free; LEAN s to get across; nobody else within BACK s behind them nor AHEAD m in front, and SLIDE s more of any closing speed, in their lane or the one they are pushed toward (WIDE m); and after a miss REST s. And where the one it is after
      is not the player, never where the player could not stop or steer round the spin: SAFE_S s of the player's speed behind it, SAFE m at least. */
-  SLOT: 3.4, ROOM: 15, SLIP: Object.freeze([-2.6, 0.9]), HOLD: 0.45, LEAN: 0.4, BACK: 0.9, AHEAD: 10, SLIDE: 1.8, WIDE: 5.4, REST: 2, SAFE_S: 2.2, SAFE: 50, FROM: 40 / KMH,
+  SLOT: 3.4, ROOM: 15, SLIP: Object.freeze([-2.6, 0.9]), HOLD: 0.45, LEAN: 0.4, BACK: 0.6, AHEAD: 9, SLIDE: 1.8, WIDE: 5.4, REST: 2, SAFE_S: 2, SAFE: 45, FROM: 40 / KMH,
   /* GETTING AWAY. */
   LOSE: Object.freeze({ M: 280, S: 4 }), GIVE_UP: 75, BONUS: 1500, LINKS: 5,
-  /* ONE OF THE TRAFFIC IN A HURRY: at this share of the traps, a car between NEAR and FAR m ahead of the player; the speed it wants, km/h over what sets the trap off. Chased, its NERVE goes: from AFTER s into the chase, over S s, down to TO of the limit. */
-  BAIT: 0.55, BAIT_AT: Object.freeze([25, 260]), BAIT_OVER: 20, BAIT_ACCEL: 5, NERVE: Object.freeze({ AFTER: 10, S: 25, TO: 1.15 }),
+  /* ONE OF THE TRAFFIC IN A HURRY: at this share of the traps, a car from BAIT_AT[0] m ahead of the player to BAIT_AT[1] m short of the trap; the speed it wants, km/h over what sets the trap off, though held up by the traffic it is gone after at BAIT_TRIP km/h less. Chased, its NERVE goes: from AFTER s into the chase, over S s, down to TO of the limit. */
+  BAIT: 0.7, BAIT_AT: Object.freeze([25, 130]), BAIT_OVER: 20, BAIT_TRIP: 20, BAIT_ACCEL: 5, NERVE: Object.freeze({ AFTER: 10, S: 25, TO: 1.15 }),
   /* THE WORDS on the screen, s. */
   SAY_S: 3,
 });
+/* When the player is told it is them: once it is this near behind them, or has been after them this long, s. */
+export const KNOWN = Object.freeze({ M: 110, S: 6 });
 /* ITS PAINT AND ITS BODY (cars.js BODY_IDS): an invented force's; the rest of its look is three/patrol.js's. */
 export const POLICE_PAINT = "#e9ecef", POLICE_BODY = "sportsedan";
 
@@ -99,7 +101,7 @@ export function clearRound(world, a, T, dir, cfg = POLICE) {
   for (const o of world.actors) {
     if (o.id === a.id || o.id === T.id || o.shadow || o.shadowOf) continue;
     const r = relOf(world, T, o);
-    if (o.player) { if (r.along > -Math.max(cfg.SAFE, cfg.SAFE_S * (o.v ?? 0)) && r.along < 25 && Math.abs(r.across) < 30) return false; continue; }
+    if (o.player) { if (r.along > -Math.max(cfg.SAFE, cfg.SAFE_S * (o.v ?? 0)) && r.along < 25 && Math.abs(r.across) < 9) return false; continue; }
     const y = r.across * dir, w = (widthOf(o) - 1.8) / 2, l = (lenOf(o) - 4.5) / 2, ov = o.crash ? 0 : o.v ?? 0;
     if (y < -1.9 - w || y > cfg.WIDE + w) continue;
     if (r.along > -Math.max(8, cfg.BACK * ov) - l && r.along < cfg.AHEAD + cfg.SLIDE * Math.max(0, (T.v ?? 0) - ov) + l) return false;
@@ -186,7 +188,7 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
     /* the one in a hurry: between the player and the trap, whoever has the most road in front of it, and it only has to put its foot down, so it may well be in sight */
     if (units[a.id].lead && !bait) {
       const room = (c) => actors.reduce((y, o) => { if (o.id === c.id || o.shadow) return y; const q = relOf(world, c, o); return q.turn < 60 && Math.abs(q.across) < 2.2 && q.along > 0 ? Math.min(y, q.along) : y; }, 200);
-      const list = actors.filter((c) => usable(c) && anyPlace(world, c)?.road === anyPlace(world, a)?.road || usable(c) && here && anyPlace(world, c)?.road === here.road).map((c) => ({ c, r: relOf(world, pl, c) })).filter(({ r: q }) => q.turn < 60 && q.along > cfg.BAIT_AT[0] && q.along < cfg.BAIT_AT[1]).map((q) => ({ ...q, y: room(q.c) })).sort((p1, q) => q.y - p1.y);
+      const list = actors.filter((c) => usable(c) && anyPlace(world, c)?.road === anyPlace(world, a)?.road || usable(c) && here && anyPlace(world, c)?.road === here.road).map((c) => ({ c, r: relOf(world, pl, c) })).filter(({ r: q }) => q.turn < 60 && q.along > cfg.BAIT_AT[0] && q.along < d - cfg.BAIT_AT[1]).map((q) => ({ ...q, y: room(q.c) })).sort((p1, q) => q.y - p1.y);
       if (list.length) { const c = list[0].c, v = (units[a.id].trip + cfg.BAIT_OVER) / KMH; actors = actors.map((x) => (x.id === c.id ? inHurry(world, x, v, cfg) : x)); bait = { id: c.id, for: a.id }; }
     }
   });
@@ -202,7 +204,7 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
       /* who has just gone by, and how fast */
       const at = anyPlace(world, a); let caught = null;
       for (const o of actors) {
-        if (o.id === id || o.crash || o.shadow || o.police || o.shadowOf || !((o.v ?? 0) * KMH >= u0.trip)) continue;
+        if (o.id === id || o.crash || o.shadow || o.police || o.shadowOf || !((o.v ?? 0) * KMH >= u0.trip - (bait?.id === o.id ? cfg.BAIT_TRIP : 0))) continue;
         const q = anyPlace(world, o); if (q?.road !== at?.road) continue;
         const past = q.u - at.u; if (past >= 0 && past < (o.v ?? 0) * DT * 1.5 && (!caught || o.v > caught.v)) caught = o;
       }
@@ -283,16 +285,16 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
   return { world: actors === world.actors ? world : { ...world, actors, spawned }, st: { ...st, units, near, bait, show, n, log }, result };
 }
 
-/* WHAT THE PLAYER IS TOLD: nothing at first, for nobody knows whom a police car is after until it is close; then { d: m behind, side: -1, 0 or 1 where it is beside them, hold: how near it is to spinning them, 0 to 1 }; null where none is after them.
+/* WHAT THE PLAYER IS TOLD: nothing at first, for nobody knows whom a police car is after until it is close (KNOWN); then { d: m behind, side: -1, 0 or 1 where it is beside them, hold: how near it is to spinning them, 0 to 1 }; null where none is after them.
    And `show`, for SAY_S s: that they are free of it. */
-export const KNOWN = Object.freeze({ M: 110, S: 6 });   // once it is this near behind them, or has been after them this long [invented, for Jay]
 export function policeView(st, world) {
   const pl = world.actors.find((a) => a.player); if (!st || !pl) return null;
   let best = null;
   for (const [id, u] of Object.entries(st.units)) {
     if (u.state !== "chase" || u.after !== pl.id) continue;
     const a = world.actors.find((x) => x.id === id); if (!a) continue;
-    const r = relOf(world, pl, a), d = -r.along; if (!u.known && d > KNOWN.M && world.t - u.t < KNOWN.S) continue;
+    if (!u.known) continue;
+    const r = relOf(world, pl, a), d = -r.along;
     if (!best || d < best.d) best = { id, d: Math.max(0, d), side: a.police.side ? Math.sign(r.across) : 0, hold: a.police.pit ? 1 : a.police.hold ?? 0, losing: u.off > 0 };
   }
   return best;

@@ -8,7 +8,7 @@ import { withDriver, placePlayer, driverPose } from "../../src/sim/drive.js";
 import { spotOf } from "../../src/game/police.js";
 
 /* What Game.jsx asks of an Endless run, on a clear summer day. */
-export const OPTS = Object.freeze({ sections: true, vary: true, sides: true, reckless: true, race: true, pace: true, cond: { time: "day", season: "summer", weather: "clear" } });
+export const OPTS = Object.freeze({ sections: true, vary: true, sides: true, reckless: true, race: true, police: true, pace: true, cond: { time: "day", season: "summer", weather: "clear" } });
 const forkOf = (C, road) => { for (let k = 0; k < C.at.length; k++) for (const [route, p] of Object.entries(C.at[k].layout?.paths ?? {})) if (String(C.at[k].layout.legs[p.to]?.road) === road) return { k, route, p }; return null; };
 /* In a side road's exit lane, about `back` m before the fork, with the traffic settled round the car (as newEndless settles a start): back along the lane from node to node. */
 export function atFork(seed, i, o = {}, back = 520) {
