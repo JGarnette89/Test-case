@@ -14,7 +14,7 @@
 import * as THREE from "three";
 import { RASTER } from "../nightraster/palette.js";
 import { internalSize, skyWidth } from "../nightraster/dither.js";
-import { VERT } from "../nightraster/post.js";
+import { VERT, leanOf } from "../nightraster/post.js";
 import { newBloom, MATTE } from "../three/bloom.js";
 import { PICTURE, coloursOf, sixteenLook } from "./palette.js";
 import { paintSky } from "./sky.js";
@@ -31,7 +31,7 @@ uniform vec4 up, slide;   // how much of each sheet stands (layers.js risen), an
 uniform vec2 res, fwd;
 uniform vec3 eye, hazeCol, edgeCol, lineCol, snowCol, nearCol, gainG, gainO;
 uniform mat4 inv;
-uniform float cNear, cFar, fogNear, fogFar, horizon, skyH, skyW, skyU0, cloudU, veil, odo, band, tunnelGate, carNear, carFar, glowK, stood, field;
+uniform float cNear, cFar, fogNear, fogFar, horizon, lean, skyH, skyW, skyU0, cloudU, veil, odo, band, tunnelGate, carNear, carFar, glowK, stood, field;
 varying vec2 vUv;
 float viewDist(float d) { return (cNear * cFar) / (cFar - (cFar - cNear) * d); }
 float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(127.1, 311.7))) * 43.7585); }
@@ -49,7 +49,7 @@ void main() {
   float d = texture2D(tDepth, uv).x;
   vec3 col;
   if (d >= 0.99999) {
-    float v = (uv.y - horizon) * res.y / skyH;
+    float v = ((uv.y - horizon) * res.y - floor(lean * (floor(vUv.x * res.x) - res.x * 0.5) + 0.5)) / skyH;   // on a banked bend the horizon leans, a whole pixel at a time (nightraster/post.js)
     float su = fract(skyU0 + (floor(vUv.x * res.x) - res.x * 0.5) / skyW);
     if (v < 0.0) {   // looked down on, from a crest: what stands on the horizon goes on down to the land, into the haze in steps
       col = mix(nearCol, hazeCol, clamp(floor(-v / ${F(PICTURE.under)} * 5.0 + 1.0) / 5.0, 0.0, 1.0));
@@ -111,7 +111,7 @@ export const lumOf = ([r, g, b]) => 0.3 * r + 0.55 * g + 0.15 * b;
 
 export function newSixteen(renderer) {
   const v = (x) => ({ value: x }), U = { tColor: v(null), tDepth: v(null), tSky: v(null), tGlow: v(null), tSet: v(null), up: v(new THREE.Vector4()), slide: v(new THREE.Vector4()), res: v(new THREE.Vector2(1, 1)), fwd: v(new THREE.Vector2(1, 0)), eye: v(new THREE.Vector3()), hazeCol: v(new THREE.Color()), edgeCol: v(new THREE.Color()), lineCol: v(new THREE.Color()), snowCol: v(new THREE.Color()), nearCol: v(new THREE.Color()), gainG: v(new THREE.Vector3(1, 1, 1)), gainO: v(new THREE.Vector3(1, 1, 1)), inv: v(new THREE.Matrix4()) };
-  for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "skyH", "skyW", "skyU0", "cloudU", "veil", "odo", "band", "tunnelGate", "carNear", "carFar", "glowK", "stood", "field"]) U[k] = v(0);
+  for (const k of ["cNear", "cFar", "fogNear", "fogFar", "horizon", "lean", "skyH", "skyW", "skyU0", "cloudU", "veil", "odo", "band", "tunnelGate", "carNear", "carFar", "glowK", "stood", "field"]) U[k] = v(0);
   const NAME = Object.fromEntries(SHEETS.map((q) => [q.id, `t${q.id[0].toUpperCase()}${q.id.slice(1)}`])); for (const k of Object.values(NAME)) U[k] = v(null);
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false });
   const upU = { tSmall: v(null), res: v(new THREE.Vector2(1, 1)), flip: v(0) }, up = new THREE.ShaderMaterial({ uniforms: upU, vertexShader: VERT, fragmentShader: COPY, depthTest: false, depthWrite: false, toneMapped: false });
@@ -146,7 +146,7 @@ export function newSixteen(renderer) {
     camera.getWorldDirection(dir); dir.y = 0; if (dir.lengthSq() < 1e-9) dir.set(1, 0, 0); dir.normalize();
     ahead.copy(camera.position).addScaledVector(dir, camera.far * 0.9).project(camera);
     U.tColor.value = T.rt.texture; U.tDepth.value = T.rt.depthTexture; U.res.value.set(T.w, T.h);
-    U.horizon.value = Math.min(1.2, Math.max(-0.2, (ahead.y + 1) / 2)); U.fwd.value.set(dir.x, dir.z); U.eye.value.copy(camera.position);
+    U.horizon.value = Math.min(1.2, Math.max(-0.2, (ahead.y + 1) / 2)); U.lean.value = leanOf(camera); U.fwd.value.set(dir.x, dir.z); U.eye.value.copy(camera.position);
     U.inv.value.copy(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).invert();
     U.cNear.value = camera.near; U.cFar.value = camera.far; U.fogNear.value = p.fogNear; U.fogFar.value = p.fogFar; U.carNear.value = p.cars?.[0] ?? 0; U.carFar.value = p.cars?.[1] ?? 0; U.veil.value = Math.round((p.veil ?? 0) * 5) / 5;
     U.skyW.value = sz[0] * zoom; U.skyH.value = sz[1] * zoom; { const turn = (heading / 360) * R.skyRepeat, at = (rate) => (((turn * rate) % 1) + 1) % 1; U.skyU0.value = at(1); U.cloudU.value = at(SHEETS[0].rate); U.slide.value.set(...SHEETS.slice(1).map((q) => at(q.rate))); }

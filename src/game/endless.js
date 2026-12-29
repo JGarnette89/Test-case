@@ -49,6 +49,7 @@ import { raceTick, newRaceState, raceOff, raceWait, raceArrive, RACE } from "./r
 import { sectionsLoop, sectionShoulders, sectionsStartRoad, sectionOfRoad, lanesOfSection, START_SECTION, zonesOf, layoutOf, CLASSIC, LAP, uOf } from "./sections.js";
 import { KINDS, EXTRAS, TEMPO, SIDE_BASE, isSnowy, weatherOn, kindOf, sideOf, DRIVERS, payOf, isSide, cardOf, exitOf } from "./sideroads.js";
 import { potholes, holeHits, JOLT_DV } from "./potholes.js";
+import { bankOf } from "./bank.js";
 
 /* ------------------------------------------------------------------ the knobs, each marked */
 
@@ -434,6 +435,15 @@ export function snowSteer(es, car, held, wet = null) {
   return { slip, tug, nose, slide: v * (Math.sin((me.psi ?? 0) - slip) - Math.sin(me.psi ?? 0)), aim: held.share > 0.5 ? line - x + me.off : null, hand: there };
 }
 
+/* THE ROAD'S TILT UNDER THE CAR (bank.js; Jay, 28 December 2026: "Build banked curves"), as the sim takes it (sim/player.js `input.bank`): the part of the car's weight that points down the slope. Only where the picture shows the tilt, which
+   is the low camera's; every car and every drivetrain gets the same. */
+const GRAVITY = 9.81;
+function bankNow(es) {
+  const B = es.car && es.lowSight && !es.end ? bankOf(es.lay) : null; if (!B) return {};
+  const p = driverPose(es.me, es.world.course), e = p ? B.slope(p.x, p.y, (p.heading * Math.PI) / 180) : 0;
+  return Math.abs(e) > 1e-4 ? { bank: GRAVITY * e } : {};
+}
+
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
   es = skyTick(es);
@@ -450,7 +460,7 @@ export function enTick(es, inp) {
      more. The two slips are two things: `es.slip` is how far the way the car goes trails the way it points, `me.slip` how far the tail is out. The truck has no drivetrain, and after the run's end the wreck is the slide's. */
   const v0 = es.me.v ?? 0, snow = myCar ? slideSteer(es, myCar, held, W, clear) : null;
   const sent = { steer: shaped, slider: inp.slider ?? 0, assist: ASSIST_LOW * (snow ? snow.hand : 1), ...(es.car ? inputsOf(myCar, v0) : {}), ...(es.car ? { strafe: strafe + (snow?.slide ?? 0) } : {}),
-    ...(snow ? { grip: snow.nose, pull: snow.tug, ...(snow.aim != null ? { aim: snow.aim } : {}) } : {}) };
+    ...(snow ? { grip: snow.nose, pull: snow.tug, ...(snow.aim != null ? { aim: snow.aim } : {}) } : {}), ...bankNow(es) };
   const hd = myCar?.drive && !es.end ? driven(myCar, es.hand, v0, inp, sent) : null, hands = hd ? hd.input : sent;
   let me = stepDriver({ ...es.me, signal: inp.signal ?? null }, hands, es.world, DT);
   if (hd) me = { ...me, slip: hd.h.slip, slipDot: hd.rate };

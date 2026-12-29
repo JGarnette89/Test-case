@@ -48,7 +48,7 @@ export function newBeams(parent) {
   const group = new THREE.Group();
   group.userData.kind = "beams";
   parent.add(group);
-  return { group, meshes: [], byId: new Map(), shown: 0, list: [] };   // `list`: this frame's beams and what cuts them, for the vehicles they land on (carlight.js)
+  return { group, meshes: [], byId: new Map(), shown: 0, list: [], lift: null };   // `lift` (x, y): what a banked bend adds to the road's height (game/bank.js), or null where the lap is level; `list`: this frame's beams and what cuts them, for the vehicles they land on (carlight.js)
 }
 
 /* One frame's beams. `world` is the sim's, `poses` the drawn poses of EVERY vehicle (they all cast shadows), `strength` BEAM_STRENGTH's, `cam` { x, y } the camera's place on the ground, `reach` the distance within which a beam is
@@ -61,11 +61,11 @@ export function updateBeams(B, world, poses, strength, cam, reach = DRAW_M, only
   if (strength > 0) {
     const near = poses.filter((p) => !p.ped && (!only || only.has(p.id)) && Math.hypot(p.x - cam.x, p.y - cam.y) <= reach), fps = footprints(poses);
     for (const b of beamsOf(world, near)) {
-      if (eyes && !inPicture(b)) continue;
+      if (eyes && !inPicture(b, B.lift)) continue;
       const poly = litPolygon(b, fps); B.list.push({ beam: b, poly });
       let m = B.meshes[used];
       if (!m) { m = newMesh(); B.group.add(m); B.meshes.push(m); }
-      fill(m, b, poly, strength);
+      fill(m, b, poly, strength, B.lift);
       B.byId.set(b.id, m); used++;
     }
   }
@@ -77,11 +77,11 @@ export function updateBeams(B, world, poses, strength, cam, reach = DRAW_M, only
 let FR = [];
 const PV = new THREE.Matrix4(), BALL = new THREE.Sphere();
 /* Could any of the beam show? A ball round its centre line, HALF_FAR and a little to spare. */
-function inPicture(b) {
+function inPicture(b, lift) {
   const pts = b.pts, m = pts[pts.length >> 1];
   let r = 0;
   for (const q of pts) r = Math.max(r, (q.x - m.x) ** 2 + (q.y - m.y) ** 2 + (q.z - m.z) ** 2);
-  BALL.center.set(m.x, m.z, m.y); BALL.radius = Math.sqrt(r) + HALF_FAR + 1;
+  BALL.center.set(m.x, m.z + (lift ? lift(m.x, m.y) : 0), m.y); BALL.radius = Math.sqrt(r) + HALF_FAR + 1;
   return FR.some((f) => f.intersectsSphere(BALL));
 }
 
@@ -127,15 +127,16 @@ function clearOf(poly, o) {
   return r * 0.999;
 }
 const ACROSS = Array.from({ length: COLS }, (_, c) => (1 - ((c / (COLS - 1)) * 2 - 1) ** 2) ** 2);
-function fill(m, beam, poly, strength) {
+function fill(m, beam, poly, strength, lift = null) {
   const g = m.geometry, P = g.attributes.position.array, C = g.attributes.color.array, ix = g.index.array, lit = m.userData.lit, pts = beam.pts, rows = Math.min(pts.length, MAX_ROWS), n = Math.max(1, rows - 1);
   const clear = poly ? clearOf(poly, beam.nose) : 0;
   const run = beam.run ?? Math.hypot(pts[rows - 1].x - pts[0].x, pts[rows - 1].y - pts[0].y);
   for (let i = 0; i < rows; i++) {
     const q = pts[i], u = i / n, half = HALF_NEAR + (HALF_FAR - HALF_NEAR) * u, sn = Math.sin(q.h), cs = Math.cos(q.h), row = along(u * run, run);
+    const zl = lift ? lift(q.x + sn * half, q.y - cs * half) : 0, zr = lift ? lift(q.x - sn * half, q.y + cs * half) : 0;   // the road's tilt under the row's two ends, and straight across between them
     for (let c = 0; c < COLS; c++) {
       const s = (c / (COLS - 1)) * 2 - 1, v = i * COLS + c, x = q.x - sn * half * s, y = q.y + cs * half * s;
-      P[v * 3] = x; P[v * 3 + 1] = q.z + LIFT; P[v * 3 + 2] = y;   // the sim's (x, y, z) is Three's (x, z, y)
+      P[v * 3] = x; P[v * 3 + 1] = q.z + LIFT + (zl + zr) / 2 + ((zr - zl) / 2) * s; P[v * 3 + 2] = y;   // the sim's (x, y, z) is Three's (x, z, y)
       lit[v] = !poly || (x - beam.nose.x) ** 2 + (y - beam.nose.y) ** 2 < clear || inPolygon(poly, { x, y }) ? 1 : 0;
       const a = lit[v] ? strength * PEAK * (row * ACROSS[c]) : 0;
       C[v * 3] = WARM[0] * a; C[v * 3 + 1] = WARM[1] * a; C[v * 3 + 2] = WARM[2] * a;

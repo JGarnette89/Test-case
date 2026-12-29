@@ -90,6 +90,9 @@ export function raceTick(rs, world, { wave, vMe, meDist, car, narrow = false, te
   let { n, next, now, log, show, wait = null, met = null } = rs, actors = world.actors, changed = false, result = null;
   const t = world.t;
   if (show && t - show.t > (show.kind === "appear" ? cfg.APPEAR_S : cfg.END_S)) show = null;
+  /* A challenger's car by its id. One of the sim's own named drivers (sim/rivals.js), once retired behind the player, comes back later under the same id as an ordinary car: that is nobody in a race, and read as one it stopped the game
+     (found by tools/verify-swim.mjs 4, seed 2, 28 December 2026). */
+  const racer = (id) => actors.find((a) => a.id === id && a.race);
   /* Steer every challenger on the road, the one racing and any who has finished and is driving off. */
   actors = actors.map((a) => {
     if (!a.race || a.crash) return a;
@@ -100,7 +103,7 @@ export function raceTick(rs, world, { wave, vMe, meDist, car, narrow = false, te
   });
   /* THOSE WAITING on the side road the player has driven on to: once the player is up with the first of them, the race is on with them all, each counted from where they are. */
   if (wait?.on && !now) {
-    const here = wait.ids.map((id) => actors.find((a) => a.id === id)).filter((a) => a && !a.crash).map((a) => ({ id: a.id, name: a.race.name, them: relOf(world, pl, a).along })).sort((a, b) => a.them - b.them);
+    const here = wait.ids.map(racer).filter((a) => a && !a.crash).map((a) => ({ id: a.id, name: a.race.name, them: relOf(world, pl, a).along })).sort((a, b) => a.them - b.them);
     if (!here.length || t - wait.on > cfg.WAIT_S) wait = null;   // the road's end without one: let go
     else if (here[0].them <= cfg.START) {
       const lead = here[here.length - 1];
@@ -110,7 +113,7 @@ export function raceTick(rs, world, { wave, vMe, meDist, car, narrow = false, te
   }
   /* A PACK: each one's own metres, the one farthest ahead the one to beat; one who crashes or is left behind is out of it while another races on. */
   if (now?.more) {
-    const all = [{ id: now.id, name: now.name, them: now.them }, ...now.more].map((m) => ({ ...m, a: actors.find((x) => x.id === m.id) })), up = all.filter((m) => m.a && !m.a.crash);
+    const all = [{ id: now.id, name: now.name, them: now.them }, ...now.more].map((m) => ({ ...m, a: racer(m.id) })), up = all.filter((m) => m.a && !m.a.crash);
     if (up.length) {
       const by = up.map(({ a, ...m }) => ({ ...m, v: a.v ?? 0 })).sort((p, q) => q.them - p.them), [first, ...rest] = by;   // the first's own tick is counted with the race's, below
       now = { ...now, id: first.id, name: first.name, them: first.them, more: rest.map(({ v, ...m }) => ({ ...m, them: m.them + v * DT })) };
@@ -119,7 +122,7 @@ export function raceTick(rs, world, { wave, vMe, meDist, car, narrow = false, te
   }
   /* The race on. */
   if (now) {
-    const a = actors.find((x) => x.id === now.id), end = (won, why) => { result = { name: now.name, won, why }; log = [...log, { t, name: now.name, won, why }]; show = { kind: won ? "won" : "lost", name: now.name, t }; now = null; next = wave + cfg.EVERY; };
+    const a = racer(now.id), end = (won, why) => { result = { name: now.name, won, why }; log = [...log, { t, name: now.name, won, why }]; show = { kind: won ? "won" : "lost", name: now.name, t }; now = null; next = wave + cfg.EVERY; };
     if (!a) { if (now.phase === "on") end(true, "behind"); else { now = null; next = wave + 1; } }   // retired by shaping: out of the window behind the player
     else if (a.crash) { if (now.phase === "on") end(true, "crash"); else { now = null; next = wave + 1; } }
     else if (now.phase === "coming") {

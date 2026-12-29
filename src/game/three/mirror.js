@@ -12,7 +12,8 @@ export const canMirror = (r) => ["getPixelRatio", "getRenderTarget", "setRenderT
 /* The mirror's camera for a view `m` (game/mirror.js mirrorView) and its strip `rect`: the sim's (x, y, z up) is three's (x, z, y). */
 export function aimMirror(cam, m, rect) {
   cam.fov = m.fov; cam.aspect = rect.w / rect.h; cam.far = m.far;
-  cam.position.set(m.from.x, m.from.z, m.from.y); cam.up.set(0, 1, 0); cam.lookAt(m.to.x, m.to.z, m.to.y);
+  cam.position.set(m.from.x, m.from.z, m.from.y); { const e = m.lean ?? 0, dx = m.to.x - m.from.x, dy = m.to.y - m.from.y, l = Math.hypot(dx, dy) || 1; cam.up.set(e * dy / l, 1, -e * dx / l).normalize(); }   // `lean` (game/bank.js, stage.js CAM_LEAN): the car's right side down on a banked bend; the lens looks the other way, so its own left
+  cam.lookAt(m.to.x, m.to.z, m.to.y);
   cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
   return cam;
 }
