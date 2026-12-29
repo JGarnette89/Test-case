@@ -6,7 +6,8 @@
    ===================================================================== */
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import CARS_B64 from "./models/cars.glb.js";
+import { CARS_PACK, HERO_PACKS } from "./models/packs.js";
+import { unpack } from "./modelpack.js";
 import { setCarModels, setCarModelsOn, setCarParts, setCarUps, CAR_MODEL_IDS } from "./actors.js";
 
 let loading = null;
@@ -15,6 +16,15 @@ function bytesOf(b64) {
   const bin = atob(b64), out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
+}
+const parse = (buffer) => new Promise((resolve, reject) => new GLTFLoader().parse(buffer, "", resolve, reject));
+
+/* A built game's cars come as packs (modelpack.js, tools/pack-models.mjs): fetched as bytes, unzipped by the browser off to the side. A dev server has none, an old browser can't unzip and a page kept without its files can't fetch;
+   then the same models come the long way, from the .glb.js beside them. */
+const packed = CARS_PACK && HERO_PACKS && typeof DecompressionStream === "function";
+async function fromPack(url) {
+  const r = await fetch(url); if (!r.ok || !r.body) throw Error(`no pack: ${r.status}`);
+  return parse(unpack(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())).buffer);
 }
 
 /* One car's template from a parsed file: the whole car, and when the file has them its crash pieces (NAME~piece) and its upgrade parts (NAME+slot). */
@@ -44,25 +54,45 @@ function templateOf(gltf, name, out) {
 const heroes = new Map();
 /* A car's own pieces as the file has them ("~hood", "~wheel_fl", "+engine1" ... and "", the whole car, whose userData has the lamp places), for the garage (menu/room.js), which opens the hood and turns the wheels. */
 export const heroPieces = (id) => [...heroes].filter(([n]) => n === `hero_${id}` || n.startsWith(`hero_${id}~`) || n.startsWith(`hero_${id}+`)).map(([n, node]) => [n.slice(5 + id.length), node]);
-function loadHeroes(out) {
-  return import("./models/heroes.glb.js")
-    .then((m) => new Promise((resolve) => new GLTFLoader().parse(bytesOf(m.default), "", (gltf) => {
-      for (const node of [...gltf.scene.children]) { if (node.name.startsWith("hero_")) heroes.set(node.name, node); if (/^hero_[a-z0-9]+$/.test(node.name)) templateOf(gltf, node.name, out); }
-      resolve(out);
-    }, () => resolve(out))))
-    .catch(() => out);
+const templates = {};   // every template so far, by name; actors.js holds this same object, so a car added late is drawn from the next picture on
+function takeHeroes(gltf) {
+  for (const node of [...gltf.scene.children]) { if (node.name.startsWith("hero_")) heroes.set(node.name, node); if (/^hero_[a-z0-9]+$/.test(node.name)) templateOf(gltf, node.name, templates); }
+}
+let whole = null;   // the long way, once
+const wholeFile = () => (whole ??= import("./models/heroes.glb.js").then((m) => parse(bytesOf(m.default))).then(takeHeroes).catch(() => {}));
+
+/* ONE CAR AT A TIME, the one asked for first: the garage stands waiting for the car in it, and the other twenty-three can come after. */
+const coming = new Map(), HANDS = 3;
+let queue = packed ? Object.keys(HERO_PACKS) : [], busy = 0;
+const comes = (id) => { if (!coming.has(id)) { let done; const p = new Promise((r) => { done = r; }); coming.set(id, { p, done }); } return coming.get(id); };
+function next() {
+  while (busy < HANDS && queue.length) {
+    const id = queue.shift(); busy++;
+    fromPack(HERO_PACKS[id]).then(takeHeroes).catch(wholeFile).finally(() => { busy--; comes(id).done(); next(); });
+  }
+}
+/* The garage's model of one car, there when this resolves. */
+export function loadHero(id) {
+  if (!packed || !HERO_PACKS[id]) return wholeFile();
+  if (queue.includes(id)) { queue = [id, ...queue.filter((q) => q !== id)]; next(); }
+  return comes(id).p;
+}
+function loadHeroes() {
+  if (!packed) return wholeFile();
+  next(); return Promise.all(Object.keys(HERO_PACKS).map((id) => comes(id).p));
 }
 
 /* One template per model, by its name (a car's id in cars.js, or a traffic body). The Blender script writes each one's size and lamp places as extras, which the loader puts in userData. */
+let bodies = null;
+function loadBodies() {
+  const long = () => import("./models/cars.glb.js").then((m) => parse(bytesOf(m.default)));
+  return (bodies ??= (packed ? fromPack(CARS_PACK).catch(long) : long()).then((gltf) => {
+    for (const name of CAR_MODEL_IDS) templateOf(gltf, name, templates);   // a damage car's crash pieces and a player's car's upgrade parts come with it (build_cars.py DAMAGE, upgrades())
+    return CAR_MODEL_IDS.some((n) => !templates[n]) ? null : templates;
+  }));
+}
 export function loadCarModels() {
-  loading ??= new Promise((resolve, reject) => {
-    new GLTFLoader().parse(bytesOf(CARS_B64), "", (gltf) => {
-      const out = {};
-      for (const name of CAR_MODEL_IDS) templateOf(gltf, name, out);   // a damage car's crash pieces and a player's car's upgrade parts come with it (build_cars.py DAMAGE, upgrades())
-      if (CAR_MODEL_IDS.some((n) => !out[n])) { resolve(null); return; }
-      loadHeroes(out).then(resolve);
-    }, reject);
-  });
+  loading ??= loadBodies().then((t) => t && loadHeroes().then(() => t));
   return loading;
 }
 

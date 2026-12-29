@@ -145,11 +145,12 @@ function newLand(site, ground, roads) {
   return { S, g, rows: rows.map((q) => new Uint32Array(q)), mid };
 }
 /* A texture's own colour, evened out, linear: what it comes to far off. */
+let LINEAR = null;   // a texture's 0..255 as three has it, linear: once, not once a dot
 const evened = new WeakMap(), PAVED = new THREE.Color(0x67676b);
 function colourOf(tex) {
   let c = evened.get(tex); if (c) return c;
   c = PAVED.clone(); const im = tex.image, d = im?.getContext?.("2d")?.getImageData?.(0, 0, im.width, im.height)?.data;
-  if (d) { const s = [0, 0, 0], q = new THREE.Color(); let n = 0; for (let i = 0; i < d.length; i += 52) { q.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace); s[0] += q.r; s[1] += q.g; s[2] += q.b; n++; } c.setRGB(s[0] / n, s[1] / n, s[2] / n, THREE.LinearSRGBColorSpace); }
+  if (d) { const s = [0, 0, 0], q = new THREE.Color(), T = (LINEAR ??= Float64Array.from({ length: 256 }, (_, i) => q.setRGB(i / 255, i / 255, i / 255, THREE.SRGBColorSpace).r)); let n = 0; for (let i = 0; i < d.length; i += 52) { s[0] += T[d[i]]; s[1] += T[d[i + 1]]; s[2] += T[d[i + 2]]; n++; } c.setRGB(s[0] / n, s[1] / n, s[2] / n, THREE.LinearSRGBColorSpace); }
   evened.set(tex, c); return c;
 }
 

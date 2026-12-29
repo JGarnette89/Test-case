@@ -445,16 +445,17 @@ export function cornersOf(p, pad = 0) {
    wrongly in both directions: two cars side by side in opposite lanes
    are 3.6m apart and perfectly fine, while two nose to tail at 4.0m are
    inside each other. No single number separates those. */
-export function boxesOverlap(A, B) {
-  for (const [P, Q] of [[A, B], [B, A]]) {
-    for (let i = 0; i < 4; i++) {
-      const ax = P[(i + 1) % 4].x - P[i].x, ay = P[(i + 1) % 4].y - P[i].y;
-      const nx = -ay, ny = ax;
-      let pMin = Infinity, pMax = -Infinity, qMin = Infinity, qMax = -Infinity;
-      for (const v of P) { const d = v.x * nx + v.y * ny; pMin = Math.min(pMin, d); pMax = Math.max(pMax, d); }
-      for (const v of Q) { const d = v.x * nx + v.y * ny; qMin = Math.min(qMin, d); qMax = Math.max(qMax, d); }
-      if (pMax < qMin || qMax < pMin) return false;   // a gap on this axis
+export function boxesOverlap(A, B) { return meetOn(A, A, B) && meetOn(B, A, B); }
+/* no gap between A and B on any of P's own four axes */
+function meetOn(P, A, B) {
+  for (let i = 0; i < 4; i++) {
+    const p = P[i], q = P[i === 3 ? 0 : i + 1], nx = -(q.y - p.y), ny = q.x - p.x;
+    let aMin = Infinity, aMax = -Infinity, bMin = Infinity, bMax = -Infinity;
+    for (let k = 0; k < 4; k++) {
+      const v = A[k], w = B[k], d = v.x * nx + v.y * ny, e = w.x * nx + w.y * ny;
+      if (d < aMin) aMin = d; if (d > aMax) aMax = d; if (e < bMin) bMin = e; if (e > bMax) bMax = e;
     }
+    if (aMax < bMin || bMax < aMin) return false;   // a gap on this axis
   }
   return true;
 }
@@ -521,14 +522,14 @@ export function conflictsBetween(a, b, pad = 0) {
   const A = samplesOf(a), B = samplesOf(b);
   if (!A.pts.length || !B.pts.length) return null;
   if (A.x0 - far > B.x1 || B.x0 - far > A.x1 || A.y0 - far > B.y1 || B.y0 - far > A.y1) return null;
-  const ca = cornersFor(A, pad), cb = cornersFor(B, pad);
+  const ca = cornersFor(A, pad), cb = cornersFor(B, pad), near2 = far * far * (1 + 1e-9);   // a hair over, so nothing `far` itself would keep is dropped by it
   let first = null, lastB = -Infinity;
   for (let i = 0; i < A.pts.length; i++) {
     const pa = A.pts[i], sa = A.s[i];
     if (pa.x < B.x0 - far || pa.x > B.x1 + far || pa.y < B.y0 - far || pa.y > B.y1 + far) continue;
     for (let j = 0; j < B.pts.length; j++) {
-      const pb = B.pts[j];
-      if (Math.hypot(pa.x - pb.x, pa.y - pb.y) >= far) continue;
+      const pb = B.pts[j], dx = pa.x - pb.x, dy = pa.y - pb.y;
+      if (dx * dx + dy * dy > near2 || Math.hypot(dx, dy) >= far) continue;
       if (!boxesOverlap(ca[i], cb[j])) continue;
       const sb = B.s[j];
       if (first === null || sa < first.a) first = { a: sa, b: sb };

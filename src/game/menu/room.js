@@ -5,7 +5,7 @@
    Lengths in metres. Every number here is [invented, for Jay]: the look he approved in the prototype of 28 December.
    ===================================================================== */
 import * as THREE from "three";
-import { loadCarModels, heroPieces } from "../three/carmodels.js";
+import { loadHero, heroPieces } from "../three/carmodels.js";
 import { loadRigModel } from "../three/rigmodel.js";
 import { buildTail } from "../three/exhaustparts.js";
 import { CARS, isRig } from "../cars.js";
@@ -54,7 +54,7 @@ export async function carData(id) {
     pieces["~core"] = { t: [0, 0, 0], p: pieceOf(m.rigcab, mats, seen) }; const L = m.rigcab.userData.size[0], T = m.trailer.userData.size[0]; pieces["~trailer"] = { t: [-(L + T) / 2 + 1.6, 0, 0], p: pieceOf(m.trailer, mats, seen) };
     const u = m.rigcab.userData; x = { head: u.head ?? [L / 2, 1.0, 0.95], tail: [pieces["~trailer"].t[0] - T / 2, 1.0, 1.0], rig: true, long: L + T };
   } else {
-    await loadCarModels();
+    await loadHero(id);
     for (const [k, node] of heroPieces(id)) { if (k === "") { x = node.userData; continue; } pieces[k] = { t: node.position.toArray(), p: pieceOf(node, mats, seen) }; }
   }
   if (!isRig(id)) splitLid(id, pieces);
@@ -147,6 +147,7 @@ export class Car {
   dispose() { this.root.walk((n) => n.geo?.free()); }
 }
 
+const REST = 48;   // ms between pictures while nothing moves
 export class Stage {
   constructor(canvas) {
     this.canvas = canvas; this.alive = true; this.gl = new GL(canvas); this.tweens = new Set(); this.cars = new Set(); this.region = { x: 0, y: 0, w: 1, h: 1 };
@@ -161,7 +162,7 @@ export class Stage {
     /* the door to the road */
     this.skyM = { c: [0, 0, 0], em: [0, 0, 0], kind: 5 }; put(gl.box(0.05, 5, 11), this.skyM, [22.4, 2.5, 0]); this.leaf = put(gl.box(0.12, 4.7, 11), { c: lin(0x4b4f55), rough: 0.6, kind: 3 }, [22, 2.35, 0]); this.bankAll(1);
   }
-  bank(i, k) { const b = this.banks[i]; b.k = k; b.m.em = [2.6 * k, 2.8 * k, 3.1 * k]; b.h.mat.k = 0.5 * k; this.gl.banks[i] = k; this.on = this.gl.on = this.banks.reduce((s, q) => s + q.k, 0) / 6; }
+  bank(i, k) { this.wake(); const b = this.banks[i]; b.k = k; b.m.em = [2.6 * k, 2.8 * k, 3.1 * k]; b.h.mat.k = 0.5 * k; this.gl.banks[i] = k; this.on = this.gl.on = this.banks.reduce((s, q) => s + q.k, 0) / 6; }
   bankAll(k) { this.banks.forEach((_, i) => this.bank(i, k)); }
   doorTo(k) { this.door = k; const s = (this.sky ?? [0.75, 0.86, 1.05]).map((v) => v * k); this.leaf.p[1] = 2.35 + 4.7 * k; this.skyM.em = s.map((v) => v * 1.6); this.gl.sky = s; }
   addCar(c) { this.cars.add(c); }
@@ -173,7 +174,7 @@ export class Stage {
   tween(ms, f, e = ease.inout) { return new Promise((done) => { const t = { t0: null, ms, f, e, done }; this.tweens.add(t); }); }
   wait(ms) { return this.tween(ms, () => {}, ease.lin); }
   stopTweens() { this.tweens.clear(); }
-  size() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight, d = Math.min(this.q ?? 2, devicePixelRatio || 1); if (w && (this.W !== w || this.H !== h || this.D !== d)) { this.W = w; this.H = h; this.D = d; this.gl.size(Math.round(w * d), Math.round(h * d)); } }
+  size() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight, d = Math.min(this.q ?? 2, devicePixelRatio || 1); if (w && (this.W !== w || this.H !== h || this.D !== d)) { this.W = w; this.H = h; this.D = d; this.wake(); this.gl.size(Math.round(w * d), Math.round(h * d)); } }
   tick(t) {
     if (!this.alive) return; this.raf = requestAnimationFrame(this.tick); this.size(); if (!this.W || this.paused) { this.last = t; return; }
     const ms = t - this.last, dt = Math.min(0.05, ms / 1000 || 0.016); this.last = t;
@@ -182,7 +183,16 @@ export class Stage {
     this.onFrame?.(dt, t / 1000);
     const S = this.stiff; for (const k in this.now) { const a = S * S * (this.want[k] - this.now[k]) - 2 * S * this.v[k]; this.v[k] += a * dt; this.now[k] += this.v[k] * dt; }
     if (!this.held) { this.spin += this.spinV * dt; this.spinV *= Math.exp(-3 * dt); if (this.home && Math.abs(this.spinV) < 0.05) this.spin *= Math.exp(-(this.free ? 0 : 1.6) * dt); }
+    if (this.still(t) && t - this.drawn < REST) return; this.drawn = t;
     this.draw(t / 1000);
+  }
+  /* A GARAGE WHERE NOTHING MOVES IS DRAWN 20 TIMES A SECOND (29 December 2026): then only the camera's slow sway is left, under a quarter of a pixel between two such pictures on a phone, and drawing it at the screen's full
+     60 or 120 kept the graphics chip busy, and the phone warm, for as long as the menu was open. Any finger, camera move, light, tween or running engine brings the full rate back at once, and it stays for half a second after. */
+  wake() { this.awake = this.last; }   // the time of the picture being made, or the last one's
+  still(t) {
+    if (this.tweens.size || this.held || this.shake > 0.001 || Math.abs(this.spinV) > 0.01 || (this.home && !this.free && Math.abs(this.spin) > 0.003) || Math.abs(this.tilt || 0) > 0.002) this.wake();
+    else for (const k in this.now) if (Math.abs(this.want[k] - this.now[k]) + Math.abs(this.v[k]) > 0.004) { this.wake(); break; }
+    return t - (this.awake ??= t) > 500;
   }
   /* the camera: `w` by `h` metres round the point it looks at fill the part of the screen the words leave free (region, in shares of the screen) */
   draw(t = 0) {

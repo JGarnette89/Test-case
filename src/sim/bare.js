@@ -69,6 +69,7 @@ export const BARE = Object.freeze({
 const places = new WeakMap();   // once an actor object: it is asked for every pair of cars, and an actor is made anew when anything about it changes
 export function placeOn(world, a) {
   if (!world.bare || a.route == null || a.parked) return null;
+  if (world.carried) return findPlace(world, a);   // a car carried to the picture's time is a copy asked about once and thrown away: remembering some 70 of them a picture filled the memo until the phone stopped to tidy it, 20 ms at a time (Jay, 29 December: "Improve performance where you can")
   if (places.has(a)) return places.get(a);
   const at = findPlace(world, a);
   places.set(a, at);

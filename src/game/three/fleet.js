@@ -105,6 +105,9 @@ function pour(parts) {
   return g;
 }
 
+/* What a swarm is drawn into the shadow map with. three has one such material for everything, instanced or not, and works its shader out again each time it goes from the one to the other: several times a picture. */
+export const SHADE_DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+
 /* Shapes alone, with no colours: what only casts a shadow, and the ghost, which is one tint all over. */
 function plain(parts) {
   const pos = [];
@@ -134,7 +137,7 @@ export function newFleet(parent, use) {
     const s = { geo, n: 0, g: 0, cap: 0, mesh: null, paint: null, lamp: null, beam: null };   // `g`: how many of the `n` the mirror sees, which stand first
     s.grow = () => {
       const cap = Math.max(1, s.cap * 2), old = s.mesh, mesh = new THREE.InstancedMesh(geo, mat, cap);
-      mesh.frustumCulled = false; mesh.castShadow = cast; mesh.receiveShadow = own; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false; mesh.castShadow = cast; if (cast) mesh.customDepthMaterial = SHADE_DEPTH; mesh.receiveShadow = own; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); mesh.renderOrder = old.renderOrder; group.remove(old); old.dispose(); }
       if (own) mesh.renderOrder = AFTER;
       if (own) for (const [k, name, w] of [["paint", "iPaint", 3], ["lamp", "iLamp", 2], ["beam", "iBeam", 4]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * w), w).setUsage(THREE.DynamicDrawUsage); if (s[k]) a.array.set(s[k].array); s[k] = a; geo.setAttribute(name, a); }
@@ -219,7 +222,7 @@ export function newFleet(parent, use) {
   /* The three empties a fleet vehicle needs in the scene: actors.js poses them as it poses a whole car's, and the horn's answer hangs on the root. */
   const lightOf = (e, fused, own) => {
     const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group();
-    tilt.add(body); root.add(tilt);
+    tilt.add(body); root.add(tilt); root.matrixWorldAutoUpdate = false;   // `add` below works its places out, once
     return { ...e, root, tilt, body, paintParts: [], look: null, lamps: { tail: [], blink: [], headGlow: [], tailGlow: [], blinkGlow: [], pool: null, cue: null }, fleet: fused, own };
   };
 

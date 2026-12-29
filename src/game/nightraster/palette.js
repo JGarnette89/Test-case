@@ -71,7 +71,10 @@ export const OVERCAST = Object.freeze({ rain: 0.6, snow: 0.55, fog: 0.8, heavy: 
 export const WET = 0.35, SLUSH = 0.18;
 
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-export const mix = (a, b, t) => { const x = hex(a), y = hex(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
+const mixed = (a, b, t) => { const x = hex(a), y = hex(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
+/* Each mixture is worked out once: a dashboard (sixteen/skin.js) asks for the same few dozen with every picture. */
+const MIXED = new Map();
+export const mix = (a, b, t) => { const k = `${a}${b}${t}`; let c = MIXED.get(k); if (c === undefined) { if (MIXED.size > 2000) MIXED.clear(); MIXED.set(k, (c = mixed(a, b, t))); } return c; };
 
 const looks = new Map();
 /* A time ("day", "dusk", "night") gives TIMES's own look, exactly as before; a key "time|season|weather" (conditions.js lookKey) gives that time's look in that season and weather. */

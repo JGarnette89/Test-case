@@ -69,7 +69,7 @@ export class Scene {
     if (from) this.st.tween(this.ms(620), (k) => c.place(from + (x - from) * k, z), ease.out);
     return true;
   }
-  saving(share) { if (!this.other) return; this.other.U.save = 2.5 - 5 * clamp(share); this.other.U.rim = 0.55; }
+  saving(share) { if (!this.other) return; this.other.U.save = 2.5 - 5 * clamp(share); this.other.U.rim = 0.55; this.st.wake(); }
   alone(on) { if (this.mine) this.mine.root.visible = !on; }
   /* the room goes dark round a car that isn't yours */
   dim(k) { const a = this.level; if (a === k) return; this.level = k; this.st.tween(this.ms(420), (t) => { if (!this.busy && !this.held) this.st.bankAll(a + (k - a) * t); }); }
@@ -157,8 +157,8 @@ export class Scene {
   drop() { this.st.held = false; }
 
   frame(dt) {
-    const st = this.st, R = st.region; for (const k of ["x", "y", "w", "h"]) R[k] += (this.want[k] - R[k]) * (1 - Math.exp(-5 * dt));
-    if (this.rev) { const o = this.rev.frame(this.throttle, dt), c = this.view === "cars" ? this.other : this.mine; if (c && this.view !== "buying") { c.lamps(c.headK, 0.25 + 0.9 * o.u); if (c.engine?.visible) c.engine.r[0] = 0.006 * Math.sin(performance.now() / (28 - 14 * o.u)); } if (o.u > 0.6) st.shake = Math.max(st.shake, 0.006); }
+    const st = this.st, R = st.region; for (const k of ["x", "y", "w", "h"]) { const d = this.want[k] - R[k]; R[k] += d * (1 - Math.exp(-5 * dt)); if (Math.abs(d) > 0.002) st.wake(); }
+    if (this.rev) { st.wake(); const o = this.rev.frame(this.throttle, dt), c = this.view === "cars" ? this.other : this.mine; if (c && this.view !== "buying") { c.lamps(c.headK, 0.25 + 0.9 * o.u); if (c.engine?.visible) c.engine.r[0] = 0.006 * Math.sin(performance.now() / (28 - 14 * o.u)); } if (o.u > 0.6) st.shake = Math.max(st.shake, 0.006); }
     if (st.tilt && !st.held) st.tilt *= Math.exp(-1.2 * dt);
     if (this.onTag) { const o = this.other, on = this.view === "home" && o && !this.busy; if (!on) this.onTag(null); else { const [x, y] = st.project([o.root.p[0], 1.6, o.root.p[2]]); this.onTag([clamp(x, 0.2, this.land() ? 0.54 : 0.72) * st.W, y * st.H]); } }
   }

@@ -439,6 +439,7 @@ export function buildPlaces(sc, ctx) {
   /* ---- pour each chunk, the wires, and the packed things ---- */
   const kit = kitMaterial(), kids = [];
   for (const [all, far] of [[chunks, 0], [larges, Infinity]]) for (const [k, P] of all) { if (!P.count) continue; const o = new THREE.Mesh(P.geometry(), kit); o.castShadow = true; o.receiveShadow = true; o.userData = { kind: "place-chunk", k, ...(far ? { far } : {}) }; group.add(o); kids.push(o); }   // `far`: m it is drawn out to (scenery.js), here as far as anything
+  chunks.clear(); larges.clear();   // their lists are in the meshes now; kept, they held some 80 MB for the whole run
   if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(wires, 3)); g.setAttribute("mid", new THREE.Float32BufferAttribute(mids, 2));
     const wm = new THREE.LineBasicMaterial({ color: 0x2c2d2f });   // a span goes whole past WIRE_FAR: farther off its wires run together into dots
     wm.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 mid;").replace("#include <project_vertex>", `#include <project_vertex>\nif (distance(cameraPosition.xz, mid) > ${WIRE_FAR}.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`); s.fragmentShader = s.fragmentShader.replace("#include <fog_fragment>", `#include <fog_fragment>\ngl_FragColor.a = ${THIN};`); };

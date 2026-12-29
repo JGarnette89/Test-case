@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { packedModels } from "./tools/pack-models.mjs";
 
 /* A BUILD STAMP, baked into the served code: the commit, a "+" if the
    tree was dirty, and when this server or build started. A phone tab
@@ -27,7 +28,7 @@ export default defineConfig(({ command }) => ({
      project sites live under a path. Hash routing means nothing else
      cares. */
   base: process.env.BASE_PATH ?? "/",
-  plugins: [react()],
+  plugins: [react(), packedModels()],
   /* TWO ENTRIES: the developer app (index.html) and the short game (play.html, src/game/). */
   build: {
     rollupOptions: {

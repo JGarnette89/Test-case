@@ -363,27 +363,33 @@ const RAYS = 120;   // the uniform rays that round the polygon's far arc [instru
 const EPS = 2e-4;   // rad either side of a corner's ray, so the polygon steps at the corner [instrument]
 
 /* THE VISIBILITY POLYGON from `eye`: rays in plan view against the occluders' edges, each as far as the nearest edge or VIEW_RANGE, in angle order. `occluders` are corner lists. An occluder the eye is inside is ignored. */
-export function viewPolygon(eye, occluders, range = VIEW_RANGE, rays = RAYS) {
-  const edges = [], angles = [];
-  for (let i = 0; i < rays; i++) angles.push((i / rays) * 2 * Math.PI - Math.PI);
-  for (const o of occluders) {
-    if (inConvex(o, eye) || o.every((q) => Math.hypot(q.x - eye.x, q.y - eye.y) > range + 5)) continue;
-    for (let i = 0; i < 4; i++) edges.push([o[i], o[(i + 1) % 4]]);
-    for (const q of o) { const a = Math.atan2(q.y - eye.y, q.x - eye.x); angles.push(a - EPS, a, a + EPS); }
+export function viewPolygon(eye, occluders, range = VIEW_RANGE, rays = RAYS) {   // by night every car's lamps ask it with every picture, so its sums are kept in two flat arrays (phone speed, 29 December)
+  const near = []; for (const o of occluders) if (!inConvex(o, eye) && o.some((q) => Math.hypot(q.x - eye.x, q.y - eye.y) <= range + 5)) near.push(o);
+  const m = near.length * 4, E = room(m * 6), angles = new Float64Array(rays + m * 3); let n = 0, k = 0;
+  for (let i = 0; i < rays; i++) angles[k++] = (i / rays) * 2 * Math.PI - Math.PI;
+  for (const o of near) for (let i = 0; i < 4; i++) {
+    const p = o[i], q = o[(i + 1) % 4], ex = q.x - p.x, ey = q.y - p.y, wx = p.x - eye.x, wy = p.y - eye.y, a = Math.atan2(wy, wx);
+    E[n] = ex; E[n + 1] = ey; E[n + 2] = wx; E[n + 3] = wy; E[n + 4] = wx * ey - wy * ex; n += 6;
+    angles[k++] = a - EPS; angles[k++] = a; angles[k++] = a + EPS;
   }
-  angles.sort((a, b) => a - b);
-  return angles.map((a) => {
-    const dx = Math.cos(a), dy = Math.sin(a);
+  angles.sort();
+  const out = new Array(k);
+  for (let j = 0; j < k; j++) {
+    const dx = Math.cos(angles[j]), dy = Math.sin(angles[j]);
     let best = range;
-    for (const [p, q] of edges) {   // ray eye + t (dx, dy) against the segment p-q
-      const ex = q.x - p.x, ey = q.y - p.y, den = dx * ey - dy * ex;
+    for (let i = 0; i < n; i += 6) {   // ray eye + t (dx, dy) against the segment p-q
+      const den = dx * E[i + 1] - dy * E[i];
       if (Math.abs(den) < 1e-12) continue;
-      const wx = p.x - eye.x, wy = p.y - eye.y, t = (wx * ey - wy * ex) / den, u = (wx * dy - wy * dx) / den;
-      if (t > 0 && t < best && u >= 0 && u <= 1) best = t;
+      const t = E[i + 4] / den; if (!(t > 0 && t < best)) continue;
+      const u = (E[i + 2] * dy - E[i + 3] * dx) / den;
+      if (u >= 0 && u <= 1) best = t;
     }
-    return { x: eye.x + dx * best, y: eye.y + dy * best };
-  });
+    out[j] = { x: eye.x + dx * best, y: eye.y + dy * best };
+  }
+  return out;
 }
+let edgeRoom = new Float64Array(384);
+const room = (n) => (edgeRoom.length >= n ? edgeRoom : (edgeRoom = new Float64Array(n * 2)));
 /* Whether a point is inside the polygon (even-odd). */
 export function inPolygon(poly, p) {
   let in_ = false;
@@ -392,6 +398,20 @@ export function inPolygon(poly, p) {
     if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) in_ = !in_;
   }
   return in_;
+}
+/* THE SAME QUESTION ASKED OF MANY POINTS (a beam's 500, three/beams.js): (x, y) -> whether it is inside `poly`, the sums and the answer inPolygon's own; but the sides are sorted once into LANES strips across y, and a point is asked only of
+   the sides that cross its own strip, which are all that could count. */
+const LANES = 24;
+export function insideOf(poly) {
+  const n = poly.length; let lo = Infinity, hi = -Infinity; for (const q of poly) { if (q.y < lo) lo = q.y; if (q.y > hi) hi = q.y; }
+  const k = hi > lo ? LANES / (hi - lo) : 0, lane = (y) => Math.min(LANES - 1, Math.max(0, Math.floor((y - lo) * k))), strips = Array.from({ length: LANES }, () => []);
+  for (let i = 0, j = n - 1; i < n; j = i++) { const a = poly[i], b = poly[j]; if (a.y === b.y) continue; const to = lane(Math.max(a.y, b.y)); for (let s = lane(Math.min(a.y, b.y)); s <= to; s++) strips[s].push(a.y, b.y, a.x, b.x); }
+  return (x, y) => {
+    if (y < lo || y > hi) return false;
+    const S = strips[lane(y)]; let in_ = false;
+    for (let i = 0; i < S.length; i += 4) { const ay = S[i], by = S[i + 1]; if ((ay > y) !== (by > y) && x < ((S[i + 3] - S[i + 2]) * (y - ay)) / (by - ay) + S[i + 2]) in_ = !in_; }
+    return in_;
+  };
 }
 /* PARTLY SEEN IS SEEN: a road user is in view if its centre or any corner of its footprint is inside the polygon. */
 export const EDGE_SLACK = 0.1;   // m: the corners are tried this far out, since a truck's own near corners are ON the polygon's edge (its footprint is the occluder) [instrument]

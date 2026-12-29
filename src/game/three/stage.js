@@ -39,6 +39,7 @@ import { lookKey, isWet } from "../conditions.js";
 import { U as GLOSS, LAMPS_AHEAD, SKIES, setSky, setLamps, wetPavement } from "./gloss.js";
 import { newWetLights } from "./wetlights.js";
 import { newBloom, BLOOM } from "./bloom.js";
+import { warm } from "./warm.js";
 
 export function hasWebGL() {
   try {
@@ -106,6 +107,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   const L0 = LOOKS.day;
   renderer.toneMappingExposure = L0.exposure;
   const scene = new THREE.Scene();
+  scene.matrixAutoUpdate = false;   // it never moves; and three hands "work your place out again" down from a parent to everything under it, whatever that says of itself, so with this on the lap's 1,000 fixed things (scenery.js) were all worked out again two to four times a picture
   scene.background = new THREE.Color(L0.sky);
   /* The far horizon closes in fog: depth is measured from the camera, which stands BACK from the point it looks at, and the frame is a few tens of metres across [invented, slice 18]. */
   scene.fog = new THREE.Fog(L0.sky, BACK + 120, BACK + 320);   // the low camera sets its own near and far each frame, and the usual camera's are put back (slice 30)
@@ -150,6 +152,14 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
     for (const o of oncoming) hide(o); hide(woods); for (const m of farland?.sets ?? []) hide(m); for (const m of sprites.signMeshes()) hide(m);
     actors.fleet.without(true); sprites.group.visible = true;
     return () => { for (const o of off) o.visible = true; actors.fleet.without(false); sprites.group.visible = false; };
+  };
+  /* THE FIRST PICTURE OF A RUN in a look: one of each kind of thing on the lap drawn before it, through each eye it is drawn with (the driver's and the mirror's), so none stops the drive the first time it comes (warm.js) */
+  let warmed = null, warmedFor = "";
+  const readyFor = (low) => {   // answers what ends it, once the frame is drawn; null where there is nothing to make ready
+    const k = raster ? (sixteen ? "sixteen" : "raster") : low?.dash ? "dash" : "smooth"; if (!lean || !low || (warmed === world && warmedFor === k)) return null;
+    warmed = world; warmedFor = k; const plain = renderer.render, eyes = new Set();
+    renderer.render = (s, c) => { if (s === scene && !eyes.has(c)) { eyes.add(c); warm(scene, () => plain.call(renderer, s, c)); } plain.call(renderer, s, c); };
+    return () => { renderer.render = plain; };
   };
   const api = {
     renderer, scene, camera, fx, get sprites() { return sprites; },
@@ -238,7 +248,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       WEAR.uSoft.value = six ? 1.2 : nr ? SOFTER : 0; WEAR.uWear.value = six ? 0.6 : 1;   // softer still, and less of it, where a pixel is bigger and everything is painted in a few tones
       sixteen = six; bright = six ? LIT[time] : 1; if (!six) setGlow(1); tintBeams(six ? BEAM_TINT[time] : null);
       if (nr && !raster) { raster = six ? newSixteen(renderer) : newRaster(renderer); trails ??= newTrails(scene); far ??= newFarCars(scene); }
-      if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, six ? sixteenLook : undefined); dressed = world; points = null; }   // dressed again for another time of day
+      if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, six ? sixteenLook : undefined); dressGroup.updateMatrixWorld(true); dressed = world; points = null; }   // dressed again for another time of day
       if (six && raster.ok) sprites ??= newSprites(renderer, scene);
       const flat = !!sprites && six && raster.ok && !!actors.fleet;   // the main picture's vehicles and trees are sprites
       if (trails) { far.points.visible = nr && raster.ok && !flat; trails.mesh.visible = nr && raster.ok && !six; }
@@ -297,6 +307,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (lean) packBeams(beams);
       if (lean) points ??= pointsIn(scene);
       setLights(world, p.t, p.lights);
+      const isReady = readyFor(low);
       if (nr && raster.ok) {
         if (!six) { trails.update(p.actors, p.t, lowCamera, key); }  if (!flat) far.update(p.actors, lowCamera, key);
         const back = flat ? layFlat(p, low, air, place) : null;
@@ -312,6 +323,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
         const far0 = farland?.group.visible; if (farland) farland.group.visible = false;   // the mirror keeps its own short haze
         mirror.render(scene, { ...p.mirror, ...(six && raster.ok ? { glass: raster.glass } : {}), fog: p.mirror.fog ?? { near: low.fogNear, far: low.fogFar } }, size, redraw); if (redraw) actors.fleet?.glass(false); if (farland) farland.group.visible = far0;
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
+      isReady?.();
     },
     dispose() { mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };

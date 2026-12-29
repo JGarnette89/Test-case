@@ -13,7 +13,7 @@
 import * as THREE from "three";
 import { ADD_LIGHT } from "./kit.js";
 import { beamsOf, footprints, litPolygon } from "../beam.js";
-import { inPolygon } from "../highway.js";
+import { inPolygon, insideOf } from "../highway.js";
 
 export const COLS = 13;            // vertices across the beam: enough that the fade to the sides draws no creases (7 drew six flat facets) [instrument]
 export const MAX_ROWS = 101;       // rows: 2 m apart, so 200 m of reach, past the fastest car's 2 s [instrument: beam.js BEAM_S x the Hyper's 94 m/s is 189 m]
@@ -129,7 +129,7 @@ function clearOf(poly, o) {
 const ACROSS = Array.from({ length: COLS }, (_, c) => (1 - ((c / (COLS - 1)) * 2 - 1) ** 2) ** 2);
 function fill(m, beam, poly, strength, lift = null) {
   const g = m.geometry, P = g.attributes.position.array, C = g.attributes.color.array, ix = g.index.array, lit = m.userData.lit, pts = beam.pts, rows = Math.min(pts.length, MAX_ROWS), n = Math.max(1, rows - 1);
-  const clear = poly ? clearOf(poly, beam.nose) : 0;
+  const clear = poly ? clearOf(poly, beam.nose) : 0, nx = beam.nose.x, ny = beam.nose.y; let inside = null;
   const run = beam.run ?? Math.hypot(pts[rows - 1].x - pts[0].x, pts[rows - 1].y - pts[0].y);
   for (let i = 0; i < rows; i++) {
     const q = pts[i], u = i / n, half = HALF_NEAR + (HALF_FAR - HALF_NEAR) * u, sn = Math.sin(q.h), cs = Math.cos(q.h), row = along(u * run, run);
@@ -137,7 +137,7 @@ function fill(m, beam, poly, strength, lift = null) {
     for (let c = 0; c < COLS; c++) {
       const s = (c / (COLS - 1)) * 2 - 1, v = i * COLS + c, x = q.x - sn * half * s, y = q.y + cs * half * s;
       P[v * 3] = x; P[v * 3 + 1] = q.z + LIFT + (zl + zr) / 2 + ((zr - zl) / 2) * s; P[v * 3 + 2] = y;   // the sim's (x, y, z) is Three's (x, z, y)
-      lit[v] = !poly || (x - beam.nose.x) ** 2 + (y - beam.nose.y) ** 2 < clear || inPolygon(poly, { x, y }) ? 1 : 0;
+      lit[v] = !poly || (x - nx) * (x - nx) + (y - ny) * (y - ny) < clear || (inside ??= insideOf(poly))(x, y) ? 1 : 0;
       const a = lit[v] ? strength * PEAK * (row * ACROSS[c]) : 0;
       C[v * 3] = WARM[0] * a; C[v * 3 + 1] = WARM[1] * a; C[v * 3 + 2] = WARM[2] * a;
     }

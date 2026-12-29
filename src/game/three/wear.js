@@ -16,6 +16,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { MATTE } from "./bloom.js";
+import { keyOf } from "./gloss.js";
 
 export const SHEET = 512, GRAIN = 0, CRACK = 1, SCUFF = 2, ROCK = 3;
 export const PATCH_DARK = 0.6;   // the darkest a patch is, beside the pavement it was cut into (a pothole's hole is under 0.1)
@@ -144,9 +145,9 @@ float seam(float d, float t, float w) { return clamp((t + w * 0.5 - abs(d)) / ma
 export function wearing(m, tag, edit) {
   if (m.userData.worn) return m;
   m.userData.worn = true;
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey;
+  const was = m.onBeforeCompile, key = keyOf(m);
   m.onBeforeCompile = (s, r) => { was?.call(m, s, r); WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR); edit(s); };
-  m.customProgramCacheKey = () => `${key ? key.call(m) : ""}|${tag}`; m.needsUpdate = true;
+  m.customProgramCacheKey = () => `${key()}|${tag}`; m.needsUpdate = true;
   return m;
 }
 
