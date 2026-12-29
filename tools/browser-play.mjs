@@ -241,6 +241,7 @@ async function drive(d, { page, bad, res, shoot }) {
     let n = 0, idle = 0; for (const [t, label, words] of d.trap.see) {
       const now = (await at()).t; if (t > now) await frames(page, Math.max(1, Math.round((t - now) * FPS)));
       const q = await at(); await see(`${++n}-${label}`, `${words} (${q.t.toFixed(1)} s, ${q.out.map((u) => `${u.state}${u.you ? " you" : ""}`).join(", ") || "nobody"}${q.end ? `, ${q.end}` : ""})`);
+      await frames(page, 5); await see(`${n}-${label}-b`, 'a moment later');
     }
     return;
   } else if (d.press) {   // a drive by a list of keys and pictures
