@@ -55,3 +55,5 @@ export const MOTORS = Object.freeze(Object.fromEntries(Object.entries({
 }).map(([k, v]) => [k, Object.freeze(v)])));
 /* Two banks make two pipes; everything else one. */
 export const twoPipes = (id) => { const c = CHASSIS[id]; return !!c && ["v", "flat"].includes(MOTORS[c.motor].kind) && !(c.motor === "f4"); };
+/* Two turbos on one side of an engine in a row, one to each half of its cylinders: its card says twin, it sounds as two (sound.js airOf) and shows two (three/headers.js, enginebay.js). */
+export const PAIR = Object.freeze(["roadster"]);

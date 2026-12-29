@@ -27,7 +27,7 @@ import { carsOf } from "../garage.js";
 import { tunedCar, noUps } from "../upgrades.js";
 import { partsFor, PARTS, PART, GRADE_NAMES, TIRE_SLOT, fittedIn, ownedOf, whereIs } from "../parts.js";
 import { TIRES, TIRE_IDS, STOCK_TIRES, cleanTires } from "../tires.js";
-import { CHASSIS } from "../chassis.js";
+import { CHASSIS, PAIR } from "../chassis.js";
 import { SECTIONS, SECTION_NAMES, STOCK_SYSTEM, pipeOn, pipesOf, pipesFor, hasPipe, isStockSystem, cleanSystem } from "../exhaust.js";
 import { driveLabel } from "../drivetrain.js";
 import { statsOf, stopOnTires } from "../carstats.js";
@@ -46,7 +46,9 @@ import { END_WORDS as ROUND_END, delayWords, reactionWords } from "../words.js";
 
 export const JOBS = Object.freeze([["exhaust", "Exhaust"], ["engine", "Engine"], ["brakes", "Brakes"], ["handling", "Handling"], [TIRE_SLOT, "Tires"]]);
 const MOTOR_WORDS = { i4: "Inline four", i5: "Inline five", i6: "Inline six", v6: "V6", v8: "V8", v10: "V10", v12: "V12", f4: "Flat four", f6: "Flat six", r2: "Rotary" }, AIR = { single: "Turbo", twin: "Twin-turbo", blower: "Supercharged" };
-export const engineWords = (id) => { const c = CHASSIS[id]; if (!c) return "Diesel"; const w = MOTOR_WORDS[c.motor]; return AIR[c.air] ? `${AIR[c.air]} ${/^V\d/.test(w) ? w : w.toLowerCase()}` : w; };
+export const engineWords = (id) => { const c = CHASSIS[id]; if (!c) return "Diesel"; const w = MOTOR_WORDS[c.motor], a = PAIR.includes(id) ? "twin" : c.air; return AIR[a] ? `${AIR[a]} ${/^V\d/.test(w) ? w : w.toLowerCase()}` : w; };
+/* Under the hood: what stands where the air goes in, or where a kit would bolt on (Jay, 22 December 2026: "something to show where the turbo gets attached would be nice"). `m` room.js's mount. */
+export const mountWords = (id, m) => (m.kind === "blower" ? (m.on ? "Supercharger" : "Supercharger bolts on here") : !m.on ? "Turbo bolts on here" : m.twin ? "Twin turbos" : "Turbo");
 const fmt = (n) => Math.round(n).toLocaleString("en-US"), cap = (w) => w.charAt(0).toUpperCase() + w.slice(1), clamp01 = (x) => Math.min(1, Math.max(0, x));
 const LOOKS = [["raster", rasterPic], ["sixteen", sixteenPic], ["smooth", smoothPic], ["dashcam", dashcamPic]];
 const calmNow = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -71,7 +73,7 @@ export function partsOfJob(g, id, job, section) {
   const list = job === TIRE_SLOT ? TIRE_IDS.filter((t) => t !== STOCK_TIRES).map((t) => PARTS.find((p) => p.tires === t)) : partsFor(id, job).slice().reverse();
   return [stock, ...list.map((p) => {
     const copies = ownedOf(g.parts, p.id), spare = copies.find((o) => !whereIs(g.parts, o.uid)), on = here === p.id, away = !on && !spare && copies.length ? whereIs(g.parts, copies[0].uid).car : null;
-    const name = p.id === "street-engine" ? "Intake" : job === TIRE_SLOT ? p.name : p.name.replace(/, .*/, "");   // its exhaust is the Exhaust job's now
+    const name = p.id === "street-engine" ? "Intake" : p.id === "supercharger" && ["single", "twin"].includes(CHASSIS[id].air) ? "Bigger turbos" : job === TIRE_SLOT ? p.name : p.name.replace(/, .*/, "");   // its exhaust is the Exhaust job's now
     return { id: p.id, name, grade: GRADE_NAMES[p.grade], price: p.price, on, own: on || copies.length > 0, away, note: on ? "On the car" : spare ? "Yours" : away ? `On the ${CARS[away].name}` : fmt(p.price), fit: put(p), act: copies.length ? { kind: "fit", uid: (spare ?? copies[0]).uid } : { kind: "buy", part: p.id } };
   })];
 }
@@ -133,7 +135,7 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
   const [view, setView] = useState(start.view ?? "home"), [job, setJob] = useState(start.job ?? "exhaust"), [section, setSection] = useState(start.section ?? "muffler"), [pick, setPick] = useState(null);
   const [region, setRegion] = useState(() => (!start.at ? "mine" : isRig(start.at) ? "truck" : CARS[start.at].region)), [at, setAt] = useState(start.at ?? null), [wide, setWide] = useState(wideNow), [sheet, setSheet] = useState(null), [holding, setHolding] = useState(false), [ready, setReady] = useState(false), [muted, setMutedOn] = useState(isMuted), [hit, setHit] = useState(0), [nudge, setNudge] = useState(false), [fresh, setFresh] = useState(null);
   const [code, setCode] = useState(""), [badCode, setBadCode] = useState(false), [asking, setAsking] = useState(false), [veil, setVeil] = useState(null);
-  const canvasRef = useRef(null), sceneRef = useRef(null), purse = useRef(null), tag = useRef(null), fill = useRef(null), veilRef = useRef(null), drag = useRef(null), live = useRef({}), busy = useRef(false);
+  const canvasRef = useRef(null), sceneRef = useRef(null), purse = useRef(null), tag = useRef(null), mount = useRef(null), fill = useRef(null), veilRef = useRef(null), drag = useRef(null), live = useRef({}), busy = useRef(false);
   const car = g.garage, next = savingFor(g), fit = fitOf(g, car), options = view === "build" ? partsOfJob(g, car, job, section) : null, chosen = options && (options.find((o) => o.id === pick) ?? options.find((o) => o.on) ?? options[0]);
   const shown = view === "cars" && at ? at : car, own = view !== "cars" || g.has(at), paint = CARS[shown].colour, time = timeOutside(g);
   live.current = { g, view, job, section, at, next, car, fit, chosen, region };
@@ -149,7 +151,7 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
     let off = false, made = null;
     import("./scene.js").then(async ({ Scene }) => {
       if (off) return;
-      made = new Scene(canvasRef.current, { calm: calmNow(), land: wideNow, onTag: (p) => { const t = tag.current; if (!t) return; if (!p) { t.style.visibility = "hidden"; return; } t.style.visibility = "visible"; t.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -100%)`; } });
+      made = new Scene(canvasRef.current, { calm: calmNow(), land: wideNow, onTag: (p) => { const t = tag.current; if (!t) return; if (!p) { t.style.visibility = "hidden"; return; } t.style.visibility = "visible"; t.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -100%)`; }, onMount: (p, m) => { const t = mount.current; if (!t) return; if (!p) { t.style.visibility = "hidden"; return; } const w = mountWords(live.current.car, m); if (t.firstChild.textContent !== w) t.firstChild.textContent = w; t.style.visibility = "visible"; t.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -100%)`; } });
       const L = live.current; made.sky(timeOutside(L.g)); await made.setMine(L.g.garage, fitOf(L.g, L.g.garage)); if (off) return;
       sceneRef.current = made; canvasRef.current.scene = made;   // for the browser's play-through (tools/browser-play.mjs), as the lift's
       if (live.current.view === "title") made.title(true); else if (live.current.view === "home") { made.open(lightsOn); lightsOn = true; } else made.at(live.current.view, live.current.job);
@@ -290,6 +292,7 @@ export default function Menu({ g, start = {}, building = false, onView = () => {
     build() {
       const c = chosen, lift = job === "exhaust", short = c.price > g.credits;
       return <>{top(CARS[car].name)}
+        {job === "engine" && <p ref={mount} className="mount" aria-hidden="true"><b /></p>}
         <div className="low">
           <div className="words" role="tablist" aria-label="Jobs">{JOBS.map(([k, n]) => <button key={k} role="tab" data-job={k} aria-selected={k === job} onClick={(e) => { sfx.tick(); unhear(); setPick(null); setJob(k); e.currentTarget.scrollIntoView({ inline: "center", block: "nearest" }); }}>{n}</button>)}</div>
           {lift && <div className="sects">{SECTIONS.map((s) => <button key={s} data-section={s} aria-pressed={s === section} onClick={() => { sfx.tick(); setPick(null); setSection(s); }}>{SECTION_NAMES[s]}</button>)}</div>}

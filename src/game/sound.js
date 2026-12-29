@@ -23,7 +23,7 @@
 import { NEUTRAL } from "../sim/player.js";
 import { PAUSE_BUTTON } from "./pause.js";
 import { noteOf, throughPipe } from "./exhaust.js";
-import { CHASSIS, MOTORS } from "./chassis.js";
+import { CHASSIS, MOTORS, PAIR } from "./chassis.js";
 
 /* The tiers that make a sound (17 December, Jay: "Use the plan" on the sound plan by tier: every tier now, each make's engine growing one layer a tier; the rig stays silent). */
 export const VOICED_TIERS = Object.freeze(["economy", "sedan", "tuner", "sports", "hyper"]);
@@ -148,11 +148,10 @@ export const CAR_ENGINE = Object.freeze({
 export const TURBO = Object.freeze({ whistleLo: 1100, whistleHi: 2400, whistle: 0.035, whoosh: 0.04, spool: 0.7, unspool: 0.35, hiss: 0.13, shiftHiss: 0.07 });
 export const BLOWER = Object.freeze({ ratio: 0.22, gain: 0.02 });
 /* A car's air: what chassis.js gives it from the factory, and else the Turbo kit or Supercharger fitted to it (parts.js, the engine's second grade and up; the same rule as the model's, tools/blender/hero_cars.py bay): null, "single", "twin" or "blower".
-   A turbo kit on two banks is two turbos (hero_engines.py). The Peregrine's two hang on one side, so its pipes read as one turbo's; its card says twin. */
-const TWO_ON_ONE = Object.freeze(["roadster"]);
+   A turbo kit on two banks is two turbos (hero_engines.py); under the hood they are drawn by this rule (three/enginebay.js). The Peregrine's two hang on one side (chassis.js PAIR). */
 export function airOf(car) {
   const c = CHASSIS[car?.id]; if (!c) return null;
-  if (c.air) return TWO_ON_ONE.includes(car.id) ? "twin" : c.air;
+  if (c.air) return PAIR.includes(car.id) ? "twin" : c.air;
   if (!((car.ups?.engine ?? 0) >= 2)) return null;
   return car.engine === "big" ? "blower" : MOTORS[c.motor].kind === "inline" ? "single" : "twin";
 }

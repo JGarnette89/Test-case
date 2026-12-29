@@ -10,6 +10,9 @@ import { loadRigModel } from "../three/rigmodel.js";
 import { buildTail } from "../three/exhaustparts.js";
 import { CARS, isRig } from "../cars.js";
 import { CHASSIS, MOTORS } from "../chassis.js";
+import { buildEngineBay } from "../three/enginebay.js";
+import { sheetOf } from "../three/sheets.js";
+import { airOf } from "../sound.js";
 import { UP_DROP } from "../three/actors.js";
 import { GL, Node, lin } from "./gl.js";
 
@@ -46,6 +49,24 @@ function splitLid(id, pieces) {
     if (up.length) { pieces[key] = { ...q, p: stay }; pieces[`${key}@lid`] = { t: q.t, p: up }; }
   }
 }
+/* THE WHEELS' TUBS inside the opening are plain drums in the body's own piece: cut off into "~tubs", so the bay's inner fenders can stand in their place while the lid is up. */
+function splitTubs(id, pieces, mats) {
+  const L = pieces[lidOf(id, pieces)], core = pieces["~core"]; if (!L || !core) return; let x0 = 1e9, x1 = -1e9; for (const [, P] of L.p) for (let i = 0; i < P.length; i += 3) { x0 = Math.min(x0, P[i] + L.t[0]); x1 = Math.max(x1, P[i] + L.t[0]); }
+  const half = CHASSIS[id].half, stay = [], tubs = [];
+  for (const [m, P, N, I, C] of core.p) {
+    if (mats[m][0] !== "Under") { stay.push([m, P, N, I, C]); continue; } const a = [], c = [];
+    for (let i = 0; i < I.length; i += 3) { let zz = 9, x = 0; for (let j = 0; j < 3; j++) { zz = Math.min(zz, Math.abs(P[I[i + j] * 3 + 2] + core.t[2])); x += (P[I[i + j] * 3] + core.t[0]) / 3; } (x > x0 - 0.1 && x < x1 + 0.1 && zz < half * 0.76 ? a : c).push(I[i], I[i + 1], I[i + 2]); }
+    if (a.length) tubs.push([m, P, N, Uint32Array.from(a), C]); if (c.length) stay.push([m, P, N, Uint32Array.from(c), C]);
+  }
+  if (tubs.length) { pieces["~core"] = { ...core, p: stay }; pieces["~tubs"] = { t: core.t, p: tubs }; }
+}
+/* THE OPENING, read off the lid's own points: `edge(x)` its side there { y, z }, `mid(x)` its height down the middle, `x0` and `x1` its ends. */
+export function lidEdges(data, lid) {
+  if (data.edges) return data.edges; const L = data.pieces["~" + lid], by = new Map();
+  for (const [, P] of L.p) for (let i = 0; i < P.length; i += 3) { const x = P[i] + L.t[0], y = P[i + 1] + L.t[1], z = Math.abs(P[i + 2] + L.t[2]), k = Math.round(x / 0.03); if (!by.has(k)) by.set(k, { x: k * 0.03, z: -1, y: 0, z0: 9, m: 0 }); const b = by.get(k); if (z > b.z) { b.z = z; b.y = y; } if (z < b.z0) { b.z0 = z; b.m = y; } }
+  const S = [...by.values()].sort((a, b) => a.x - b.x), top = Math.max(...S.map((b) => b.z)), E = S.filter((b) => b.z > top * 0.8), M = S.filter((b) => b.z0 < 0.12), at = (l, x, f) => { if (x <= l[0].x) return f(l[0]); for (let i = 1; i < l.length; i++) if (x <= l[i].x) { const k = (x - l[i - 1].x) / (l[i].x - l[i - 1].x); return f(l[i - 1]) + (f(l[i]) - f(l[i - 1])) * k; } return f(l[l.length - 1]); };
+  return (data.edges = { x0: E[0].x, x1: E[E.length - 1].x, edge: (x) => ({ y: at(E, x, (b) => b.y), z: at(E, x, (b) => b.z) }), mid: (x) => at(M.length > 1 ? M : E, x, (b) => (M.length > 1 ? b.m : b.y)) });
+}
 export async function carData(id) {
   if (taken.has(id)) return taken.get(id);
   const mats = [], seen = new Map(), pieces = {}; let x = null;
@@ -57,7 +78,7 @@ export async function carData(id) {
     await loadCarModels();
     for (const [k, node] of heroPieces(id)) { if (k === "") { x = node.userData; continue; } pieces[k] = { t: node.position.toArray(), p: pieceOf(node, mats, seen) }; }
   }
-  if (!isRig(id)) splitLid(id, pieces);
+  if (!isRig(id)) { splitLid(id, pieces); splitTubs(id, pieces, mats); }
   if (!x || !pieces["~core"] && !Object.keys(pieces).length) throw Error(`no model for ${id}`);
   const d = { id, mats, pieces, x }; taken.set(id, d); return d;
 }
@@ -83,11 +104,12 @@ export class Car {
     this.mats = data.mats.map(([name, c, metal, rough, em]) => { const m = { name, c: c.slice(), metal, rough, em: em.slice(), em0: em, coat: 0, U }; if (name === "Paint") { m.c = lin(colour); m.rough = 0.4; m.coat = 0.9; } if (name === "Glass") { m.rough = 0.1; m.coat = 1; } if (name === "Tire") m.rough = 0.95; if (name === "Satin" || name === "Clad") m.c = c.map((v) => v * 1.7); if (name === "Lens") { m.c = c.map((v) => v * 0.4); m.rough = 0.15; m.coat = 0.8; } return m; });
     const get = (this.get = (k) => data.pieces[k].p);
     if (!motor) { this.addTo(this.body, ["~core", "~trailer"]); this.wing = new Node(); this.lidG = new Node(); this.lampNodes(); this.shadowOf(data.x.long * 0.62, 1.7, -data.x.long * 0.32); return; }
-    this.lid = lidOf(data.id, data.pieces).slice(1); const lift = new Set(["~" + this.lid, "~core@lid", "~wing", ...WHEELS.map((w) => "~" + w)]);
+    this.lid = lidOf(data.id, data.pieces).slice(1); const lift = new Set(["~" + this.lid, "~core@lid", "~wing", "~tubs", ...WHEELS.map((w) => "~" + w)]);
     this.addTo(this.body, Object.keys(data.pieces).filter((k) => k[0] === "~" && !lift.has(k)));
+    this.tubs = data.pieces["~tubs"] ? this.addTo(this.body, ["~tubs"]) : [];
     this.wing = new Node(); this.body.add(this.wing); if (data.pieces["~wing"]) this.addTo(this.wing, ["~wing"]);
     const L = data.pieces["~" + this.lid], hinge = (this.lidG = new Node()); this.body.add(hinge); const sg = (this.lidWay = this.lid === "hood" ? 1 : -1); let lo = 1e9 * sg, y = 0, end = lo * -1; for (const [, P] of get("~" + this.lid)) for (let i = 0; i < P.length; i += 3) { if (sg * P[i] < sg * lo) { lo = P[i]; y = P[i + 1]; } if (sg * P[i] > sg * end) end = P[i]; }   // hinged at the cabin: a hood opens at the nose, an engine lid at the tail
-    hinge.p = [L.t[0] + lo, L.t[1] + y, 0]; this.addTo(hinge, ["~" + this.lid, "~core@lid"].filter((k) => data.pieces[k]), hinge.p.map((v) => -v)); this.lidAt = L.t;
+    hinge.p = [L.t[0] + lo, L.t[1] + y, 0]; this.addTo(hinge, ["~" + this.lid, "~core@lid"].filter((k) => data.pieces[k]), hinge.p.map((v) => -v)); this.lidAt = L.t; { const S = sheetOf(data.id), q = (S.E.elements[12] + S.E.elements[0] * S.M.len * 0.5); this.engineAt = [q + (L.t[0] - q) * 0.35, S.yc, 0]; }
     const W = data.pieces["~wing"], at = W && (() => { let a = 0, n = 0; for (const [, P] of W.p) for (let i = 0; i < P.length; i += 3) { a += P[i]; n++; } return a / n + W.t[0]; })();
     if (W && this.lid === "boot" && at > L.t[0] + end - 0.06) { this.body.drop(this.wing); this.wing.p = hinge.p.map((v) => -v); hinge.add(this.wing); }   // a wing that stands on the engine's lid goes up with it
     this.stockWheels(); this.lampNodes(); this.shadowOf(2.75, 1.35);
@@ -117,20 +139,16 @@ export class Car {
   lamps(h, t = h) { this.headK = h; this.tailK = t; for (const s of this.head) s.mat.k = 1.5 * h; for (const s of this.tail) s.mat.k = 1.1 * t; for (const m of this.mats) { if (LAMPS.test(m.name)) m.em = [2.6 * h, 2.4 * h, 2.0 * h]; if (m.name === "Tail") m.em = m.em0.map((v) => v * (0.4 + 3.6 * t)); } }
   lit(on) { this.U.sweep = on ? -9 : 9; }
   open(k) {
-    if (!this.motor) return; this.lidG.r[2] = k * 0.95 * this.lidWay; if (k > 0.01 && !this.engine) this.buildEngine(); if (this.engine) this.engine.visible = k > 0.01; }
-  /* a plain engine of the car's own kind under the lid, to show where the parts go */
-  buildEngine() {
-    const gl = this.gl, g = (this.engine = new Node()), M = this.motor, U = this.U, mk = (c, rough, metal = 0) => ({ c: lin(c), rough, metal, U }), iron = mk(0x4a4e54, 0.6, 0.3), alu = mk(0xc4c8ce, 0.34, 0.85), dark = mk(0x101114, 0.7), red = mk(0xa62c1e, 0.45), steel = mk(0xd4b98a, 0.28, 1);
-    const box = (m, w, h, d, x, y, z, rx = 0, to = g) => { const o = new Node(gl.box(w, h, d), m); o.p = [x, y, z]; o.r[0] = rx; to.add(o); return o; }, cyl = (m, r, l, x, y, z, ax = "y", to = g, r2 = r) => { const o = new Node(gl.cyl(r, r2, l), m); o.p = [x, y, z]; if (ax === "x") o.r[2] = Math.PI / 2; if (ax === "z") o.r[0] = Math.PI / 2; to.add(o); return o; };
-    const len = 0.13 * M.n + 0.06, two = M.kind === "v" || M.kind === "flat"; box(dark, 1.0, 0.04, 1.1, 0, -0.4, 0); box(iron, len, 0.3, two ? 0.3 : 0.24, 0, -0.25, 0);
-    if (two) for (const s of [1, -1]) { box(iron, len, 0.2, 0.17, 0, -0.11, 0.17 * s, 0.7 * s); box(red, len + 0.02, 0.06, 0.16, 0, -0.01, 0.25 * s, 0.7 * s); } else { box(alu, len, 0.12, 0.22, 0, -0.07, 0); box(red, len + 0.02, 0.07, 0.18, 0, 0.02, 0); }
-    for (let i = 0; i < M.n; i++) { const x = (i - (M.n - 1) / 2) * 0.13; if (two) cyl(alu, 0.026, 0.24, x, 0.01, 0, "z"); else { cyl(alu, 0.022, 0.18, x, -0.04, 0.17, "z"); cyl(steel, 0.02, 0.16, x, -0.09, -0.17, "z"); } }
-    cyl(alu, 0.055, len + 0.04, 0, two ? 0.04 : -0.04, two ? 0 : 0.27, "x"); box(dark, 0.2, 0.15, 0.17, -0.3, -0.14, 0.4); for (const s of [1, -1]) cyl(alu, 0.075, 0.1, -0.12, -0.1, 0.5 * s); box(dark, 0.05, 0.36, 0.8, 0.4, -0.22, 0);
-    this.tur = new Node(); this.race = new Node(); this.blow = new Node(); g.add(this.tur, this.race, this.blow);
-    const top = two ? 0.13 : 0.12; box(alu, len * 0.78, 0.13, 0.2, -0.02, top, 0, 0, this.blow); for (let i = 0; i < 6; i++) box(iron, 0.014, 0.018, 0.2, -0.02 + (i - 2.5) * len * 0.12, top + 0.072, 0, 0, this.blow); cyl(dark, 0.075, 0.035, len * 0.39 + 0.03, top, 0, "x", this.blow); cyl(alu, 0.045, 0.05, len * 0.39 + 0.03, top, 0, "x", this.blow); for (const z of two ? [0.42, -0.36] : [-0.3]) { const t = new Node(), a = new Node(gl.torus(0.078, 0.044), alu), b = new Node(gl.torus(0.066, 0.038), iron); b.p[2] = -0.11; t.add(a, b); cyl(alu, 0.045, 0.1, 0, 0, 0.07, "z", t); cyl(steel, 0.036, 0.24, 0.02, 0.0, 0.0, "z", t); t.p = [0.14, 0, z]; this.tur.add(t); }
-    for (let i = 0; i < M.n; i++) cyl(alu, 0.052, 0.12, (i - (M.n - 1) / 2) * 0.13, two ? 0.12 : 0.06, two ? 0 : 0.25, "y", this.race, 0.03);
-    g.p = [this.lidAt[0] - (this.lid === "hood" ? 0.05 : 0), this.lidAt[1] - 0.1, 0]; this.body.add(g); this.engineLook(this.engK ?? 0);
+    if (!this.motor) return; this.lidG.r[2] = k * 0.95 * this.lidWay; const up = k > 0.01; if (up) this.engineNow(); for (const n of [this.engine, this.bay]) if (n) n.visible = up; for (const n of [...this.tubs, ...(this.lid === "hood" ? this.head : this.tail)]) n.visible = !up; }
+  /* the car's own engine under its lid (three/enginebay.js), built the first time the lid goes up and again when a part or the header changes under an open one */
+  engineNow() {
+    const w = this.worn ?? { engine: 0, header: "header-stock" }, key = `${w.engine}|${w.header}`; if (key === this.engineKey) return; this.engineKey = key; this.dropEngine(); const car = CARS[this.id];
+    const E = buildEngineBay(this.id, { air: airOf({ ...car, ups: { engine: w.engine } }), up: w.engine, header: w.header, paint: car.colour, kit: car.engine === "big" ? "blower" : "turbo", lid: lidEdges(this.data, this.lid) }); if (!E) return;
+    /* bright metal down in a bay sees mostly dark, so here it keeps some color of its own; and none of it is in the floor's reflection, where it could not be seen */
+    const stand = (forge) => { const n = new Node(); n.inside = true; for (const [name, f, P, N, I, C] of forge.arrays()) { const shiny = name === "polish"; n.add(new Node(this.gl.geo(P, N, I, C), { c: [1, 1, 1], metal: Math.min(0.62, f.metalness), rough: shiny ? 0.24 : f.roughness, coat: shiny ? 0.6 : name === "paint" ? 0.35 : 0, U: this.U })); } this.body.add(n); return n; };
+    this.engine = stand(E.engine); this.bay = stand(E.bay); this.mount = E.mount; this.engineTris = E.triangles;
   }
+  dropEngine() { for (const k of ["engine", "bay"]) { if (this[k]) { this.body.drop(this[k]); this[k].walk((n) => n.geo?.free()); } this[k] = null; } }
   /* the tail pipes the player fitted (three/exhaustparts.js buildTail, the run's own); none for the stock muffler, whose tip is the model's */
   tips(muffler) {
     if (!this.motor || this.tipKind === muffler) return; this.tipKind = muffler; if (this.tipG) { this.body.drop(this.tipG); this.tipG.walk((n) => n.geo?.free()); this.tipG = null; }
@@ -138,10 +156,8 @@ export class Car {
     for (const [m, P, N, I, C] of pieceOf(tail, mats, new Map())) g.add(new Node(geometry(this.gl, [[[0, 0, 0], P, N, I, C]]), { c: mats[m][1], metal: mats[m][2], rough: mats[m][3], U: this.U }));
     tail.traverse((o) => o.geometry?.dispose()); this.body.add(g);
   }
-  engineLook(n) {
-    this.engK = n; if (!this.engine) return; const { air } = CHASSIS[this.id], big = CARS[this.id].engine === "big";   // the kit that fits it (parts.js: a supercharger on the big ones, a turbo on the rest), or what it came with
-    this.blow.visible = air === "blower" || (n >= 2 && big); this.tur.visible = air === "single" || air === "twin" || (n >= 2 && !big); this.race.visible = n >= 3 && !this.blow.visible;
-  }
+  /* what the engine wears: the engine part's grade and the header (exhaust.js) */
+  engineLook(engine, header = "header-stock") { if (!this.motor) return; this.worn = { engine, header }; if (this.engine?.visible) this.engineNow(); }
   place(x, z) { this.root.p[0] = x; this.root.p[2] = z; this.U.x = x; }
   roll(d) { for (const w of this.wheels) w.r[2] -= d / 0.31; }
   dispose() { this.root.walk((n) => n.geo?.free()); }

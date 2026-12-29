@@ -363,6 +363,17 @@ async function purchase({ page, bad, shoot }) {
   if (left !== 3500) bad.push(`the Hobby costs 1,500 and the purse went from 5,000 to ${left}`);
   await page.evaluate(() => { window.__play.arm = true; }); await page.locator('[data-go="drive"]').click(); await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 }).catch(() => bad.push("the car never got on the road")); await frames(page, 30); await shoot("1-driving", "driving it out");
 }
+/* UNDER THE HOOD (three/enginebay.js), from Build: the car's own engine with the place for a kit marked, the kit tried on it, bought, and the race build tried. */
+async function underTheHood({ page, bad, shoot }) {
+  await page.goto(`${HOST}/play.html?credits=9000`); if (!(await hasMenu(page))) return;
+  await garageDrawn(page, bad); await page.locator('[data-go="build"]').click(); await page.locator('[data-job="engine"]').click(); await turned(page); await turned(page);
+  const says = async (want) => { const m = page.locator(".mount"), t = (await m.innerText().catch(() => "")).trim(), seen = await m.evaluate((e) => getComputedStyle(e).visibility === "visible").catch(() => false); if (!seen || t !== want) bad.push(`the line under the hood says "${t}"${seen ? "" : " and is hidden"}, not "${want}"`); };
+  const big = (await page.evaluate(() => document.querySelector("canvas")?.scene?.mine?.id)) === "hatch";
+  await says(big ? "Supercharger bolts on here" : "Turbo bolts on here"); await shoot("menu-1-stock", "the engine it came with, and where a kit goes");
+  await page.locator(`[data-part="${big ? "supercharger" : "turbo"}"]`).click(); await turned(page); await says(big ? "Supercharger" : "Turbo"); await shoot("menu-2-kit", "the kit tried on");
+  await page.locator('[data-act="buy"]').click(); await turned(page); if (!/On the car/.test(await page.locator(`[data-part="${big ? "supercharger" : "turbo"}"]`).innerText())) bad.push("the kit was bought and is not on the car"); await says(big ? "Supercharger" : "Turbo");
+  await page.locator('[data-part$="race-engine-small"], [data-part$="race-engine-big"]').first().click(); await turned(page); await shoot("menu-3-race", "the race build tried on");
+}
 const visits = [["exhaust-swap", UPRIGHT, KESTREL], ["exhaust-swap-sideways", SIDEWAYS, GUST]].map(([n, size, car]) => [n, size, (v) => swap(v, size, car)]);
 /* LEARN TO DRIVE, from the garage: its screen, a round, and the round's verdict back in the room. */
 async function lesson({ page, bad, shoot }) {
@@ -376,6 +387,7 @@ async function lesson({ page, bad, shoot }) {
 }
 visits.push(["learn-to-drive", UPRIGHT, lesson]);
 visits.push(["buy-a-car", UPRIGHT, purchase]);
+visits.push(["under-the-hood", UPRIGHT, underTheHood]);
 visits.push(...DRIVES.map((d) => [d.name, d.size, (v) => drive(d, v)]));
 visits.push(["developer-app", SIDEWAYS, async ({ page, bad, shoot }) => {   // index.html, built beside the game
   await page.goto(`${HOST}/index.html`);

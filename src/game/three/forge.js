@@ -125,6 +125,8 @@ export class Forge {
     }
     return g;
   }
+  /* The same as plain arrays, for a renderer that is not three's (menu/gl.js): [finish's name, its metalness and roughness, positions, normals (-127 to 127), index, colors]. */
+  arrays() { return [...this.by].map(([name, b]) => [name, FINISH[name], Float32Array.from(b.pos), Int8Array.from(b.nor, (v) => v * 127), Uint32Array.from(b.idx), Float32Array.from(b.col)]); }
   get triangles() { let n = 0; for (const b of this.by.values()) n += b.idx.length / 3; return n; }
 }
 
