@@ -38,9 +38,11 @@ export const SKIRT = Object.freeze({
   BRAKE: 4,       // m/s^2: the braking their stopping room to the car ahead is judged at [invented]
   GO: 2.5,        // m/s^2: the pick-up their move back in is timed at, from however slow they are [invented]
   YIELD: 25,      // m: a lane car this close behind a skirter waiting at the end of the shoulder lets it in, zipper style [invented, for Jay]
+  RUN_BRAKE: 4.5, LOOK_S: 4,   // m/s^2, s: a police car running up along it (below) [invented]
   WAIT_V: 1,      // m/s: slower than this at the end of the shoulder, a skirter is waiting to get in [invented]
 });
 
+const runRoom = (v, cfg = SKIRT) => 10 + (v * v) / (2 * cfg.RUN_BRAKE);
 const ease = (x) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
 
 /* Where the car is across its lane at `q` m along its path: signed, right positive (as crossing.js poseOf adds it). */
@@ -116,8 +118,8 @@ export function skirtStep(world, me, layout, cfg = SKIRT) {
   if (!p) return null;
   if (p.s3 != null) return me.s > p.s3 ? null : p;
   if (me.s < p.s1) return p;   // still going out
-  /* A POLICE CAR AT ITS TRAP (game/police.js): parked on the shoulder while `hold`; then running along it until it is up to `minV`, unless the shoulder is about to end. Nobody else's plan carries either. */
-  if (p.hold || (p.minV && (me.v ?? 0) < p.minV && me.s < p.end - 90)) return p;
+  /* A POLICE CAR AT ITS TRAP (game/police.js): parked on the shoulder while `hold`; then running along it until it is up to `minV`, unless the shoulder is about to end: LOOK_S s of it before it would have to brake for that (runRoom). Nobody else's plan carries either. */
+  if (p.hold || (p.minV && (me.v ?? 0) < p.minV && me.s < p.end - runRoom(me.v ?? 0) - cfg.LOOK_S * (me.v ?? 0))) return p;
   const IN = p.in ?? cfg.IN;
   /* The cars of this lane beside and ahead, by where they are along it (the same leg: its paths share the approach's metres). */
   let behind = null, ahead = null;
@@ -158,6 +160,10 @@ export function skirtIgnores(me, them, layout) {
   return !(Math.sign(off) === me.skirt.side && Math.abs(off) > reach);
 }
 /* Where a skirter must stop with no gap to come back into: the end of the shoulder, less the move back in. Null while that is no matter. */
-export const skirtHold = (me, cfg = SKIRT) => (away(me) && me.skirt.s2 == null ? me.skirt.end - (me.skirt.in ?? cfg.IN) - me.s - lenOf(me) / 2 : null);
+export const skirtHold = (me, cfg = SKIRT) => {
+  if (!away(me) || me.skirt.s2 != null) return null;
+  const room = me.skirt.end - (me.skirt.in ?? cfg.IN) - me.s - lenOf(me) / 2;
+  return me.skirt.minV && room > runRoom(me.v ?? 0) ? null : room;   // a police car picking up speed along it keeps its foot down until it has to brake for its end
+};
 /* ...and the player this driver does have to stop for while away from their lane: in it, on that shoulder or over the line into it. */
 export const skirtMeets = (me, them, layout) => away(me) && them.player && them.id !== me.id && sharesLane(layout, me, them) && !skirtIgnores(me, them, layout);

@@ -38,10 +38,17 @@ export const POLICE = Object.freeze({
   OVER: Object.freeze([Object.freeze([80, 40]), Object.freeze([Infinity, 50])]),
   /* Whether anybody is at a trap this time round; at most MOST police cars on the road at once. */
   THERE: 0.8, MOST: 2,
-  /* THE TRAP: `off` m from the right lane's middle, on its shoulder; REACT s from being passed to the lights; put there from this far past the player's sight, inside the traffic's window (endless.js WINDOW_AHEAD). */
-  OFF: 4.0, REACT: Object.freeze([0.7, 1.3]), WINDOW: 480,
-  /* THE CAR: its pull and its everyday braking, m/s^2, its sideways comfort (hothead.js LATERAL), its top. */
-  ACCEL: 8, BRAKE: 5.5, LATERAL: 5, TOP: 250 / KMH,
+  /* THE TRAP: `off` m from the right lane's middle, on its shoulder; put there from this far past the player's sight, inside the traffic's window (endless.js WINDOW_AHEAD). */
+  OFF: 4.0, WINDOW: 480,
+  /* THE RADAR AND THE START [Jay, 30 December 2026: "They would see you speeding on the approach and be ready to go by the time you're passing"]. It reads everybody coming who is over the line from M m off; READ s of it, all but unbroken,
+     locks (slowing down in time does not), the fastest where there are several, and one OVERTAKE m/s faster than the one it has takes their place until it sets off. It sets off so that by the time they draw level it is up to LEVEL of
+     their speed, its lights on as it goes; WAIT s for them to come, at most. On the shoulder until RUN of their speed, where there is shoulder enough. */
+  RADAR: Object.freeze({ M: 460, READ: 1.2, OVERTAKE: 5, LEVEL: 0.9, WAIT: 25, RUN: 0.6 }),
+  /* THE CAR: its pull and its everyday braking, m/s^2, its sideways comfort (hothead.js LATERAL), its top; and never less than OVER_TOP of the player's car's, or a fast enough car would only have to hold its foot down. */
+  ACCEL: 8, BRAKE: 5.5, LATERAL: 5, TOP: 250 / KMH, OVER_TOP: 1.12,
+  SEE: Object.freeze({ M: 350, FROM: 35, EASE: 6, ROOM: 10, WIDE: 1.5, WIDER: 0.006, BETTER: 4 }),   // seeSpeed: from FROM m/s up; m off its lane's middle that somebody counts as in it, and m more for each m away
+  /* COMING IN OFF THE SHOULDER (gapSpeed): m clear in front and behind of a gap it takes, how much worse one behind it is than one ahead, m/s it goes up or back to one at most and m/s^2 it eases to it; from LOOK s of shoulder left on. */
+  GAP_IN: Object.freeze({ FRONT: 9, BACK: 4, WORSE: 2, OVER: 1, MOST: 9, EASE: 3, LOOK: 4 }),
   /* THE DRIVER. `caution` is a gap taker's (sim/lanechange.js kappaOf): bold, but never under CARE. */
   RATINGS: Object.freeze({ observation: 1, confidence: 0.85, steering: 1, braking: 1, knowledge: 0.3, compliance: 0.1 }), CAUTION: 0.15, CARE: 2.5,
   /* SKIRT_S s held up and it takes the shoulder, where there is one. HEADWAY s behind whoever is ahead, HEEL s once it is close to the one it is after. */
@@ -70,19 +77,19 @@ const HELD = Object.freeze({ ...HOT, STUCK_SHARE: 0.92 });   // it counts as hel
 export const tripAt = (posted, cfg = POLICE) => posted + cfg.OVER.find(([under]) => posted < under)[1];
 const postedOf = (world, a) => (limitAt(world.course, a) ?? 27.8) * KMH;
 const secOf = (road) => sectionOfRoad(road);
-const between = (r, [a, b]) => a + (b - a) * r;
 
 /* The run's own state. `units`: { [id]: { trap, state, t, ... } }; `gone`: how often each trap has been decided on; `show`: the words on the screen; `n`: { traps, chases, player, pits, lost, away }. */
 export const newPolice = (traps) => ({ traps, units: {}, near: {}, bait: null, show: null, n: { traps: 0, onYou: 0, onThem: 0, pits: 0, lost: 0, crashed: 0 }, log: [] });
 
 /* Where a trap is: the way into its road's right lane, { k, route, s, end }, `end` the last m along that path a car on the shoulder may reach; or null. */
 export function spotOf(course, trap) {
+  const run = trap.run ?? BAY.run;
   const w = rightWay(course, trap.road), s = w && exitSAt(course, w.k, w.route, trap.at);
-  if (s != null && s > w.p.clearAt + 5 && s + BAY.run * 0.5 < w.p.length) return { k: w.k, route: w.route, s, end: Math.min(w.p.length - 5, s + BAY.run - BAY.taper) };
+  if (s != null && s > w.p.clearAt + 5 && s + run * 0.5 < w.p.length) return { k: w.k, route: w.route, s, end: Math.min(w.p.length - 5, s + run - BAY.taper) };
   const e = endWay(course, trap.road), s2 = e && approachSAt(course, e.k, e.route, trap.at);
   if (s2 == null || s2 < 5) return null;
   const p = course.at[e.k].layout.paths[e.route];
-  return { k: e.k, route: e.route, s: s2, end: Math.min(p.stopAt - 15, s2 + BAY.run - BAY.taper) };
+  return { k: e.k, route: e.route, s: s2, end: Math.min(p.stopAt - 15, s2 + run - BAY.taper) };
 }
 /* The police car at trap `i`, standing there. */
 export function patrolAt(world, trap, i, cfg = POLICE) {
@@ -111,6 +118,19 @@ export function clearRound(world, a, T, dir, cfg = POLICE, wide = cfg.WIDE) {
     if (r.along > -Math.max(8, back * ov) - l && r.along < cfg.AHEAD + cfg.SLIDE * Math.max(0, (T.v ?? 0) - ov) + l) return false;
   }
   return true;
+}
+/* NOBODY AHEAD IN ITS LANE THAT IT COULD NOT STOP BEHIND: the most it does with them there, at SEE.EASE m/s^2 and ROOM m to spare, out to SEE.M m. The sim's drivers read the car in front only as far as the next junction piece of the
+   road, about 100 m, which is far enough for everybody else; at 250 km/h it is not, and three police cars in 70 chases ran into somebody just past a seam [M, seeds 901-938, traffic thinned to 0.4]. On a bend the lane goes off to the
+   side: by half of what they are turned, over the way to them. For its own lane, 0, and the ones to its left and right, -1 and 1. */
+export function seeSpeed(world, a, T, cfg = POLICE) {
+  const S = cfg.SEE, P = poseOf(world, a), v = a.v ?? 0, most = { [-1]: Infinity, 0: Infinity, 1: Infinity }; if (v < S.FROM) return most;
+  for (const o of world.actors) {
+    if (o.id === a.id || o.id === T?.id || o.shadow || o.shadowOf || (!o.crash && (o.v ?? 0) > v)) continue;
+    const r = relOf(world, a, o); if (r.along < -5 || r.along > S.M || r.turn > 50) continue;
+    const t = ((((poseOf(world, o).rot - P.rot) % 360) + 540) % 360 - 180) * (Math.PI / 360), y = r.across + (a.nudge?.y ?? 0) - r.along * Math.tan(o.crash ? 0 : t), u = o.crash ? 0 : o.v ?? 0;
+    for (const l of [-1, 0, 1]) if ((l || r.along > 5) && Math.abs(y - l * LANE) < S.WIDE + S.WIDER * Math.abs(r.along)) most[l] = Math.min(most[l], Math.sqrt(u * u + 2 * S.EASE * Math.max(0, r.along - S.ROOM - (lenOf(a) + lenOf(o)) / 2)));
+  }
+  return most;
 }
 /* NEVER PAST ANYBODY MUCH FASTER THAN THEY GO: the most it does with somebody close ahead in the lane beside, who may come across without looking: PASS m/s more than they, from PASS_M m back. */
 export function pastSpeed(world, a, T, cfg = POLICE) {
@@ -165,15 +185,36 @@ export function besideLane(world, a, T, at, on, x, y, cfg = POLICE) {
   return best ? best.p : block[0] ? null : on.pos;
 }
 
-/* ONE TICK, after the sim's and everybody else's: `st` as above, `sec` the section the player is in, `meDist` not read, `turned` whether they have just changed road. Returns { world, st, result }: `result` "pit" on the tick the player is spun
+/* THE GAP IT GOES IN AT, off the shoulder: the speed that brings it level with the nearest one it fits in the lane beside, one ahead sooner than one behind, or Infinity where that lane is open. A police car that only put its foot
+   down ran out of shoulder beside a line of cars in five starts of eleven and stood there while the player drove off [M, seeds 921-928]. */
+export function gapSpeed(world, a, cfg = POLICE) {
+  const line = []; let v = 0;
+  for (const o of world.actors) {
+    if (o.id === a.id || o.shadow || o.shadowOf) continue;
+    const r = relOf(world, a, o); if (r.turn > 60 || Math.abs(r.along) > 130 || Math.abs(r.across + cfg.OFF) > 1.9) continue;
+    line.push({ y: r.along, v: o.crash ? 0 : o.v ?? 0, half: lenOf(o) / 2 });
+  }
+  if (!line.length) return Infinity;
+  line.sort((p, q) => p.y - q.y); for (const c of line) v += c.v / line.length;
+  const G = cfg.GAP_IN, half = lenOf(a) / 2; let best = null;
+  for (let i = 0; i <= line.length; i++) {   // the gap behind line[i], in front of line[i - 1]
+    const lo = i ? line[i - 1].y + line[i - 1].half + half + G.BACK : -Infinity, hi = i < line.length ? line[i].y - line[i].half - half - G.FRONT : Infinity; if (hi < lo) continue;
+    const y = lo > 0 ? lo + 1 : hi < 0 ? hi - 1 : 0, u = i < line.length ? line[i].v : line[i - 1].v, cost = y >= 0 ? y : -y * G.WORSE;
+    if (!best || cost < best.cost) best = { y, u, cost, open: i === line.length };
+  }
+  return !best ? v : best.y === 0 ? (best.open ? Infinity : best.u + G.OVER) : Math.max(5, best.u + Math.sign(best.y) * Math.min(G.MOST, Math.sqrt(2 * G.EASE * Math.abs(best.y))));
+}
+
+/* ONE TICK, after the sim's and everybody else's: `st` as above, `sec` the section the player is in, `fastest` their car's top speed, m/s. Returns { world, st, result }: `result` "pit" on the tick the player is spun
    out ({ dir }), "away" on the one they are free of it, else null. */
-export function policeTick(st, world, { sec }, cfg = POLICE) {
+export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
   const pl = world.actors.find((a) => a.player), t = world.t;
   if (!pl) return { world, st, result: null };
   let { units, near, bait, show, n, log } = st, actors = world.actors, result = null, spawned = world.spawned ?? 0;
   const set = (id, over) => { actors = actors.map((a) => (a.id === id ? { ...a, ...over } : a)); }, get = (id) => actors.find((a) => a.id === id), count = (k) => { n = { ...n, [k]: n[k] + 1 }; };
   const unit = (id, over) => { units = { ...units, [id]: { ...units[id], ...over } }; };
   if (show && t - show.t > cfg.SAY_S) show = null;
+  const top = Math.max(cfg.TOP, cfg.OVER_TOP * fastest);
   const sight = (world.shapeSight ?? 200) + 5, here = anyPlace(world, pl);
 
   /* 1. SOMEBODY AT THE NEXT TRAP: put there out of the player's sight, once each time it comes near */
@@ -188,7 +229,7 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
     if (Object.keys(units).length >= cfg.MOST || r() > cfg.THERE) return;
     const a = patrolAt({ ...world, spawned }, trap, i, cfg); if (!a) return;
     spawned++; actors = [...actors, a]; count("traps");
-    units = { ...units, [a.id]: { trap: i, state: "wait", t, react: between(r(), cfg.REACT), lead: r() < cfg.BAIT, trip: tripAt(postedOf(world, a), cfg) } };
+    units = { ...units, [a.id]: { trap: i, state: "wait", t, read: {}, lead: r() < cfg.BAIT, trip: tripAt(postedOf(world, a), cfg) } };
     /* the one in a hurry: between the player and the trap, whoever has the most road in front of it, and it only has to put its foot down, so it may well be in sight */
     if (units[a.id].lead && !bait) {
       const room = (c) => actors.reduce((y, o) => { if (o.id === c.id || o.shadow) return y; const q = relOf(world, c, o); return q.turn < 60 && Math.abs(q.across) < 2.2 && q.along > 0 ? Math.min(y, q.along) : y; }, 200);
@@ -204,24 +245,26 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
     if (a.crash) { if (u0.state !== "over") { unit(id, { state: "over" }); count("crashed"); set(id, { police: { ...a.police, on: true } }); if (mine && u0.state === "chase") { result = { kind: "away", why: "crash" }; show = { kind: "away", t }; } } continue; }
     if (a.hornAt != null) set(id, { hornAt: null });   // it does not make way for a horn
 
-    if (u0.state === "wait") {
-      /* who has just gone by, and how fast */
-      const at = anyPlace(world, a); let caught = null;
-      for (const o of actors) {
-        if (o.id === id || o.crash || o.shadow || o.police || o.shadowOf || !((o.v ?? 0) * KMH >= u0.trip - (bait?.id === o.id ? cfg.BAIT_TRIP : 0))) continue;
-        const q = anyPlace(world, o); if (q?.road !== at?.road) continue;
-        const past = q.u - at.u; if (past >= 0 && past < (o.v ?? 0) * DT * 1.5 && (!caught || o.v > caught.v)) caught = o;
-      }
-      if (caught) unit(id, { state: "seen", t, after: caught.id });
+    if (u0.state === "wait" || u0.state === "seen") {
       set(id, { v: 0, brakeLamp: false, blinker: null });
-      continue;
-    }
-    if (u0.state === "seen") {
-      if (t - u0.t < u0.react) { set(id, { v: 0, brakeLamp: false }); continue; }
-      const T = get(u0.after); if (!T) { unit(id, { state: "wait", after: null }); continue; }
-      count(mine ? "onYou" : "onThem"); log = [...log, { t, what: "go", after: u0.after }];
-      const flow = 0.8 * Math.min(110 / KMH, postedOf(world, a) / KMH), v = Math.min(cfg.TOP, (T.v ?? 0) + cfg.CATCH);
-      set(id, { dual: undefined, brakeLamp: false, v0: v, follows: true, skirt: { ...a.skirt, hold: false, minV: flow }, hot: { ...a.hot, v, base: v }, police: { ...a.police, on: true, after: u0.after } });
+      /* who is coming, how fast, and for how long it has been reading them */
+      const R = cfg.RADAR, side = isSide(secOf(anyPlace(world, a)?.road)), read = {}; let lock = null, from = null;
+      for (const o of actors) {
+        if (o.id === id || o.crash || o.shadow || o.police || o.shadowOf || (o.v ?? 0) < 10) continue;
+        const over = o.v * KMH >= u0.trip - (bait?.id === o.id ? cfg.BAIT_TRIP : 0), held = u0.read?.[o.id] ?? 0, had = u0.after === o.id; if (!over && !held && !had) continue;
+        const q = relOf(world, a, o); if (q.along > 12 && !had || q.along < -R.M || q.turn > 60 || isSide(secOf(anyPlace(world, o)?.road)) !== side) continue;
+        read[o.id] = Math.min(R.READ, Math.max(0, held + (over ? DT : -2 * DT)));
+        if (had) from = { o, d: -q.along };
+        if (read[o.id] >= R.READ - DT / 2 && (!lock || o.v > lock.o.v)) lock = { o, d: -q.along };
+      }
+      const T = from && !(lock && lock.o.v > from.o.v + R.OVERTAKE) ? from : lock ?? from;
+      if (!T || (u0.state === "seen" && t - u0.t > R.WAIT)) { unit(id, { state: "wait", after: null, read: T ? {} : read }); continue; }
+      if (u0.after !== T.o.id) unit(id, { state: "seen", t, after: T.o.id });
+      unit(id, { read });
+      const vT = T.o.v ?? 0, k = R.LEVEL; if (T.d > (vT * vT * (k - (k * k) / 2)) / (0.85 * cfg.ACCEL)) continue;
+      count(T.o.id === pl.id ? "onYou" : "onThem"); log = [...log, { t, what: "go", after: T.o.id }];
+      const flow = Math.max(0.8 * Math.min(110 / KMH, postedOf(world, a) / KMH), R.RUN * vT), v = Math.min(top, vT + cfg.CATCH);
+      set(id, { dual: undefined, v0: v, follows: true, skirt: { ...a.skirt, hold: false, minV: flow }, hot: { ...a.hot, v, base: v }, police: { ...a.police, on: true, after: T.o.id } });
       unit(id, { state: "chase", t, best: Infinity, off: 0, hold: 0, rest: 0 });
       continue;
     }
@@ -256,7 +299,7 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
     }
     const aT = close ? 0.85 * (u0.aT ?? 0) + (0.15 * (vT - (u0.vT ?? vT))) / DT : 0;   // whether they are speeding up or slowing, smoothed: it goes with them, not after them
     u.vT = vT; u.aT = aT; u.known = !!u0.known || t - u0.t > KNOWN.S || (same && r.along < KNOWN.M && r.along > -20 && (a.v ?? 0) > vT);
-    const gap = close ? slotOff : Math.max(slotOff, 0), want = Math.min(cfg.TOP, Math.max(close ? 0 : postedOf(world, a) / KMH, vT + Math.max(-cfg.DROP, Math.min(cfg.CATCH, gap * cfg.PULL, gap > 0 ? Math.sqrt(2 * cfg.EASE * 0.7 * gap) : 0)) + aT));
+    const gap = close ? slotOff : Math.max(slotOff, 0), want = Math.min(top, Math.max(close ? 0 : postedOf(world, a) / KMH, vT + Math.max(-cfg.DROP, Math.min(cfg.CATCH, gap * cfg.PULL, gap > 0 ? Math.sqrt(2 * cfg.EASE * 0.7 * gap) : 0)) + aT));
     let v = Math.max(want, (a.hot.base ?? want) > (a.v ?? 0) ? Math.min(a.hot.base, Math.max(want, (a.v ?? 0) - cfg.EASE * DT)) : a.hot.base - cfg.EASE * DT);
 
     /* THE PIT */
@@ -278,11 +321,17 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
       if (u.hold >= cfg.HOLD) u.pit = { t, dir: Math.sign(across), across: Math.abs(across), need: Math.max(0.1, Math.abs(across) - (widthOf(a) + widthOf(T)) / 2 - 0.42) };   // short of touching by what its nose gains by being turned in: the sim's own contact would wreck them both
     }
     v = Math.min(v, Math.max(pastSpeed({ ...world, actors }, a, T, cfg), (a.v ?? 0) - cfg.EASE * DT));
+    if (a.skirt && a.skirt.s2 == null && a.skirt.minV && ((a.v ?? 0) >= a.skirt.minV || a.skirt.end - a.s < 50 + ((a.v ?? 0) ** 2) / 9 + cfg.GAP_IN.LOOK * (a.v ?? 0))) v = Math.min(v, Math.max(gapSpeed({ ...world, actors }, a, cfg), (a.v ?? 0) - cfg.EASE * DT));
     const stuck = close && lane != null ? 0 : stuckOf(a, v, HELD);
     if (stuck > cfg.HELD_S && at) v = Math.min(v, dropIn({ ...world, actors }, a, at, cfg));
     unit(id, u);
-    const v0 = close && lane != null && v > (a.v ?? 0) ? Math.min(cfg.TOP, v + 3 * (v - (a.v ?? 0))) : v;   // foot down for a small difference too: a driver easing up to the speed they want would never stay beside them
-    set(id, { v0, headway: close ? cfg.HEEL : cfg.HEADWAY, nudge: nudge ?? undefined, hot: { ...a.hot, v: Math.max(v0, want), base: Math.max(v, want), lane, stuck, skirt: stuck >= cfg.SKIRT_S }, police: { ...a.police, on: true, close, hold: Math.min(1, u.hold / cfg.HOLD), pit: !!u.pit, side: beside && close ? Math.sign(across) : 0 } });
+    const see = seeSpeed({ ...world, actors }, a, T, cfg);
+    if (!close && at && !a.skirt && see[0] < Math.max(v, want)) {   // held up by somebody still far off: over to the better lane beside now, while there is time to
+      let best = null; for (const l of [-1, 1]) if (at.pos + l >= 0 && at.pos + l < at.across && see[l] > see[0] + cfg.SEE.BETTER && (!best || see[l] > see[best])) best = l;
+      if (best) lane = at.pos + best;
+    }
+    const v0 = close && lane != null && v > (a.v ?? 0) ? Math.min(top, v + 3 * (v - (a.v ?? 0))) : v;   // foot down for a small difference too: a driver easing up to the speed they want would never stay beside them
+    set(id, { v0: Math.min(v0, see[0]), headway: close ? cfg.HEEL : cfg.HEADWAY, nudge: nudge ?? undefined, hot: { ...a.hot, v: Math.max(v0, want), base: Math.max(v, want), lane, stuck, skirt: stuck >= cfg.SKIRT_S }, police: { ...a.police, on: true, close, hold: Math.min(1, u.hold / cfg.HOLD), pit: !!u.pit, side: beside && close ? Math.sign(across) : 0 } });
   }
 
   /* 2b. PASSING THE SCENE: drivers coming up on a police car's lights and a spun car ease off well before it, down to PASSBY.V, and pick up again past it. Not making way for the police: slowing to look, as anybody does, and it is
