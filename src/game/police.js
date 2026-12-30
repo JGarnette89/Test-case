@@ -43,16 +43,16 @@ export const POLICE = Object.freeze({
   /* THE CAR: its pull and its everyday braking, m/s^2, its sideways comfort (hothead.js LATERAL), its top. */
   ACCEL: 8, BRAKE: 5.5, LATERAL: 5, TOP: 250 / KMH,
   /* THE DRIVER. `caution` is a gap taker's (sim/lanechange.js kappaOf): bold, but never under CARE. */
-  RATINGS: Object.freeze({ observation: 1, confidence: 0.85, steering: 1, braking: 1, knowledge: 0.3, compliance: 0.1 }), CAUTION: 0.35, CARE: 2.5,
-  /* HEADWAY s behind whoever is ahead, HEEL s once it is close to the one it is after. */
-  LOOK: 4, SETTLE: 0.3, EDGE: 8, HEADWAY: 0.7, HEEL: 0.3, HELD_S: 0.3, GAP: 30, BACK_OFF: 3.5, PASS: 11, PASS_M: 40,
+  RATINGS: Object.freeze({ observation: 1, confidence: 0.85, steering: 1, braking: 1, knowledge: 0.3, compliance: 0.1 }), CAUTION: 0.15, CARE: 2.5,
+  /* SKIRT_S s held up and it takes the shoulder, where there is one. HEADWAY s behind whoever is ahead, HEEL s once it is close to the one it is after. */
+  LOOK: 4, SETTLE: 0.3, EDGE: 8, HEADWAY: 0.7, HEEL: 0.3, HELD_S: 0.3, SKIRT_S: 0.8, GAP: 30, BACK_OFF: 3.5, PASS: 11, PASS_M: 40,
   /* m/s^2 it comes off its speed at; CATCH m/s faster than the one it is after, PULL m/s for each m it is off its place and no more than it can come off again before it is there, DROP m/s slower at most; beside them from NEAR m back. */
-  EASE: 3.5, CATCH: 60 / KMH, PULL: 0.6, DROP: 9, NEAR: 60,
+  EASE: 4.5, CATCH: 90 / KMH, PULL: 1.2, DROP: 9, NEAR: 90,
   /* THE PIT: its middle this far behind theirs, m, so its nose is beside their rear wheel, and no more than SLIP off that; HOLD s there, ROOM m of it free; LEAN s to get across; nobody else within BACK s behind them nor AHEAD m in front, and SLIDE s more of any closing speed, in their lane; and with anybody in the one they are pushed toward (WIDE m) only as hard as LIGHT; and after a miss REST s. And where the one it is after
      is not the player, never where the player could not stop or steer round the spin: SAFE_S s of the player's speed behind it, SAFE m at least. */
-  SLOT: 3.4, ROOM: 15, SLIP: Object.freeze([-2.6, 0.9]), HOLD: 0.45, LEAN: 0.4, BACK: 0.6, AHEAD: 9, SLIDE: 1.8, WIDE: 5.4, NARROW: 2, LIGHT: 0.25, ASIDE: 0.5, REST: 2, SAFE_S: 2, SAFE: 45, FROM: 40 / KMH,
-  /* GETTING AWAY. */
-  LOSE: Object.freeze({ M: 280, S: 4 }), GIVE_UP: 75, BONUS: 1500, LINKS: 5,
+  SLOT: 3.4, ROOM: 8, SLIP: Object.freeze([-2.6, 0.9]), HOLD: 0.25, LEAN: 0.4, BACK: 0.6, AHEAD: 9, SLIDE: 1.8, WIDE: 5.4, NARROW: 2, LIGHT: 0.25, ASIDE: 0.5, REST: 1, SAFE_S: 2, SAFE: 45, FROM: 40 / KMH,
+  /* GETTING AWAY. Harder since Jay drove it (29 December: "Make them harder"): the fast hand of the checks was caught in 2 of 17 chases on seeds 401-420 and in 7 with these, the numbers of the chase, the PIT and the shoulder above among them [M]. */
+  LOSE: Object.freeze({ M: 350, S: 6 }), GIVE_UP: 120, BONUS: 1500, LINKS: 5,
   /* ONE OF THE TRAFFIC IN A HURRY: at this share of the traps, a car from BAIT_AT[0] m ahead of the player to BAIT_AT[1] m short of the trap; the speed it wants, km/h over what sets the trap off, though held up by the traffic it is gone after at BAIT_TRIP km/h less. Chased, its NERVE goes: from AFTER s into the chase, over S s, down to TO of the limit, and it makes for the right lane, the shoulder beside it: which is where it can be caught. */
   BAIT: 0.7, BAIT_AT: Object.freeze([25, 130]), BAIT_OVER: 20, BAIT_TRIP: 20, BAIT_ACCEL: 5, NERVE: Object.freeze({ AFTER: 8, S: 16, TO: 1.02 }),
   /* THE WORDS on the screen, s. */
@@ -63,7 +63,7 @@ export const KNOWN = Object.freeze({ M: 110, S: 6 });
 /* ITS PAINT AND ITS BODY (cars.js BODY_IDS): an invented force's; the rest of its look is three/patrol.js's. */
 export const POLICE_PAINT = "#e9ecef", POLICE_BODY = "sportsedan";
 
-const HELD = Object.freeze({ ...HOT, STUCK_SHARE: 0.8 });   // it counts as held up sooner than a reckless driver does
+const HELD = Object.freeze({ ...HOT, STUCK_SHARE: 0.92 });   // it counts as held up sooner than a reckless driver does
 /* km/h at which somebody passing on a road of `posted` km/h sets the trap off. */
 export const tripAt = (posted, cfg = POLICE) => posted + cfg.OVER.find(([under]) => posted < under)[1];
 const postedOf = (world, a) => (limitAt(world.course, a) ?? 27.8) * KMH;
@@ -278,7 +278,7 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
     if (stuck > cfg.HELD_S && at) v = Math.min(v, dropIn({ ...world, actors }, a, at, cfg));
     unit(id, u);
     const v0 = close && lane != null && v > (a.v ?? 0) ? Math.min(cfg.TOP, v + 3 * (v - (a.v ?? 0))) : v;   // foot down for a small difference too: a driver easing up to the speed they want would never stay beside them
-    set(id, { v0, headway: close ? cfg.HEEL : cfg.HEADWAY, nudge: nudge ?? undefined, hot: { ...a.hot, v: Math.max(v0, want), base: Math.max(v, want), lane, stuck, skirt: stuck >= HOT.STUCK_S }, police: { ...a.police, on: true, close, hold: Math.min(1, u.hold / cfg.HOLD), pit: !!u.pit, side: beside && close ? Math.sign(across) : 0 } });
+    set(id, { v0, headway: close ? cfg.HEEL : cfg.HEADWAY, nudge: nudge ?? undefined, hot: { ...a.hot, v: Math.max(v0, want), base: Math.max(v, want), lane, stuck, skirt: stuck >= cfg.SKIRT_S }, police: { ...a.police, on: true, close, hold: Math.min(1, u.hold / cfg.HOLD), pit: !!u.pit, side: beside && close ? Math.sign(across) : 0 } });
   }
 
   /* 3. THE ONE IN A HURRY: keeps going until it is caught, or out of anybody's way */
