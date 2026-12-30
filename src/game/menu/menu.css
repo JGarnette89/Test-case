@@ -315,6 +315,6 @@
 /* its gas station's screen, over the picture of the car at the pumps (ClimbTest.jsx Pumps) */
 .mn.climb.pumps { position: absolute; inset: 0; z-index: 2; background: none; animation: mn-pumps 0.45s ease-out; }
 .mn.climb.pumps .ui::before { background: linear-gradient(to top, rgba(8, 9, 11, 0.96) 34%, rgba(8, 9, 11, 0.72) 52%, rgba(8, 9, 11, 0) 78%); }
-.mn.climb .home { min-height: 52px; background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 18px; font-weight: 650; }
+.mn.climb .home { min-height: 52px; padding: 0 20px; background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 18px; font-weight: 650; }
 @keyframes mn-pumps { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 @media (max-height: 520px) { .mn.climb .hero { display: none; } .mn.climb .low { gap: 8px; } .mn.climb h1 { font-size: 34px; } .mn .rungs button { display: grid; grid-template-columns: 96px 1fr; column-gap: 12px; align-items: center; padding: 6px 10px; } .mn .rungs img, .mn .rungs .shape { grid-row: 1 / 4; } .mn.climb .slab { min-height: 52px; } }
