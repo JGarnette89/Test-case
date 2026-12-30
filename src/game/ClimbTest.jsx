@@ -66,7 +66,7 @@ export default function ClimbTest() {
 
   if (phase === "drive") return <div key={run} style={{ position: "fixed", inset: 0, background: "#08090b" }}>
     <canvas ref={gl} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", pointerEvents: "none" }} />
-    <canvas ref={canvas} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", touchAction: "none" }} />
+    <canvas ref={canvas} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", touchAction: "none", opacity: stop && able ? 0 : 1, transition: "opacity 0.3s" }} />{/* the panel and the controls, out of the station's way */}
     {stop && <Pumps stop={stop} paint={CARS[car].colour} left={() => setStop(null)} />}
   </div>;
 
