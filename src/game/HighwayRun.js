@@ -558,7 +558,7 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
   ctx.beginPath(); ctx.arc(cx + s * half, cy, 7, 0, Math.PI * 2); ctx.fill();
 }
 
-/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `radar` radarView's, `show` that they are lost. In the race's row (layout.js hudRows). After the player: red and blue in turn, as their lights, and a bar that fills under
+/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `radar` radarView's, `show` that they are lost. In the race's row (layout.js hudRows), upright 7 px lower, clear of the pace word's box in the pixel looks and still above the side roads' card (sideroads.js CARD.top). After the player: red and blue in turn, as their lights, and a bar that fills under
    the words as they line up. On the approach to a trap, the speed its radar reads: quiet under the line; over it a bar fills to the lock, and slowing down empties it. */
 const POLICE_RED = "#ff4a4a", POLICE_BLUE = "#5a86ff";
 function policeSays(view, radar) {
@@ -568,7 +568,7 @@ function policeSays(view, radar) {
 }
 function drawPolice(ctx, size, view, radar, show, t, skin = null) {
   if (view || radar) {
-    const { say, hot, amber = false, fill, lamps, hz } = policeSays(view, radar), which = Math.floor(t * hz) % 2, y = hudRows(size).race, side = hudSides(size), n = lamps[1] ? 2 : 1;
+    const { say, hot, amber = false, fill, lamps, hz } = policeSays(view, radar), which = Math.floor(t * hz) % 2, side = hudSides(size), y = hudRows(size).race + (side ? 0 : 7), n = lamps[1] ? 2 : 1;
     if (skin) {
       const words = say.replace(/[◀▶]/g, "").trim().toUpperCase(), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 22 + 12 * n, x = side ? side.right - w : (size.w - w) / 2;
       skin.box(ctx, x, y, w, 26, skin.H.panel, skin.H.border);
