@@ -31,6 +31,7 @@ import { drawLevelSet, DEFAULT_LEVEL, isLevel } from "./levelset.js";
 import { LEVELS } from "./difficulty.js";
 import { newHighway } from "./highway.js";
 import { runHighwayDrive } from "./HighwayRun.js";
+import { atTrap } from "../../tools/lib/side-start.mjs";
 import { newEndless, withLowCam, kmOf, betterBest, END_WORDS as ENDLESS_END } from "./endless.js";
 import { conditionsFor, skyPlan, cleanLock, isReal, realNow, LOCK0, REAL, TIMES_OF_DAY, SEASONS, WEATHERS, WEATHER_NAMES } from "./conditions.js";
 import { CARS, CAR_IDS, CHOICE_IDS, RIG_ID, TIERS, REGIONS, REGION, BODY_IDS, DEFAULT_CAR, LAST_CAR_KEY, dropOldBests, scoreKeyOf, barsOf, isRig } from "./cars.js";
@@ -1209,7 +1210,7 @@ export default function Game() {
       const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, vary: true, sides: true, cond, sky, reckless: true, spec, keep: true, pace: true }) : null;
       const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, police: true, spec, keep: true, pace: true })) : newEndless(endSeed, { car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, police: true, spec, keep: true, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
-      frozen.current = rs;
+      const T = window.__trap; frozen.current = T ? atTrap(T.seed, T.i, { car, cond: { time: T.time, season: "summer", weather: T.weather ?? "clear" } }, T.back ?? 420) : rs;
       setPhase(rs ? "round" : "summary");
     }, 60);
     return () => { cancelled = true; clearTimeout(h); };

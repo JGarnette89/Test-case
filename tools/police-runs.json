@@ -1,0 +1,4 @@
+[
+ {"name":"flat","seed":901,"i":2,"aim":1,"back":700,"see":[[7.9,"reading","the radar has something on you"],[9.5,"locked","locked on"],[15.5,"off","it pulls out ahead"],[18.8,"level","just ahead of you on the shoulder"],[21.6,"mirror","in the mirror, just passed"],[27,"behind","still there"]]},
+ {"name":"wide","side":true,"seed":923,"i":1,"aim":1,"back":700,"see":[[6.1,"reading","the radar has something on you"],[8,"locked","locked on"],[16,"off","it pulls out ahead"],[19,"mirror","just passed"],[21,"near","close behind"]]}
+]

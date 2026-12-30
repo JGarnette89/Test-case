@@ -36,6 +36,7 @@ import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, HORN_MAX } from "./endless.js";
 import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
+import { threader } from "../../tools/lib/threader.mjs";
 import { raceView, RACE } from "./race.js";
 import { policeView, radarView, sirens, POLICE } from "./police.js";
 import { RIVALS } from "../sim/rivals.js";
@@ -233,13 +234,13 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       owed -= DT;
       if (watching) { hs = enTick(hs, HANDS_OFF); continue; }   // after the crash the world goes on with the player's hands off (watch.js); the score is already settled
       const sent = ctl.state.signal;
-      hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent, ...(hornQ ? { horn: true } : {}) }); hornQ = false;   // a horn press is one tick's input
+      hs = (endless ? enTick : hwTick)(hs, { ...(window.__trap ? (window.__pol ??= threader(car, { aim: window.__trap.aim ?? 0.7 }))(hs) : { steer: ctl.state.steer, slider: ctl.state.slider }), signal: sent, ...(hornQ ? { horn: true } : {}) }); hornQ = false;   // a horn press is one tick's input
       if (sent && !hs.me.signal) ctl.state.signal = null;   // a lane change cancels the stalk, as a car's does
       if (tape && dueAt(tape, hs.world.t - hs.t0)) recordAt(tape, hs.world.t - hs.t0, driverPose(hs.me, hs.world.course), hs.dist);
       if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }
     }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
-    const inside = insideNow();
+    window.__hs = hs; window.__watch = watchAt != null; const inside = insideNow();
     sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside, siren: hs.police ? sirenOf(sirens(hs.world)[0]?.d) : null, radar: hs.police ? radarBeep(radarView(hs.police, hs.world)) : null });
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }

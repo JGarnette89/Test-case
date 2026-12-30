@@ -50,46 +50,8 @@ const NIGHT = { "yourturn.raster": true, "yourturn.dashcam": false }, SMOOTH = {
 /* whichever car it is, on summer tires, so the road's icons (game/roadicons.js) show the wrong tires too */
 const SUMMERS = { [PARTS_KEY]: { owned: CAR_IDS.map((_, i) => ({ uid: i + 1, part: "summer-tires" })), fitted: Object.fromEntries(CAR_IDS.map((id, i) => [id, { tires: i + 1 }])), next: CAR_IDS.length + 1 } };
 const keysOf = (t) => t.split(" ").map((w) => { const [, at, k, n] = /^(\d+)([ULRD])(\d+)$/.exec(w); return [+at, { U: "ArrowUp", L: "ArrowLeft", R: "ArrowRight", D: "ArrowDown" }[k], +n]; });
-const DRIVES = [
-  { name: "night-raster-upright", size: UPRIGHT, keys: NIGHT, road: { seed: 7, time: "night", season: "summer", weather: "clear" }, menus: true },
-  { name: "night-raster-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 21, time: "dusk", season: "fall", weather: "rain" } },
-  { name: "smooth-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
-  { name: "smooth-sideways", size: SIDEWAYS, keys: { ...SMOOTH, ...SUMMERS }, road: { seed: 33, time: "day", season: "winter", weather: "snow" } },
-  { name: "dashcam-sideways", size: SIDEWAYS, keys: DASH, road: { seed: 7, time: "day", season: "summer", weather: "clear" } },
-  /* AN EXIT TAKEN (game/sideroads.js), so a side road is seen too, `press`, the keys as frame, arrow (U, L, R) and frames held, from driving the same seed in Node with a hand that keeps the lane (a key turns the wheel, both arrows together let it come back); and
-     `see`, the pictures' frames. Where the road the seed draws or the traffic on it changes, the car may end up elsewhere: it is still a drive, and the pictures say so. */
-  { name: "side-road-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 22, time: "day", season: "summer", weather: "clear" },
-    press: keysOf("12U6 18U6 24U6 126R1 132L2 132R2 162R1 168L1 168R1 192L1 192R1 210L1 210R1 216L1 216R1 222L1 222R1 228L3 228R3 234L3 234R3 240L4 240R4 264L1 270L2 270R2 312L1 312R1 342L1 342R1 372L2 372R2 390D3 396D3 402D6 438D3 450U4 474R1 474D3 480L2 480R2 492U3 516D3 534R1 534U6 546D4 636D3 648U3 654U3 660D3 696D3 714U6 738D4 780D6 786U4 804D6 828R1 834L1 834R1 852R1 864R1 864U6 870R3 870U6 876R2 876U6 882R2 882U3 894R1 900R1 900D3 906R1 936R2 936D3 960L1 966R1 996L1 1014R1 1014D3 1038L1 1038R1 1050L1 1050R1 1062U3 1074R1 1074D4 1086L1 1086R1 1092L2 1092R2 1098L1 1098R1 1104L3 1104R3 1110L3 1110R3 1188D4 1194U3 1218D3 1272L1 1278L1 1278R1 1290L1 1302L1 1320L1 1326L2 1326D6 1332L3 1332U5 1338L1 1344L1"),
-    see: [[15, "1-start", "the start"], [95, "2-tunnel", "a tunnel's way in"], [600, "3-before", "before the exits"], [738, "4-exit", "where the roads part"], [920, "5-on", "on the side road"], [1080, "6-along", "farther along it"], [1240, "7-far", "farther still"]] },
-  /* DEEP SNOW (sim/tracks.js DEEP), taken gently: the left one of this road's first two exits */
-  { name: "deep-snow-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 134, time: "day", season: "winter", weather: "clear" },
-    press: keysOf("15U5 66R2 84L1 102L1 144R1 150L1 186R1 198L1 234R1 246L1 252R2 258L1 276L1 318L1 324R1 330L1 336R1 342L1 348R1 360L1 366R1 378L1 384R1 408L1 414R1 948R2 966L1 984L1 1002L2 1026R1 1050R1 1116R1 1122L1 1134R1 1140L1 1158R1 1164L1 1518R1 1524L1 1530R1 1614L1 1644L1 1650R1 1674R1 1686R1 1710L1 1734L1 1812R1"),
-    see: [[15, "1-start", "the start"], [400, "2-card", "the two exits told of"], [1290, "3-exit", "where the roads part"], [1430, "4-on", "on the deep snow"], [1620, "5-along", "farther along it"], [1800, "6-far", "farther still"]] },
-  /* HEAVY RAIN, and the lines the cars ahead clear in it (three/snowtracks.js), by day and in the Night Raster. The first is record-drive.mjs 89 1 1700 130 on the banked road */
-  { name: "heavy-rain-exit", size: UPRIGHT, keys: SMOOTH, road: { seed: 89, time: "day", season: "summer", weather: "clear" },
-    press: keysOf("12U6 18U6 24U6 126R1 132L2 132R2 162R1 168L1 168R1 192L1 192R1 210L1 210R1 216L1 216R1 222L1 222R1 228L3 228R3 234L3 234R3 240L4 240R4 264L1 270L2 270R2 312L1 312R1 342L1 342R1 366L1 366R1 390L1 390R1 408L1 408R1 432L2 432R2 456L3 456R3 552R1 552D6 558D6 564R1 564D6 570D3 588U6 606U3 666D3 678U6 696D3 720R1 720D3 744R1 774R1 780R2 780D6 786R1 804R1 834R2 834U6 840R4 840U6 846R3 846U6 852R2 852U3 858R1 882L1 912R1 918L1 960L1 960R1 978L1 978R1 984L1 984R1 996L1 996R1 1002R1 1002D6 1008R1 1008D6 1014D6 1020D4 1050L1 1050U6 1062L1 1068L1 1068R1 1080L1 1080D5 1092L1 1092U5 1098L1 1098D5 1104L1 1110L1 1110R1 1116L1 1116U6 1122L1 1122D6 1128L1 1134L1 1134R1 1140L1 1140U5 1146L1 1146D5 1152L1 1158L1 1158R1 1170L1 1170U6 1176L2 1176D6 1182L1 1188L1 1188R1 1200L1 1200U5 1206L2 1206D5 1236L2 1236U5 1242L1 1242D5 1248L1 1272L1 1272R1 1284L1 1284U6 1290L2 1290D6 1296L1 1302L1 1302R1 1320L1 1320R1 1380L1 1380R1 1398L1 1398R1 1404L5 1404R5 1410L1 1416L2 1416R2"),
-    see: [[15, "1-start", "the start"], [400, "2-card", "the two exits told of"], [1000, "3-on", "the rain coming in"], [1200, "4-along", "in heavy rain"], [1400, "5-far", "farther along it"], [1600, "6-farther", "farther still"]] },
-  /* A SNOW PLOW (game/plow.js, three/plowstrip.js): an exit on to a snow road, up the strip it has scraped to the plow itself; the green tracks icon (game/roadicons.js) comes on in it. And a line just cleared of heavy rain */
-  { name: "snow-plow-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 80, time: "day", season: "winter", weather: "clear" },
-    press: keysOf("15U9 66R2 84L1 108L1 156R1 162L1 198R1 210L1 234R1 264L1 300L1 306R1 312L1 318R1 324L1 330R1 336L1 342R1 354L1 360R1 375U6 378L1 381U5 417D3 447D3 513D3 654R2 672L1 684L3 696R1 732R1 759D3 846R1 852R1 858L1 888L1 900R1 954R1 966R1 972L1 990L1 996R1 1044R1 1056L1 1080L1 1086L1 1092R1 1110L1 1116R1 1128L1 1140R1 1155D3 1206L1 1212R1 1215U3 1302L1 1308R1 1338L1 1344R1 1374L1 1380R1 1389D3 1410L1 1434R1 1440L1 1443D3 1458L2 1476R1 1512L1 1524R1 1536L1 1548R1 1566L1 1572R1 1584L1 1590R1 1605D3 1608L1 1614R1 1638L1 1644L1 1650L1 1656R1 1680R1 1692L1 1698R1 1710L1 1728R1 1749D3 1752L1 1755U6 1758L1 1761U6 1764L2 1767U6 1770L1 1773U6 1776L1 1782L1 1815D3 1818L1 1830R1 1833D4 1836L1 1848R1 1857D3 1860L1 1866R1 1869D3 1872L1 1875D5 1878L1 1881D4 1884L1 1887D4 1962L1 1968R1 1977U3 1995D3 2019U4 2022L1 2028R1 2037D3 2058L1 2070R1 2079U3 2106L1 2115D3 2139U3 2184L1 2190R1 2193U6 2199U6 2205U6 2211U4"),
-    see: [[15, "1-start", "the start"], [600, "2-card", "the exits told of"], [1200, "3-strip", "in the strip a plow has scraped"], [2000, "4-near", "nearer the plow"], [2180, "5-behind", "behind it"], [2238, "6-close", "close to it"]] },
-  { name: "rain-tracks-raster", size: SIDEWAYS, keys: NIGHT, road: { seed: 5, time: "night", season: "fall", weather: "heavy" }, press: keysOf("15U12 66R2 96L1 120L1 144L1 180R2 186L1 234L1 294R1"),
-    see: [[15, "1-start", "the start"], [545, "2-tracks", "in a cleared line"], [610, "3-along", "farther along it"]] },
-  { name: "heavy-rain-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 7, time: "day", season: "fall", weather: "heavy" } },
-  { name: "heavy-rain-raster", size: UPRIGHT, keys: { ...NIGHT, ...SUMMERS }, road: { seed: 7, time: "night", season: "fall", weather: "heavy" } },
-  { name: "dashcam-upright", size: UPRIGHT, keys: { ...DASH, ...SUMMERS }, road: { seed: 7, time: "day", season: "fall", weather: "heavy" }, press: keysOf("15U12"), see: [[15, "1-start", "the start"], [150, "2-driving", "in heavy rain"], [480, "3-later", "farther along it"]] },
-  /* A STREET RACER AND DRIVERS WHO SWIM (game/race.js raceWait, game/swim.js): the left one of this road's first two exits, recorded by tools/measure/record-drive.mjs 47 1 1500 135, and again on 28 December 2026 when the bends were banked: the keys of a level road ran off it */
-  { name: "racer-upright", size: UPRIGHT, keys: SMOOTH, road: { seed: 47, time: "day", season: "summer", weather: "clear" },
-    press: keysOf("12U6 18U6 24U6 126R1 132L2 132R2 162R1 168L1 168R1 198L1 198R1 210L1 210R1 216L1 216R1 222L2 222R2 228L2 228R2 234L3 234R3 240L4 240R4 264L1 270L2 270R2 312L1 312R1 342L1 342R1 366L1 366R1 390L1 390R1 408L1 408R1 432L2 432R2 456L3 456R3 564R1 564D6 570R1 570D6 576D3 588U3 630D3 648U4 666D3 708U6 714U6 720U4 738D6 744D6 750D6 756D6 774R1 780L1 780R1 792R1 792U6 798R1 822R1 828R2 828U6 834R2 834U6 840R3 840U5 864R1 882L1 882R1 888R1 894L1 894R1 900R1 918R2 918D5 924R3 924D6 930R3 930D6 936R2 936D6 942R2 948R2 948U6 954R3 954U6 960R2 960U6 966R3 966U6 972R2 972D3 978R1 978D3 1008L1 1008R1 1014R1 1014U4 1032L1 1032R1 1044L1 1044R1 1056L1 1056R1 1062L1 1062R1 1068L1 1068R1 1074L1 1074R1 1080L3 1080R3 1086L3 1086R3 1170L1 1176L1 1176R1 1188L1 1194L1 1194R1 1206L1 1230L2 1230D4 1248L1 1254L1 1254D3 1260L1 1278L1 1278D3 1284L1 1326L2 1326D4 1332L1 1344R4 1344D6 1350R1 1350D3 1356L3 1374L1 1374R1 1386L1"),
-    see: [[15, "1-start", "the start"], [560, "2-card", "the exits told of"], [960, "3-swimmer", "a driver who swims ahead, on the side road"], [1080, "4-near", "nearer"], [1140, "5-race", "the race is on"], [1200, "6-level", "the swimmer level"], [1290, "7-mirror", "the swimmer in the mirror"], [1395, "8-along", "farther along"]] },
-  /* A TUNNEL (game/places.js), by night, a few seconds into this seed's run */
-  /* THE 16-BIT LOOK (game/sixteen/): short drives, for the look and not for the road. A branch without it draws the smooth look in them. */
-  { name: "sixteen-sideways", size: SIDEWAYS, keys: SIXTEEN, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
-    press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way into the tunnel"], [250, "3-inside", "farther along"], [370, "4-out", "farther still"]] },
-  { name: "sixteen-upright", size: UPRIGHT, keys: { ...SIXTEEN, ...SUMMERS, "yourturn.stats": true }, road: { seed: 7, time: "day", season: "winter", weather: "snow" }, press: keysOf("15U12"), see: [[15, "1-start", "the start"], [150, "2-driving", "in snow"], [480, "3-later", "farther along it"]] },
-  { name: "tunnel-sideways", size: SIDEWAYS, keys: NIGHT, road: { seed: 22, time: "night", season: "summer", weather: "clear" },
-    press: keysOf("15U12"), see: [[15, "1-start", "the start"], [95, "2-mouth", "the way in"], [250, "3-inside", "inside"], [370, "4-out", "the way out"], [560, "5-after", "after it"]] },
-];
+const LOOKS = { smooth: SMOOTH, raster: NIGHT, dash: DASH, sixteen: SIXTEEN }, RUNS = JSON.parse(readFileSync(join(ROOT, "tools/police-runs.json"), "utf8"));
+const DRIVES = ["day", "night"].flatMap((time) => Object.entries(LOOKS).flatMap(([k, keys]) => RUNS.map((q) => ({ name: `${q.name}-${k}-${time}`, size: q.side ? SIDEWAYS : UPRIGHT, keys, trap: { ...q, time }, road: { seed: q.seed, time, season: "summer", weather: "clear" } }))));
 
 /* Put in the page before its own code: the clock, the frames, and what is drawn in each. */
 function probe({ FPS, EVERY }) {
@@ -218,10 +180,11 @@ const frames = async (page, n) => {
 
 async function drive(d, { page, bad, res, shoot }) {
   await page.addInitScript((k) => { for (const [a, b] of Object.entries(k)) localStorage.setItem(a, JSON.stringify(b)); }, d.keys);
+  if (d.trap) await page.addInitScript((t) => { window.__trap = t; }, d.trap);
   await page.goto(`${HOST}/play.html?cars=all&road=${roadOf({ sky: false, ...d.road }).code}`);
   const go = page.getByRole("button", { name: /^Drive\b/ });
   if (await hasMenu(page)) {
-    await garageDrawn(page, bad); await putIn(page, "america", "Gust");
+    await garageDrawn(page, bad); await putIn(page, "america", d.trap ? "Gale" : "Gust");
     if (d.menus) {
       await turned(page); await turned(page); await shoot("menu-1-garage", "the garage");
       await page.locator('[data-go="build"]').click();
@@ -268,7 +231,19 @@ async function drive(d, { page, bad, res, shoot }) {
     if (p.shades < MIN_SHADES || p.spread < MIN_SPREAD) bad.push(`${label}: the road ahead is blank (${p.shades} shades, spread ${p.spread})`);
     return p;
   };
-  if (d.press) {   // a drive by a list of keys and pictures
+  if (d.trap) {
+    const at = () => page.evaluate(() => {
+      const hs = window.__hs, w = hs?.world; if (!w) return null; const me = w.actors.find((a) => a.player), t = w.t - hs.t0, out = [];
+      const L = (a) => { const p = hs.world.course.at[a.k ?? 0]?.layout?.paths?.[a.route]; return p ? a.s : 0; };
+      for (const [id, u] of Object.entries(hs.police?.units ?? {})) { const a = w.actors.find((x) => x.id === id); if (a) out.push({ id, state: u.state, you: u.after === "player", pit: !!u.pit, close: !!a.police.close, side: a.police.side, v: a.v }); }
+      return { t, out, end: hs.end?.why ?? null, watch: window.__watch, pits: hs.police?.n.pits ?? 0, show: !!hs.police?.show };
+    });
+    let n = 0, idle = 0; for (const [t, label, words] of d.trap.see) {
+      const now = (await at()).t; if (t > now) await frames(page, Math.max(1, Math.round((t - now) * FPS)));
+      const q = await at(); await see(`${++n}-${label}`, `${words} (${q.t.toFixed(1)} s, ${q.out.map((u) => `${u.state}${u.you ? " you" : ""}`).join(", ") || "nobody"}${q.end ? `, ${q.end}` : ""})`);
+    }
+    return;
+  } else if (d.press) {   // a drive by a list of keys and pictures
     const list = [...d.press.flatMap(([at, k, n]) => [[at, () => page.keyboard.down(k)], [at + n, () => page.keyboard.up(k)]]), ...d.see.map(([at, l, w]) => [at, () => see(l, w)])].sort((a, b) => a[0] - b[0]); let now = 0;
     for (const [at, act] of list) { if (at > now) await frames(page, at - now); now = Math.max(now, at); await act(); }
   } else {

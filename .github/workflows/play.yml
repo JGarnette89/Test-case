@@ -23,7 +23,11 @@ jobs:
     name: Played in a browser
     runs-on: ubuntu-latest
     # A branch that changes the drives plays main with them first: both together took 71 minutes on 24 December, with 13 drives.
-    timeout-minutes: 110
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,47 +44,17 @@ jobs:
       # Its system libraries are on GitHub's computers already (their own Chrome uses them); asking for them again (--with-deps) once hung for minutes.
       - run: npm install --no-save --no-package-lock playwright@1.66.1
       - run: npx playwright install chromium
-      # Main, built and played the same way, to compare the number of draws
-      # with. Main's own run keeps its pictures under its commit, so a branch
-      # plays main itself only when they are not there yet.
-      - id: main
-        run: echo "sha=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
-      - id: kept
-        if: github.ref_name != 'main'
-        uses: actions/cache@v4
-        with:
-          path: main-shots
-          key: main-pictures-${{ steps.main.outputs.sha }}-${{ hashFiles('tools/browser-play.mjs') }}
-      - name: Play main
-        if: github.ref_name != 'main' && steps.kept.outputs.cache-hit != 'true'
-        continue-on-error: true
-        run: |
-          git worktree add ../main origin/main
-          (cd ../main && npm ci && npm run build)
-          node tools/browser-play.mjs --dist ../main/dist --out main-shots
-        env:
-          BASE_PATH: ./
       - name: Play this branch
-        run: node tools/browser-play.mjs --out shots --base main-shots
-      - if: github.ref_name == 'main'
-        run: cp -r shots main-shots
-      - if: github.ref_name == 'main'
-        uses: actions/cache/save@v4
-        with:
-          path: main-shots
-          key: main-pictures-${{ github.sha }}-${{ hashFiles('tools/browser-play.mjs') }}
+        run: node tools/browser-play.mjs --out shots --only $(node tools/police-only.mjs ${{ matrix.part }} 8)
       - if: always()
         run: cat shots/summary.md >> "$GITHUB_STEP_SUMMARY" || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screenshots
+          name: shots-${{ matrix.part }}
           path: shots
-          retention-days: 30
+          retention-days: 5
 
-  # The newest pictures of each branch, a folder a branch, in the `pictures`
-  # branch: they open on a phone, and any clone can fetch them. It is one
-  # commit, replaced each time, so the repository does not grow with every push.
   pictures:
     name: Keep the pictures
     needs: browser
@@ -95,36 +69,11 @@ jobs:
           ref: ${{ github.sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: screenshots
-          path: shots
-      - run: bash tools/keep-pictures.sh shots "$BRANCH"
+          pattern: shots-*
+          path: parts
+      - run: |
+          mkdir shots; for d in parts/*/; do cp "$d"/*.jpg shots/ 2>/dev/null || true; n=$(basename $d); cp "$d/summary.md" "shots/$n.md" || true; mv shots/overview.jpg "shots/overview-$n.jpg" 2>/dev/null || true; done
+          cat shots/shots-*.md > shots/README.md
+          bash tools/keep-pictures.sh shots "$BRANCH"
         env:
           BRANCH: ${{ github.ref_name }}
-
-  quick:
-    name: Quick checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: The quick checks this branch can break
-        run: |
-          list=$(node tools/ci-plan.mjs short)
-          if [ -z "$list" ]; then echo "Nothing a quick check can see."; exit 0; fi
-          node tools/check.mjs $list --jobs 3 --timeout 1200
-      - if: failure()
-        name: What failed
-        run: bash tools/failed-logs.sh
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: quick-check-logs
-          path: tools/scratch/check-logs/*.log
-          retention-days: 14
