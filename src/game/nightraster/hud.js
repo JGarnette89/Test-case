@@ -17,7 +17,7 @@ export function hudOf(run) {
   const pts = String(Math.round(run.score ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const pop = run.pop && run.pop.age >= 0 && run.pop.age < (run.popS ?? 1) ? { word: run.pop.word, near: isHotWord(run.pop.word), kept: run.pop.word === POP_WORDS.held, alpha: Math.min(1, ((run.popS ?? 1) - run.pop.age) / 0.3) } : null;
   return {
-    score: pts, km: `${(run.km ?? 0).toFixed(1)} KM${run.road ? ` ${run.road}` : ""}`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
+    score: pts, km: `${run.gas != null ? `GAS ${(run.gas / 1000).toFixed(1)}` : (run.km ?? 0).toFixed(1)} KM${run.road ? ` ${run.road}` : ""}`, wave: `WAVE ${run.wave ?? 1}`, speed: `${Math.round(run.kmh ?? 0)} KM/H`,
     mult: (run.links ?? 0) > 0 ? `×${(run.mult ?? 1).toFixed(1)}` : null, quiet: Math.max(0, Math.min(1, run.quiet ?? 0)), pop, held: !!run.held, pays: run.pays !== false,
     pace: run.pace ? { word: run.pace, flat: !!run.paceFlat } : null,
   };

@@ -33,11 +33,12 @@ import { wordsFrom, settleIcons, shownIcons, drawRoadIcons } from "./roadicons.j
 import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRelease, stepGlance, glanceLens, lookToggleRect, warnRect } from "./glance.js";
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
-import { enTick, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, HORN_MAX } from "./endless.js";
+import { enTick, toGas, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, HORN_MAX } from "./endless.js";
 import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
 import { climbView, climbShow, climbBehind, climbLine } from "./climb.js";
+import { driveOff, settled } from "./station.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
@@ -107,7 +108,7 @@ export function exitSigns(world, ex) {
    handed to onEnd as `ghost` (packed), and Game.jsx keeps it when the run is the car's new best. */
 /* THE 16-BIT LOOK (sixteen/, Jay's pick of 24 December): with `sixteen` as well as the low camera, everything Night Raster does on the canvas is done the same way in the look's own skin (`skin`), and the stage is told (`low.sixteen`). */
 /* THE DASHCAM (dashcam.js): with `dash` as well as the low camera (and not Night Raster, which wins), the low camera is on the windshield, fixed to the car, the stage draws dashpost.js's picture, and the stamp is drawn at the top. */
-export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, coach = false, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, coach = false, onStop = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def, hs0.def.endless ? hs0.world.course : null), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   if (sixteen) raster = true;   // it is drawn the raster's way: the small picture, the pixel HUD
   const small = !!(low && endless && car && (raster || dash));   // Night Raster and the dashcam draw the scene into a target of their own and lay it over the screen, so the screen itself needs no smoothed edges (they had none in the picture, and the phone paid for them)
@@ -154,7 +155,12 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   let taught = endless && coach ? newCoach() : null;   // a new player's first run says its controls (menu/onroad.js)
   let looksOn = !!looks;   // the look buttons shown (glance.js THE TOGGLE): hidden unless the player turned them on; kept by Game.jsx through onLooks
   let paused = false, pauseLeave = null, askedFull = false;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
-  const pauseNow = () => { if (paused || stopped || !canPause(endless, hs.end, watchAt != null)) return; paused = true; held.clear(); hornQ = false; };   // a key held at the pause is let go, so the car does not run on at the resume
+  /* AT THE PUMPS (station.js): the run stands still and only its picture is drawn; the page is told what was banked, how to drive on and how to end the night there. */
+  let atPumps = false; const pumps = () => !!hs.stop && hs.stop.phase === "at";
+  const endWith = (why, more = {}) => ({ endless: true, ...(hs.climb ? { climb: hs.climb.met } : {}), ...(hs.stop ? { stop: settled(hs) } : {}), why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...more });
+  const goOn = () => { if (!atPumps || stopped) return; hs = driveOff(hs); atPumps = false; chase = null; owed = 0; lastAt = 0; held.clear(); };
+  const nightOver = () => { if (stopped) return; stop(); onEnd(endWith("night"), { tape: null, def, ghost: null }); };
+  const pauseNow = () => { if (atPumps || paused || stopped || !canPause(endless, hs.end, watchAt != null)) return; paused = true; held.clear(); hornQ = false; };   // a key held at the pause is let go, so the car does not run on at the resume
 
   const fit = () => {
     const dpr = Math.min(DPR_CAP, (win && win.devicePixelRatio) || 1), w = canvas.clientWidth, h = canvas.clientHeight;
@@ -229,7 +235,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     owed += dt;
     const sp0 = performance.now();
     const watching = watchAt != null;
-    for (let steps = 0; !paused && (!hs.end || watching) && pageMore(owed, steps, performance.now() - sp0); steps++) {
+    for (let steps = 0; !paused && !atPumps && (!hs.end || watching) && pageMore(owed, steps, performance.now() - sp0); steps++) {
       owed -= DT;
       if (watching) { hs = enTick(hs, HANDS_OFF); continue; }   // after the crash the world goes on with the player's hands off (watch.js); the score is already settled
       const sent = ctl.state.signal;
@@ -238,13 +244,14 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (tape && dueAt(tape, hs.world.t - hs.t0)) recordAt(tape, hs.world.t - hs.t0, driverPose(hs.me, hs.world.course), hs.dist);
       if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }
     }
-    owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
+    if (pumps() && !atPumps) { atPumps = true; held.clear(); if (onStop) onStop({ banked: hs.stop.banked, got: hs.stop.got, n: hs.stop.n }, { go: goOn, end: nightOver }); else goOn(); }
+    owed = atPumps ? 0 : hs.end && watchAt == null ? 0 : pageLeft(owed);
     const inside = insideNow();
-    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside });
+    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused: paused || atPumps, ended: !!hs.end, dt: raw / 1000, inside });
     sc.world = hs.world; sc.me = hs.me;
-    if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, ...(hs.climb ? { climb: hs.climb.met } : {}), why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
+    if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? endWith(hs.end.why, leave === "again" ? { again: true } : {}) : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */
-    if (pauseLeave) { stop(); onEnd({ endless: true, ...(hs.climb ? { climb: hs.climb.met } : {}), why: "quit", m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(pauseLeave === "restart" ? { again: true } : {}) }, { tape: null, def, ghost: taped() }); return; }
+    if (pauseLeave) { stop(); onEnd(endWith("quit", pauseLeave === "restart" ? { again: true } : {}), { tape: null, def, ghost: taped() }); return; }
 
     const me = hs.me, world = hs.world, t = world.t + owed;
     let all = actorsOf(withGameBody(sc), owed, body).map((a) => (a.player && car ? { ...a, colour: car.colour, shape: car.lead, tier: car.tier, carId: car.id, ...(car.ups ? { ups: car.ups } : {}), ...(car.exhaust ? { exhaust: car.exhaust } : {}), ...(endless && watched(hs.end) ? { wrecked: true } : {}) } : a.name ? { ...a, name: undefined } : a));   // the chosen car's own paint (cars.js), in both looks, and its id for its Blender model (three/actors.js carModelIdOf); after a crash it is `wrecked`, so its parts come off (three/actors.js breakCar)
@@ -361,12 +368,13 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     /* ENDLESS draws its SCORE here, on the canvas (slice 31): points with a thousands separator, the km beneath it, smaller; the wave on the right; and on the left, with a chain live, the multiplier with a thin bar that drains over the
        quiet stretch, and the word of the last link for a second. Nothing is React state. Without a chain nothing is drawn at the left. */
     const roadPay = endless && payOf(hs.sec, hs.lay) !== 1 ? payText(payOf(hs.sec, hs.lay, hs.taken)) : null;   // on a side road, what it pays, beside the km
+    const gasIn = endless ? toGas(hs) : null;   // m to the next gas station's exit (station.js), in the km's place on a run that has them
     if (endless && nrOn) {
       const ch = hs.chain ?? { links: 0, mult: 1 };
-      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), wave: hs.wave, kmh: watchAt != null ? null : me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, top: (car?.top ?? 55) * 3.6, engine: sound?.engine ?? null, popS: CHAIN.POP_S, ...heldNow(hs, world.t) }, skin);
+      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), gas: gasIn, wave: hs.wave, kmh: watchAt != null ? null : me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, top: (car?.top ?? 55) * 3.6, engine: sound?.engine ?? null, popS: CHAIN.POP_S, ...heldNow(hs, world.t) }, skin);
       ctx.textAlign = "center"; ctx.textBaseline = "top";
     } else if (endless) {
-      const pts = pointsText(hs.score ?? 0), kmText = `${kmOf(hs.dist).toFixed(1)} km${roadPay ? ` · ROAD ${roadPay}` : ""}`, ch = hs.chain ?? { links: 0, mult: 1 }, T = hudRows(size).top;   // T: the score's top (layout.js; 74 upright, so 78 is T + 4 as it always was)
+      const pts = pointsText(hs.score ?? 0), kmText = `${gasIn != null ? `gas ${(gasIn / 1000).toFixed(1)}` : kmOf(hs.dist).toFixed(1)} km${roadPay ? ` · ROAD ${roadPay}` : ""}`, ch = hs.chain ?? { links: 0, mult: 1 }, T = hudRows(size).top;   // T: the score's top (layout.js; 74 upright, so 78 is T + 4 as it always was)
       ctx.font = `700 18px ${FONT}`;
       const side = hudSides(size), bw = Math.min(size.w - 32, Math.max(ctx.measureText(pts).width + 32, roadPay ? 136 : 0)), left = side ? side.scoreX : (size.w - bw) / 2, pcx = left + bw / 2;   // side: sideways with the mirror (layout.js)   // the pill's own place and size, as slice 29's bar was set against its lower edge (112 px)
       ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(left, T + 4, bw, 34, 17); ctx.fill();
