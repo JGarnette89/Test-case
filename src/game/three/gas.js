@@ -36,7 +36,7 @@ export function buildGas({ roads, ids, of, ground, board }) {
     box(P, f, 0, foot + 0.5, Z - 4.64, 15, 0.7, 0.06, 0x9c3a2e, { roof: null });
     /* the sign at the way in, tall enough to see over the traffic */
     const E = spot(YARD.FROM - 16), e = frame(E.x, E.y, E.z, E.h), Q = of(E.x, E.y);
-    drum(Q, e, 0, -2, 5.2, 0.26, 0.2, G.sign + 2, STEEL, { n: 8, cap: null }); box(Q, e, 0.2, G.sign - 3.4, 5.2, 0.3, 3.9, 5.6, RED, { skin: "lamp" });
+    drum(Q, e, 0.75, -2, 5.2, 0.26, 0.2, G.sign + 2, STEEL, { n: 8, cap: null }); box(Q, e, 0.2, G.sign - 3.4, 5.2, 0.3, 3.9, 5.6, RED, { skin: "lamp" });
     const b = pointIn(e, -0.05, G.sign - 1.45, 5.2); board(b[0], b[2], b[1], E.h, 5.1, 3.4, ["GAS", "OPEN 24 H"], "blue");
     at.push({ id, x: S.x, y: S.y, z: S.z, h: S.h });
   }
