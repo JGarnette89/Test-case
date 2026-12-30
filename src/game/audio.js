@@ -100,6 +100,13 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
     q.a.frequency.setTargetAtTime(hz, now, 0.015); q.b.frequency.setTargetAtTime(hz, now, 0.015);
     q.lp.frequency.setTargetAtTime(s.lp, now, 0.1); q.gain.gain.setTargetAtTime(s.gain, now, 0.1);
   };
+  /* THE RADAR (game/police.js), one short beep at a time (sound.js radarBeep); a lock is told for a second, and then the siren has the word. */
+  const beep = (c, b, dt) => {
+    const q = (g.beep ??= { wait: 0, locked: 0 }); q.locked = b?.every === BEEP.LOCKED ? q.locked + dt : 0; q.wait -= dt;
+    if (!b || q.locked > 1 || q.wait > 0) { if (!b) q.wait = 0; return; }
+    q.wait = b.every; const o = c.createOscillator(), v = c.createGain(), now = c.currentTime;
+    o.type = "square"; o.frequency.value = b.hz; v.gain.setValueAtTime(b.gain, now); v.gain.setTargetAtTime(0, now + BEEP.S * 0.6, BEEP.S * 0.25); o.connect(v); v.connect(g.master); o.start(now); o.stop(now + BEEP.S * 3); o.onended = () => v.disconnect();
+  };
   const r = {
     level() { if (g) g.master.gain.setTargetAtTime(muted || pausedNow ? 0 : 1, g.c.currentTime, 0.04); },
     toggleMute() { return setMuted(!muted); },
@@ -123,6 +130,7 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
       if (!!s.paused !== pausedNow) { pausedNow = !!s.paused; r.level(); }
       if (honked && !s.paused && !s.ended && voice) playHorn(c, g.master, voice.horn);
       if (bumped && !s.paused && !s.ended) thump(c);
+      if (!s.paused) beep(c, s.ended ? null : s.radar ?? null, dt);
       if (!s.paused) siren(c, s.siren && !s.ended ? { ...s.siren, dt } : null);
       if (!voice || dead || s.paused) return;
       if (s.ended) {   // the crash: the engine winds down and dies

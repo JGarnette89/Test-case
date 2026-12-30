@@ -340,3 +340,6 @@ export function sirenOf(d) {
   const k = 1 - d / SIREN.FAR;
   return { gain: SIREN.GAIN * Math.min(1, SIREN.NEAR / Math.max(SIREN.NEAR, d)) * Math.min(1, k * 4), lp: SIREN.DULL + (SIREN.CLEAR - SIREN.DULL) * k * k, rate: d < SIREN.YELP_M ? SIREN.YELP : 1 / SIREN.WAIL };
 }
+/* THE RADAR'S BEEP [invented, for Jay]: `view` police.js radarView's answer; { every: s between beeps, hz, gain } while it has something on the player, quicker the nearer it is to a lock, and higher and quicker still once it has one. */
+export const BEEP = Object.freeze({ SLOW: 0.42, QUICK: 0.16, LOCKED: 0.1, HZ: 1240, LOCK_HZ: 1760, GAIN: 0.05, S: 0.05 });
+export const radarBeep = (view) => (!view || !(view.locked || view.read > 0) ? null : view.locked ? { every: BEEP.LOCKED, hz: BEEP.LOCK_HZ, gain: BEEP.GAIN } : { every: BEEP.SLOW + (BEEP.QUICK - BEEP.SLOW) * view.read, hz: BEEP.HZ, gain: BEEP.GAIN });

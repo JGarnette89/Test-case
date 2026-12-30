@@ -3,9 +3,10 @@
    through the traffic, but very intolerant of causing an accident (aside from the chased car which gets a PIT maneuver). This could be a modifier on an exit or along the main highway"). What is held:
      1. NONE UNASKED: with `police` off nobody is ever at a trap and the run's state carries no `police`.
      2. THE TRAPS: on seeds 1-12 every lap has some on the highway, GAP m apart or more, and at least one exit that says so in its name and its line and pays for it; each has a wide shoulder and a place in the right lane to stand by.
-     3. THE RADAR: the one who passes under the line is left alone and the one who passes over it is gone after, the player and the traffic alike; the line is Ontario's.
+     3. THE RADAR: the one who comes under the line is left alone and the one who comes over it is locked on to and gone after, the player and the traffic alike, the police car pulling out before they are level, sooner the faster they come;
+        slowing down before the lock clears it; the player is shown it, and not a lock on somebody else; the line is Ontario's.
      4. SWIMMING, AND CAREFUL: over chases driven from traps on several seeds, no police car is in a crash with anybody but the one it was after; none starts a lane change that asks the car behind for more than CARE; those who come up on one it has spun slow down and do not run into it; it comes out of sight of
-        the player; the player is told of every one that is after them, not as it pulls out, and of nobody else's; and nobody is honked at or makes way because of one.
+        the player; the player is told of every one that is after them and of nobody else's; it is rolling as they pass and near them 5 s later; and nobody is honked at or makes way because of one.
      5. THE PIT: beside a car with nobody else near, it is spun, by a push away from the police car; with somebody close behind it, or the player just behind, it is not, however long they stay there.
      6. CAUGHT ends the run, the car sliding; LOST pays once and is said.
      7. DRAWN: MapRoad.jsx's actorsOf hands it on, three/actors.js paints it and makes a speeder look like anybody else, three/patrol.js keeps the lights off until they are on.
@@ -16,7 +17,7 @@
 // check-input: ../src/apps/MapRoad.jsx
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { POLICE, KNOWN, POLICE_PAINT, tripAt, policeTick, policeView, newPolice, clearRound, spotOf, patrolAt, inHurry, sirens } from "../src/game/police.js";
+import { POLICE, POLICE_PAINT, tripAt, policeTick, policeView, radarView, newPolice, clearRound, spotOf, patrolAt, inHurry, sirens } from "../src/game/police.js";
 import { TRAPS, trapsOn } from "../src/game/traps.js";
 import { TRAPPED, WORDS, sidePay } from "../src/game/sideroads.js";
 import { newEndless, enTick, END_WORDS } from "../src/game/endless.js";
@@ -25,7 +26,7 @@ import { relOf } from "../src/game/hothead.js";
 import { DT, carFor } from "../src/sim/crossing.js";
 import { CARS } from "../src/game/cars.js";
 import { watched } from "../src/game/watch.js";
-import { sirenOf, SIREN } from "../src/game/sound.js";
+import { sirenOf, SIREN, radarBeep } from "../src/game/sound.js";
 import { paintOf, TRAFFIC_PALETTE } from "../src/game/three/actors.js";
 import { patrolOf, flashAt } from "../src/game/three/patrol.js";
 import { threader } from "./lib/threader.mjs";
@@ -60,27 +61,39 @@ console.log("2. THE TRAPS");
 
 console.log("3. THE RADAR");
 /* A world with a police car standing at the player's next trap, and one other car, driven by hand past it. */
-const stage = (() => {
-  const es = atTrap(1, 0, { car: CAR }, 420), trap = es.police.traps[0], at = spotOf(es.world.course, trap);
+const staged = (i) => {
+  const es = atTrap(1, i, { car: CAR }, 420), trap = es.police.traps[i], at = spotOf(es.world.course, trap);
   return (actors, over = {}) => ({ ...es.world, actors: actors(es, at, trap), ...over });
-})();
+};
+const stage = staged(0), long = staged(2);   // `long`: with 600 m of one path before the trap, to come at it from
+
 const lap = (w0, st0, secs, move) => { let w = w0, st = st0, out = null; for (let t = 0; t < secs; t += DT) { w = move({ ...w, t: w.t + DT, tick: (w.tick ?? 0) + 1 }); const r = policeTick(st, w, { sec: 0 }); w = r.world; st = r.st; if (r.result) { out = r.result; break; } } return { w, st, out }; };
 {
   check(tripAt(100) === 150 && tripAt(80) === 130 && tripAt(60) === 100, `100 km/h: ${tripAt(100)}; 80: ${tripAt(80)}; 60: ${tripAt(60)}`);
-  const by = (who, kmh) => {
-    const w = stage((es, at) => { const cop = { ...patrolAt(es.world, es.police.traps[0], 0), id: "cop" }, pl = { ...me(es.world), k: at.k, route: at.route, off: 0, psi: 0, s: at.s - (who === "player" ? 60 : 260), v: who === "player" ? kmh / 3.6 : 5 }; const o = { ...carFor(es.world, 9001, at.k, at.route, null, "car"), id: "other", s: at.s - 60, v: kmh / 3.6, v0: kmh / 3.6 }; return who === "player" ? [pl, cop] : [pl, cop, o]; });
-    const st = { ...newPolice(trapsOf()), units: { cop: { trap: 0, state: "wait", t: w.t, react: 0.7, trip: 150 } }, near: { 0: true } };
-    const r = lap(w, st, 4, (x) => ({ ...x, actors: x.actors.map((a) => (a.id === "cop" ? a : { ...a, s: a.s + a.v * DT })) }));
-    return r.st.units.cop;
+  /* `kmh(d)`: how fast they come, by the m still to go to the trap */
+  const by = (who, kmh, secs = 40) => {
+    const from = Math.min(430, long((es, at) => [at.s]).actors[0] - 80), v0 = kmh(from) / 3.6;
+    const w = long((es, at) => { const cop = { ...patrolAt(es.world, es.police.traps[2], 2), id: "cop" }, pl = { ...me(es.world), k: at.k, route: at.route, off: 0, psi: 0, s: at.s - from, v: who === "player" ? v0 : 5 }; const o = { ...carFor(es.world, 9001, at.k, at.route, null, "car"), id: "other", s: at.s - from, v: v0, v0 }; return who === "player" ? [pl, cop] : [{ ...pl, s: at.s - from + 30 }, o, cop]; });
+    const st = { ...newPolice(trapsOf()), units: { cop: { trap: 0, state: "wait", t: w.t, trip: 150 } }, near: { 0: true } }, saw = { most: 0, locked: null, go: null, line: 0 }, S = w.actors.find((a) => a.id === "cop").s;
+    let x = w, q = st; for (let t = 0; t < secs && q.units.cop.state !== "chase"; t += DT) {
+      x = { ...x, t: x.t + DT, tick: (x.tick ?? 0) + 1, actors: x.actors.map((a) => (a.id === "cop" ? a : a.id === "other" || who === "player" ? { ...a, v: kmh(S - a.s) / 3.6, s: a.s + a.v * DT } : a)) }; const it = x.actors.find((a) => (who === "player" ? a.player : a.id === "other")); if (it.s > S + 5) break;
+      ({ world: x, st: q } = policeTick(q, x, { sec: 0 })); const view = radarView(q, x); if (view) { saw.line++; saw.most = Math.max(saw.most, view.read); if (view.locked) saw.locked ??= S - it.s; } if (q.units.cop.state === "chase") saw.go = S - it.s;
+    }
+    return { ...saw, unit: q.units.cop, left: q.units.cop.read ?? {} };
   };
   function trapsOf() { return [{ road: "none", at: 0, side: null }]; }
-  const a = by("player", 145), b = by("player", 156), c = by("other", 145), d = by("other", 156);
-  check(a.state === "wait" && b.state === "chase" && b.after === me(stage((es) => es.world.actors)).id, `the player at 145: ${a.state}; at 156: ${b.state}`);
-  check(c.state === "wait" && d.state === "chase" && d.after === "other", `another car at 145: ${c.state}; at 156: ${d.state}`);
+  const flat = (v) => () => v, id = me(long((es) => es.world.actors)).id;
+  const a = by("player", flat(145)), b = by("player", flat(156)), c = by("other", flat(145)), d = by("other", flat(156)), e = by("player", flat(220)), f = by("player", (d) => (d > 390 ? 170 : 120));
+  check(a.unit.state === "wait" && b.unit.state === "chase" && b.unit.after === id, `the player at 145: ${a.unit.state}; at 156: ${b.unit.state}`);
+  check(c.unit.state === "wait" && d.unit.state === "chase" && d.unit.after === "other", `another car at 145: ${c.unit.state}; at 156: ${d.unit.state}`);
+  check(b.locked > 250 && b.go > 60 && e.locked > 250 && e.go > b.go + 60, `locked on from ${b.locked?.toFixed(0)} m off at 156 and ${e.locked?.toFixed(0)} at 220, and pulling out with them still ${b.go?.toFixed(0)} and ${e.go?.toFixed(0)} m back`);
+  check(f.unit.state === "wait" && f.most > 0.1 && f.most < 1 && !f.locked && !f.left[id], `slowing down before the lock: read ${(f.most * 100).toFixed(0)}%, then ${f.unit.state}`);
+  check(a.line > 0 && a.most === 0 && d.locked === null, "the player is shown what it reads, and nothing of a lock on somebody else");
+  check(radarBeep({ read: 0.9 }).every < radarBeep({ read: 0.1 }).every && radarBeep({ read: 1, locked: true }).every < radarBeep({ read: 1 }).every && radarBeep({ read: 0 }) === null && radarBeep(null) === null, "it beeps quicker the nearer a lock, and not at all under the line");
 }
 
 console.log("4. SWIMMING, AND CAREFUL");
-let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 0 };   // what policeView says of each chase
+let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll = [];   // what policeView says of each chase
 
 {
   let own = 0, chases = 0, secs = 0, moves = 0, hard = 0, seen = 0, honked = 0, both = 0, tight = Infinity, spunHit = 0, spins = 0, eased = 0; const spunSeen = new Set(); const bad = [];
@@ -90,8 +103,9 @@ let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 
       const was = es; es = enTick(es, pol(es)); const w = es.world, st = es.police;
       if (es.police.show && !was.police.show) lost ??= { was, es };
       const mine = Object.entries(st.units).find(([, u]) => u.state === "chase" && u.after === me(w).id), say = policeView(st, w);
-      if (mine) { const key = `${seed}/${i}/${mine[0]}`, on = w.t - mine[1].t; if (!told[key]) { told[key] = 1; told.yours++; } if (say && on < 1) told.early++; if (say && told[key] === 1) { told[key] = 2; told.ever++; } else if (!say && on > KNOWN.S + DT) told.early = NaN; }
+      if (mine) { const key = `${seed}/${i}/${mine[0]}`; if (!told[key]) { told[key] = 1; told.yours++; } if (!say) told.late++; }
       else if (say) told.other++;
+      if (mine) { const key = `${seed}/${i}/${mine[0]}`, cop = w.actors.find((a) => a.id === mine[0]), y = relOf(w, me(w), cop).along; let q = roll.find((x) => x.key === key); if (!q) roll.push((q = { key, ahead: y })); if (q.at == null && y < 0) Object.assign(q, { at: w.t, share: cop.v / me(w).v }); if (q.at != null && q.gap == null && w.t > q.at + 5) q.gap = -y; }
       for (const a of w.actors) {
         if (a.hornAt != null && !a.player) honked++;
         if (!a.police) continue;
@@ -117,7 +131,8 @@ let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 
   check(tight > 3, `the least room left in front of the car behind: ${tight.toFixed(1)} m, over 3`);
   check(spins >= 3 && eased > 0 && spunHit === 0, `${spins} of the traffic spun, and run into where they lay by nobody: ${spunHit}, for those who come up on it ease off`);
   check(seen === 0, `${seen} put in the player's sight`);
-  check(told.yours >= 3 && told.ever === told.yours && told.early === 0 && told.other === 0, `of ${told.yours} chases of the player, ${told.ever} said so, none in its first second and all by ${KNOWN.S} s (${told.early} out of turn), and ${told.other} looks said so of somebody else's`);
+  check(told.yours >= 3 && told.late === 0 && told.other === 0, `of ${told.yours} chases of the player every one is said, from the start (${told.late} looks missed), and ${told.other} looks said so of somebody else's`);
+  const met = roll.filter((q) => q.gap != null), mid = (l) => l.sort((p, q) => p - q)[l.length >> 1]; check(met.length >= 3 && roll.every((q) => q.ahead > 20) && mid(met.map((q) => q.share)) > 0.45 && mid(met.map((q) => q.gap)) < 90, `off before the player is level in every one; as they pass it is doing ${met.map((q) => (q.share * 100).toFixed(0) + "%").join(", ")} of their speed, and 5 s later is ${met.map((q) => q.gap.toFixed(0)).join(", ")} m back`);
   check(honked === 0, `nobody was honked at or moved over for one: ${honked}`);
 }
 

@@ -37,7 +37,7 @@ import { enTick, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, H
 import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
-import { policeView, sirens, POLICE } from "./police.js";
+import { policeView, radarView, sirens, POLICE } from "./police.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
@@ -61,7 +61,7 @@ import { newStats, noteFrame, fullLines, drawStats, drawSheet, statsButton, stat
 import { BUILD } from "../iso/perf.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause, pauseHead } from "./pause.js";
 import { drawPaused, drawCrashed, wantFont, newCoach, coachStep, coachLine, coachSpot, drawCoach } from "./menu/onroad.js";
-import { throttleOf, soundRect, soundLabel, sirenOf } from "./sound.js";
+import { throttleOf, soundRect, soundLabel, sirenOf, radarBeep } from "./sound.js";
 import { carSound } from "./audio.js";
 import { joltOf } from "./potholes.js";
 import { DASH_SEES } from "./drivetrain.js";
@@ -240,7 +240,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
     const inside = insideNow();
-    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside, siren: hs.police ? sirenOf(sirens(hs.world)[0]?.d) : null });
+    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside, siren: hs.police ? sirenOf(sirens(hs.world)[0]?.d) : null, radar: hs.police ? radarBeep(radarView(hs.police, hs.world)) : null });
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */
@@ -408,10 +408,10 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.globalAlpha = 1;
     }
     /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
-    const chased = hs.police && watchAt == null && !hs.end ? policeView(hs.police, world) : null;   // the police have the row while they are after the player: they can end the run, and a second row would stand under the side roads' card
-    if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, chased ? null : raceView(hs.race, world, hs.dist), world.t, sixOn ? skin : null);
+    const chased = hs.police && watchAt == null && !hs.end ? policeView(hs.police, world) : null, radar = hs.police && !chased && watchAt == null && !hs.end ? radarView(hs.police, world) : null;   // the police have the row while they are after the player: they can end the run, and a second row would stand under the side roads' card
+    if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, chased || radar ? null : raceView(hs.race, world, hs.dist), world.t, sixOn ? skin : null);
     /* THE POLICE (police.js): once it is plain that the player is the one they are after, how far behind they are, in place of the race's line; and that they have lost them. */
-    if (hs.police && watchAt == null && !hs.end) drawPolice(ctx, size, chased, hs.police.show, world.t, sixOn ? skin : null);
+    if (hs.police && watchAt == null && !hs.end) drawPolice(ctx, size, chased, radar, hs.police.show, world.t, sixOn ? skin : null);
     /* THE SIDE ROADS' CARD (sideroads.js): not over a challenger's banner, which stands in the same place for three seconds. */
     const sCard = endless && watchAt == null && !hs.race?.show && !hs.police?.show ? sideCard(hs) : null;
     /* THE ROAD'S ICONS (roadicons.js): what the road under the car is doing to it. */
@@ -557,24 +557,30 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
   ctx.beginPath(); ctx.arc(cx + s * half, cy, 7, 0, Math.PI * 2); ctx.fill();
 }
 
-/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `show` that they are lost. In the race's row (layout.js hudRows). Red and blue in turn, as their lights; a bar fills under the words as they line up. */
+/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `radar` radarView's, `show` that they are lost. In the race's row (layout.js hudRows). After the player: red and blue in turn, as their lights, and a bar that fills under
+   the words as they line up. On the approach to a trap, the speed its radar reads: quiet under the line; over it a bar fills to the lock, and slowing down empties it. */
 const POLICE_RED = "#ff4a4a", POLICE_BLUE = "#5a86ff";
-function drawPolice(ctx, size, view, show, t, skin = null) {
-  if (view) {
-    const which = Math.floor(t * 5) % 2, say = view.side ? (view.side < 0 ? "◀ POLICE BESIDE YOU" : "POLICE BESIDE YOU ▶") : view.losing ? `LOSING THEM · ${Math.round(view.d)} m` : `POLICE · ${Math.round(view.d / 5) * 5} m`, y = hudRows(size).race, side = hudSides(size), hot = view.side !== 0 || view.d < 40;
+function policeSays(view, radar) {
+  if (view) return { say: view.side ? (view.side < 0 ? "◀ POLICE BESIDE YOU" : "POLICE BESIDE YOU ▶") : view.ahead ? "POLICE PULLING OUT" : view.losing ? `LOSING THEM · ${Math.round(view.d)} m` : `POLICE · ${Math.round(view.d / 5) * 5} m`, hot: view.side !== 0 || view.d < 40, fill: view.hold, lamps: [POLICE_RED, POLICE_BLUE], hz: 5 };
+  const over = radar.locked || radar.read > 0;
+  return { say: `${radar.locked ? "RADAR LOCKED" : "RADAR"} · ${Math.round(radar.v)}`, hot: radar.locked, amber: over, fill: radar.locked ? 1 : radar.read, lamps: [radar.locked ? POLICE_RED : over ? AMBER : "#9aa3ad", null], hz: radar.locked ? 8 : over ? 4 : 1 };
+}
+function drawPolice(ctx, size, view, radar, show, t, skin = null) {
+  if (view || radar) {
+    const { say, hot, amber = false, fill, lamps, hz } = policeSays(view, radar), which = Math.floor(t * hz) % 2, y = hudRows(size).race, side = hudSides(size), n = lamps[1] ? 2 : 1;
     if (skin) {
-      const words = say.replace(/[◀▶]/g, "").trim().toUpperCase(), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 46, x = side ? side.right - w : (size.w - w) / 2;
+      const words = say.replace(/[◀▶]/g, "").trim().toUpperCase(), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 22 + 12 * n, x = side ? side.right - w : (size.w - w) / 2;
       skin.box(ctx, x, y, w, 26, skin.H.panel, skin.H.border);
-      [POLICE_RED, POLICE_BLUE].forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.fillRect(Math.round(x) + 8 + i * 12, y + 8, 10, 10); }); ctx.globalAlpha = 1;
-      skin.text(ctx, words, x + 37, y + 8, { px, colour: hot ? skin.H.red : skin.H.amber });
-      if (view.hold > 0) { ctx.fillStyle = skin.H.red; ctx.fillRect(x + 4, y + 21, (w - 8) * view.hold, 2); }
+      lamps.slice(0, n).forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.fillRect(Math.round(x) + 8 + i * 12, y + 8, 10, 10); }); ctx.globalAlpha = 1;
+      skin.text(ctx, words, x + 13 + 12 * n, y + 8, { px, colour: hot ? skin.H.red : skin.H.amber });
+      if (fill > 0) { ctx.fillStyle = hot || view ? skin.H.red : skin.H.amber; ctx.fillRect(x + 4, y + 21, (w - 8) * fill, 2); }
     } else {
       ctx.font = `700 15px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      const w = ctx.measureText(say).width + 58, x = side ? side.right - w : (size.w - w) / 2;
+      const w = ctx.measureText(say).width + 32 + 13 * n, x = side ? side.right - w : (size.w - w) / 2;
       ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(x, y, w, 26, 13); ctx.fill();
-      [POLICE_RED, POLICE_BLUE].forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + 15 + i * 13, y + 13, 5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
-      ctx.fillStyle = hot ? "#ff8a7a" : "#ffffff"; ctx.fillText(say, x + 42, y + 13);
-      if (view.hold > 0) { ctx.fillStyle = POLICE_RED; ctx.fillRect(x + 13, y + 23, (w - 26) * view.hold, 2); }
+      lamps.slice(0, n).forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + 15 + i * 13, y + 13, 5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
+      ctx.fillStyle = hot ? "#ff8a7a" : amber ? AMBER : "#ffffff"; ctx.fillText(say, x + 16 + 13 * n, y + 13);
+      if (fill > 0) { ctx.fillStyle = hot || view ? POLICE_RED : AMBER; ctx.fillRect(x + 13, y + 23, (w - 26) * fill, 2); }
     }
     ctx.textBaseline = "top";
   }

@@ -67,8 +67,6 @@ export const POLICE = Object.freeze({
   /* THE WORDS on the screen, s. */
   SAY_S: 3,
 });
-/* When the player is told it is them: once it is this near behind them and gaining, or has been after them this long, s. Not as it pulls out, when it is near them but slower: whom it is after is theirs to wonder. */
-export const KNOWN = Object.freeze({ M: 110, S: 6 });
 /* ITS PAINT AND ITS BODY (cars.js BODY_IDS): an invented force's; the rest of its look is three/patrol.js's. */
 export const POLICE_PAINT = "#e9ecef", POLICE_BODY = "sportsedan";
 
@@ -298,7 +296,7 @@ export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
       if (u.pit) lane = at.pos;
     }
     const aT = close ? 0.85 * (u0.aT ?? 0) + (0.15 * (vT - (u0.vT ?? vT))) / DT : 0;   // whether they are speeding up or slowing, smoothed: it goes with them, not after them
-    u.vT = vT; u.aT = aT; u.known = !!u0.known || t - u0.t > KNOWN.S || (same && r.along < KNOWN.M && r.along > -20 && (a.v ?? 0) > vT);
+    u.vT = vT; u.aT = aT;
     const gap = close ? slotOff : Math.max(slotOff, 0), want = Math.min(top, Math.max(close ? 0 : postedOf(world, a) / KMH, vT + Math.max(-cfg.DROP, Math.min(cfg.CATCH, gap * cfg.PULL, gap > 0 ? Math.sqrt(2 * cfg.EASE * 0.7 * gap) : 0)) + aT));
     let v = Math.max(want, (a.hot.base ?? want) > (a.v ?? 0) ? Math.min(a.hot.base, Math.max(want, (a.v ?? 0) - cfg.EASE * DT)) : a.hot.base - cfg.EASE * DT);
 
@@ -365,17 +363,28 @@ export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
   return { world: actors === world.actors ? world : { ...world, actors, spawned }, st: { ...st, units, near, bait, show, n, log }, result };
 }
 
-/* WHAT THE PLAYER IS TOLD: nothing at first, for nobody knows whom a police car is after until it is close (KNOWN); then { d: m behind, side: -1, 0 or 1 where it is beside them, hold: how near it is to spinning them, 0 to 1 }; null where none is after them.
-   And `show`, for SAY_S s: that they are free of it. */
+/* THE RADAR, as the player is told of it: { v, trip: km/h, read: how much of a lock it has on them, 0 to 1, locked, d: m off }; null where none can read them, or the one that can has somebody else. */
+export function radarView(st, world, cfg = POLICE) {
+  const pl = world.actors.find((a) => a.player); if (!st || !pl) return null;
+  let best = null;
+  for (const [id, u] of Object.entries(st.units)) {
+    if (u.state !== "wait" && !(u.state === "seen" && u.after === pl.id)) continue;
+    const a = world.actors.find((x) => x.id === id); if (!a) continue;
+    const r = relOf(world, pl, a); if (r.along < 0 || r.along > cfg.RADAR.M || r.turn > 60 || isSide(secOf(anyPlace(world, a)?.road)) !== isSide(secOf(anyPlace(world, pl)?.road))) continue;
+    if (!best || r.along < best.d) best = { v: (pl.v ?? 0) * KMH, trip: u.trip, read: Math.min(1, (u.read?.[pl.id] ?? 0) / cfg.RADAR.READ), locked: u.state === "seen", d: r.along };
+  }
+  return best;
+}
+/* ...AND OF WHOM IT IS AFTER, where that is them, as the radar told them already: { d: m behind, or ahead where it is `ahead` and still pulling out, side: -1, 0 or 1 where it is beside them, hold: how near it is to spinning them, 0 to 1 };
+   null where none is. A police car after somebody else says nothing: whom that is is theirs to wonder. And `show`, for SAY_S s: that they are free of it. */
 export function policeView(st, world) {
   const pl = world.actors.find((a) => a.player); if (!st || !pl) return null;
   let best = null;
   for (const [id, u] of Object.entries(st.units)) {
     if (u.state !== "chase" || u.after !== pl.id) continue;
     const a = world.actors.find((x) => x.id === id); if (!a) continue;
-    if (!u.known) continue;
     const r = relOf(world, pl, a), d = -r.along;
-    if (!best || d < best.d) best = { id, d: Math.max(0, d), side: a.police.side ? Math.sign(r.across) : 0, hold: a.police.pit ? 1 : a.police.hold ?? 0, losing: u.off > 0 };
+    if (!best || Math.abs(d) < best.d) best = { id, d: Math.abs(d), ahead: d < -6, side: a.police.side ? Math.sign(r.across) : 0, hold: a.police.pit ? 1 : a.police.hold ?? 0, losing: u.off > 0 };
   }
   return best;
 }
