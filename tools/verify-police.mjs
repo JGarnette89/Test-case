@@ -4,13 +4,13 @@
      1. NONE UNASKED: with `police` off nobody is ever at a trap and the run's state carries no `police`.
      2. THE TRAPS: on seeds 1-12 every lap has some on the highway, GAP m apart or more, and at least one exit that says so in its name and its line and pays for it; each has a wide shoulder and a place in the right lane to stand by.
      3. THE RADAR: the one who passes under the line is left alone and the one who passes over it is gone after, the player and the traffic alike; the line is Ontario's.
-     4. SWIMMING, AND CAREFUL: over chases driven from traps on several seeds, no police car is in a crash with anybody but the one it was after; none starts a lane change that asks the car behind for more than CARE; it comes out of sight of
+     4. SWIMMING, AND CAREFUL: over chases driven from traps on several seeds, no police car is in a crash with anybody but the one it was after; none starts a lane change that asks the car behind for more than CARE; those who come up on one it has spun slow down and do not run into it; it comes out of sight of
         the player; the player is told of every one that is after them, not as it pulls out, and of nobody else's; and nobody is honked at or makes way because of one.
      5. THE PIT: beside a car with nobody else near, it is spun, by a push away from the police car; with somebody close behind it, or the player just behind, it is not, however long they stay there.
      6. CAUGHT ends the run, the car sliding; LOST pays once and is said.
      7. DRAWN: MapRoad.jsx's actorsOf hands it on, three/actors.js paints it and makes a speeder look like anybody else, three/patrol.js keeps the lights off until they are on.
    Sabotaged once each (29 December), and failed as it should: an exit's pay left out (2); the line 20 km/h low (3); the care taken over the car behind left out, which cut in with no room at all (4: the least room left was added for it,
-   as the braking asked did not show it); the player never told (4); anybody near a spin ignored (4, 5); getting away not paid (6); the bar always lit (7).
+   as the braking asked did not show it); the player never told (4); anybody near a spin ignored (4, 5); getting away not paid (6); the bar always lit (7). The two crashes this found later, a police car coming in from the shoulder on to one still leaving the lane (seed 601) and a car driven into the one it had spun (seed 614), are among its drives (4).
    Usage: node tools/verify-police.mjs
    ===================================================================== */
 // check-input: ../src/apps/MapRoad.jsx
@@ -83,8 +83,8 @@ console.log("4. SWIMMING, AND CAREFUL");
 let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 0 };   // what policeView says of each chase
 
 {
-  let own = 0, chases = 0, secs = 0, moves = 0, hard = 0, seen = 0, honked = 0, both = 0, tight = Infinity; const bad = [];
-  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [42, 0, 700], [47, 0, 700], [47, 2, 700], [50, 0, 700], [64, 1, 700, 0.8], [513, 2, 700]]) {
+  let own = 0, chases = 0, secs = 0, moves = 0, hard = 0, seen = 0, honked = 0, both = 0, tight = Infinity, spunHit = 0, spins = 0, eased = 0; const spunSeen = new Set(); const bad = [];
+  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [42, 0, 700], [47, 0, 700], [47, 2, 700], [50, 0, 700], [64, 1, 700, 0.8], [513, 2, 700], [601, 2, 700], [614, 1, 700]]) {
     let es = atTrap(seed, i, { car: CAR }, back); const pol = hand(aim), lc = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
     while (!es.end && es.world.t - t0 < 80) {
       const was = es; es = enTick(es, pol(es)); const w = es.world, st = es.police;
@@ -104,6 +104,8 @@ let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 
         }
         lc.set(a.id, !!a.lc);
       }
+      for (const a of w.actors) { if (a.crash?.by === "police" && !spunSeen.has(`${seed}/${i}/${a.id}`)) { spunSeen.add(`${seed}/${i}/${a.id}`); spins++; } if (a.passby != null) eased++; }
+      for (const q of w.crashes ?? []) if (q.t === w.t && [q.a, q.b].some((id) => w.actors.find((x) => x.id === id)?.crash?.by === "police")) { spunHit++; bad.push(`seed ${seed}: ${q.a} and ${q.b}, after a spin`); }
       for (const q of w.crashes ?? []) { if (q.t !== w.t) continue; const cop = [q.a, q.b].map((id) => w.actors.find((x) => x.id === id)).find((x) => x?.police); if (cop && ![q.a, q.b].includes(st.units[cop.id]?.after)) { own++; bad.push(`seed ${seed}: ${q.a} and ${q.b}`); } }
       if (es.end?.why === "pit") pit ??= { es, was };
     }
@@ -113,6 +115,7 @@ let pit = null, lost = null; const told = { early: 0, yours: 0, ever: 0, other: 
   check(own === 0, `crashes a police car was in, not with the one it was after: ${own} ${bad.join("; ")}`);
   check(moves >= 20 && hard === 0, `${moves} lane changes, ${hard} that asked the car behind for more than ${POLICE.CARE} m/s^2`);
   check(tight > 3, `the least room left in front of the car behind: ${tight.toFixed(1)} m, over 3`);
+  check(spins >= 3 && eased > 0 && spunHit === 0, `${spins} of the traffic spun, and run into where they lay by nobody: ${spunHit}, for those who come up on it ease off`);
   check(seen === 0, `${seen} put in the player's sight`);
   check(told.yours >= 3 && told.ever === told.yours && told.early === 0 && told.other === 0, `of ${told.yours} chases of the player, ${told.ever} said so, none in its first second and all by ${KNOWN.S} s (${told.early} out of turn), and ${told.other} looks said so of somebody else's`);
   check(honked === 0, `nobody was honked at or moved over for one: ${honked}`);

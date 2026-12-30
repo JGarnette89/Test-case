@@ -106,6 +106,10 @@ export function planSkirt(world, me, view, layout, path, cfg = SKIRT) {
   return null;
 }
 
+/* One on their way out of this lane is still in it until the change is done, for whoever has to be sure (`care`): a police car came in from the shoulder on to one that had just begun to go [M, seed 601: the one crash of theirs with a
+   bystander in 60 chases]. */
+const leaving = (layout, me, a) => !!a.lc?.from && !!layout?.paths?.[a.lc.from] && sharesLane(layout, me, { ...a, route: a.lc.from });
+
 /* ONE TICK OF A SKIRT: begins coming back in at a gap, or holds. Returns the plan, or null once it is over. `world` this tick, `me` the driver. */
 export function skirtStep(world, me, layout, cfg = SKIRT) {
   const p = me.skirt;
@@ -118,7 +122,7 @@ export function skirtStep(world, me, layout, cfg = SKIRT) {
   /* The cars of this lane beside and ahead, by where they are along it (the same leg: its paths share the approach's metres). */
   let behind = null, ahead = null;
   for (const a of world.actors) {
-    if (a.id === me.id || a.s == null || a.offLane || a.shadow || !sharesLane(layout, me, a) || skirtOut(a)) continue;
+    if (a.id === me.id || a.s == null || a.offLane || a.shadow || !(sharesLane(layout, me, a) || (p.care && leaving(layout, me, a))) || skirtOut(a)) continue;
     if (a.s <= me.s) { if (!behind || a.s > behind.s) behind = a; }
     else if (!ahead || a.s < ahead.s) ahead = a;
   }

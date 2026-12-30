@@ -32,6 +32,8 @@ export function driveOne(seed, { S = Number(secs), pol = threader(CARS[CAR], { a
       const key = `${x.a}|${x.b}|${x.t}`; if (seen.has(key) || x.t !== w.t) continue; seen.add(key);
       const pa = [x.a, x.b].map((id) => w.actors.find((q) => q.id === id)), cop = pa.find((q) => q?.police), other = pa.find((q) => q && q !== cop);
       const u = cop && st.units[cop.id], close = Object.entries(st.units).some(([id, u2]) => u2.state === "chase" && w.actors.find((q) => q.id === id) && pa.some((q) => q && Math.hypot(...Object.values(relOf(w, w.actors.find((z) => z.id === id), q)).slice(0, 2)) < NEAR));
+      const by = pa.find((q) => q?.crash?.by === "police" || (q?.police && q.scene));   // into one the police had spun, or into the police car standing by it
+      if (by && !(cop && other?.id === u?.after)) { sum.after = (sum.after ?? 0) + 1; rows.push(`${t.toFixed(1)}s AFTER A SPIN ${x.a} ${x.b} into ${by.police ? "the police car" : "the one spun"}${pa.some((q) => q?.player) ? ", the player" : ""}`); }
       if (cop && !cop.scene && other?.id !== u?.after) { sum.own++; rows.push(`${t.toFixed(1)}s POLICE CRASH ${x.a} ${x.b} state ${u?.state}`); }
       else if (close && !pa.some((q) => q?.player)) { sum.near++; rows.push(`${t.toFixed(1)}s crash near police ${x.a} ${x.b}`); }
     }
@@ -48,5 +50,5 @@ if (process.argv[1].endsWith("police-met.mjs")) {
   }
   ms.sort((a, b) => a - b); spots.sort((a, b) => a - b);
   console.log(`${sum.runs} runs, ${(sum.s / 60).toFixed(0)} min, ${JSON.stringify(ends)}: ${sum.traps} traps with somebody at them, ${sum.onYou} chases of the player, ${sum.onThem} of others, ${sum.pits} spun out, ${sum.lost} got away; ${(sum.chaseS / 60).toFixed(1)} min of chase`);
-  console.log(`crashes a police car was in, not with the one it was after: ${sum.own}; runs along the shoulder ${sum.skirts ?? 0}; others' crashes within ${NEAR} m of one: ${sum.near}; hard braking behind one: ${sum.hard}; beside the one it was after ${(sum.beside ?? 0).toFixed(0)} s, ${(sum.free ?? 0).toFixed(0)} s of it with nobody near enough to be hurt; a tick ${ms[ms.length >> 1].toFixed(2)} ms, 95% ${ms[Math.floor(ms.length * 0.95)].toFixed(2)}`);
+  console.log(`crashes a police car was in, not with the one it was after: ${sum.own}; into the one it spun or itself standing there ${sum.after ?? 0}; runs along the shoulder ${sum.skirts ?? 0}; others' crashes within ${NEAR} m of one: ${sum.near}; hard braking behind one: ${sum.hard}; beside the one it was after ${(sum.beside ?? 0).toFixed(0)} s, ${(sum.free ?? 0).toFixed(0)} s of it with nobody near enough to be hurt; a tick ${ms[ms.length >> 1].toFixed(2)} ms, 95% ${ms[Math.floor(ms.length * 0.95)].toFixed(2)}`);
 }
