@@ -26,6 +26,7 @@ import { limitAt, exitSAt, approachSAt } from "../sim/graph.js";
 import { VEHICLES, lenOf, widthOf } from "../sim/traffic.js";
 import { anyPlace } from "../sim/bare.js";
 import { LANE } from "../map/format.js";
+import { changing, lateralOf } from "../sim/lanechange.js";
 import { rng } from "../core/rng.js";
 import { asHot, relOf, usable, stuckOf, HOT } from "./hothead.js";
 import { SWIM } from "./swim.js";
@@ -124,11 +125,12 @@ export function clearRound(world, a, T, dir, cfg = POLICE, wide = cfg.WIDE) {
    side: by half of what they are turned, over the way to them. For its own lane, 0, and the ones to its left and right, -1 and 1. */
 export function seeSpeed(world, a, T, cfg = POLICE) {
   const S = cfg.SEE, P = poseOf(world, a), v = a.v ?? 0, most = { [-1]: Infinity, 0: Infinity, 1: Infinity }; if (v < S.FROM) return most;
+  const shift = (o) => (changing(o.lc, world.t) ? lateralOf(o.lc, world.t) : 0), own = shift(a);   // one changing lane counts in both: a police car at 238 km/h met a truck coming over at 100 [M, seed 966]
   for (const o of world.actors) {
     if (o.id === a.id || o.id === T?.id || o.shadow || o.shadowOf || (!o.crash && (o.v ?? 0) > v)) continue;
     const r = relOf(world, a, o); if (r.along < -5 || r.along > S.M || r.turn > 50) continue;
-    const t = ((((poseOf(world, o).rot - P.rot) % 360) + 540) % 360 - 180) * (Math.PI / 360), y = r.across + (a.nudge?.y ?? 0) - r.along * Math.tan(o.crash ? 0 : t), u = o.crash ? 0 : o.v ?? 0;
-    for (const l of [-1, 0, 1]) if ((l || r.along > 5) && Math.abs(y - l * LANE) < S.WIDE + S.WIDER * Math.abs(r.along)) most[l] = Math.min(most[l], Math.sqrt(u * u + 2 * S.EASE * Math.max(0, r.along - S.ROOM - (lenOf(a) + lenOf(o)) / 2)));
+    const t = ((((poseOf(world, o).rot - P.rot) % 360) + 540) % 360 - 180) * (Math.PI / 360), y = r.across + (a.nudge?.y ?? 0) + own - r.along * Math.tan(o.crash ? 0 : t), to = y - shift(o), u = o.crash ? 0 : o.v ?? 0;
+    for (const l of [-1, 0, 1]) if ((l || r.along > 5) && Math.min(Math.abs(y - l * LANE), Math.abs(to - l * LANE)) < S.WIDE + S.WIDER * Math.abs(r.along)) most[l] = Math.min(most[l], Math.sqrt(u * u + 2 * S.EASE * Math.max(0, r.along - S.ROOM - (lenOf(a) + lenOf(o)) / 2)));
   }
   return most;
 }
