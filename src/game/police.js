@@ -63,7 +63,7 @@ export const KNOWN = Object.freeze({ M: 110, S: 6 });
 /* ITS PAINT AND ITS BODY (cars.js BODY_IDS): an invented force's; the rest of its look is three/patrol.js's. */
 export const POLICE_PAINT = "#e9ecef", POLICE_BODY = "sportsedan";
 
-const STUCK = Object.freeze({ ...HOT, STUCK_SHARE: 0.8 });   // it counts as held up sooner than a reckless driver does
+const HELD = Object.freeze({ ...HOT, STUCK_SHARE: 0.8 });   // it counts as held up sooner than a reckless driver does
 /* km/h at which somebody passing on a road of `posted` km/h sets the trap off. */
 export const tripAt = (posted, cfg = POLICE) => posted + cfg.OVER.find(([under]) => posted < under)[1];
 const postedOf = (world, a) => (limitAt(world.course, a) ?? 27.8) * KMH;
@@ -274,7 +274,7 @@ export function policeTick(st, world, { sec }, cfg = POLICE) {
       if (u.hold >= cfg.HOLD) u.pit = { t, dir: Math.sign(across), across: Math.abs(across), need: Math.max(0.1, Math.abs(across) - (widthOf(a) + widthOf(T)) / 2 - 0.42) };   // short of touching by what its nose gains by being turned in: the sim's own contact would wreck them both
     }
     v = Math.min(v, Math.max(pastSpeed({ ...world, actors }, a, T, cfg), (a.v ?? 0) - cfg.EASE * DT));
-    const stuck = close && lane != null ? 0 : stuckOf(a, v, STUCK);
+    const stuck = close && lane != null ? 0 : stuckOf(a, v, HELD);
     if (stuck > cfg.HELD_S && at) v = Math.min(v, dropIn({ ...world, actors }, a, at, cfg));
     unit(id, u);
     const v0 = close && lane != null && v > (a.v ?? 0) ? Math.min(cfg.TOP, v + 3 * (v - (a.v ?? 0))) : v;   // foot down for a small difference too: a driver easing up to the speed they want would never stay beside them
