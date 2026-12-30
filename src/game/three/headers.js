@@ -4,6 +4,7 @@
    another or through the block, and tools/verify-exhaust.mjs measures that it holds.
    ===================================================================== */
 import * as THREE from "three";
+import { PAIR } from "../chassis.js";
 import { Forge, bend, v3, rgb, mix, smooth, fbm, noise, heat, flangeShape, ovalShape, facing } from "./forge.js";
 
 const INOX = rgb("#d6d5d0"), IRON = rgb("#4b403a"), RUST = rgb("#5a3a28"), SCALE = rgb("#3c2a20"), WELD = rgb("#9c958c"), ALU = rgb("#b4b7b8"), ZINC = rgb("#b9b08c"), BRASS = rgb("#b08a4c"), STEEL = rgb("#b9bcbd");
@@ -96,15 +97,15 @@ export function turboAt(F, T, { ax = 1, from = 1, big = false, base = null } = {
   return { mouth: v3(T.x - ax * 0.045 * k, T.y + from * 0.062 * k, T.z + 0.052 * k), into: v3(0, -from, 0), outlet: v3(T.x - ax * 0.088 * k, T.y, T.z), away: v3(-ax, 0, 0) };
 }
 
-/* Where the turbo hangs on an engine. */
+/* Where the turbo hangs on an engine; `S.nth` 1 or 2, the front or the back one of a pair on one side (chassis.js PAIR). */
 export function turboPlace(S) {
   const { M, C } = S;
   if (!C.air || C.air === "blower") return null;
   if (M.kind === "flat") return { at: v3(-0.13, 0.03, 0.31), ax: 1, from: -1 };
-  if (C.sits === "across") return { at: v3(0.2, 0.0, 0.29), ax: -1, from: 1 };
+  if (C.sits === "across") return { at: v3(0.2, C.drive === "fwd" ? 0.17 : 0.0, 0.29), ax: -1, from: 1 };   // behind the engine it stands up high, where it can be reached
   if (M.kind === "v") return { at: v3(C.sits === "mid" ? 0.27 : 0.2, -0.045, 0.335), ax: 1, from: 1 };
   if (M.kind === "rotary") return { at: v3(0.17, -0.1, 0.33), ax: 1, from: 1 };
-  return { at: v3(0.176 + ((M.n - 1) * M.pitch) / 2, M.n === 6 ? -0.01 : 0, M.n === 6 ? 0.265 : 0.28), ax: 1, from: 1 };
+  return { at: v3(0.176 + ((M.n - 1) * M.pitch) / 2 + (S.nth === 1 ? 1 : S.nth === 2 ? -1 : 0) * (M.n * M.pitch) / 4, M.n === 6 ? -0.01 : 0, M.n === 6 ? 0.265 : 0.28), ax: 1, from: 1 };
 }
 
 /* ---------------------------------------------------------------- a header, whole */
@@ -118,7 +119,7 @@ export const pipeOf = (id) => GRADE[id].pipe;
 /* One bank's side of the plan: its collector, where the gas goes from there. `line` the joint it must reach, in the engine's frame. */
 export function planOf(S, id) {
   const { M, C } = S, G = GRADE[id], P = portsOf(M), T = turboPlace(S), n = P.at.length, r = (G.r ?? 0.0178) * (small[C.motor] ?? 1), far = P.at[n - 1].x, near = P.at[0].x, m = (far + near) / 2, longTube = G.race;
-  if (T) { const k = longTube ? 1.12 : 1; return { P, T, r, C: v3(T.at.x - T.ax * 0.045 * k, T.at.y + T.from * (0.062 * k + 0.085), T.at.z + 0.052 * k), dir: v3(0, -T.from, 0) }; }
+  if (T) { const k = longTube || S.kit ? 1.12 : 1; return { P, T, r, C: v3(T.at.x - T.ax * 0.045 * k, T.at.y + T.from * (0.062 * k + 0.085), T.at.z + 0.052 * k), dir: v3(0, -T.from, 0) }; }
   if (M.kind === "flat") return { P, r, C: v3(0.06, -0.185, 0.285), dir: v3(-1, 0, 0.12).normalize() };
   if (C.sits === "mid") return { P, r, C: v3(longTube ? 0.13 : M.n === 3 ? 0.12 : 0.17, longTube ? (M.n === 3 ? -0.13 : -0.17) : M.n === 3 ? -0.08 : -0.12, M.n === 3 ? 0.335 : longTube ? 0.3 : 0.32), dir: v3(-1, longTube ? -0.12 : -0.45, -0.1).normalize() };
   if (C.out === "side") return { P, r, C: v3(near + (longTube ? 0.12 : 0.07), longTube ? -0.13 : -0.12, longTube ? 0.49 : 0.43), dir: v3(-0.42, -0.14, 0.9).normalize() };
@@ -130,11 +131,12 @@ export function planOf(S, id) {
 function away(S, from, dir, end, ed, R) {
   const { C } = S, a = from.clone().addScaledVector(dir, 0.045), z = end.clone().addScaledVector(ed, C.sits === "mid" ? -0.05 : C.sits === "rear" ? -0.06 : C.out === "side" ? -0.06 : -Math.min(0.17, 0.3 * from.distanceTo(end))), mid = [];
   if (C.sits === "across" && C.drive === "awd") mid.push([a.x + 0.05, -0.2, a.z - 0.02], [a.x + 0.05, -0.2, 0.05], [z.x + 0.1, -0.2, -0.3]);   // the turbo is in front of the engine: down, and back under the oil pan's shallow end
+  if (S.nth === 1) mid.push([a.x - 0.03, a.y - 0.13, a.z + 0.015], [a.x - 0.3, a.y - 0.135, a.z]);   // the front one's pipe drops under the back turbo, and the two meet
   return bend([[from.x, from.y, from.z], [a.x, a.y, a.z], ...mid, [z.x, z.y, z.z], [end.x, end.y, end.z]], R);
 }
 export function buildHeader(F0, S, id, finishJoint) {
-  const { M, C, E, front } = S, G = GRADE[id], inv = E.clone().invert(), F = new Forge(), pl = planOf(S, id), { P, r } = pl, D = P.d, pipeR = G.pipe;
-  const one = (F, line, onlyPorts = null) => {   // a bank on the engine's right, to its joint
+  const { M, C, E, front } = S, G = GRADE[id], inv = E.clone().invert(), F = new Forge(), pl0 = planOf(S, id), { P, r } = pl0, D = P.d, pipeR = G.pipe;
+  const one = (F, line, onlyPorts = null, pl = pl0, nth = 0) => {   // a bank on the engine's right, to its joint; `nth` of a pair of turbos on one side
     const end = v3(...line.at).applyMatrix4(inv), ed = v3(...line.dir).transformDirection(inv), at = onlyPorts ?? P.at, n = at.length, ports = at.map((p) => p.clone().addScaledVector(D, 0.012));
     let from, dir;
     plate(F, M, P.at, D, G);
@@ -151,7 +153,7 @@ export function buildHeader(F0, S, id, finishJoint) {
         F.tube("rust", [q, q.clone().addScaledVector(dir, 0.02)], 0.025, ironC, { seg: 16 }); from = q.clone().addScaledVector(dir, 0.02);
       }
     } else {
-      const R = route(M, ports, D, pl.C, pl.dir, r, `${S.id}|${id}|${n}`); from = pl.C; dir = pl.dir;
+      const R = route(M, ports, D, pl.C, pl.dir, r, `${S.id}|${id}|${n}|${nth}|${S.kit ? 1 : 0}`); from = pl.C; dir = pl.dir;
       R.paths.forEach((path, i) => { F.tube("metal", path, r, hot(INOX, G.tint, G.run), { seg: 16 }); F.weld("dull", ports[i].clone().addScaledVector(D, 0.001), D, r, heat(G.weld, WELD)); });
       /* the collector: a square-shouldered cone down to one pipe */
       const w = r * mouthOf(n), L = pl.T ? 0.085 : G.race ? 0.115 : 0.075, e = pl.T ? 0.026 : pipeR, wide = n === 6 ? [0.72, 1] : [1, 1];
@@ -159,19 +161,20 @@ export function buildHeader(F0, S, id, finishJoint) {
       F.weld("dull", from.clone().addScaledVector(dir, L), dir, e, heat(G.weld - 0.1, WELD)); from = from.clone().addScaledVector(dir, L);
     }
     if (pl.T) {
-      const t = turboAt(F, pl.T.at, { ax: pl.T.ax, from: pl.T.from, big: !!G.race });
+      const t = turboAt(F, pl.T.at, { ax: pl.T.ax, from: pl.T.from, big: !!G.race || !!S.kit });
       F.plate(G.cast ? "rust" : "dull", ovalShape(0.043, 0.036), 0.012, t.mouth.clone().addScaledVector(t.into, -0.006).toArray(), t.into.toArray(), G.cast ? iron : (p) => heat(0.45, INOX), { bevel: 0.0015 });
       for (const [i, j] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) F.hex("dull", t.mouth.clone().add(v3(i * 0.031, -t.into.y * 0.001, j * 0.024)), t.into.clone().negate(), 0.006, 0.007, BRASS, { washer: false });
       from = t.outlet; dir = t.away;
       F.turn(G.cast ? "rust" : "metal", [[[0, 0.03], [0, 0.05], [0.009, 0.05], [0.009, pipeR]], [[0.009, pipeR], [0.03, pipeR]]], from.toArray(), dir.toArray(), G.cast ? ironC : (s) => heat(0.5 - 4 * s, INOX), { seg: 26 });
       for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2 + 0.3; F.hex("dull", from.clone().addScaledVector(dir, 0.009).add(v3(0, 0.041 * Math.sin(a), 0.041 * Math.cos(a))), dir, 0.0055, 0.006, G.cast ? SCALE : ZINC, { washer: false }); }
     }
-    const path = away(S, from, dir, end, ed, C.sits === "mid" ? 0.07 : C.sits === "front" ? 0.2 : 0.11);
+    const path = away({ ...S, nth }, from, dir, end, ed, C.sits === "mid" ? 0.07 : C.sits === "front" ? 0.2 : 0.11);
     F.tube(G.cast ? "dull" : "metal", path, pipeR, G.cast ? finishJoint.worn : hot(INOX, [[0, 0.09, G.race ? 0.62 : 0.45], [-0.001, 0.035, G.race ? 0.55 : 0.4]], [0.12, 0.04]), { seg: 22 });
   };
   const flip = new THREE.Matrix4().makeScale(1, 1, -1);
   if (S.two) { const R = new Forge(); one(R, S.E.determinant() > 0 && C.sits === "rear" ? { at: [front[0].at[0], front[0].at[1], -front[0].at[2]], dir: front[0].dir } : front[0]); F.join(R, new THREE.Matrix4()); F.join(R, flip); }
-  else if (M.kind === "flat") boxer(F, S, G, pl, one, front[0], id);
+  else if (M.kind === "flat") boxer(F, S, G, pl0, one, front[0], id);
+  else if (PAIR.includes(S.id) && C.air) { const h = P.at.length / 2; for (const nth of [1, 2]) one(F, front[0], nth === 1 ? P.at.slice(h) : P.at.slice(0, h), planOf({ ...S, nth }, id), nth); }
   else one(F, front[0]);
   F0.join(F, E);
 }
@@ -196,7 +199,7 @@ function boxer(F, S, G, pl, one, line, id) {
     F.tube("metal", bend([b.toArray(), [slot(-1).x + 0.0, -0.215, C.z], slot(-1).toArray()], 0.045), rr, hot(INOX, [[0, 0.06, 0.5], [-0.001, 0.05, 0.5]], [0.2, 0.2]), { seg: 18 }); void top;
     F.turn("metal", [[[-0.006, 0], [-0.006, rr * 2.05], [0.012, rr * 2.05], [0.085, 0.026]]], C.toArray(), pl.dir.toArray(), (s) => heat(0.5 - 3 * Math.max(0, s), INOX), { seg: 26 });
   }
-  const t = turboAt(F, T.at, { ax: T.ax, from: T.from, big: !!G.race }), c = G.cast ? ironC : (s) => heat(0.5 - 4 * s, INOX), mat = G.cast ? "rust" : "metal";
+  const t = turboAt(F, T.at, { ax: T.ax, from: T.from, big: !!G.race || !!S.kit }), c = G.cast ? ironC : (s) => heat(0.5 - 4 * s, INOX), mat = G.cast ? "rust" : "metal";
   F.plate(G.cast ? "rust" : "dull", ovalShape(0.043, 0.036), 0.012, t.mouth.clone().addScaledVector(t.into, -0.006).toArray(), t.into.toArray(), G.cast ? iron : () => heat(0.45, INOX), { bevel: 0.0015 });
   F.turn(mat, [[[0, 0.03], [0, 0.05], [0.009, 0.05], [0.009, G.pipe]], [[0.009, G.pipe], [0.03, G.pipe]]], t.outlet.toArray(), t.away.toArray(), c, { seg: 26 });
   F.tube(G.cast ? "dull" : "metal", away(S, t.outlet, t.away, end, ed, 0.16), G.pipe, G.cast ? (s, v, p) => mix(ALU, RUST, 0.75 * fbm(p, 30)) : hot(INOX, [[0, 0.09, 0.6], [-0.001, 0.035, 0.45]], [0.12, 0.04]), { seg: 22 }); void one; void id;

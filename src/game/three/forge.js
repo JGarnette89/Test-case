@@ -73,10 +73,10 @@ export class Forge {
     return this.add(name, g, facing(at, dir, spin), color);
   }
   /* TURNED ON A LATHE: `runs` is a list of profiles, each a list of [s along the axis, r], smooth within a run and creased between runs; `oval` [a, b] stretches it across its axis (b up). */
-  turn(name, runs, at, dir, color, { seg = 28, oval = [1, 1], spin = 0, wrap = null } = {}) {
+  turn(name, runs, at, dir, color, { seg = 28, oval = [1, 1], spin = 0, wrap = null, step = 0.016 } = {}) {
     const M = facing(at, dir, spin);
     for (const run0 of runs) {
-      const run = [run0[0]]; for (let i = 1; i < run0.length; i++) { const [a, b] = [run0[i - 1], run0[i]], n = Math.max(1, Math.ceil(Math.abs(b[0] - a[0]) / 0.016)); for (let k = 1; k <= n; k++) run.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }   // long straights cut up, so their color has points to sit on
+      const run = [run0[0]]; for (let i = 1; i < run0.length; i++) { const [a, b] = [run0[i - 1], run0[i]], n = Math.max(1, Math.ceil(Math.abs(b[0] - a[0]) / step)); for (let k = 1; k <= n; k++) run.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }   // long straights cut up, so their color has points to sit on
       this.surface(name, run.length - 1, seg, (u, v) => {
         const k = u * (run.length - 1), i = Math.min(run.length - 2, Math.floor(k)), f = k - i, s = run[i][0] + (run[i + 1][0] - run[i][0]) * f, r = run[i][1] + (run[i + 1][1] - run[i][1]) * f, th = v * Math.PI * 2, q = wrap ? wrap(s, r, th) : r;
         return v3(q * oval[0] * Math.cos(th), q * oval[1] * Math.sin(th), s).applyMatrix4(M);
@@ -107,7 +107,11 @@ export class Forge {
     return this.surface(name, n, 6, (u, v) => { const th = u * Math.PI * 2, a = v * Math.PI * 2, k = w * (0.82 + 0.3 * Math.abs(Math.sin(th * n * 0.25))), q = r + k * 0.75 * Math.cos(a); return v3(q * oval[0] * Math.cos(th), q * oval[1] * Math.sin(th), k * 1.25 * Math.sin(a)).applyMatrix4(M); }, color);
   }
   /* Everything another Forge holds, placed by `matrix` (a mirror image too), so a thing is drawn once in its own frame and stood wherever a car has it. */
-  join(other, matrix) {
+  join(other, matrix = null) {
+    if (!matrix) {   // where it already stands
+      for (const [name, a] of other.by) { const b = this._of(name), base = b.pos.length / 3; for (const k of ["pos", "nor", "col"]) { const from = a[k], to = b[k]; for (let i = 0; i < from.length; i++) to.push(from[i]); } for (let i = 0; i < a.idx.length; i++) b.idx.push(base + a.idx[i]); }
+      return this;
+    }
     const q = new THREE.Vector3(), N = new THREE.Matrix3().getNormalMatrix(matrix), turned = matrix.determinant() < 0;
     for (const [name, a] of other.by) {
       const b = this._of(name), base = b.pos.length / 3;
@@ -125,6 +129,8 @@ export class Forge {
     }
     return g;
   }
+  /* The same as plain arrays, for a renderer that is not three's (menu/gl.js): [finish's name, its metalness and roughness, positions, normals (-127 to 127), index, colors]. */
+  arrays() { return [...this.by].map(([name, b]) => { const n = new Int8Array(b.nor.length); for (let i = 0; i < n.length; i++) n[i] = b.nor[i] * 127; return [name, FINISH[name], new Float32Array(b.pos), n, new Uint32Array(b.idx), new Float32Array(b.col)]; }); }
   get triangles() { let n = 0; for (const b of this.by.values()) n += b.idx.length / 3; return n; }
 }
 

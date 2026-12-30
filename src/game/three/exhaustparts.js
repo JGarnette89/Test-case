@@ -296,6 +296,8 @@ function build(F, S, id, o) {
   } else if (MIDS[id]) MIDS[id](F, S);
   else (S.C.out === "cross" ? CROSS : OWN)[id](F, S, o);
 }
+/* A header, gathered into another Forge in the car's own places, for the open hood (enginebay.js); `S` may be a sheet with a turbo put on it. */
+export const headerInto = (F, S, id) => build(F, S, id);
 /* A part, whole, where it bolts up on the car. */
 export function buildPipe(id, carId = "citycar") { const F = new Forge(), S = sheetOf(carId); if (!S || !PIPE_IDS.includes(id)) return null; build(F, S, id); const g = F.pour(); g.userData.triangles = F.triangles; g.userData.pipe = id; return g; }
 

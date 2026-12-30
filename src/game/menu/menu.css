@@ -66,6 +66,11 @@
 .mn .ways b { font-size: 20px; font-weight: 700; }
 .mn .ways span { font-size: 14.5px; line-height: 1.22; color: rgba(255, 255, 255, 0.7); }
 .mn .tag { position: absolute; z-index: 1; left: 0; top: 0; padding: 7px 11px; background: rgba(8, 9, 11, 0.72); font-weight: 600; font-size: 15px; white-space: nowrap; min-height: 44px; will-change: transform; visibility: hidden; }
+/* what stands under the hood, and where a kit bolts on: a word on a thin line down to the place */
+.mn .mount { position: absolute; z-index: 1; left: 0; top: 0; margin: 0; padding-bottom: 34px; visibility: hidden; pointer-events: none; will-change: transform; }
+.mn .mount b { display: block; padding: 5px 9px; background: rgba(8, 9, 11, 0.78); color: #fff; font-weight: 600; font-size: 14px; line-height: 1.2; white-space: nowrap; }
+.mn .mount::before { content: ""; position: absolute; left: 50%; bottom: 0; width: 2px; height: 34px; margin-left: -1px; background: #fff; }
+.mn .mount::after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; margin-left: -4px; background: #fff; border-radius: 50%; }
 
 /* rows of words: jobs, regions, the exhaust's sections */
 .mn .words { display: flex; gap: 24px; flex: none; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--side)); padding: 0 var(--side); touch-action: pan-x; pointer-events: auto; }
