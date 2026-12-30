@@ -405,7 +405,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     /* A RECKLESS DRIVER COMING UP BEHIND (hothead.js hotBehind): a red chevron low on the screen, just above the look row (glance.js warnRect), pushed to the side it is in, blinking faster the nearer it is; read from the world each frame,
        the last answer kept (`hotWarn`) only so a warning is held a moment rather than blinking off. */
-    const hb = (hotWarn = endless && hs.reckless && watchAt == null ? hotBehind(world, hotWarn) : null);
+    const hb = (hotWarn = endless && hs.reckless && watchAt == null && !hs.stop?.phase ? hotBehind(world, hotWarn) : null);
     if (hb) {
       const near = 1 - Math.min(1, hb.d / HOT.WARN), on = Math.floor(now / (380 - 260 * near)) % 2 === 0, wr = warnRect(size, hb.across), cx = wr.cx, cy = wr.y;
       ctx.globalAlpha = on ? 1 : 0.45; ctx.fillStyle = "#ff3b3b"; ctx.strokeStyle = "#1a1c20"; ctx.lineWidth = 3;

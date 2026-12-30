@@ -543,7 +543,7 @@ export function enTick(es, inp) {
   const out = { ...es, me, world, ...(held || es.hold != null ? { hold: held?.hold ?? null } : {}), ...(snow || es.slip ? { slip: snow?.slip ?? 0, tug: snow ? hands.pull ?? 0 : 0 } : {}), ...(W.water > 0 || es.clear ? { clear } : {}), horn: ht.h, strafe, ...(hd ? { hand: hd.h } : {}), dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(swim !== undefined ? { swim } : {}), ...(plow || es.plow ? { plow } : {}), ...(race ? { race } : {}), ...(climb ? { climb } : {}), ...(pc ? { paceNow: pc } : {}) };
   /* THE GAS STATION (station.js): on to its road, and what the run has made is banked; pulling in, nothing more is made; at the pumps, it waits. */
   if (!out.stop) return out;
-  if (pull) return { ...out, ...newChainState(), stop: { ...pull.stop, ...(pull.there && !end ? { phase: "at" } : {}) } };
+  if (pull) return { ...out, ...newChainState(), paceNow: null, stop: { ...pull.stop, ...(pull.there && !end ? { phase: "at" } : {}) } };
   return turned && !end && stationOn(sec, es.lay) ? bankIt(out) : out;
 }
 
