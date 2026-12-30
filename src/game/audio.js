@@ -5,7 +5,7 @@
    starts a run is the one that lets it sound. Where there is no Web Audio (Node, the checks) everything here is a quiet no-op.
    THE MUTE is kept through src/storage.js and holds across runs and reloads.
    ===================================================================== */
-import { voiceOf, gearSpeeds, newEngine, engineStep, engineCycle, underAt, ceiling, REF_RPM, MUTE_KEY, SIREN } from "./sound.js";
+import { voiceOf, gearSpeeds, newEngine, engineStep, engineCycle, underAt, ceiling, REF_RPM, MUTE_KEY, SIREN, BEEP } from "./sound.js";
 import { readJSON, writeJSON } from "../storage.js";
 
 const AC = typeof globalThis !== "undefined" ? globalThis.AudioContext ?? globalThis.webkitAudioContext ?? null : null;
