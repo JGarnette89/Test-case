@@ -186,9 +186,22 @@ const wideOf = (out, option, gapHere, here, want, look, best) => {
 const OWN = 4;   // m/s^2: what they will ask of their own brakes
 const careOk = (out, nb) => {
   if (!out.careful) return true;
+  const soon = Math.max(0, out.v + 2 * Math.min(0, out.a ?? 0));   // slowing as they come across, they are what the car behind meets in 2 s: a police car dropping back cut in and was run into [M, seed 724]
   const shed = (dv, b = out.careful) => (dv > 0 ? (dv * dv) / (2 * b) : 0);
-  if (nb.behind && clearBetween(nb.db, nb.behind, out) < 3 + 0.12 * (nb.behind.v ?? 0) + shed((nb.behind.v ?? 0) - out.v)) return false;
+  if (nb.behind && clearBetween(nb.db, nb.behind, out) < 3 + 0.12 * (nb.behind.v ?? 0) + shed((nb.behind.v ?? 0) - soon)) return false;
   return !(nb.ahead && clearBetween(nb.da, out, nb.ahead) < 2.5 + 0.06 * out.v + shed(out.v - (nb.ahead.v ?? 0), OWN));
+};
+/* ...and the same of whoever is behind over there by where they are on the road, not only by their lane: `neighbours` looks along the piece of road they are on, and close past a seam the car behind is still on the one before. */
+const careSeen = (world, out, dir) => {
+  if (!out.careful || !dir) return true;
+  const P = poseOf(world, out), h = (P.rot * Math.PI) / 180, c = Math.cos(h), sn = Math.sin(h);
+  for (const a of world.actors) {
+    if (a.id === out.id || a.shadow || a.shadowOf || a.crash) continue;
+    const q = poseOf(world, a), dx = q.x - P.x, dy = q.y - P.y, along = dx * c + dy * sn, right = dx * sn - dy * c;
+    if (along > 0 || along < -100 || Math.abs(right - dir * LANE) > 1.4 || Math.cos(((q.rot - P.rot) * Math.PI) / 180) < 0.8) continue;
+    if (!careOk(out, { behind: a, db: -along })) return false;
+  }
+  return true;
 };
 /* ...AND THE LANE THEY ARE MAKING FOR: `out.hot.lane` (its place from the left), beside the car they are after, toward which they change as soon as there is a gap, and in which they stay. Undefined or null, they weave as any reckless
    driver does and this is nothing. Returns the driver, or null to go on. */
@@ -1279,7 +1292,7 @@ function attempt(world, out, path, best, T0) {
     if (own.ahead && clearBetween(own.da, out, own.ahead) < Math.max(best.horn && out.v > MAKE_WAY.BRISK ? MAKE_WAY.TAIL : lenOf(out), Math.max(0, out.v - (own.ahead.v ?? 0)) * T0 * 0.5)) return out;
   }
   const { leadGap, lagGap, leadOk, lagOk, lagSurvivable } = gapFor(out, nb, kappa, world, !!best.merge, best.squeeze ?? 1);
-  if (!careOk(out, nb)) return out;
+  if (!careOk(out, nb) || !careSeen(world, out, best.dir)) return out;
 
   /* THE BLIND-SPOT CHECK, AT THIS DRIVER'S OBSERVATION. Drawn once per
      manoeuvre from the driver's own seed, so a run replays exactly. */
