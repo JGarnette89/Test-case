@@ -10,7 +10,7 @@ Builds each American, European and Asian car of hero_cars.py the way the game dr
                        (big engines) or an intercooler behind the grille (small front engines) or engine-cover vents (mid engines), engine3 the race exhaust and vents;
                        brakes1 and brakes2 one wheel with its disc and caliper (the game puts it at each corner), brakes3 cooling ducts in the bumper; handling2 a lip and side skirts; handling3 a splitter, a wing
                        on posts and a diffuser (the game takes the stock spoiler off for it).
-<id> is the car's id in cars.js. The engine bay is not exported yet: the game has no open-hood view.
+<id> is the car's id in cars.js. The engine bay is not exported: the game builds it in code (src/game/three/enginebay.js).
 Usage: python export_heroes.py
 """
 import os, sys, json, base64, math

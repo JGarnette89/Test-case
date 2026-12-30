@@ -19,8 +19,8 @@ function hum() {
 
 const LESSON = ["learn", "verdict", "set", "how"], DARK = [0, 0, 0, 0.1, 0.35, 0.6];   // DARK: the light frames on the main menu, the far ones only [invented, for Jay]
 export class Scene {
-  constructor(canvas, { calm = false, land, onTag = null }) {
-    this.st = new Stage(canvas); this.calm = calm; this.land = land; this.onTag = onTag; this.mine = null; this.other = null; this.rev = null; this.throttle = 0; this.view = "home"; this.job = "engine"; this.busy = false; this.level = 1; this.lidK = 0; this.held = null; this.token = 0; this.want = { x: 0, y: 0, w: 1, h: 1 };
+  constructor(canvas, { calm = false, land, onTag = null, onMount = null }) {
+    this.st = new Stage(canvas); this.calm = calm; this.land = land; this.onTag = onTag; this.onMount = onMount; this.mine = null; this.other = null; this.rev = null; this.throttle = 0; this.view = "home"; this.job = "engine"; this.busy = false; this.level = 1; this.lidK = 0; this.held = null; this.token = 0; this.want = { x: 0, y: 0, w: 1, h: 1 };
     this.st.onFrame = (dt) => this.frame(dt);
   }
   stop() { this.engineOff(); this.held?.off(); this.held = null; this.st.stop(); }
@@ -33,7 +33,7 @@ export class Scene {
       title: () => (L ? { az: 0.42, el: 0.03, w: 4.6, h: 1.8, x: 0.1, y: 0.62, z: 0, fov: 26 } : { az: 0.34, el: 0.03, w: 3.5, h: 1.8, x: 0.3, y: 0.62, z: 0, fov: 28 }),
       home: () => (L ? { az: 0.62, el: 0.1, w: 5.3, h: 2.6, x: -0.2, y: 0.72, z: -0.3, fov: 24 } : { az: 0.5, el: 0.13, w: 4.5, h: 2.6, x: -0.1, y: 0.72, z: -0.25, fov: 26 }),
       exhaust: () => (side ? { az: 2.05, el: 0.03, w: 2.6, h: 1.2, x: m.hub("wheel_rr")[0] + 0.7, y: 0.4, z: 0.9, fov: 26 } : { az: Math.PI - 0.5, el: 0, w: 2.2, h: 1.2, x: m.data.x.tail[0] + 0.25, y: 0.42, z: 0.1, fov: 26 }),
-      engine: () => { const h = m.lidAt, f = m.lid === "hood"; return { az: f ? 0.55 : Math.PI - 0.6, el: 0.62, w: 2.3, h: 1.7, x: h[0] - (f ? 0.1 : -0.1), y: h[1] - 0.02, z: 0, fov: 28 }; },
+      engine: () => { const h = m.lidAt, f = m.lid === "hood"; const e = m.engineAt; return { az: f ? 0.6 : Math.PI - 0.62, el: 0.82, w: L ? 1.7 : 1.4, h: L ? 1.35 : 1.1, x: e[0], y: h[1] - 0.18, z: 0.04, fov: 28 }; },
       brakes: () => { const w = m.hub("wheel_fr"); return { az: 1.25, el: 0.04, w: 1.7, h: 1.0, x: w[0], y: w[1] + 0.1, z: w[2], fov: 26 }; },
       handling: () => ({ az: 2.32, el: 0.17, w: 4.7, h: 1.9, x: 0, y: 0.6, z: 0, fov: 24 }),
       tires: () => { const w = m.hub("wheel_rr"); return { az: 2.1, el: 0.02, w: 1.9, h: 1.1, x: w[0], y: w[1] + 0.12, z: w[2], fov: 26 }; },
@@ -52,7 +52,7 @@ export class Scene {
 
   /* ---- the cars */
   async make(id, fit) { const c = new Car(this.st.gl, await carData(id)); this.dress(c, fit); return c; }
-  dress(c, { ups, exhaust }) { c.look(ups); c.engineLook(ups.engine); c.tips(exhaust?.muffler ?? "muffler-stock"); }
+  dress(c, { ups, exhaust }) { c.look(ups); c.engineLook(ups.engine, exhaust?.header); c.tips(exhaust?.muffler ?? "muffler-stock"); }
   /* the car in the garage; `fit` { ups, exhaust } what is on it */
   async setMine(id, fit) {
     if (this.mine?.id === id) { this.dress(this.mine, fit); return; }
@@ -97,7 +97,7 @@ export class Scene {
   at(view, job) { this.st.bankAll(1); this.frameIn(view); Object.assign(this.st.region, this.want); const n = view === "build" ? job : view === "result" ? "cars" : LESSON.includes(view) ? "road" : view; this.st.cut((this.shots()[n] ?? this.shots().home)()); }
   shut() { if (this.lidK) this.lid(0); this.engineOff(); }
   home() { this.shut(); this.alone(false); this.dim(1); this.st.doorTo(0); this.mine.place(0, 0); this.mine.lamps(0.25, 0.25); this.frameIn("home"); this.shot("home", 4.6); }
-  build(job) { this.job = job; this.alone(false); this.dim(1); this.frameIn("build"); this.st.doorTo(0); this.shot(job, 4.2); this.lid(job === "engine" ? 1 : 0); if (this.other && this.other.root.p[2] === 0) this.other.place(-3.1, -4.3); }
+  build(job) { this.job = job; this.alone(false); this.dim(1); this.frameIn("build"); this.st.doorTo(0); this.shot(job, 4.2); this.lid(job === "engine" ? 1 : 0); if (this.other && this.other.root.p[2] === 0) this.other.place(-3.1, -4.3); if (job !== "engine") this.st.wait(900).then(() => { if (this.view === "build" && !this.busy && this.st.alive) this.mine?.engineNow(); }); }   // the bay is built while the player reads, so the hood never waits for it
   cars(own) { this.shut(); this.alone(true); this.frameIn("cars"); this.shot("cars", 5); this.dim(own ? 1 : 0.4); }
   road() { this.shut(); this.alone(false); this.dim(1); if (this.other && this.other.root.p[2] === 0) this.setOther(null); this.frameIn("road"); this.shot("road", 3.4); this.st.doorTo(0.42); }
   /* Learn to drive, a round's verdict and the set: the car at the open door, with two of the room's lights for each star */
@@ -160,6 +160,7 @@ export class Scene {
     const st = this.st, R = st.region; for (const k of ["x", "y", "w", "h"]) { const d = this.want[k] - R[k]; R[k] += d * (1 - Math.exp(-5 * dt)); if (Math.abs(d) > 0.002) st.wake(); }
     if (this.rev) { st.wake(); const o = this.rev.frame(this.throttle, dt), c = this.view === "cars" ? this.other : this.mine; if (c && this.view !== "buying") { c.lamps(c.headK, 0.25 + 0.9 * o.u); if (c.engine?.visible) c.engine.r[0] = 0.006 * Math.sin(performance.now() / (28 - 14 * o.u)); } if (o.u > 0.6) st.shake = Math.max(st.shake, 0.006); }
     if (st.tilt && !st.held) st.tilt *= Math.exp(-1.2 * dt);
+    if (this.onMount) { const m = this.mine, on = this.view === "build" && this.job === "engine" && this.lidK && m?.mount && m.lidG.r[2] * m.lidWay > 0.8 && !this.busy; if (!on) this.onMount(null); else { const p = m.mount.at, [x, y] = st.project([p.x + m.root.p[0], p.y + m.body.p[1], p.z + m.root.p[2]]); this.onMount([clamp(x, 0.22, 0.78) * st.W, y * st.H], m.mount); } }
     if (this.onTag) { const o = this.other, on = this.view === "home" && o && !this.busy; if (!on) this.onTag(null); else { const [x, y] = st.project([o.root.p[0], 1.6, o.root.p[2]]); this.onTag([clamp(x, 0.2, this.land() ? 0.54 : 0.72) * st.W, y * st.H]); } }
   }
 }

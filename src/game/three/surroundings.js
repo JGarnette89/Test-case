@@ -296,12 +296,13 @@ export function buildSurroundings(sc, ctx, opts = {}) {
     const at = (d) => { if (cum[k] > d) k = 0; while (k + 2 < cum.length && cum[k + 1] < d) k++; const a = s.pts[k], b = s.pts[k + 1], l = cum[k + 1] - cum[k] || 1, t = Math.max(0, Math.min(1, (d - cum[k]) / l)); return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * t, ux: (b.x - a.x) / l, uy: (b.y - a.y) / l, hw: s.hwAt[k] + (s.hwAt[k + 1] - s.hwAt[k]) * t }; };
     const beside = (d, sgn, off) => { const p = at(d); return { x: p.x - sgn * p.uy * (p.hw + off), y: p.y + sgn * p.ux * (p.hw + off), z: p.z, p }; };   // `off` m past the road's edge; sgn 1 the right
     const gapAt = (d, sgn) => { const q = beside(d, sgn, 4); return nearDist(q.x, q.y) < 3.6; };   // another road is within about 8 m on that side: where they part and join, the ground between is paved and driven over, and nothing stands on it
+    const kept = (d, sgn, run = 0) => !!L.clear && sgn > 0 && d + run > L.clear[0] && d < L.clear[1];   // the gas station's ground (game/station.js; three/gas.js)
     for (const sgn of [1, -1]) {
       if (L.kind === "ridge") {
-        for (let d = 2; d < total; d += 9) for (const [a, b, lo, hi] of [[6, 10, 5, 8], [14, 22, 8, 13], [26, 42, 10, 16]]) if (rand() < 0.85) { const q = beside(Math.min(total, d + rand() * 8), sgn, range(rand, a, b)); pine(q.x, q.y, q.z, range(rand, lo, hi), L.snow); }
-        for (let d = 60 + rand() * 120; d + 70 < total; d += range(rand, 160, 320)) for (let m = 0; m < 70; m += 4.5) { const q = beside(d + m, sgn, range(rand, 6, 7.5)); rock(q.x, q.y, q.z, range(rand, 3, 5.5), range(rand, 2.6, 4), L.snow); }   // a cut in the rock
+        for (let d = 2; d < total; d += 9) for (const [a, b, lo, hi] of [[6, 10, 5, 8], [14, 22, 8, 13], [26, 42, 10, 16]]) if (rand() < 0.85 && !kept(d, sgn, 8)) { const q = beside(Math.min(total, d + rand() * 8), sgn, range(rand, a, b)); pine(q.x, q.y, q.z, range(rand, lo, hi), L.snow); }
+        for (let d = 60 + rand() * 120; d + 70 < total; d += range(rand, 160, 320)) for (let m = 0; m < 70; m += 4.5) { if (kept(d + m, sgn)) continue; const q = beside(d + m, sgn, range(rand, 6, 7.5)); rock(q.x, q.y, q.z, range(rand, 3, 5.5), range(rand, 2.6, 4), L.snow); }   // a cut in the rock
         for (let d = 0; d + 6 <= total; d += 6) {   // the guardrail: a post, and the rail to the next
-          const a = beside(d, sgn, 0.7), b = beside(d + 6, sgn, 0.7); if (gapAt(d, sgn) || gapAt(d + 6, sgn) || nearDist(a.x, a.y) < 0.6 || nearDist(b.x, b.y) < 0.6 || nearDist((a.x + b.x) / 2, (a.y + b.y) / 2) < 0.6) continue;
+          const a = beside(d, sgn, 0.7), b = beside(d + 6, sgn, 0.7); if (kept(d, sgn, 6) || gapAt(d, sgn) || gapAt(d + 6, sgn) || nearDist(a.x, a.y) < 0.6 || nearDist(b.x, b.y) < 0.6 || nearDist((a.x + b.x) / 2, (a.y + b.y) / 2) < 0.6) continue;
           const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, F = frameOf((a.x + b.x) / 2, (a.y + b.y) / 2, 0, (b.x - a.x) / l, (b.y - a.y) / l), g = new THREE.PlaneGeometry(l, 0.31, 1, 4), q = g.attributes.position;
           for (let i = 0; i < q.count; i++) { const row = Math.floor(i / 2); q.setY(i, q.getY(i) + 0.62 + (q.getX(i) < 0 ? a.z : b.z)); q.setZ(i, row % 2 ? 0.07 : row === 2 ? 0.02 : 0); }   // a steel beam's two ribs
           g.computeVertexNormals();
@@ -311,13 +312,14 @@ export function buildSurroundings(sc, ctx, opts = {}) {
         for (let d = 0; d + 60 < total;) {
           const W = range(rand, 62, 84); if (d + W > total) break;
           const p = at(d + W / 2), D = 46, off = p.hw + 5 + D / 2, F = frameOf(p.x - sgn * p.uy * off, p.y + sgn * p.ux * off, p.z, sgn * p.ux, sgn * p.uy);
-          if (rand() < 0.86 && mine(F.cx, F.cy)) lot("depot", F, W, D, { setback: 23, bl: W - range(rand, 14, 24), bd: 18, wallWish: range(rand, 8, 13), snow: L.snow });
+          if (rand() < 0.86 && !kept(d, sgn, W) && mine(F.cx, F.cy)) lot("depot", F, W, D, { setback: 23, bl: W - range(rand, 14, 24), bd: 18, wallWish: range(rand, 8, 13), snow: L.snow });
           d += W + 4;
         }
       } else {
         for (let d = 20; d < total; d += range(rand, 90, 170)) {   // a run of concrete barrier, then open land
           const run = range(rand, 180, 340);
           for (let m = 0; m < run && d + m + 6 <= total; m += 6) {
+            if (kept(d + m, sgn, 6)) continue;
             const a = beside(d + m, sgn, 3.6), b = beside(d + m + 6, sgn, 3.6); if (nearDist(a.x, a.y) < 3.3 || nearDist(b.x, b.y) < 3.3 || !mine(a.x, a.y)) continue;
             const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, F = frameOf((a.x + b.x) / 2, (a.y + b.y) / 2, 0, (b.x - a.x) / l, (b.y - a.y) / l), h = capFor(3.3), za = landAt(a.x, a.y, a.z), zb = landAt(b.x, b.y, b.z), g = new THREE.BoxGeometry(l - 0.08, h + 0.8, 0.22);
             const lean = (q) => { const y = q.attributes.position; for (let i = 0; i < y.count; i++) y.setY(i, y.getY(i) + (y.getX(i) < 0 ? za : zb)); return q; };   // its top and foot along the land's grade
@@ -326,7 +328,7 @@ export function buildSurroundings(sc, ctx, opts = {}) {
           }
           d += run;
         }
-        for (let d = 5; d < total; d += 34) if (rand() < 0.7) { const q = beside(Math.min(total, d + rand() * 25), sgn, range(rand, 11, 40)); pine(q.x, q.y, q.z, range(rand, 6, 10), L.snow); }
+        for (let d = 5; d < total; d += 34) if (rand() < 0.7 && !kept(d, sgn, 25)) { const q = beside(Math.min(total, d + rand() * 25), sgn, range(rand, 11, 40)); pine(q.x, q.y, q.z, range(rand, 6, 10), L.snow); }
       }
     }
     if (L.snow) snowOn(s, total, at, gapAt, L.deep);

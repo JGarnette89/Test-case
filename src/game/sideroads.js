@@ -19,6 +19,7 @@
    ===================================================================== */
 import { road, LANE } from "../map/format.js";
 import { fitOf } from "./tires.js";
+import { YARD, yardPatch } from "./yard.js";
 
 export const KINDS = Object.freeze({
   /* two lanes, one bend after another, over hills: nowhere to hide from a slow car */
@@ -79,7 +80,7 @@ export const isSide = (sec) => sec != null && sec >= SIDE_BASE;
 export const sideOf = (sec, lay) => (isSide(sec) ? lay?.sides?.[sec - SIDE_BASE] ?? null : null);
 export const kindOf = (sec, lay) => { const s = sideOf(sec, lay); return s ? KINDS[s.kind] : null; };
 /* What a metre is worth on a side road, its own pay, its drivers', its extra's and for having taken its kind before (`taken`: how often, { kind: n }, not counting this time); and in section `sec`: that, or 1. */
-export const sidePay = (s, taken = null) => KINDS[s.kind].pay + (DRIVERS[s.drivers]?.pay ?? 0) + (EXTRAS[s.extra]?.pay ?? 0) + (s.plow ? PLOWED.pay : 0) + againOf(s.kind, taken);
+export const sidePay = (s, taken = null) => s.station ? 1 : KINDS[s.kind].pay + (DRIVERS[s.drivers]?.pay ?? 0) + (EXTRAS[s.extra]?.pay ?? 0) + (s.plow ? PLOWED.pay : 0) + againOf(s.kind, taken);
 export const payOf = (sec, lay, taken = null) => { const s = sideOf(sec, lay); return s ? sidePay(s, taken) : 1; };
 /* What the signs say of it: "2 lanes, bends, bad drivers". */
 /* ITS OWN NAME, MADE FROM WHAT IS ON IT (Jay, 23 December, having driven it: "the signs should just match the exits the player is going to take. The names should be generated and descriptive of the parameters you'll face on
@@ -111,10 +112,10 @@ export const nameOf = (s) => (s.name ?? KINDS[s.kind].name).toUpperCase();
 /* THE EXITS AHEAD of `u` m round the loop, nearest first, for any sign along the way: [{ d: m to it, roads: [{ name, say, pay, side: "left" | "right" | null }] }], the left lane's first as on the card. The one place a sign
    anywhere gets an exit's name from. */
 export function exitsAhead(lay, u, lap) {
-  const S = lay?.sides ?? [], one = (s, side) => ({ name: nameOf(s), say: saysOf(s), pay: sidePay(s), side });
+  const S = lay?.sides ?? [], one = (s, side) => ({ name: nameOf(s), say: saysOf(s), pay: s.station ? null : sidePay(s), side });
   return S.flatMap((s, i) => (s.exits ? [{ d: (((s.fork - u) % lap) + lap) % lap, roads: s.exits === 2 ? [one(S[i + 1], "left"), one(s, "right")] : [one(s, null)] }] : [])).sort((a, b) => a.d - b.d);
 }
-export const saysOf = (s, tires = null) => `${tires && fitOf(tires) ? KINDS[s.kind].say.replace(/^\d lanes, /, "") : KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${s.plow && s.extra === "snow" ? "snow" : EXTRAS[s.extra].say}` : ""}${s.plow ? `, ${PLOWED.say}` : ""}`;
+export const saysOf = (s, tires = null) => s.station ? "Bank your score" : `${tires && fitOf(tires) ? KINDS[s.kind].say.replace(/^\d lanes, /, "") : KINDS[s.kind].say}, ${DRIVERS[s.drivers].say}${s.extra ? `, ${s.plow && s.extra === "snow" ? "snow" : EXTRAS[s.extra].say}` : ""}${s.plow ? `, ${PLOWED.say}` : ""}`;
 
 export const SIGNS = Object.freeze([1000, 450]);   // m before the fork the big signs stand; a third is at the fork
 /* How far before side road `i`'s fork it may be told of: SIGNS[0] m, or from the last join before it, for the right lanes are not the exit's until the road before has given them back. For the inner of a pair, from the outer's fork. */
@@ -257,6 +258,7 @@ export function buildSide(m, i, side, ends, zAt) {
   m.roads.push(road({ id, kind: "highway", lanes: K.lanes, oneWay: true, speed: K.kmh, points: plan.map((_, j) => at(j, off)), fork: true, beside: true }));
   const R = m.roads[m.roads.length - 1];
   R.shoulder = [{ side: "left", from: GORE, to: S - GORE, width: MARGIN, taper: 20 }, { side: "right", from: -1, to: S + 1, width: MARGIN, taper: 0 }];
+  if (side.station) R.shoulder.push(yardPatch);   // THE GAS STATION'S FORECOURT (station.js), only on a lap that has them
   /* THE GORE IS PAVED (as a real one is): where the side road has just left the loop, or is about to join it, the wedge between the two is road until it is GORE_WIDE m across, so a car that changes its mind there is not on grass */
   plan.forEach((q, j) => { const w = q.s < S / 2 ? q.Y - ends.y0 : q.Y - ends.y1, dir = Math.hypot(1, slopeAt(plan, j)); if (w > 0.02 && w * dir < GORE_WIDE) R.shoulder.push({ side: "left", from: q.s - STEP / 2 - 0.1, to: q.s + STEP / 2 + 0.1, width: r2(w * dir + 0.1), taper: 0 }); });
   return { ids, first: ids[0], last: ids[ids.length - 1], S, plan };
@@ -273,9 +275,10 @@ export const CARD_S = 3.5, JOIN_CARD = 350;
    wrong ones. `wx`: the highway's weather (conditions.js weatherOf), and so that of every road off it with none of its own. */
 const suits = (s, tires, wx) => { const f = fitOf(tires, weatherOn(s) ?? wx); return f > 0 ? "Right tires: " : f < 0 ? "Wrong tires: " : ""; };
 const nth = (n) => (n === 1 ? "2nd" : n === 2 ? "3rd" : `${n + 1}th`);
-export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = null, tires = null, wx = null }) {
+export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = null, tires = null, wx = null, risk = null }) {   // `risk`: the points a station would bank (station.js), in words
   if (!lay?.sides) return null;
   const on = sideOf(sec, lay);
+  if (on?.station) return (((on.join - u) % lap) + lap) % lap < JOIN_CARD ? { head: "HIGHWAY AHEAD", lit: false, rows: [{ name: "KEEP YOUR LANE", say: "Your lanes join it", pay: null }] } : null;
   if (on) {
     if ((((on.join - u) % lap) + lap) % lap < JOIN_CARD) return { head: "HIGHWAY AHEAD", lit: false, rows: [{ name: "KEEP YOUR LANE", say: "Your lanes join it", pay: null }] };
     const n = taken?.[on.kind] ?? 0;
@@ -285,7 +288,7 @@ export function cardOf({ lay, sec, u, lap, lane = null, taken = null, since = nu
   const to = (s) => (((s.fork - u) % lap) + lap) % lap, i = lay.sides.findIndex((s, k) => s.exits && to(s) <= toldFrom(lay, k, lap)), last = lay.sides.findIndex((s) => !s.exits && to(s) <= TWIN);   // past the outer one of a pair, the inner one is still to come
   if (i < 0 && last < 0) return null;
   const at = i < 0 ? last : i, two = i >= 0 && lay.sides[i].exits === 2, d = Math.max(0, Math.round(to(lay.sides[at]) / 50) * 50), n = (k) => KINDS[lay.sides[k].kind].lanes;
-  const row = (k, side) => { const s = lay.sides[k]; return { name: (side ? `${side}: ` : "") + nameOf(s), say: suits(s, tires, wx) + saysOf(s, tires), pay: sidePay(s, taken), lit: lane === k }; };
+  const row = (k, side) => { const s = lay.sides[k]; if (s.station) return { name: (side ? `${side}: ` : "") + nameOf(s), say: risk ? `Bank ${risk} points` : saysOf(s), pay: null, lit: lane === k }; return { name: (side ? `${side}: ` : "") + nameOf(s), say: suits(s, tires, wx) + saysOf(s, tires), pay: sidePay(s, taken), lit: lane === k }; };
   return { head: `RIGHT ${n(at) + (two ? n(at + 1) : 0)} LANES EXIT ${d < 50 ? "HERE" : `IN ${d} m`}`, lit: lane != null, rows: two ? [row(at + 1, "L"), row(at, "R")] : [row(at)] };
 }
 /* The side road whose exit lanes hold a car `back` lanes in from the highway's right edge at `u`, or null: from SIGNS[0] m before the next fork on (toldFrom), the right lanes are the outer road's (or a single one's), the next ones in the inner's. */
@@ -295,7 +298,7 @@ export function exitOf(lay, u, lap, back) {
   return back < n(i) ? i : S[i].exits === 2 && back < n(i) + n(i + 1) ? i + 1 : null;
 }
 /* HOW EACH ROAD LOOKS (three/surroundings.js `roadLooks`), by its section. */
-export const roadLooks = (lay) => (lay?.sides ? Object.fromEntries(lay.sides.map((s, i) => [SIDE_BASE + i, { kind: s.kind, snow: isSnowy(s), deep: s.extra === "deep" }])) : null);
+export const roadLooks = (lay) => (lay?.sides ? Object.fromEntries(lay.sides.map((s, i) => [SIDE_BASE + i, { kind: s.kind, snow: isSnowy(s), deep: s.extra === "deep", ...(s.station ? { clear: [YARD.FROM - 40, YARD.TO + 40] } : {}) }])) : null);   // `clear`: m along its right side kept for the station
 export const payText = (pay) => `×${pay}`;
 /* WHERE THE CARD STANDS: held upright, under the score, the pace word and the rival's line (layout.js hudRows), in the middle of what the throttle's track leaves; held sideways, at the left under the score's block (layout.js hudSides), over
    the thumb that steers, which needs no button there: the middle is the road's (Jay, 23 December, of the first sideways mirror: "Road totally blocked in landscape") and the right is the pace word's, the ghost's and the rival's, with the
@@ -318,7 +321,7 @@ export function bigSigns(lay, at, lanesAt, lap) {
     for (const d of [...SIGNS, 0]) {
       if (d > toldFrom(lay, s.exits ? i : i - 1, lap)) continue;   // not beside the road before
       const u = d ? of.fork - d : s.fork, n = lanesAt(u - 1), edge = (n - 1.5) * LANE + LANE;   // the road's right edge, right of the loop's line (sections.js: the left edge is 1.5 lanes left of it)
-      out.push({ ...at(u, edge), kind: s.kind, d, pay: sidePay(s), lines: [d ? `${pair && !outer ? "NEXT" : "RIGHT"} ${KINDS[s.kind].lanes} LANES` : "EXIT", nameOf(s), saysOf(s)], ...(pair && d && !outer ? { left: 1 } : {}) });
+      out.push({ ...at(u, edge), kind: s.kind, d, pay: s.station ? null : sidePay(s), lines: [d ? `${pair && !outer ? "NEXT" : "RIGHT"} ${KINDS[s.kind].lanes} LANES` : "EXIT", nameOf(s), saysOf(s)], ...(pair && d && !outer ? { left: 1 } : {}) });
     }
   });
   return out;

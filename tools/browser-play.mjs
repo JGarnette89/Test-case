@@ -363,6 +363,17 @@ async function purchase({ page, bad, shoot }) {
   if (left !== 3500) bad.push(`the Hobby costs 1,500 and the purse went from 5,000 to ${left}`);
   await page.evaluate(() => { window.__play.arm = true; }); await page.locator('[data-go="drive"]').click(); await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 }).catch(() => bad.push("the car never got on the road")); await frames(page, 30); await shoot("1-driving", "driving it out");
 }
+/* UNDER THE HOOD (three/enginebay.js), from Build: the car's own engine with the place for a kit marked, the kit tried on it, bought, and the race build tried. */
+async function underTheHood({ page, bad, shoot }) {
+  await page.goto(`${HOST}/play.html?credits=9000`); if (!(await hasMenu(page))) return;
+  await garageDrawn(page, bad); await page.locator('[data-go="build"]').click(); await page.locator('[data-job="engine"]').click(); await turned(page); await turned(page);
+  const says = async (want) => { const m = page.locator(".mount"), t = (await m.innerText().catch(() => "")).trim(), seen = await m.evaluate((e) => getComputedStyle(e).visibility === "visible").catch(() => false); if (!seen || t !== want) bad.push(`the line under the hood says "${t}"${seen ? "" : " and is hidden"}, not "${want}"`); };
+  const big = (await page.evaluate(() => document.querySelector("canvas")?.scene?.mine?.id)) === "hatch";
+  await says(big ? "Supercharger bolts on here" : "Turbo bolts on here"); await shoot("menu-1-stock", "the engine it came with, and where a kit goes");
+  await page.locator(`[data-part="${big ? "supercharger" : "turbo"}"]`).click(); await turned(page); await says(big ? "Supercharger" : "Turbo"); await shoot("menu-2-kit", "the kit tried on");
+  await page.locator('[data-act="buy"]').click(); await turned(page); if (!/On the car/.test(await page.locator(`[data-part="${big ? "supercharger" : "turbo"}"]`).innerText())) bad.push("the kit was bought and is not on the car"); await says(big ? "Supercharger" : "Turbo");
+  await page.locator('[data-part$="race-engine-small"], [data-part$="race-engine-big"]').first().click(); await turned(page); await shoot("menu-3-race", "the race build tried on");
+}
 const visits = [["exhaust-swap", UPRIGHT, KESTREL], ["exhaust-swap-sideways", SIDEWAYS, GUST]].map(([n, size, car]) => [n, size, (v) => swap(v, size, car)]);
 /* LEARN TO DRIVE, from the garage: its screen, a round, and the round's verdict back in the room. */
 async function lesson({ page, bad, shoot }) {
@@ -376,6 +387,7 @@ async function lesson({ page, bad, shoot }) {
 }
 visits.push(["learn-to-drive", UPRIGHT, lesson]);
 visits.push(["buy-a-car", UPRIGHT, purchase]);
+visits.push(["under-the-hood", UPRIGHT, underTheHood]);
 visits.push(...DRIVES.map((d) => [d.name, d.size, (v) => drive(d, v)]));
 visits.push(["developer-app", SIDEWAYS, async ({ page, bad, shoot }) => {   // index.html, built beside the game
   await page.goto(`${HOST}/index.html`);
@@ -391,14 +403,15 @@ const climb = (carId, secs) => async ({ page, bad, res, shoot }, keys) => {
   await shoot("1-pick", "the pick"); await page.locator(`[data-car="${carId}"]`).click(); await shoot("2-picked", "picked");
   await page.evaluate(() => { window.__play.arm = true; }); await page.locator('[data-go="drive"]').click();
   await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 });
-  const got = new Set(), want = { behind: (s) => s.behind && s.behind.d < 60, green: (s) => s.near.some((n) => n.g === "green" && n.y > 6 && n.y < 28), pink: (s) => s.near.some((n) => n.g === "pink" && n.y > 6 && n.y < 28), named: (s) => s.near.some((n) => n.g === "named" && n.y > 6 && n.y < 28), old: (s) => s.near.some((n) => n.g === "old" && n.y > 4 && n.y < 40), crew: (s) => s.near.filter((n) => n.g === "named" && n.y > 6 && n.y < 60).length >= 3, pack: (s) => s.view?.of && s.near.filter((n) => Math.abs(n.y) < 50).length >= 3, place: (s) => s.view?.of && s.view.left < 1300, hold: (s) => s.view?.hold > 0.45, race: (s) => s.show?.kind === "race" && s.age > 0.5, racing: (s) => s.view?.left < 1700, result: (s) => s.show && s.show.kind !== "race" && s.age > 0.5 };
-  let s = null;
-  for (let f = 0; f < secs * FPS && got.size < 12; f += 15) { await frames(page, 15); s = await page.evaluate(() => window.__see); if (!s) continue; if (s.end) break; for (const [k, ok] of Object.entries(want)) if (!got.has(k) && ok(s)) { got.add(k); await shoot(`3-${k}`, `${k} at ${s.t.toFixed(1)} s, ${s.v} km/h`); } }
-  res.why = `${[...got].join(" ")}; ${s?.t.toFixed(0)} s; ${s?.end ?? "on"}`;
-  await page.keyboard.press("Escape"); await page.evaluate(() => window.__play.go(Infinity)); await pause(1500);
-  const z = page.viewportSize(), q = pauseMenuRects({ w: z.width, h: z.height }).find((r) => r.kind === "quit"), done = page.locator("[data-score]");
-  for (let i = 0; i < 3 && !(await done.count()); i++) { if (s?.end) await page.keyboard.press("Escape"); else await page.touchscreen.tap(q.x + q.w / 2, q.y + q.h / 2); await done.waitFor({ timeout: 20000 }).catch(() => {}); }
-  await done.waitFor({ timeout: 60000 }); await pause(1500); await shoot("4-end", "the end card");
+  let s = null; const see = async (f, ok, name) => { for (let k = 0; k < f && s?.stop !== "at"; k += 6) { await frames(page, 6); s = await page.evaluate(() => window.__see); if (s?.end) break; if (s && ok(s)) { await shoot(name, `${name} at ${s.t.toFixed(1)} s, ${s.v} km/h, gas ${s.gas}`); return true; } } return false; };
+  await see(300, (q) => q.gas != null && q.gas < 950, "3-far"); await see(900, (q) => q.gas != null && q.gas < 420, "3-sign"); await see(600, (q) => q.gas != null && q.gas < 90, "3-exit"); const inn = await see(600, (q) => q.stop === "in", "4-in");
+  let t0 = s?.t ?? 0; for (const dt of [3.5, 5, 6.5, 8]) await see(600, (q) => q.stop === "in" && q.t - t0 > dt, `4-in-${dt}`);
+  await page.locator("[data-pumps]").waitFor({ timeout: 90000 }).catch(() => bad.push("no station screen")); await pause(1500); await shoot("5-pumps", "the station's screen"); if (!inn) bad.push(`never pulled in: ${JSON.stringify(s)}`);
+  await page.locator('[data-go="on"]').click(); s = null; await frames(page, 90); s = await page.evaluate(() => window.__see); await shoot("6-on", `back on the road, ${JSON.stringify(s)}`); if (s?.stop) bad.push("still at the pumps");
+  await frames(page, 300); await page.evaluate(() => { window.__wild = true; }); for (let k = 0; k < 900; k += 15) { await frames(page, 15); s = await page.evaluate(() => window.__see); if (s?.end) break; } await shoot("7-crash", `${s?.end}`); await frames(page, 60);
+  res.why = `${s?.t.toFixed(0)} s; ${s?.end ?? "on"}; banked ${s?.banks}`; const done = page.locator("[data-score]"); await page.evaluate(() => window.__play.go(Infinity)); await pause(1500);
+  for (let i = 0; i < 4 && !(await done.count()); i++) { await page.keyboard.press("Escape"); await done.waitFor({ timeout: 15000 }).catch(() => {}); }
+  await done.waitFor({ timeout: 60000 }); await pause(1500); await shoot("8-end", "the end card");
   const kept = await page.evaluate(() => Object.keys(localStorage)); if (kept.length !== Object.keys(keys).length) bad.push(`something was kept: ${kept.join(" ")}`);
 };
 if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-bernina", { width: 360, height: 740 }, "mclarenf1", 55, NIGHT], ["climb-smooth-bernina", { width: 360, height: 740 }, "mclarenf1", 60, SMOOTH]]) visits.push([n, size, (v) => climb(car, secs)(v, keys)]);

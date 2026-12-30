@@ -20,6 +20,7 @@ export const STREET = 11;            // m the city's streets lie under the road 
 /* A SIDE ROAD (game/sideroads.js) crosses the land beside the highway. It is one of the roads the land and everything built keep off, as a ramp is (`ramp` below), and it brings its own surroundings (surroundings.js section 3): how far out from
    its edge they stand, by kind, m, which nothing large of the places may enter (`away`). [D: surroundings.js's own rows: the pines to 26 m close-set, the depots to 5 + 46] */
 export const OWN = Object.freeze({ ridge: 26, trucks: 54, express: 12 });
+const STATION_DEEP = 50;   // and a gas station's (three/gas.js): its forecourt, its shop and the ground behind it
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 const wrap = (u) => ((u % LAP) + LAP) % LAP;
 const wave = (u, seed) => { const t = (u / LAP) * 2 * Math.PI; return 0.5 * Math.sin(9 * t + seed) + 0.3 * Math.sin(17 * t + seed * 2.3) + 0.2 * Math.sin(31 * t + seed * 4.1); };   // -1..1, the same after a lap
@@ -40,7 +41,7 @@ export function newSite(lay, roads, junctions) {
   const paved = new Float32Array(N).fill(-Infinity), full = lay.sections, others = [];
   for (const r of roads) {
     const sec = Number(/^lanes-(\d+)-/.exec(String(r.id))?.[1] ?? -1);
-    if (sec < 0 || isSide(sec)) { if (r.pts?.length > 1) others.push({ r, own: isSide(sec) ? OWN[sideOf(sec, lay)?.kind] ?? 0 : 0 }); continue; }
+    if (sec < 0 || isSide(sec)) { if (r.pts?.length > 1) others.push({ r, own: isSide(sec) ? Math.max(OWN[sideOf(sec, lay)?.kind] ?? 0, sideOf(sec, lay)?.station ? STATION_DEEP : 0) : 0 }); continue; }
     r.right.forEach((q) => { if (!q) return; const p = unroll(q.x, q.y), i = idx(p.u); if (p.off < 60) paved[i] = Math.max(paved[i], p.off); });
   }
   for (let i = 0; i < N; i++) {

@@ -10,6 +10,8 @@
    turbines' blades are one draw each. WHAT IS SEEN FROM FAR OFF (Jay, 24 December: "can we show what's coming up next?") is poured apart, into bigger pieces of BIG m (`large`: towers, slabs, barns, overpasses, a tunnel's hill), which are drawn out to
    where the air hides them (farland.js SIGHT); everything smaller only near the camera, as before.
    ===================================================================== */
+import { buildGas } from "./gas.js";
+import { stationRoads } from "../station.js";
 import * as THREE from "three";
 import { RASTER } from "../nightraster/palette.js";
 import { LAP } from "../sections.js";
@@ -425,6 +427,8 @@ export function buildPlaces(sc, ctx) {
   }
 
   for (const l of lamps) { const g = (Z(l.u + 6) - Z(l.u - 6)) / 12, h = spot(l.u, 0).h; l.pz = Z(l.u); l.gx = g * Math.cos(h); l.gy = g * Math.sin(h); }
+  /* THE GAS STATIONS (gas.js), on a lap that has them, with lights of their own */
+  const gas = buildGas({ roads: (sc.roads ?? []).map((r) => r.road ?? r), ids: stationRoads(sc.lay), of: (x, y) => of(site.unroll(x, y).u), ground, board }); lamps.push(...gas.lamps.map((l) => ({ ...l, u: site.unroll(l.x, l.y).u }))); stats.gas = gas.at.length;
 
   /* NOTHING IN FRONT OF A SIGN: the trees whose boughs cross the way to one from the lanes, over the last SEEN m before it, are taken out */
   const SEEN = 90, faces = [...group.children.filter((o) => o.userData.kind === "board").map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: o.geometry.parameters.width / 2 })), ...(ctx.signs ?? []).map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: /^big-sign/.test(o.userData.kind) ? 4.5 : 0.7 }))].map((b) => ({ ...b, ...site.unroll(b.x, b.y) })).filter((b) => b.off > 0 && b.off < 60);
@@ -453,5 +457,5 @@ export function buildPlaces(sc, ctx) {
   /* a side road's own pines (surroundings.js) are the woods' too, near by; the far land goes on with the places' own */
   const woods = newWoods(ctx.pines?.length ? [...trees, ...ctx.pines] : trees); stats.trees = trees.length; group.add(woods.group);
   stats.triangles = kids.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0);
-  return { group, site, ground: mat.ground, roads: (sc.roads ?? []).map((r) => r.road ?? r), woods, trees, mists, told, lamps, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
+  return { group, site, ground: mat.ground, roads: (sc.roads ?? []).map((r) => r.road ?? r), woods, trees, mists, told, lamps, gas: gas.at, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
 }
