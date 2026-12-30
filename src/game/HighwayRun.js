@@ -558,7 +558,7 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
   ctx.beginPath(); ctx.arc(cx + s * half, cy, 7, 0, Math.PI * 2); ctx.fill();
 }
 
-/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `radar` radarView's, `show` that they are lost. In the race's row (layout.js hudRows), upright 7 px lower, clear of the pace word's box in the pixel looks and still above the side roads' card (sideroads.js CARD.top). After the player: red and blue in turn, as their lights, and a bar that fills under
+/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `radar` radarView's, `show` that they are lost. In the race's row (layout.js hudRows), upright 10 px lower and 4 px less tall, clear of the pace word's box in the pixel looks and still above the side roads' card (sideroads.js CARD.top). After the player: red and blue in turn, as their lights, and a bar that fills under
    the words as they line up. On the approach to a trap, the speed its radar reads: quiet under the line; over it a bar fills to the lock, and slowing down empties it. */
 const POLICE_RED = "#ff4a4a", POLICE_BLUE = "#5a86ff";
 function policeSays(view, radar) {
@@ -568,20 +568,20 @@ function policeSays(view, radar) {
 }
 function drawPolice(ctx, size, view, radar, show, t, skin = null) {
   if (view || radar) {
-    const { say, hot, amber = false, fill, lamps, hz } = policeSays(view, radar), which = Math.floor(t * hz) % 2, side = hudSides(size), y = hudRows(size).race + (side ? 0 : 7), n = lamps[1] ? 2 : 1;
+    const { say, hot, amber = false, fill, lamps, hz } = policeSays(view, radar), which = Math.floor(t * hz) % 2, side = hudSides(size), y = hudRows(size).race + (side ? 0 : 10), h = side ? 26 : 22, n = lamps[1] ? 2 : 1;
     if (skin) {
       const words = say.replace(/[◀▶]/g, "").trim().toUpperCase(), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 22 + 12 * n, x = side ? side.right - w : (size.w - w) / 2;
-      skin.box(ctx, x, y, w, 26, skin.H.panel, skin.H.border);
-      lamps.slice(0, n).forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.fillRect(Math.round(x) + 8 + i * 12, y + 8, 10, 10); }); ctx.globalAlpha = 1;
-      skin.text(ctx, words, x + 13 + 12 * n, y + 8, { px, colour: hot ? skin.H.red : skin.H.amber });
-      if (fill > 0) { ctx.fillStyle = hot || view ? skin.H.red : skin.H.amber; ctx.fillRect(x + 4, y + 21, (w - 8) * fill, 2); }
+      skin.box(ctx, x, y, w, h, skin.H.panel, skin.H.border);
+      lamps.slice(0, n).forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.fillRect(Math.round(x) + 8 + i * 12, y + h / 2 - 5, 10, 10); }); ctx.globalAlpha = 1;
+      skin.text(ctx, words, x + 13 + 12 * n, y + h / 2 - 5, { px, colour: hot ? skin.H.red : skin.H.amber });
+      if (fill > 0) { ctx.fillStyle = hot || view ? skin.H.red : skin.H.amber; ctx.fillRect(x + 4, y + h - 5, (w - 8) * fill, 2); }
     } else {
       ctx.font = `700 15px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
       const w = ctx.measureText(say).width + 32 + 13 * n, x = side ? side.right - w : (size.w - w) / 2;
-      ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(x, y, w, 26, 13); ctx.fill();
-      lamps.slice(0, n).forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + 15 + i * 13, y + 13, 5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
-      ctx.fillStyle = hot ? "#ff8a7a" : amber ? AMBER : "#ffffff"; ctx.fillText(say, x + 16 + 13 * n, y + 13);
-      if (fill > 0) { ctx.fillStyle = hot || view ? POLICE_RED : AMBER; ctx.fillRect(x + 13, y + 23, (w - 26) * fill, 2); }
+      ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill();
+      lamps.slice(0, n).forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + 15 + i * 13, y + h / 2, 5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
+      ctx.fillStyle = hot ? "#ff8a7a" : amber ? AMBER : "#ffffff"; ctx.fillText(say, x + 16 + 13 * n, y + h / 2);
+      if (fill > 0) { ctx.fillStyle = hot || view ? POLICE_RED : AMBER; ctx.fillRect(x + 13, y + h - 3, (w - 26) * fill, 2); }
     }
     ctx.textBaseline = "top";
   }
