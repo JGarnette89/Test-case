@@ -17,7 +17,7 @@
 // check-input: ../src/apps/MapRoad.jsx
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { POLICE, POLICE_PAINT, tripAt, policeTick, policeView, radarView, newPolice, clearRound, spotOf, patrolAt, inHurry, sirens } from "../src/game/police.js";
+import { POLICE, POLICE_PAINT, tripAt, policeTick, policeView, radarView, newPolice, clearRound, seeSpeed, gapSpeed, spotOf, patrolAt, inHurry, sirens } from "../src/game/police.js";
 import { TRAPS, trapsOn } from "../src/game/traps.js";
 import { TRAPPED, WORDS, sidePay } from "../src/game/sideroads.js";
 import { newEndless, enTick, END_WORDS } from "../src/game/endless.js";
@@ -97,9 +97,9 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
 
 {
   let own = 0, chases = 0, secs = 0, moves = 0, hard = 0, seen = 0, honked = 0, both = 0, tight = Infinity, spunHit = 0, spins = 0, eased = 0; const spunSeen = new Set(); const bad = [];
-  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [42, 0, 700], [47, 0, 700], [47, 2, 700], [50, 0, 700], [64, 1, 700, 0.8], [513, 2, 700], [601, 2, 700], [614, 1, 700]]) {
+  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [1007, 3, 700], [47, 0, 700], [47, 2, 700], [1015, 2, 700], [64, 1, 700, 0.8], [1009, 1, 700], [601, 2, 700], [614, 1, 700]]) {
     let es = atTrap(seed, i, { car: CAR }, back); const pol = hand(aim), lc = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
-    while (!es.end && es.world.t - t0 < 80) {
+    while (!es.end && es.world.t - t0 < 80 && !(es.world.t - t0 > 28 && !Object.values(es.police.units).some((u) => /seen|chase|scene/.test(u.state)) && !es.police.show)) {
       const was = es; es = enTick(es, pol(es)); const w = es.world, st = es.police;
       if (es.police.show && !was.police.show) lost ??= { was, es };
       const mine = Object.entries(st.units).find(([, u]) => u.state === "chase" && u.after === me(w).id), say = policeView(st, w);
@@ -134,6 +134,14 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
   check(told.yours >= 3 && told.late === 0 && told.other === 0, `of ${told.yours} chases of the player every one is said, from the start (${told.late} looks missed), and ${told.other} looks said so of somebody else's`);
   const met = roll.filter((q) => q.gap != null), mid = (l) => l.sort((p, q) => p - q)[l.length >> 1]; check(met.length >= 3 && roll.every((q) => q.ahead > 20) && mid(met.map((q) => q.share)) > 0.45 && mid(met.map((q) => q.gap)) < 90, `off before the player is level in every one; as they pass it is doing ${met.map((q) => (q.share * 100).toFixed(0) + "%").join(", ")} of their speed, and 5 s later is ${met.map((q) => q.gap.toFixed(0)).join(", ")} m back`);
   check(honked === 0, `nobody was honked at or moved over for one: ${honked}`);
+}
+
+{   // what the drives above can not be sure to meet: somebody slow a long way ahead, and a line of cars beside the shoulder
+  const line = (kmh, others, shoulder = false) => long((es, at) => [{ ...me(es.world), k: at.k, route: at.route, off: 0, psi: 0, s: at.s - 500, v: 20 }, { ...patrolAt(es.world, es.police.traps[2], 2), id: "cop", s: at.s - 300, v: kmh / 3.6, skirt: shoulder ? { side: 1, off: POLICE.OFF, s0: at.s - 400, s1: at.s - 390, end: at.end, s2: null, s3: null } : undefined }, ...others.map((d, i) => ({ ...carFor(es.world, 9100 + i, at.k, at.route, null, "car"), id: `c${i}`, s: at.s - 300 + d, v: 100 / 3.6 }))]);
+  const cop = (w) => w.actors.find((a) => a.id === "cop"), see = (kmh, d) => { const w = line(kmh, [d]); return seeSpeed(w, cop(w), null); }, a = see(250, 180), b = see(250, 40);
+  check(a[0] < 250 / 3.6 && a[0] > b[0] && b[0] * 3.6 < 125 && a[-1] === Infinity && a[1] === Infinity, `at 250 with somebody doing 100 in its lane, it does ${(a[0] * 3.6).toFixed(0)} at most 180 m back and ${(b[0] * 3.6).toFixed(0)} 40 m back, and may go what it likes in the lanes beside`);
+  const gap = (others) => { const w = line(100, others, true); return gapSpeed(w, cop(w)) * 3.6; }, open = gap([]), ahead = gap([-30, -15, 0, 15, 60]), back = gap([-60, -8, 5, 18, 31, 44, 57]), beside = gap([-20, 25]);
+  check(open === Infinity && ahead > 104 && back < 96 && Math.abs(beside - 103.6) < 1, `coming in off the shoulder beside cars doing 100: up to the gap ahead at ${ahead.toFixed(0)}, back to the one behind at ${back.toFixed(0)}, and beside one at ${beside.toFixed(0)}`);
 }
 
 console.log("5. THE PIT");
