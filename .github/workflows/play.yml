@@ -61,7 +61,7 @@ jobs:
         env:
           BASE_PATH: ./
       - name: Play this branch
-        run: node tools/browser-play.mjs --out shots --only under-the-hood
+        run: node tools/browser-play.mjs --out shots --only under-the-hood,exhaust-swap,buy-a-car,smooth-upright,night-raster-sideways,sixteen-upright
       - if: github.ref_name == 'main'
         run: cp -r shots main-shots
       - if: github.ref_name == 'main'
