@@ -3,12 +3,14 @@
    traffic around the player. One thing I want is for traffic NOT to effectively move over for the police and instead the police car driver is also swimming through the traffic, but very intolerant of causing an accident (aside from the chased
    car which gets a PIT maneuver). This could be a modifier on an exit or along the main highway"). Endless only, where the run asks for it (endless.js newEndless `police`), at the traps the lap has (traps.js).
 
-   THE TRAP. A marked car stands on a wide shoulder, its lights off. The first to go by it at OVER km/h over the limit or more, the player or anybody else, is who it goes after: a second or so later the lights come on, it runs up along the
-   shoulder and comes into the right lane at the first gap that makes nobody brake hard (sim/skirt.js `care`). Nothing says whom it is after until it is behind them. At some traps a car of the traffic ahead of the player has lost patience and
-   is the one that is caught (BAIT), so the player sees one happen.
+   THE TRAP. A marked car stands on a wide shoulder, its lights off, and its radar reads whoever is coming from RADAR.M m off. Over the line for READ s, the player or anybody else, is a lock; slowing down before that clears it. Then it
+   does not wait to be passed: it sets off early enough to be up to most of their speed as they draw level, lights on, along the shoulder, and comes into the right lane at the first gap that makes nobody brake hard (gapSpeed, and
+   sim/skirt.js `care`). Jay had driven the first build, where it was read at the car and started from a stand, and lost them all, about five times, "by just simply going really fast, no real feeling of pursuit" (30 December); a push to a speed it does
+   not have was his fallback, "which will seem strange", and is not in it. The player is shown the radar (radarView), and a lock on somebody else is not. At some traps a car of the traffic ahead of the player has lost patience and may be
+   the one that is caught (BAIT), so the player sees one happen.
 
    HOW IT DRIVES. As a reckless driver does (hothead.js asHot: it looks ahead for the better lane, takes two at once, takes the shoulder when stuck), with a sound driver's eyes and hands, never misjudging a gap; and it is CAREFUL
-   (sim/lanechange.js careOk): it takes no gap that would have the car behind brake harder than CARE, and it comes off its own speed gently, so nobody behind it is caught out. NOBODY MOVES OVER FOR IT: to the traffic it is a car like any
+   (sim/lanechange.js careOk): it takes no gap that would have the car behind brake harder than CARE, never goes faster than it could stop from behind whoever is in its lane, however far ahead (seeSpeed), and it comes off its own speed gently, so nobody behind it is caught out. NOBODY MOVES OVER FOR IT: to the traffic it is a car like any
    other, only faster. So traffic is what holds it up, and what hides whoever can get through it better.
 
    THE PIT. It makes for the lane beside the one it is after and holds its nose level with their rear wheel. Once it has been there HOLD s with nobody else near enough to be hurt (CLEAR), it leans in, and they spin. If they are not where they
