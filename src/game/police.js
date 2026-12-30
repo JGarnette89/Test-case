@@ -329,7 +329,7 @@ export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
       if (best) lane = at.pos + best;
     }
     const v0 = close && lane != null && v > (a.v ?? 0) ? Math.min(top, v + 3 * (v - (a.v ?? 0))) : v;   // foot down for a small difference too: a driver easing up to the speed they want would never stay beside them
-    set(id, { v0: Math.min(v0, see[0]), headway: close ? cfg.HEEL : cfg.HEADWAY, nudge: nudge ?? undefined, hot: { ...a.hot, v: Math.max(v0, want), base: Math.max(v, want), lane, stuck, skirt: stuck >= cfg.SKIRT_S }, police: { ...a.police, on: true, close, hold: Math.min(1, u.hold / cfg.HOLD), pit: !!u.pit, side: beside && close ? Math.sign(across) : 0 } });
+    set(id, { v0: Math.min(v0, see[0]), headway: close ? cfg.HEEL : cfg.HEADWAY, nudge: nudge ?? undefined, hot: { ...a.hot, v: Math.max(v0, want), base: Math.max(v, want), lane, stuck, skirt: stuck >= cfg.SKIRT_S }, police: { ...a.police, on: true, close, hold: Math.min(1, u.hold / cfg.HOLD), pit: !!u.pit, side: beside && close && r.along < 12 ? Math.sign(across) : 0 } });
   }
 
   /* 2b. PASSING THE SCENE: drivers coming up on a police car's lights and a spun car ease off well before it, down to PASSBY.V, and pick up again past it. Not making way for the police: slowing to look, as anybody does, and it is
