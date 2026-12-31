@@ -65,11 +65,11 @@ export function placeOn(world, me, o, cfg = FLOW) {
 }
 
 /* Everybody it has to think of, from its own place: { x: m to the right, y: m ahead, v, lc, ... }. */
-function around(world, me, cfg) {
+function around(world, me, cfg, skip = null) {
   const seen = me.flow?.seen ?? null, since = world.t - (seen?.t ?? 0);
   const spine = spineOf(world.course, me, cfg), mine = poseOf(world, me), list = [];
   for (const o of world.actors) {
-    if (o.id === me.id || o.shadow || o.shadowOf || o.route == null) continue;
+    if (o.id === me.id || o.id === skip || o.shadow || o.shadowOf || o.route == null) continue;
     const Q = poseOf(world, o); if (Math.abs(Q.x - mine.x) > cfg.AHEAD || Math.abs(Q.y - mine.y) > cfg.AHEAD) continue;
     const q = onSpine(spine, Q); if (q.along > cfg.AHEAD || q.along < -cfg.BEHIND || Math.abs(q.across) > 40 || q.up > 4) continue;   // `up`: on a road over or under this one
     const turn = Math.cos((Q.rot * Math.PI) / 180 - q.h); if (turn < 0.5 && !o.crash) continue;
@@ -126,13 +126,13 @@ function tryWay(me, list, road, to, want, care, now, cfg) {
 }
 
 /* ONE TICK of it. `want` m/s; `line`: { x: m to the right it is wanted at, pull: how much that matters (OFF_LINE where left out) } or null; `hold`: straight for `line.x`, whatever is there; `care`: what it may ask of whoever is behind;
-   `not`: (x) => m of cost of a place, or null; `enough`: m of road past which getting further is worth nothing. Returns the car, moved. */
-export function flowStep(world, me, { want, line = null, care = 2.5, hold = false, not = null, enough = Infinity }, cfg = FLOW) {
+   `not`: (x) => m of cost of a place, or null; `enough`: m of road past which getting further is worth nothing; `skip`: the id of one it may touch; `stop`: m/s^2 it may brake with at once to come down to `want`, over its own BRAKE. Returns the car, moved. */
+export function flowStep(world, me, { want, line = null, care = 2.5, hold = false, not = null, enough = Infinity, skip = null, stop = 0 }, cfg = FLOW) {
   const v = me.v ?? 0, tick = (me.flow?.n ?? 0) + 1; let aim = me.flow?.aim ?? null, a = me.flow?.a ?? 0, seen = me.flow?.seen;   // `aim`: m from the middle of its lane
   const wasRoute = me.route, off = me.off ?? 0;
   if (hold && line) { aim = off + line.x; a = (want - v) * 3; }
   else if (aim == null || tick % cfg.LOOK_EVERY === 0) {
-    const list = around(world, me, cfg); seen = { t: world.t, v: new Map(list.map((c) => [c.id, c.v])) }; const road = roadOf(world, me), was = aim == null ? null : aim - off; let best = null, clear = null;
+    const list = around(world, me, cfg, skip); seen = { t: world.t, v: new Map(list.map((c) => [c.id, c.v])) }; const road = roadOf(world, me), was = aim == null ? null : aim - off; let best = null, clear = null;
     const tries = new Set([0]); for (let x = cfg.STEP; x <= cfg.REACH; x += cfg.STEP) { tries.add(x); tries.add(-x); } if (was != null) tries.add(was); if (line) tries.add(Math.max(-cfg.REACH, Math.min(cfg.REACH, line.x)));
     for (const to of tries) {
       const s = road.at(20); if (to > road.right + Math.max(0, s.right) || to < road.left - Math.max(0, s.left)) { if (Math.abs(to) > 0.01 || tries.size < 2) continue; }
@@ -149,8 +149,9 @@ export function flowStep(world, me, { want, line = null, care = 2.5, hold = fals
   const grip = Math.max(cfg.GRIP, Math.min(cfg.BEND_TOP, Math.abs(bend) * v * v + cfg.SPARE)), w = Math.max(0.02, yawRateFor(1, Math.max(v, 4), grip));   // something is always left to go sideways with, as the player's own sidestep at speed leaves them (endless.js strafeTarget)
   const side = Math.max(-cfg.SIDE, Math.min(cfg.SIDE, (aim - off) * cfg.PULL)), psi = Math.asin(Math.max(-cfg.TURN, Math.min(cfg.TURN, side / Math.max(v, 6))));
   const steer = Math.max(-1, Math.min(1, (bend * v + 7 * (psi - (me.psi ?? 0))) / w));
-  const grade = me.grade ?? 0, drag = 1e-6, go = Math.max(-cfg.BRAKE, Math.min(pullAt(v, cfg), a)), input = go >= 0
-    ? { slider: 1, power: Math.max(0.01, (go + resistance(v, grade, drag)) / T_MAX), brake: cfg.BRAKE } : { slider: -(0.12 + 0.88 * Math.max(0, Math.min(1, (-go - resistance(v, grade, drag)) / cfg.BRAKE))), power: 1, brake: cfg.BRAKE };
+  const B = Math.max(cfg.BRAKE, stop); if (stop > cfg.BRAKE && want < v) a = Math.min(a, (want - v) * 6);
+  const grade = me.grade ?? 0, drag = 1e-6, go = Math.max(-B, Math.min(pullAt(v, cfg), a)), input = go >= 0
+    ? { slider: 1, power: Math.max(0.01, (go + resistance(v, grade, drag)) / T_MAX), brake: B } : { slider: -(0.12 + 0.88 * Math.max(0, Math.min(1, (-go - resistance(v, grade, drag)) / B))), power: 1, brake: B };
   const next = stepDriver({ ...me, signal: null }, { ...input, steer, assist: 0, grip, drag, vmax: 150, over: 0 }, world, DT);
   /* its lane's middle moved under it: where it was going has not */
   const moved = next.route !== wasRoute ? (next.off ?? 0) - (off + v * Math.sin(next.psi ?? 0) * DT) : 0;

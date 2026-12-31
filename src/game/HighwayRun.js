@@ -564,7 +564,7 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
    the words as they line up. On the approach to a trap, the speed its radar reads: quiet under the line; over it a bar fills to the lock, and slowing down empties it. */
 const POLICE_RED = "#ff4a4a", POLICE_BLUE = "#5a86ff";
 function policeSays(view, radar) {
-  if (view) return { say: view.side ? (view.side < 0 ? "◀ POLICE BESIDE YOU" : "POLICE BESIDE YOU ▶") : view.ahead ? "POLICE PULLING OUT" : view.losing ? `LOSING THEM · ${Math.round(view.d)} m` : `POLICE · ${Math.round(view.d / 5) * 5} m`, hot: view.side !== 0 || view.d < 40, fill: view.hold, lamps: [POLICE_RED, POLICE_BLUE], hz: 5 };
+  if (view) return { say: view.side ? ((say) => (view.side < 0 ? `◀ ${say}` : `${say} ▶`))(view.hold > 0 ? "PIT MANEUVER" : "POLICE CLOSING IN") : view.ahead ? "POLICE PULLING OUT" : view.losing ? `LOSING THEM · ${Math.round(view.d)} m` : `POLICE · ${Math.round(view.d / 5) * 5} m`, hot: view.side !== 0 || view.d < 40, fill: view.hold, lamps: [POLICE_RED, POLICE_BLUE], hz: 5 };
   const over = radar.locked || radar.read > 0;
   return { say: `${radar.locked ? "RADAR LOCKED" : "RADAR"} · ${Math.round(radar.v)}`, hot: radar.locked, amber: over, fill: radar.locked ? 1 : radar.read, lamps: [radar.locked ? POLICE_RED : over ? AMBER : "#9aa3ad", null], hz: radar.locked ? 8 : over ? 4 : 1 };
 }
