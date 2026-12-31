@@ -43,7 +43,7 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
   for (const id of ids) {
     const road = roads.find((q) => String(q.id) === id); if (!road) continue;
     const lot = lotOf(road), N = new Pour(), B = new Pour(), F = (d, e = 0) => { const p = lot.spot(d, e); return frame(p.x, p.y, p.z, p.h); };   // N: what is near by; B: what is big, seen from far off
-    const lamp = (d, e, h, r) => { const p = lot.spot(d, e); lamps.push({ x: p.x, y: p.y, z: p.z, h, r, px: { x: p.x, y: p.y }, pz: p.z, gx: 0, gy: 0 }); };
+    const lamp = (d, e, h, r, more = {}) => { const p = lot.spot(d, e); lamps.push({ x: p.x, y: p.y, z: p.z, h, r, px: { x: p.x, y: p.y }, pz: p.z, gx: 0, gy: 0, ...more }); };
 
     /* ---- the pavement, its curb and its paint ---- */
     { const b = new Buf(S_ASPH), w = new Buf(), y = new Buf(), q = (d, e, up = 0) => { const p = lot.spot(d, e); return { x: p.x, y: p.y, z: p.z + up }; }, D = 10, R = 5;
@@ -108,7 +108,7 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
       box(N, f, -0.8, 1.5, z - 1.28, 4, 1.15, 0.1, WARM, { skin: "lamp", roof: null, sides: 1 }); box(N, f, -0.8, 2.75, z - 2, 4.4, 0.1, 1.6, RED); letters(N, (x, y) => pointIn(f, -x - 0.8, y, z - 1.35), "TACOS", 0.8, 3.45, 0.14, 0xff5ab0); box(N, f, -0.8, 3.3, z - 1.2, 4.6, 1.1, 0.1, DARK); lamp(SHOW.FROM + 71, z - 3.5, 4, 6); }
 
     /* ---- THE LOT'S LIGHT: masts with four heads; and tires round the pit ---- */
-    for (const [d, e] of [[434, 11], [441, 7]]) lamp(d, e, 7, 10);   // where a car stands for its picture under the sign (stopplay.js PHOTO)
+    for (const [d, e] of [[434, 11], [441, 7]]) lamp(d, e, 7, 10, { unseen: true });   // where a car stands for its picture under the sign (stopplay.js PHOTO)
     for (const [d, e] of [[404, 46], [404, 104], [PIT.d - 30, PIT.e + 27], [PIT.d + 28, PIT.e + 27], [520, 62], [716, 48], [736, 92], [716, 20]]) { const f = F(d, 0); drum(N, f, 0, 0, e, 0.2, 0.13, 13, STEEL, { n: 6 }); box(N, f, 0, 0, e, 1.1, 0.8, 1.1, 0xb9b6ae); for (const [x, z] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) box(N, f, x, 12.8, e + z, 0.9, 0.16, 0.9, COOL, { skin: "lamp", roof: STEEL }); lamp(d, e, 13, 20); }
     for (let i = 0; i < 26; i++) { const a = (i / 26) * 2 * Math.PI; if (Math.abs(Math.atan2(Math.sin(a + 2.2), Math.cos(a + 2.2))) < 0.3) continue; const f = F(PIT.d + Math.cos(a) * 15.2, 0), z = PIT.e + Math.sin(a) * 15.2; drum(N, f, 0, 0, z, 0.36, 0.36, 0.5, DARK, { n: 8 }); drum(N, f, 0, 0.5, z, 0.33, 0.33, 0.24, i % 3 ? DARK : WHITE, { n: 8 }); }
 
