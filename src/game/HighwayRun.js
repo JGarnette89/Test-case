@@ -39,10 +39,9 @@ import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
 import { climbView, climbShow, climbBehind, climbLine } from "./climb.js";
 import { driveOff, settled, atOnce, stationRoads } from "./station.js";
-import { lotOf, carsAt } from "./lot.js";
+import { lotOf, lotPlace, carsAt } from "./lot.js";
 import { ARRIVE, newArrival, arriveStep, shotAt, sightShot, eyeOf } from "./arrive.js";
 import { newLotSound } from "./lotsound.js";
-import { YARD } from "./yard.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
@@ -545,8 +544,6 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   return stop;
 }
 
-/* Where the car at `p` is on the lot: { d, e }, near enough for a camera. */
-function lotPlace(lot, p) { let d = lot.was ?? YARD.FROM, e = 0; for (let i = 0; i < 6; i++) { const q = lot.spot(Math.max(0, d), 0), dx = p.x - q.x, dy = p.y - q.y; d += dx * Math.cos(q.h) + dy * Math.sin(q.h); e = -dx * Math.sin(q.h) + dy * Math.cos(q.h); } lot.was = d; return { d, e }; }
 /* The arrival's title, from ARRIVE.TITLE[0] to [1] m along, and how to skip it. */
 function drawArrival(ctx, size, d, skin) {
   const [a, b] = ARRIVE.TITLE, k = Math.max(0, Math.min(1, (d - a) / 22, (b - d) / 22)), y = size.h * (size.h > size.w ? 0.15 : 0.14);

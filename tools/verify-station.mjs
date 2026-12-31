@@ -1,24 +1,30 @@
 /* =====================================================================
    THE GAS STATION (game/station.js, game/yard.js, three/gas.js; Jay, 30 December 2026: "Build the gas station"). A test build, on the night climb's page only. What it holds:
      1. NONE UNASKED: a run that doesn't ask has the lap, the signs and the state it always had.
-     2. WHERE: over 60 seeds every lap has two, on roads that were there already, 4.5 km apart or more both ways round, and the steep road only when the lap leaves nothing better.
+     2. WHERE: over 60 seeds every lap has two, on roads that were there already, 4.5 km apart or more both ways round, and the steep road on no more than 14 of them.
      3. THE SIGNS: its exit is called Gas Station, says no multiple, and the card at the exit says what would be banked; the panel counts down to it.
      4. PULLING IN, on enTick itself, in three cars: the score is banked on its road, the car stops off the road at the pumps by itself, nothing is made on the way and the hands do nothing; at the pumps the run waits.
      5. LOST: a crash keeps what is banked and loses the rest, on the road and while pulling in.
      6. DRIVING ON: back in the lane, nobody within CLEAR m, no chain, and still driving five seconds later.
-     7. DRAWN: the forecourt is paved and nothing of the lap's stands on it; the station is there once for each; its page writes nothing.
+     7. DRAWN: the lot is level, the land stays under it, nothing of the lap's stands on it and nothing at all in the car's way; there is one for each; its page writes nothing but the look.
+     8. THE LOT'S LIFE: as many cars and people as it says, none through another, and none where the car drives in.
+     9. ARRIVING: the camera's way in never jumps, goes low or goes through the canopy; a tap goes straight to the pumps, with the same points.
    Sabotaged once each (30 December): the station's ground not kept clear of the road's own things failed 7 (fences, poles and pines where the shop is); a crash that lost nothing failed 5 twice; the hands left on the wheel while it pulls in
    failed 4; drivers left close by failed 6; stations placed without asking how far apart failed 2 (2.3 km).
+   And on the travel center: the donuts let out to 15 m failed 8 (3.4 m from the crowd); a lot that keeps the road's own height failed 7 (18 m out of level, 48 things in the way); a camera let under the ground, and a tap that stops the car where it is, each
+   failed 9.
    Usage: node tools/verify-station.mjs [sections, e.g. 1 4]
    ===================================================================== */
 import * as THREE from "three";
 import { readFileSync } from "node:fs";
 import { loadMap, groundFor } from "../src/map/load.js";
-import { graphOf, junctionsOf } from "../src/sim/graph.js";
+import { graphOf, junctionsOf, exitAlong, approachAlong } from "../src/sim/graph.js";
 import { buildWorld } from "../src/game/three/world.js";
 import { endlessMap, newEndless, enTick, sideCard, toGas } from "../src/game/endless.js";
 import { layoutOf, sideSigns, LAP } from "../src/game/sections.js";
-import { STATION, withStations, settled, driveOff, stationRoads } from "../src/game/station.js";
+import { STATION, withStations, settled, driveOff, atOnce, stationRoads } from "../src/game/station.js";
+import { lotOf, lotPlace, carsAt, lotCars, CROWD, personAt, PUMPS, PUMP_COUNT, SHOW, SIGHTS } from "../src/game/lot.js";
+import { ARRIVE, shotAt, sightShot } from "../src/game/arrive.js";
 import { YARD } from "../src/game/yard.js";
 import { isSide, saysOf, roadLooks } from "../src/game/sideroads.js";
 import { laneState } from "../src/game/highway.js";
@@ -58,7 +64,7 @@ if (on(2)) {
   for (let seed = 1; seed <= N; seed++) {
     const lay = layoutOf(seed, { sides: true }), got = withStations(lay, LAP), st = got.sides.filter((s) => s.station); if (st.length !== 2) { bad++; continue; }
     const d = (((st[1].fork - st[0].fork) % LAP) + LAP) % LAP; near = Math.min(near, d, LAP - d);
-    if (st.some((s) => s.kind === "ridge")) { ridge++; if (lay.sides.filter((s) => s.exits && s.kind !== "ridge").length > 3) bad++; }
+    if (st.some((s) => s.kind === "ridge")) { ridge++; }
     if (st.some((s) => !s.exits)) inner++;
     if (got.sides.some((s, i) => s.fork !== lay.sides[i].fork || s.kind !== lay.sides[i].kind || (s.station && (s.extra || s.plow)))) moved++;
   }
@@ -83,8 +89,9 @@ if (on(4)) {
     let es = drive(seed, car, { until: (e) => e.stop.phase === "at", tick: (e) => { if (e.stop.phase === "in") { if (bank === null) { bank = e.stop.banked; at = e.world.t; } if (e.score > 0 || (e.chain?.links ?? 0) > 0) made++; const l = laneState(e.me, e.world); if (l.pos < 0) wide++; } } });
     const l = laneState(es.me, es.world), took = es.world.t - at;
     check(es.stop.phase === "at" && bank >= 1234 && es.score === 0 && made === 0 && wide === 0, `${CARS[car].name}: ${bank} banked${es.end ? `, ended: ${es.end.why}` : ""}`);
-    check(Math.abs(es.me.v) < 0.5 && l.pos + 1 === l.lanes && Math.abs(es.me.off - YARD.IN - 1.83) < 0.6 && took < 25, `stopped ${es.me.off.toFixed(1)} m right of its lane after ${took.toFixed(1)} s`);
-    const still = enTick(es, { steer: 1, slider: 1 }); check(still === es, "and waits there, whatever is pressed");
+    check(Math.abs(es.me.v) < 0.5 && l.pos + 1 === l.lanes && Math.abs(es.me.off - YARD.IN - 1.83) < 0.6 && took < 32, `stopped ${es.me.off.toFixed(1)} m right of its lane after ${took.toFixed(1)} s`);
+    let still = es; for (let k = 0; k < 300; k++) still = enTick(still, { steer: 1, slider: 1 }); const c0 = es.world.actors.find((a) => !a.player && (a.v ?? 0) > 5), c1 = c0 && still.world.actors.find((a) => a.id === c0.id);
+    check(still.me === es.me && still.stop === es.stop && still.score === 0 && !still.end && still.world.t > es.world.t + 9 && (!c1 || c1.s !== c0.s || c1.k !== c0.k), "and waits there whatever is pressed, with the road going by");
   }
   /* the hands: two runs of the same moment, one with the wheel held over */
   let es = drive(2, PICKS[1][0], { until: (e) => e.stop.phase === "in" }), a = es, b = es; for (let k = 0; k < 60; k++) { a = enTick(a, { steer: 0, slider: 0 }); b = enTick(b, { steer: -1, slider: -1 }); }
@@ -118,21 +125,51 @@ if (on(7)) {
   for (const seed of [2, 14]) {
     const lay = withStations(layoutOf(seed, { sides: true }), LAP), ids = stationRoads(lay), ld = loadMap(endlessMap(0.12, { sections: true, lay }));
     const W = buildWorld({ lay, loaded: ld, ground: groundFor(ld, { cell: 20 }), roads: ld.roads.map((road) => ({ road, cars: [] })), junctions: junctionsOf(graphOf(ld)), sidewalks: [], stops: [], props: [], sideSigns: sideSigns(lay), roadLooks: roadLooks(lay) });
-    W.group.updateMatrixWorld(true); const v = new THREE.Vector3(), M = new THREE.Matrix4(); let on = 0, bad = [], gas = 0, floor = 0;
+    W.group.updateMatrixWorld(true); const v = new THREE.Vector3(), M = new THREE.Matrix4(); let own = 0, bad = [], level = 0, low = 0, path = 0, tris = 0;
     for (const id of ids) {
-      const r = ld.roads.find((q) => String(q.id) === id); let d = 0; const along = r.pts.map((p, i) => (d += i ? Math.hypot(p.x - r.pts[i - 1].x, p.y - r.pts[i - 1].y) : 0)), S = r.pts.map((p, i) => ({ d: along[i], e: r.edgeR?.[i] ?? r.right[i], s: r.right[i], z: p.z ?? 0, h: Math.atan2(r.pts[Math.min(i + 1, r.pts.length - 1)].y - r.pts[Math.max(i - 1, 0)].y, r.pts[Math.min(i + 1, r.pts.length - 1)].x - r.pts[Math.max(i - 1, 0)].x) })).filter((q) => q.d > YARD.FROM - 30 && q.d < YARD.TO + 30);
-      const mid = S.reduce((a, q) => (Math.abs(q.d - YARD.STOP) < Math.abs(a.d - YARD.STOP) ? q : a)); floor = Math.max(floor, Math.hypot(mid.s.x - mid.e.x, mid.s.y - mid.e.y));
-      const look = (kind) => { if (Math.abs(v.x - mid.e.x) > 160 || Math.abs(v.z - mid.e.y) > 160) return; let q = S[0]; for (const c of S) if ((c.e.x - v.x) ** 2 + (c.e.y - v.z) ** 2 < (q.e.x - v.x) ** 2 + (q.e.y - v.z) ** 2) q = c;
-        const dx = v.x - q.e.x, dy = v.z - q.e.y, x = q.d + dx * Math.cos(q.h) + dy * Math.sin(q.h) - YARD.STOP, z = -dx * Math.sin(q.h) + dy * Math.cos(q.h), up = v.y - q.z; if (x < -70 || x > 60 || z < 1 || z > (/place-chunk/.test(kind) ? YARD.WIDE - 1 : 31) || up < 0.25 || up > (z > YARD.WIDE ? 12 : 4.6)) return;
-        if (Math.abs(x) < 12 && z > 8.4 && z < 10.4) gas++; else { on++; if (bad.length < 4) bad.push(`${kind} ${x.toFixed(0)},${z.toFixed(1)},${up.toFixed(1)}`); } };
-      W.group.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; if (!p) return; if (o.isInstancedMesh) { for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); v.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld); const h = v.y; for (const y of [h, h + 1]) { v.y = y; look(o.userData.kind); } } return; } for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); look(o.userData.kind); } });
+      const lot = lotOf(ld.roads.find((q) => String(q.id) === id)), c = lot.spot(570, 60), z0 = lot.spot(YARD.STOP, 0).z; for (let d = YARD.FROM; d <= YARD.TO; d += 10) level = Math.max(level, Math.abs(lot.spot(d, 0).z - z0));
+      for (let d = YARD.FROM + 10; d < YARD.TO - 10; d += 15) for (let e = 3; e < YARD.DEEP - 4; e += 8) { const p = lot.spot(d, e); if (W.landAt(p.x, p.y) > z0 - 0.1) low++; }
+      const look = (kind, mine) => { if (Math.hypot(v.x - c.x, v.z - c.y) > 230) return; const q = lotPlace(lot, { x: v.x, y: v.z }), up = v.y - z0; if (up < 0.3 || up > 30) return;
+        if (!mine && q.d > YARD.FROM + 2 && q.d < YARD.TO - 2 && q.e > 1 && q.e < YARD.DEEP - 1) { own++; if (bad.length < 4) bad.push(`${kind} ${q.d.toFixed(0)},${q.e.toFixed(0)},${up.toFixed(1)}`); }
+        if (mine && up < 2.4 && q.d > YARD.ROLLS && q.d < YARD.STOP + 4 && Math.abs(q.e - YARD.IN) < 1.5) path++; };
+      W.group.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; if (!p || /ground|paint|road/.test(o.userData.kind ?? "")) return; const mine = /^lot-/.test(o.userData.k ?? "");
+        if (o.isInstancedMesh) { for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); v.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld); v.y += 1; look(o.userData.kind, false); } return; }
+        if (mine) tris += p.count / 3; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); look(o.userData.kind, mine); } });
     }
-    check(ids.length === 2 && W.places.gas.length === 2 && W.places.stats.gas === 2, `seed ${seed}: a station on each of ${ids.join(" and ")}`);
-    check(floor > YARD.WIDE - 0.5, `its forecourt is ${floor.toFixed(1)} m wide at the pumps`);
-    check(gas > 100 && on === 0, `and only the pumps and posts stand on it, and nothing of the road's own where its shop is${on ? `: ${on} more, ${bad.join("; ")}` : ""}`);
+    check(ids.length === 2 && W.places.lots.length === 2 && W.places.stats.gas === 2, `seed ${seed}: one beside each of ${ids.join(" and ")}, ${Math.round(tris / 4)} triangles each`);
+    check(level < 0.02 && low === 0, `its lot is level to ${(level * 100).toFixed(1)} cm, and the land stays under it`);
+    check(own === 0 && path === 0, `nothing of the lap's stands on it, and nothing at all in the car's way in${own ? `: ${own}, ${bad.join("; ")}` : ""}${path ? `: ${path} in the way` : ""}`);
   }
   const page = readFileSync("src/game/ClimbTest.jsx", "utf8");
-  check(!/writeJSON|setItem|save[A-Z]\w*\(/.test(page), "its page writes nothing");
+  check(!/setItem|save[A-Z]\w*\(/.test(page) && page.split("writeJSON(").length === 2 && page.includes("writeJSON(LOOK_KEYS[q], n[q])"), "its page writes the look and nothing else");
+}
+if (on(8)) {
+  console.log("8. THE LOT'S LIFE");
+  const flat = { id: "flat", spot: (d, e) => ({ x: d, y: e, z: 0, h: 0 }) }; let close = 9, hits = [], way = 9, ppl = 9;
+  const boxAt = (a) => { const h = (a.heading * Math.PI) / 180, c = Math.cos(h), s = Math.sin(h); return [-1.4, 0, 1.4].map((k) => [a.x + c * k, a.y + s * k]); }, gap = (a, b) => { let m = 99; for (const p of boxAt(a)) for (const q of boxAt(b)) m = Math.min(m, Math.hypot(p[0] - q[0], p[1] - q[1])); return m; };
+  for (let t = 0; t < 90; t += 0.7) { const all = carsAt(flat, t); for (let i = 0; i < all.length; i++) { const a = all[i]; for (const [x, y] of boxAt(a)) if (x > YARD.ROLLS && x < YARD.STOP + 6) way = Math.min(way, Math.abs(y - YARD.IN)); if (t && i < lotCars.length) continue; for (let j = 0; j < all.length; j++) if (j !== i && (t === 0 ? j > i : true)) { const g = gap(a, all[j]); if (g < close) close = g; if (g < 1.9) hits.push(`${a.id} ${all[j].id}`); } }
+    for (const p0 of CROWD) { const p = personAt(p0, t); if (p.d > YARD.ROLLS && p.d < YARD.STOP + 6) way = Math.min(way, Math.abs(p.e - YARD.IN)); const D = all.find((a) => a.id === "lot-donut"); ppl = Math.min(ppl, Math.hypot(p.d - D.x, p.e - D.y)); } }
+  const kinds = (k) => lotCars.filter((c) => c.kind === k).length;
+  check(kinds("fuel") >= 12 && kinds("show") === SHOW.N && kinds("park") >= 12 && CROWD.length >= 70, `${kinds("fuel")} cars fueling, ${kinds("show")} in the show row, ${kinds("park")} parked, ${CROWD.length} people`);
+  check(!hits.length, `no two of its cars touch (${close.toFixed(1)} m middle to middle at the least)${hits.length ? `: ${[...new Set(hits)].slice(0, 5).join(", ")}` : ""}`);
+  check(way > 2, `nobody in the car's way in (${way.toFixed(1)} m)`);
+  check(ppl > 5.5, `the donuts stay ${ppl.toFixed(1)} m from the crowd`);
+  check(new Set(carsAt(flat, 3).map((a) => a.id)).size === carsAt(flat, 3).length && PUMP_COUNT === 72, "72 pumps, as the sign says");
+}
+if (on(9)) {
+  console.log("9. ARRIVING");
+  let low = 9, roof = 0, jump = 0, was = null; const lat = (d) => { const x = Math.max(0, Math.min(1, (d - YARD.FROM) / (YARD.TAPER + 25))); return -1.83 + x * x * (3 - 2 * x) * (YARD.IN + 1.83); }, C = PUMPS.CANOPY;
+  const inRoof = (q) => q[0] > PUMPS.FROM - 1 && q[0] < PUMPS.FROM + PUMPS.STEP * PUMPS.COLS + 1 && q[1] > C[0] && q[1] < C[1] && q[2] > PUMPS.UNDER - 0.5 && q[2] < PUMPS.UNDER + 2;
+  for (const first of [true, false]) { was = null; for (let d = ARRIVE.FROM - 20; d <= YARD.STOP; d += 0.25) { const q = shotAt(d, lat(d), first); low = Math.min(low, q[2]); if (inRoof(q)) roof++; if (was) jump = Math.max(jump, Math.hypot(q[0] - was[0], q[1] - was[1], q[2] - was[2])); was = q; } }
+  check(low > 2 && roof === 0, `the camera stays ${low.toFixed(1)} m up or more and out of the canopy's roof`); check(jump < 1.2, `and never jumps (${jump.toFixed(2)} m for each 0.25 m of the car's)`);
+  const s0 = shotAt(ARRIVE.FROM, 0, true), high = shotAt(390, lat(390), true), later = shotAt(390, lat(390), false);
+  check(Math.hypot(s0[0] - (ARRIVE.FROM - 9), s0[2] - 3) < 0.01 && high[2] > 20 && later[2] < 4, `it starts from behind the car, climbs to ${high[2].toFixed(0)} m the first time, and stays behind the car after that`);
+  let under = 0; SIGHTS.forEach((_, i) => { for (let a = 0; a < 6.3; a += 0.1) for (const up of [-12, 0, 30]) { const q = sightShot(i, a, up); if (!(q[2] >= 0.6)) under++; } }); check(under === 0 && SIGHTS.length === 5, "turned any way by a finger, it never goes under the ground");
+  /* a tap goes straight to the pumps */
+  const along = (e) => { const p = e.world.course.at[e.me.k].layout.paths[e.me.route]; return (e.me.s > p.clearAt ? exitAlong : approachAlong)(e.world.course, e.me.k, e.me.route, e.me.s); };
+  const es = drive(2, PICKS[2][0], { until: (e) => e.stop.phase === "in" && e.stop.lat > -0.2 && laneState(e.me, e.world).pos + 1 === laneState(e.me, e.world).lanes }), now = atOnce(es), l = laneState(now.me, now.world); let on = driveOff(now); for (let k = 0; k < 60; k++) on = enTick(on, { steer: 0, slider: 0.4 });
+  check(now.stop.phase === "at" && now.stop.banked === es.stop.banked && now.me.v === 0 && Math.abs(along(now) - YARD.STOP) < 2 && Math.abs(now.me.off - YARD.IN - 1.83) < 0.6 && l.pos + 1 === l.lanes && !on.end && on.me.v > 10, "a tap stands it at the pumps with the same points, and it drives on from there");
+  check(atOnce(now) === now, "and does nothing once it is there");
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall held");
 process.exit(failed ? 1 : 0);

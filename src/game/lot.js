@@ -22,6 +22,8 @@ export function lotOf(road) {
   };
   return { id: String(road.id), spot, length: cum[cum.length - 1] };
 }
+/* Where `p` ({ x, y }) is on it: { d, e }. */
+export function lotPlace(lot, p) { let d = lot.was ?? YARD.STOP, e = 0; for (let i = 0; i < 8; i++) { const q = lot.spot(Math.max(0, d), 0), dx = p.x - q.x, dy = p.y - q.y; d += dx * Math.cos(q.h) + dy * Math.sin(q.h); e = -dx * Math.sin(q.h) + dy * Math.cos(q.h); } lot.was = d; return { d, e }; }
 /* The pad as beds for the land (three/world.js landOf, three/site.js): four strips along it, each a road to them. */
 export function padBeds(road) {
   const L = lotOf(road), W = YARD.DEEP / 4, out = [];

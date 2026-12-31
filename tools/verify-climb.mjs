@@ -108,7 +108,7 @@ console.log("8. ON SCREEN");
 {
   const read = (p) => readFileSync(new URL(`../src/game/${p}`, import.meta.url), "utf8"), run = read("HighwayRun.js"), page = read("ClimbTest.jsx"), game = read("Game.jsx") + read("menu/Menu.jsx");
   check(/drawRace\(ctx, size, \{ show: climbShow\(hs\.climb\) \}, hs\.climb\.show \? null : climbView\(/.test(run) && /climbBehind\(world\)\?\.name/.test(run), "the bar, the race line, the banner and the name of who is coming are drawn");
-  check(!/writeJSON|Storage|localStorage|bank\(/.test(page), "the test page writes nothing down");
+  check(!/Storage|localStorage|bank\(/.test(page) && (page.match(/writeJSON\(/g) ?? []).length === 1 && /writeJSON\(LOOK_KEYS\[q\], n\[q\]\)/.test(page) && /LOOK_KEYS = \{ raster: "yourturn\.raster", sixteen: "yourturn\.sixteen", dash: "yourturn\.dashcam" \}/.test(page), "the test page writes down the look and nothing else");
   check(!/climb: true|ClimbTest/.test(game), "the game's own screens never ask for it");
   check(PICKS.length === 3 && CARS[PICKS[0][0]].price === 0 && PICKS.every(([c], i) => !i || (CARS[c].price > CARS[PICKS[i - 1][0]].price && CARS[c].topKmh > CARS[PICKS[i - 1][0]].topKmh)) && !PICKS.some(([c]) => GROUPS.old.cars.includes(c)), `three cars: ${PICKS.map(([c]) => `${CARS[c].name} ${CARS[c].topKmh}`).join(", ")}, none of them your old one`);
   check(metWords({ by: 2, passed: 0, won: 1, lost: 1 }) === "went past you twice, you won 1 of 2" && metWords({ by: 0, passed: 0, won: 0, lost: 0 }) === null, "the end card's words");
