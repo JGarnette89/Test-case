@@ -155,7 +155,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   wantFont(win?.document);
   let taught = endless && coach ? newCoach() : null;   // a new player's first run says its controls (menu/onroad.js)
   let looksOn = !!looks;   // the look buttons shown (glance.js THE TOGGLE): hidden unless the player turned them on; kept by Game.jsx through onLooks
-  let paused = !!carry?.paused, pauseLeave = null, askedFull = false;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
+  let paused = false, pauseLeave = null, askedFull = false;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
+  if (carry?.paused) paused = true;   // the look was changed from the pause screen: still paused in the new one
   const pauseNow = () => { if (paused || stopped || !canPause(endless, hs.end, watchAt != null)) return; paused = true; held.clear(); hornQ = false; };   // a key held at the pause is let go, so the car does not run on at the resume
 
   const fit = () => {
