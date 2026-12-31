@@ -24,7 +24,7 @@ import { endlessMap, newEndless, enTick, sideCard, toGas } from "../src/game/end
 import { layoutOf, sideSigns, LAP } from "../src/game/sections.js";
 import { STATION, withStations, settled, driveOff, atOnce, stationRoads } from "../src/game/station.js";
 import { lotOf, lotPlace, carsAt, lotCars, CROWD, personAt, PUMPS, PUMP_COUNT, SHOW, STORE, SIGHTS } from "../src/game/lot.js";
-import { ARRIVE, shotAt, sightShot } from "../src/game/arrive.js";
+import { ARRIVE, shotAt, sightShot, eyeOf } from "../src/game/arrive.js";
 import { YARD } from "../src/game/yard.js";
 import { isSide, saysOf, roadLooks } from "../src/game/sideroads.js";
 import { laneState } from "../src/game/highway.js";
@@ -166,6 +166,8 @@ if (on(9)) {
   check(Math.hypot(s0[0] - (ARRIVE.FROM - 9), s0[2] - 3) < 0.01 && high[2] > 20 && later[2] < 4, `it starts from behind the car, climbs to ${high[2].toFixed(0)} m the first time, and stays behind the car after that`);
   let under = 0; SIGHTS.forEach((_, i) => { for (let a = 0; a < 6.3; a += 0.1) for (const up of [-12, 0, 30]) { const q = sightShot(i, a, up); if (!(q[2] >= 0.6)) under++; } }); let slab = 0, shop = 0; SIGHTS.forEach((_, i) => { for (let y = -6; y < 6; y += 0.1) for (const up of [-12, -3, 0, 3, 8, 30]) { const q = sightShot(i, y, up); if (inRoof(q) || (i === 0 && q[2] > PUMPS.UNDER)) slab++; if (q[0] > STORE.FROM && q[0] < STORE.TO && q[1] > STORE.FRONT - 5 && q[2] < STORE.TOWER) shop++; } });
   check(under === 0 && slab === 0 && shop === 0 && SIGHTS.length === 5, "turned any way by a finger, it never goes under the ground, on to the canopy or into the store");
+  const flat = { spot: (d, e) => ({ x: d, y: e, z: 0, h: 0 }) }, aside = (up) => { const q = sightShot(0), y = eyeOf(flat, q, up, true), to = Math.atan2(y.ty - y.y, y.tx - y.x), at = Math.atan2(q[4] - q[1], q[3] - q[0]); return ((((to - at) % 6.2832) + 9.4248) % 6.2832) - 3.1416; };
+  check(Math.abs(aside(true)) < 0.001 && aside(false) > 0.3, "held sideways, the car stands to the left of the page's words");
   /* a tap goes straight to the pumps */
   const along = (e) => { const p = e.world.course.at[e.me.k].layout.paths[e.me.route]; return (e.me.s > p.clearAt ? exitAlong : approachAlong)(e.world.course, e.me.k, e.me.route, e.me.s); };
   const es = drive(2, PICKS[2][0], { until: (e) => e.stop.phase === "in" && e.stop.lat > -0.2 && laneState(e.me, e.world).pos + 1 === laneState(e.me, e.world).lanes }), now = atOnce(es), l = laneState(now.me, now.world); let on = driveOff(now); for (let k = 0; k < 60; k++) on = enTick(on, { steer: 0, slider: 0.4 });

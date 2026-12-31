@@ -13,6 +13,7 @@ export const ARRIVE = Object.freeze({
   EASE: 2.6,                   // 1/s: how fast the camera follows where it is sent
   DRIFT: 0.05,                 // rad/s it goes round what it looks at, parked, until a finger turns it
   TIP: 0.2,                    // the camera looks this share of its distance under what it is shown, so that stands over the page's words
+  ASIDE: 0.4,                  // rad to the right it looks of what it is shown, parked, on a screen held sideways: the page stands there
   LOW: 0.8,                    // m over the ground it never goes under
 });
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
@@ -40,7 +41,7 @@ export function sightShot(i, yaw = 0, rise = 0) {
 export const newArrival = () => ({ q: null, sight: 0, since: 0 });
 export function arriveStep(A, shot, dt, snap = false) { A.q = !A.q || snap ? shot : mix(A.q, shot, 1 - Math.exp(-ARRIVE.EASE * dt)); return A.q; }
 /* As the stage takes it (three/view.js applyLowView `eye`): in the world's own places. */
-export function eyeOf(lot, q, upright) {
-  const a = lot.spot(q[0], q[1]), b = lot.spot(q[3], q[4]), z = lot.spot(YARD.STOP, 0).z, on = (p, d) => (d > YARD.FROM - 40 ? z : p.z);
-  return { x: a.x, y: a.y, z: on(a, q[0]) + q[2], tx: b.x, ty: b.y, tz: on(b, q[3]) + q[5], fov: (upright ? 74 : 54) * q[6] };
+export function eyeOf(lot, q, upright, parked = false) {
+  const w = parked && !upright ? ARRIVE.ASIDE : 0, D = q[3] - q[0], E = q[4] - q[1], a = lot.spot(q[0], q[1]), o = lot.spot(q[3], q[4]), b = w ? lot.spot(q[0] + D * Math.cos(w) - E * Math.sin(w), q[1] + D * Math.sin(w) + E * Math.cos(w)) : o, z = lot.spot(YARD.STOP, 0).z, on = (p, d) => (d > YARD.FROM - 40 ? z : p.z);
+  return { x: a.x, y: a.y, z: on(a, q[0]) + q[2], tx: b.x, ty: b.y, ox: o.x, oy: o.y, tz: on(b, q[3]) + q[5], fov: (upright ? 74 : 54) * q[6] };
 }
