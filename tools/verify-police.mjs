@@ -7,21 +7,23 @@
         slowing down before the lock clears it; the player is shown it, and not a lock on somebody else; the line is Ontario's.
      4. SWIMMING, AND CAREFUL: over chases driven from traps on several seeds, no police car is in a crash with anybody but the one it was after; none starts a lane change that asks the car behind for more than CARE; those who come up on one it has spun slow down and do not run into it; it comes out of sight of
         the player; the player is told of every one that is after them and of nobody else's; it is rolling as they pass and near them 5 s later; and the traffic makes way for the siren [Jay, 30 December, in place of the line above]:
-        those in its lane are asked and nobody else, most are out of it in 8 s, nobody comes into it from beside, and nobody loses their head or is run into over it; a police car in a lane that leaves for the exit gets out of it, and into it, as the one it is after does.
+        those in its lane are asked and nobody else, most are out of it in 8 s, nobody comes into it from beside, and nobody loses their head or is run into over it; before the road parts it is over in a lane that goes where the one it is after does. It drives as the player does (game/flow.js; Jay, 30 December: "Less lane hunting and
+        more free to move and flow between traffic"): anywhere across the road, round one car, between four, on the shoulder where the lanes are full, and behind them where that is too, and never cutting in on somebody quicker.
      5. THE PIT: beside a car with nobody else near, it is spun, by a push away from the police car; with somebody close behind it, or the player just behind, it is not, however long they stay there.
      6. CAUGHT ends the run, the car sliding; LOST pays once and is said.
      7. DRAWN: MapRoad.jsx's actorsOf hands it on, three/actors.js paints it and makes a speeder look like anybody else, three/patrol.js keeps the lights off until they are on.
    Sabotaged once each (29 December), and failed as it should: an exit's pay left out (2); the line 20 km/h low (3); the care taken over the car behind left out, which cut in with no room at all (4: the least room left was added for it,
    as the braking asked did not show it); the player never told (4); anybody near a spin ignored (4, 5); getting away not paid (6); the bar always lit (7). The two crashes this found later, a police car coming in from the shoulder on to one still leaving the lane (seed 601) and a car driven into the one it had spun (seed 614), are among its drives (4).
    And on 30 December: setting off only once passed (3); a read that slowing down does not clear (3); no looking far ahead (4). That evening: nobody asked to make way (4); everybody asked, three lanes over (4); the siren frightening people (4); coming into its lane allowed (4); held to the exit its lane goes to (4); never calling it off (6).
+   And on 30 December at night, for flow.js: only ever aiming for the middle of a lane (4); no care for whoever comes up behind (4); looking 60 m ahead (4); touching allowed (4); no thought for where the road parts (4); stopping beside its wreck (4); never calling it off, and counting the time while the player crawls (6).
    Usage: node tools/verify-police.mjs
    ===================================================================== */
 // check-input: ../src/apps/MapRoad.jsx
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { POLICE, POLICE_PAINT, tripAt, policeTick, policeView, radarView, newPolice, clearRound, spotOf, patrolAt, inHurry, sirens } from "../src/game/police.js";
+import { POLICE, POLICE_PAINT, tripAt, policeTick, policeView, radarView, newPolice, spotOf, patrolAt, inHurry } from "../src/game/police.js";
 import { flowStep, placeOn } from "../src/game/flow.js";
-import { TRAPS, trapsOn } from "../src/game/traps.js";
+import { TRAPS } from "../src/game/traps.js";
 import { TRAPPED, WORDS, sidePay, isSide } from "../src/game/sideroads.js";
 import { anyPlace } from "../src/sim/bare.js";
 import { panicOf } from "../src/sim/makeway.js";
@@ -137,7 +139,7 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
   check(own === 0, `crashes a police car was in, not with the one it was after: ${own} ${bad.join("; ")}`);
   check(moves >= 20 && hard === 0, `${moves} times into another lane, ${hard} that asked the car behind for more than ${POLICE.CARE} m/s^2 ${bad.join("; ")}`);
   check(tight > 0.8, `the least room left in front of the car behind: ${tight.toFixed(1)} m, over 0.8`);
-  check(astride / secs > 0.2, `anywhere across the road, as the player: ${((100 * astride) / secs).toFixed(0)}% of the time more than 0.6 m off the middle of a lane`);
+  check(astride / secs > 0.4, `anywhere across the road, as the player: ${((100 * astride) / secs).toFixed(0)}% of the time more than 0.6 m off the middle of a lane`);
   check(spins >= 3 && eased > 0 && spunHit === 0, `${spins} of the traffic spun, and run into where they lay by nobody: ${spunHit}, for those who come up on it ease off`);
   check(seen === 0, `${seen} put in the player's sight`);
   check(told.yours >= 3 && told.late === 0 && told.other === 0, `of ${told.yours} chases of the player every one is said, from the start (${told.late} looks missed), and ${told.other} looks said so of somebody else's`);
@@ -166,6 +168,18 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
   check(chased > 10 && wrong === 0, `${chased.toFixed(0)} s after a player who crosses the road, and carried off down an exit by none (${wrong.toFixed(1)} s)`);
 }
 
+{   // before the road parts: far behind a player who stays on, in a lane that leaves, with that lane empty and the ones across taken by slower traffic
+  let part = null; const w0 = long((es, at) => {
+    const C = es.world.course.at, side = (L, r) => isSide(sectionOfRoad(L.legs[L.paths[r].to].road)) && !isSide(sectionOfRoad(L.legs[L.paths[r].from].road)), k = C.findIndex(({ layout: L }) => Object.keys(L.paths).some((r) => side(L, r) && L.paths[r].stopAt > 600)), L = C[k].layout, pos = (r) => L.legs[L.paths[r].from].pos;
+    const off = Object.keys(L.paths).find((r) => side(L, r)), on = Object.keys(L.paths).filter((r) => L.legs[L.paths[r].from].base === L.legs[L.paths[off].from].base).sort((a, b) => pos(b) - pos(a)), out = on.filter((r) => side(L, r)), stay = on.filter((r) => !side(L, r)), s = L.paths[out[0]].stopAt - 440;   // from the right
+    part = { k, s: s + 440, road: L.legs[L.paths[stay[0]].to].road };
+    return [{ ...me(es.world), k, route: stay[2], off: 0, psi: 0, s: s + 230, v: 45 }, { ...patrolAt(es.world, es.police.traps[2], 2), id: "cop", k, route: out[0], skirt: undefined, dual: undefined, steered: true, off: 0, psi: 0, s, v: 45, police: { trap: 0, on: true, after: me(es.world).id } },
+      ...[...out.slice(1), ...stay].flatMap((r, i) => [40, 75, 110, 145].map((d, j) => ({ ...carFor(es.world, 9200 + 10 * i + j, k, r, null, "car"), id: `r${i}-${j}`, s: s + d + 12 * (i % 2), v: 30 })))]; });
+  const cop = (w) => w.actors.find((a) => a.id === "cop"), st = { ...newPolice([]), units: { cop: { trap: 0, state: "chase", after: me(w0).id, t: w0.t, best: 230, off: 0, hold: 0, rest: 0 } } };
+  let where = null; const end = lap(w0, st, 12, (w) => { const c = cop(w); if (c.k === part.k && c.s < part.s) { const L = w.course.at[c.k].layout; where = L.legs[L.paths[c.route].to].road; } return { ...w, actors: w.actors.map((a) => (a.steered ? a : { ...a, s: a.s + a.v * DT })) }; });
+  check(where === part.road, `far behind a player who stays on, in an empty lane that leaves, with slower traffic across the rest: it is ${where === part.road ? "over in time" : "carried off"}`);
+}
+
 {   // what the drives above can not be sure to meet: flow.js by itself, among cars that keep on as they are
   const among = (kmh, off, cars, secs, want = 250) => {
     let w = long((es, at) => { const L = es.world.course.at[at.k].layout, p = L.paths[at.route], pos = (id) => L.legs[id].pos ?? L.legs[id].lane, over = (n) => Object.keys(L.paths).find((r) => { const q = L.legs[L.paths[r].from]; return q.base === L.legs[p.from].base && pos(L.paths[r].from) === pos(p.from) - n && L.paths[r].intent === p.intent; });
@@ -179,6 +193,8 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
     return { near, least, ask, v: cop().v * 3.6, off: cop().off };
   };
   const one = among(200, 0, [[0, 150, 100]], 8, 200), rank = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((l) => [l, 380, 100]), edge = among(250, 0, rank, 13), wall = among(250, 0, [...rank, [0, 380, 100, 3.8]], 17), slot = among(180, 0, [[0, 100, 100], [1, 60, 100], [1, 128, 100], [2, 100, 100]], 9, 180), side = among(30, 4, [[0, -30, 95], [0, -8, 95], [0, 12, 95], [0, 60, 95], [1, -20, 95], [1, 10, 95]], 9, 130);
+  const wait = among(100, 0, [[0, 40, 60], [0, 40, 60, 3.8], [1, -98, 200]], 9, 130);
+  check(wait.near > 0.3 && wait.ask < POLICE.CARE * 1.3, `somebody slow in front and somebody doing 200 coming up beside: out to pass with at most ${wait.ask.toFixed(1)} m/s^2 asked of them, ${wait.near.toFixed(1)} m clear`);
   check(one.near > 0.3 && one.least > 0.8, `one car doing 100 in its way at 200: round it, ${one.near.toFixed(1)} m clear, and never under ${(one.least * 100).toFixed(0)}% of its speed`);
   check(edge.near > 0.3 && edge.least < 0.85, `every lane taken by somebody doing 100, at 250: off its speed to ${(edge.least * 250).toFixed(0)} and by on the shoulder, ${edge.near.toFixed(1)} m clear`);
   check(wall.near > 0.3 && wall.v < 125, `and the shoulder too: it slows to ${wall.v.toFixed(0)} behind them, never nearer than ${wall.near.toFixed(1)} m`);
@@ -211,8 +227,10 @@ console.log("6. CAUGHT, AND LOST");
   check(!!pit && watched(pit.es.end) && !!pit.es.me.slide, `caught: ${pit ? `the run ended "${END_WORDS[pit.es.end.why]}", the car ${pit.es.me.slide ? "sliding" : "not sliding"}` : "nobody was, in these drives"}`);
   if (lost) { const { was, es } = lost, got = es.score - was.score; check(es.police.show.kind === "away" && es.police.show.bonus >= POLICE.BONUS && got >= es.police.show.bonus * 0.99, `lost them: ${Math.round(got)} points, ${es.police.show.bonus} of them for that`); }
   else check(false, "nobody lost them, in these drives");
-  const off = (s) => { const w = stage((es, at) => [{ ...me(es.world), k: at.k, route: at.route, off: 0, psi: 0, s: at.s - 100, v: 30 }, { ...patrolAt(es.world, es.police.traps[0], 0), id: "cop", skirt: undefined, dual: undefined, steered: true, off: 0, psi: 0, s: at.s - 180, v: 30, follows: true, hot: { v: 30, base: 30 }, police: { trap: 0, on: true, after: me(es.world).id } }]);
+  const off = (s, v = 30) => { const w = stage((es, at) => [{ ...me(es.world), k: at.k, route: at.route, off: 0, psi: 0, s: at.s - 100, v }, { ...patrolAt(es.world, es.police.traps[0], 0), id: "cop", skirt: undefined, dual: undefined, steered: true, off: 0, psi: 0, s: at.s - 180, v: 30, follows: true, hot: { v: 30, base: 30 }, police: { trap: 0, on: true, after: me(es.world).id } }]);
     return policeTick({ ...newPolice([]), units: { cop: { trap: 0, state: "chase", after: me(w).id, t: w.t - s, run: s, best: 9, off: 0, hold: 0, rest: 0 } } }, w, { sec: 0 }); }, on = off(POLICE.GIVE_UP - 5), up = off(POLICE.GIVE_UP + 1);
+  const ran = (v) => off(10, v).st.units.cop.run;
+  check(ran(15) === 10 && ran(30) > 10, `the time counts while the player runs: not at 54 km/h, and at 108 it does`);
   check(!on.result && on.st.units.cop.state === "chase" && up.result?.kind === "away" && up.st.units.cop.why === "called off", `80 m behind the player after ${POLICE.GIVE_UP - 5} s it is still after them, and after ${POLICE.GIVE_UP + 1} s it has called it off, which pays`);
 }
 
