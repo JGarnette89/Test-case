@@ -147,7 +147,8 @@ if (on(7)) {
     }
     check(ids.length === 2 && W.places.lots.length === 2 && W.places.stats.gas === 2, `seed ${seed}: one beside each of ${ids.join(" and ")}, ${Math.round(tris / 4)} triangles each`);
     check(level < 0.02 && low === 0, `its lot is level to ${(level * 100).toFixed(1)} cm, and the land stays under it`);
-    check(own === 0 && path === 0, `nothing of the lap's stands on it, and nothing at all in the car's way in${own ? `: ${own}, ${bad.join("; ")}` : ""}${path ? `: ${path} in the way` : ""}`);
+    const dark = W.places.lamps.filter((l) => l.unseen).length; check(dark === 4 && [...Array(2)].every((_, k) => { const lot = lotOf(ld.roads.find((q) => String(q.id) === ids[k])), c = lot.spot(PHOTO.car.d, PHOTO.car.e); return W.places.lamps.some((l) => l.unseen && Math.hypot(l.x - c.x, l.y - c.y) < 4); }), "where a car stands for its photo there is light, and no lamp hanging in the air");
+  check(own === 0 && path === 0, `nothing of the lap's stands on it, and nothing at all in the car's way in${own ? `: ${own}, ${bad.join("; ")}` : ""}${path ? `: ${path} in the way` : ""}`);
   }
   const page = readFileSync("src/game/ClimbTest.jsx", "utf8");
   check(!/setItem|save[A-Z]\w*\(/.test(page) && page.split("writeJSON(").length === 2 && page.includes("writeJSON(LOOK_KEYS[q], n[q])"), "its page writes the look and nothing else");
