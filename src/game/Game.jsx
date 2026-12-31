@@ -1031,6 +1031,8 @@ export default function Game() {
   const [dash, setDash] = useState(false);
   useEffect(() => { let off = false; readJSON(DASHCAM_KEY, false).then((v) => { if (!off && v === true) setDash(true); }).catch(() => {}); return () => { off = true; }; }, []);
   const pickDash = (v) => { setDash(v); writeJSON(DASHCAM_KEY, v).catch(() => {}); };
+  /* THE LOOK CHANGED FROM THE PAUSE MENU (pause.js): the same run in another loop, on canvases of its own (`lookN`), since a drawing context is given up with its loop. */
+  const [lookN, setLookN] = useState(0), carryRef = useRef(null);
   /* THE TRUCK'S LOOK (14 December): the Blender model or the boxes, remembered; the model's loader is imported only here, in the browser, and only once the 3D look is possible. */
   const [truckModel, setTruckModel] = useState(true);
   useEffect(() => { let off = false; readJSON(TRUCK_MODEL_KEY, true).then((v) => { if (!off && v === false) setTruckModel(false); }).catch(() => {}); return () => { off = true; }; }, []);
@@ -1209,7 +1211,7 @@ export default function Game() {
       const test = endless && ti != null ? newEndless(endSeed, { car, wave: testWaveOf(ti), limit: TEST_S, sections: true, vary: true, sides: true, cond, sky, reckless: true, spec, keep: true, pace: true }) : null;
       const rs = test ? (useLow ? withLowCam(test) : test) : endless ? (useLow ? withLowCam(newEndless(endSeed, { car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, police: true, spec, keep: true, pace: true })) : newEndless(endSeed, { car, sections: true, vary: true, sides: true, cond, sky, reckless: true, race: true, police: true, spec, keep: true, pace: true })) : cur.type.highway ? newHighway({ ...cur.type, seed: cur.seed, cars: cur.cars }) : toDecision(cur.type, cur.seed, cur.cars);
       if (cancelled) return;
-      frozen.current = rs;
+      frozen.current = rs; carryRef.current = null;
       setPhase(rs ? "round" : "summary");
     }, 60);
     return () => { cancelled = true; clearTimeout(h); };
@@ -1219,7 +1221,7 @@ export default function Game() {
   useEffect(() => {
     if (phase !== "round" || !canvasRef.current || !frozen.current) return undefined;
     if (frozen.current.def?.endless) {
-      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, sixteen: useLow && sixteen && !raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, statsOn: statsRef.current, onStatsOn: pickStats, coach: coachRef.current, onEnd: (v, run) => { coachRef.current = false;
+      return runHighwayDrive({ canvas: canvasRef.current, gl: use3d ? glRef.current : null, hs0: frozen.current, low: useLow, raster: useLow && raster, sixteen: useLow && sixteen && !raster, dash: useLow && dash && !raster, looks: looksRef.current, onLooks: pickLooks, ghost: roadGhostOf(car, lastRoadRef.current) ?? ghostsRef.current[car] ?? null, ghostOn: ghostOnRef.current, onGhostOn: pickGhostOn, statsOn: statsRef.current, onStatsOn: pickStats, coach: coachRef.current && !carryRef.current, carry: carryRef.current, onLook: (n, hs, carry) => { frozen.current = hs; carryRef.current = carry; pickRaster(n.raster); pickSixteen(n.sixteen); pickDash(n.dash); setLookN((x) => x + 1); }, onEnd: (v, run) => { coachRef.current = false;
         /* THE RUN'S CREDITS (upgrades.js): every run's score earns them, a test drive's too. */
         const earned = creditsFor(v.score);
         bank(v.score);
@@ -1266,7 +1268,7 @@ export default function Game() {
       onEnd: (v, run) => { runRef.current = run; setVerdict(v); setStars((s) => { const n = s.slice(); n[ix] = v.stars; return n; }); setPhase("result"); },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, ix, attempt]);
+  }, [phase, ix, attempt, lookN]);
 
   /* "SEE WHY": the replay of the round just played, over the same canvas; it hands back to the result card when it ends or is closed. */
   useEffect(() => {
@@ -1318,8 +1320,8 @@ export default function Game() {
   if (phase === "round" || phase === "replay") {
     return (
       <div style={S.fill}>
-        {use3d && <canvas ref={glRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", pointerEvents: "none" }} />}
-        <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", touchAction: "none" }} />
+        {use3d && <canvas key={`gl${lookN}`} ref={glRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", pointerEvents: "none" }} />}
+        <canvas key={`2d${lookN}`} ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", touchAction: "none" }} />
         {phase === "round" && veil && <div style={{ position: "absolute", inset: 0, background: veil, pointerEvents: "none", animation: "mn-veil 0.7s ease-out both" }} />}
       </div>
     );

@@ -13,6 +13,7 @@
 
    Pure, no three, no React: the numbers live here in ONE place, and a check reads them. Every number [invented, for Jay] unless marked.
    ===================================================================== */
+import { soundRect } from "./sound.js";
 import { isRig } from "./cars.js";
 import { RIG } from "../sim/rig.js";
 
@@ -98,6 +99,10 @@ export const recOn = (ms) => ms % 1000 < 600;
 /* THE LOOK BUTTON's four choices, in the order a press walks them: Night Raster, 16-bit (sixteen/, Jay's pick of 24 December), smooth 3D, Dashcam. `raster`, `sixteen` and `dash` are the three stored switches. */
 export const lookOf = (raster, dash, sixteen = false) => (raster ? "raster" : sixteen ? "sixteen" : dash ? "dashcam" : "smooth");   // Night Raster wins when both are stored on, as the run does (HighwayRun.js)
 export const LOOK_LABEL = Object.freeze({ raster: "Night Raster", sixteen: "16-bit", smooth: "smooth 3D", dashcam: "Dashcam" });
+/* THE LOOK, CHANGED ON THE PAUSE SCREEN (Jay, 30 December: "I can't change the renderer in the police test, add this to a menu"): at the top left, level with the sound's button; each tap is the next look, and the run goes on in it, still paused.
+   The garage's Road screen has the same choice, with pictures (menu/Menu.jsx). */
+export const lookPickRect = (size) => { const s = soundRect(size); return { kind: "look", x: 12, y: s.y, w: Math.min(200, s.x - 20), h: s.h }; };
+export const lookPickLabel = (look) => `Look: ${LOOK_LABEL[look]}`;
 export function nextLook(look) {
   if (look === "raster") return { raster: false, sixteen: true, dash: false };
   if (look === "sixteen") return { raster: false, sixteen: false, dash: false };

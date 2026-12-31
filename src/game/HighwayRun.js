@@ -65,7 +65,7 @@ import { throttleOf, soundRect, soundLabel, sirenOf, radarBeep } from "./sound.j
 import { carSound } from "./audio.js";
 import { joltOf } from "./potholes.js";
 import { DASH_SEES } from "./drivetrain.js";
-import { lookOf, LOOK_LABEL, dashLensFor, dashBand, insideBody, shakeAt, stampLines, recOn, cockpitFor, cockpitShown } from "./dashcam.js";
+import { lookOf, nextLook, LOOK_LABEL, lookPickRect, lookPickLabel, dashLensFor, dashBand, insideBody, shakeAt, stampLines, recOn, cockpitFor, cockpitShown } from "./dashcam.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -107,8 +107,9 @@ export function exitSigns(world, ex) {
    handed to onEnd as `ghost` (packed), and Game.jsx keeps it when the run is the car's new best. */
 /* THE 16-BIT LOOK (sixteen/, Jay's pick of 24 December): with `sixteen` as well as the low camera, everything Night Raster does on the canvas is done the same way in the look's own skin (`skin`), and the stage is told (`low.sixteen`). */
 /* THE DASHCAM (dashcam.js): with `dash` as well as the low camera (and not Night Raster, which wins), the low camera is on the windshield, fixed to the car, the stage draws dashpost.js's picture, and the stamp is drawn at the top. */
-export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, coach = false, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, coach = false, onLook = null, carry = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def, hs0.def.endless ? hs0.world.course : null), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
+  /* `onLook(next, hs, carry)`: the pause menu's LOOK was pressed; this loop has stopped, and Game.jsx starts another on the same run, in the next look, with `carry` handed on: paused still, the ghost's tape so far. */
   if (sixteen) raster = true;   // it is drawn the raster's way: the small picture, the pixel HUD
   const small = !!(low && endless && car && (raster || dash));   // Night Raster and the dashcam draw the scene into a target of their own and lay it over the screen, so the screen itself needs no smoothed edges (they had none in the picture, and the phone paid for them)
   const stage = gl ? makeStage(gl, { smooth: !small }) : null, over = overlayContext(ctx);
@@ -118,11 +119,12 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   /* THE STATS (stats.js; Jay, 24 December), with the low camera: measured whether shown or not, so turning them on tells of the run so far; the end card is given them where they are shown. */
   let statsShown = !!statsOn; const stats = newStats();
   const flipStats = () => { statsShown = !statsShown; onStatsOn?.(statsShown); };
-  const sheet = (size = { w: canvas.clientWidth, h: canvas.clientHeight }) => fullLines(stats, { look: LOOK_LABEL[lookOf(nrOn && !sixOn, dashOn, sixOn)], time: cond?.time, weather: cond?.weather, car: car?.name, w: Math.round(size.w), h: Math.round(size.h), scale: Math.round(((gl?.width ?? canvas.width) / size.w) * 100) / 100, build: BUILD });
+  const sheet = (size = { w: canvas.clientWidth, h: canvas.clientHeight }) => fullLines(stats, { look: LOOK_LABEL[lookNow], time: cond?.time, weather: cond?.weather, car: car?.name, w: Math.round(size.w), h: Math.round(size.h), scale: Math.round(((gl?.width ?? canvas.width) / size.w) * 100) / 100, build: BUILD });
   if (lowOn) { const tell = onEnd; onEnd = (v, run) => tell(statsShown ? { ...v, stats: sheet() } : v, run); }
   const nrOn = lowOn && !!raster;
   const sixOn = nrOn && !!sixteen, skin = sixOn ? sixteenSkin(car) : NIGHT_SKIN, SH = skin.H;   // the raster looks' colours, boxes and letters; the 16-bit look has a dashboard for each region's cars
   const dashOn = lowOn && !!dash && !nrOn;
+  const lookNow = lookOf(nrOn && !sixOn, dashOn, sixOn);
   const bandOf = (size) => (dashOn ? dashBand(size.w, size.h) : null);   // upright, the dashcam's picture is a band across the middle (dashcam.js)
   const lensOf = (size) => (dashOn ? dashLensFor(hs0.car, size.w, bandOf(size)?.h ?? size.h) : lowCamFor(hs0.car));   // the dashcam's fov follows the picture's shape
   const hazeIn = (w, v) => (dashOn ? fogFor(hs0.car, lensOf({ w: 1, h: 1 }), w, car, v) : lowFog(hs0.car, w, car, v));   // the same haze on the road, measured through the lens that sees it (lowcam.js); `v`: past the car's top it starts farther out
@@ -145,15 +147,15 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls({ trackOf: throttleTrack }), held = new Set(), btnIds = new Set(), glance = newGlance(), free = newFree();   // `glance`: look left, right and back (glance.js), the low camera only; `free`: the finger's turn of the camera in the watch (freelook.js)
-  const taping = racesGhost(hs0), tape = taping ? newTape() : null, best = taping ? ghost : null, bestLay = best?.winds && best.road != null ? (best.road === hs0.lay?.seed ? hs0.lay : layoutNamed(best.road)) : CLASSIC;   // no ghost for the truck or a test drive (runghost.js)
+  const taping = racesGhost(hs0), tape = taping ? carry?.tape ?? newTape() : null, best = taping ? ghost : null, bestLay = best?.winds && best.road != null ? (best.road === hs0.lay?.seed ? hs0.lay : layoutNamed(best.road)) : CLASSIC;   // no ghost for the truck or a test drive (runghost.js)
   let ghostShown = !!ghostOn;
-  if (tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
+  if (tape && !carry?.tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
   const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0, hs0.lay?.seed ?? null, !!hs0.lay?.winds?.length, !!hs0.lay?.sides) : null);
   const flipGhost = () => { ghostShown = !ghostShown; onGhostOn?.(ghostShown); };
   wantFont(win?.document);
   let taught = endless && coach ? newCoach() : null;   // a new player's first run says its controls (menu/onroad.js)
   let looksOn = !!looks;   // the look buttons shown (glance.js THE TOGGLE): hidden unless the player turned them on; kept by Game.jsx through onLooks
-  let paused = false, pauseLeave = null, askedFull = false;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
+  let paused = !!carry?.paused, pauseLeave = null, askedFull = false;   // PAUSE (pause.js): nothing is stepped while `paused`; `pauseLeave` is the menu's RESTART or QUIT, taken on the next frame
   const pauseNow = () => { if (paused || stopped || !canPause(endless, hs.end, watchAt != null)) return; paused = true; held.clear(); hornQ = false; };   // a key held at the pause is let go, so the car does not run on at the resume
 
   const fit = () => {
@@ -168,7 +170,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stopped) return;
     const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight };
     /* PAUSED (pause.js): the menu takes the tap; nothing else does. */
-    if (paused) { btnIds.add(q.id); if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; } if (taping && inRect(ghostRect(size), q.x, q.y)) { flipGhost(); return; } if (lowOn && inRect(statsButton(size), q.x, q.y)) { flipStats(); return; } const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
+    if (paused) { btnIds.add(q.id); if (lowOn && onLook && inRect(lookPickRect(size), q.x, q.y)) { stop(); onLook(nextLook(lookNow), hs, { paused: true, tape }); return; } if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; } if (taping && inRect(ghostRect(size), q.x, q.y)) { flipGhost(); return; } if (lowOn && inRect(statsButton(size), q.x, q.y)) { flipStats(); return; } const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
     /* THE WATCH (watch.js): AGAIN and SCORE take a tap once armed; anywhere else a finger turns the camera (freelook.js); the look buttons and their toggle are not there. */
     if (watchAt != null) {
       const w = watchRects(size).find((r) => inRect(r, q.x, q.y));
@@ -505,7 +507,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     if (paused) {
       /* in the menu's look in every look (menu/onroad.js); the switches at the right: the sound where PAUSE stood, the ghost's (runghost.js) and the stats' (stats.js) under it */
-      const menu = pauseMenuRects(size), toggles = [...(sound ? [[soundRect(size), soundLabel(sound.muted)]] : []), ...(taping ? [[ghostRect(size), ghostLabel(ghostShown)]] : []), ...(lowOn ? [[statsButton(size), statsLabel(statsShown)]] : [])];
+      const menu = pauseMenuRects(size), toggles = [...(lowOn && onLook ? [[lookPickRect(size), lookPickLabel(lookNow)]] : []), ...(sound ? [[soundRect(size), soundLabel(sound.muted)]] : []), ...(taping ? [[ghostRect(size), ghostLabel(ghostShown)]] : []), ...(lowOn ? [[statsButton(size), statsLabel(statsShown)]] : [])];
       drawPaused(ctx, size, { menu, head: pauseHead(size), title: PAUSE_TITLE, line: `${pointsText(hs.score ?? 0)} points, ${kmOf(hs.dist).toFixed(1)} km, wave ${hs.wave}`, paint: car?.colour ?? AMBER, toggles });
       if (statsShown) drawSheet(ctx, sheetRect(size, menu), sheet(size), FONT);
     }

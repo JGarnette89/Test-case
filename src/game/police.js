@@ -27,6 +27,8 @@ import { VEHICLES, lenOf, widthOf } from "../sim/traffic.js";
 import { anyPlace } from "../sim/bare.js";
 import { LANE } from "../map/format.js";
 import { changing, lateralOf } from "../sim/lanechange.js";
+import { skirtOffset } from "../sim/skirt.js";
+import { bySiren } from "../sim/makeway.js";
 import { rng } from "../core/rng.js";
 import { asHot, relOf, usable, stuckOf, HOT } from "./hothead.js";
 import { SWIM } from "./swim.js";
@@ -50,6 +52,10 @@ export const POLICE = Object.freeze({
   /* THE CAR: its pull and its everyday braking, m/s^2, its sideways comfort (hothead.js LATERAL), its top; and never less than OVER_TOP of the player's car's, or a fast enough car would only have to hold its foot down. */
   ACCEL: 8, BRAKE: 5.5, LATERAL: 5, TOP: 250 / KMH, OVER_TOP: 1.12,
   SEE: Object.freeze({ M: 350, FROM: 35, EASE: 6, ROOM: 10, WIDE: 1.5, WIDER: 0.006, BETTER: 4 }),   // seeSpeed: from FROM m/s up; m off its lane's middle that somebody counts as in it, and m more for each m away
+  /* THE SIREN [Jay, 30 December 2026, having lost them easily again: "they don't get around traffic well. Let's try making traffic actually move out of the polices way instead"]: everybody in the lane it is in, or making for, from M m ahead,
+     but no more than PAST m beyond the one it is after, makes way (sim/makeway.js), asked again after AGAIN s; and nobody from BEHIND m back goes into that lane; one within GIVE m back in a lane it wants lets it in. */
+  SIREN: Object.freeze({ M: 450, PAST: 60, BEHIND: 25, AGAIN: 7, GIVE: 28 }),
+  PART: 450,   // m before a road's end that it makes for their side of it, whoever is in the way
   /* COMING IN OFF THE SHOULDER (gapSpeed): m clear in front and behind of a gap it takes, how much worse one behind it is than one ahead, m/s it goes up or back to one at most and m/s^2 it eases to it; from LOOK s of shoulder left on. */
   GAP_IN: Object.freeze({ FRONT: 9, BACK: 4, WORSE: 2, OVER: 1, MOST: 9, EASE: 3, LOOK: 4 }),
   /* THE DRIVER. `caution` is a gap taker's (sim/lanechange.js kappaOf): bold, but never under CARE. */
@@ -134,11 +140,11 @@ export function seeSpeed(world, a, T, cfg = POLICE) {
   }
   return most;
 }
-/* NEVER PAST ANYBODY MUCH FASTER THAN THEY GO: the most it does with somebody close ahead in the lane beside, who may come across without looking: PASS m/s more than they, from PASS_M m back. */
+/* NEVER PAST ANYBODY MUCH FASTER THAN THEY GO: the most it does with somebody close ahead in the lane beside, who may come across without looking (nobody who has heard the siren does, so they are passed at any speed): PASS m/s more than they, from PASS_M m back. */
 export function pastSpeed(world, a, T, cfg = POLICE) {
   let most = Infinity;
   for (const o of world.actors) {
-    if (o.id === a.id || o.id === T?.id || o.shadow || o.shadowOf || (o.v ?? 0) + cfg.PASS > most || (o.v ?? 0) + cfg.PASS > (a.v ?? 0) + 6) continue;
+    if (o.id === a.id || o.id === T?.id || o.shadow || o.shadowOf || o.sirenOn || (o.v ?? 0) + cfg.PASS > most || (o.v ?? 0) + cfg.PASS > (a.v ?? 0) + 6) continue;
     const r = relOf(world, a, o); if (r.along > 0 && r.along < cfg.PASS_M && r.turn < 60 && Math.abs(r.across) < 1.5 * LANE) most = Math.max(8, o.v ?? 0) + cfg.PASS;
   }
   return most;
@@ -332,9 +338,38 @@ export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
       let best = null; for (const l of [-1, 1]) if (at.pos + l >= 0 && at.pos + l < at.across && see[l] > see[0] + cfg.SEE.BETTER && (!best || see[l] > see[best])) best = l;
       if (best) lane = at.pos + best;
     }
+    /* and the side of the road they are on: more than a lane off, toward it when that lane is no worse, and whatever it is like where the lanes part before long. One that wove up the far side was carried off by the exit lane while they drove on [M, seed 921] */
+    u.pos = same ? on.pos : isSide(secOf(on?.road)) && !isSide(secOf(at?.road)) ? 99 : u0.pos ?? null;
+    if (!close && at && !a.skirt && !a.lc && u.pos != null && Math.abs(u.pos - at.pos) >= 2) {
+      const l = Math.sign(u.pos - at.pos), p = at.pos + l;
+      if (p >= 0 && p < at.across && (lane == null || lane === at.pos) && (see[l] >= Math.min(see[0], Math.max(v, want)) - cfg.SEE.BETTER || at.end - at.u < cfg.PART)) lane = p;
+    }
     const v0 = close && lane != null && v > (a.v ?? 0) ? Math.min(top, v + 3 * (v - (a.v ?? 0))) : v;   // foot down for a small difference too: a driver easing up to the speed they want would never stay beside them
     set(id, { v0: Math.min(v0, see[0]), headway: close ? cfg.HEEL : cfg.HEADWAY, nudge: nudge ?? undefined, hot: { ...a.hot, v: Math.max(v0, want), base: Math.max(v, want), lane, stuck, skirt: stuck >= cfg.SKIRT_S }, police: { ...a.police, on: true, close, hold: Math.min(1, u.hold / cfg.HOLD), pit: !!u.pit, side: beside && close && r.along < 12 ? Math.sign(across) : 0 } });
   }
+
+  /* 2a. MAKING WAY for each one that is after somebody. */
+  const S = cfg.SIREN, asked = new Map();
+  for (const [id, u] of Object.entries(units)) {
+    const a = u.state === "chase" ? get(id) : null, T = a && get(u.after); if (!T || a.crash) continue;
+    const at = anyPlace(world, a), P = poseOf(world, a), lc = changing(a.lc, t) ? lateralOf(a.lc, t) : 0, own = (a.nudge?.y ?? 0) + lc + (a.skirt ? skirtOffset(a.skirt, a.s) : 0), to = a.hot.lane != null && at ? Math.max(-1, Math.min(1, a.hot.lane - at.pos)) : 0;
+    let give = null;
+    const far = Math.min(S.M, Math.max(S.PAST, relOf(world, a, T).along + S.PAST));
+    for (const o of actors) {
+      if (o.id === id || o.player || o.police || o.crash || o.shadow || o.shadowOf || o.id === T.id || o.n == null) continue;
+      const r = relOf(world, a, o); if (r.along > far || r.along < -S.BEHIND || r.turn > 50) continue;
+      const bend = ((((poseOf(world, o).rot - P.rot) % 360) + 540) % 360 - 180) * (Math.PI / 360), y = r.across + own - r.along * Math.tan(bend) - (changing(o.lc, t) ? lateralOf(o.lc, t) : 0), l = Math.round(y / LANE);
+      if (to && l === to && !changing(a.lc, t) && r.along > -S.GIVE && r.along < 3 && (!give || r.along > give.y)) give = { id: o.id, y: r.along };
+      const lanes = to ? [0, to] : [0], inIt = r.along > (a.skirt ? -15 : 5) && lanes.includes(l), on = lanes.includes(l + 1) ? 1 : lanes.includes(l - 1) ? -1 : 0, was = asked.get(o.id);
+      asked.set(o.id, { ask: inIt || !!was?.ask, on: on || was?.on || 0 });
+    }
+    if (give || a.nose) set(id, { nose: give ? { at: t, dir: to, give: give.id, after: null } : null });   // it wants to come over: whoever is level with it or just behind there eases off and lets it in (sim/makeway.js giveWay)
+  }
+  if (asked.size || actors.some((o) => o.sirenOn)) actors = actors.map((o) => {
+    const q = asked.get(o.id); if (!q && !o.sirenOn) return o;
+    const ask = q?.ask && !(bySiren(o) && t - o.hornAt < S.AGAIN) && !changing(o.lc, t), on = q && !q.ask ? q.on : 0;
+    return ask || on !== (o.sirenOn ?? 0) ? { ...o, sirenOn: on, ...(ask ? { hornAt: t, siren: t, hornV: 0 } : {}) } : o;
+  });
 
   /* 2b. PASSING THE SCENE: drivers coming up on a police car's lights and a spun car ease off well before it, down to PASSBY.V, and pick up again past it. Not making way for the police: slowing to look, as anybody does, and it is
      what keeps the next car out of the wreck. Without it one in three spun cars was run into by somebody [M, seeds 501-618]. */
