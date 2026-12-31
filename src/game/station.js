@@ -21,11 +21,12 @@ import { inputsOf } from "./cars.js";
 import { relOf } from "./hothead.js";
 import { newChainState } from "./chain.js";
 import { isSide, sideOf, SIDE_BASE } from "./sideroads.js";
-import { heightAt } from "./sections.js";
+import { FIRST_FRAME, heightAt } from "./sections.js";
 import { YARD, padFor } from "./yard.js";
 
 export const STATION = Object.freeze({
-  FIRST: [2500, 8000],      // m past where a run starts, the nearest and the farthest the first station should be
+  FIRST: [2600, 4000],      // m from where a run's picture starts to its first one, every run (Jay, 30 December: "Always about 3 km"): a lap's second exits, 3.1 to 3.3 km in, on whatever road they lead to
+  APART: 4500,              // m from one to the next, at the least
   CRUISE: 42,               // m/s: slower than this, it drives on at this until it has to slow
   ROLL: [13, 22], ROLL_AT: 430,   // m/s it rolls through the lot at, the first time that run and after; and m along the road it is down to that by
   BRAKE: 8, LEAD: 14,       // m/s^2: the least it slows at for the pumps, and the most for a car in front
@@ -37,13 +38,13 @@ export const STATION = Object.freeze({
 });
 /* How good a side road is for one: gentle hills and two or three lanes first, the wide road next, the steep one last; and never the inner of a pair, whose right side is the outer one's. */
 export const RANK = { express: 0, trucks: 0, wide: 1, ridge: 2 };
-/* The lap `lay` with its stations: the two points where roads leave, about half a lap apart, that suit one best: a road that comes level for the pad (yard.js) without a steep climb before or after it, on a road of a fitting kind. The same roads in the same places: their extras, plow and drivers' tempers go, and their name is the station's. */
+/* The lap `lay` with its stations: the two points where roads leave, about half a lap apart and the first about 3 km from the start, that suit one best: a road that comes level for the pad (yard.js) without a steep climb before or after it, on a road of a fitting kind. The same roads in the same places: their extras, plow and drivers' tempers go, and their name is the station's. */
 const made = new WeakMap(), steepness = (q) => Math.max(0, q.pad.steep - 0.07) * 250;   // 2.5 for each 1 % over 7 %
 export function withStations(lay, lap) {
   if (!lay?.sides) return lay;
   if (made.has(lay)) return made.get(lay);
   const can = lay.sides.flatMap((s, i) => (s.exits ? [{ i, s, from: (((s.fork - lay.startAt) % lap) + lap) % lap, pad: padFor((q) => heightAt(s.fork + (q * (s.join - s.fork)) / s.length, lay), s.length) }] : [])).sort((a, b) => a.from - b.from), pairs = [];
-  can.forEach((a, k) => can.slice(k + 1).forEach((b) => pairs.push({ of: [a, b], bad: 10 * (RANK[a.s.kind] + RANK[b.s.kind]) + steepness(a) + steepness(b) + Math.abs(b.from - a.from - lap / 2) / 300 + (a.from < STATION.FIRST[0] || a.from > STATION.FIRST[1] ? 8 : 0) })));
+  can.forEach((a, k) => can.slice(k + 1).forEach((b) => pairs.push({ of: [a, b], bad: 10 * (RANK[a.s.kind] + RANK[b.s.kind]) + steepness(a) + steepness(b) + Math.abs(b.from - a.from - lap / 2) / 300 + (a.from - FIRST_FRAME < STATION.FIRST[0] || a.from - FIRST_FRAME > STATION.FIRST[1] ? 1000 : 0) + (Math.min(b.from - a.from, lap - b.from + a.from) < STATION.APART ? 200 : 0) })));
   const best = new Map((pairs.sort((a, b) => a.bad - b.bad)[0]?.of ?? []).map((q) => [q.i, q.pad.z]));
   const sides = lay.sides.map((s, i) => { if (!best.has(i)) return s; const { extra, plow, ...rest } = s; return Object.freeze({ ...rest, drivers: "good", station: true, level: best.get(i), name: STATION.NAME }); });
   const out = Object.freeze({ ...lay, sides });
