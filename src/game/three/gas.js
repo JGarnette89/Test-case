@@ -88,7 +88,8 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
         for (const y of [2.42, 3.62, 4.82]) box(N, f, x, y - 0.62, FRONT - 0.23, w, 0.07, 0.08, 0x6b5a45, { roof: null, sides: 1 }); for (const s of [-w / 2, 0, w / 2]) box(N, f, x + s, 1.3, FRONT - 0.26, 0.16, 4.9, 0.1, DARK, { roof: null, sides: 1 });
         for (let k = 0; k < 6; k++) box(N, f, x - w / 2 + (k + 0.5) * (w / 6), 6.3, FRONT - 0.9, w / 6, 0.55, 1.7, k % 2 ? WHITE : RED, { roof: k % 2 ? WHITE : RED }); }   // a striped awning over each
       /* the way in: a hall of timber and stone, its gable all glass and light, the name across it and the moose in the gable */
-      const W = 25; for (const s of [-1, 1]) box(B, f, s * (W / 2 - 1.3), 0, FRONT - 2.2, 2.6, 11.5, 5.4, STONE, { skin: "brick" }); box(B, f, 0, 7.4, FRONT - 2, W - 4, 4.1, 5, 0xdccfb6); box(N, f, 0, 0.1, FRONT - 0.3, W - 5.4, 7.3, 0.3, WARM, { skin: "lamp", roof: null, sides: 1 });
+      const W = 25; for (const s of [-1, 1]) box(B, f, s * (W / 2 - 1.3), 0, FRONT - 2.2, 2.6, 11.5, 5.4, STONE, { skin: "brick" }); box(B, f, 0, 7.4, FRONT - 2, W - 4, 4.1, 5, 0xdccfb6); box(N, f, 0, 0.1, FRONT - 0.3, W - 5.4, 7.3, 0.3, 0x7d6034, { skin: "lamp", roof: null, sides: 1 });
+      for (let k = 0; k < 14; k++) { const x = -8.6 + k * 1.32, c = [0xc9362c, 0x2f6fb0, 0xe0a030, 0x3c8a4a, 0x8a4aa0][(k * 3) % 5]; box(N, f, x, 0.9, FRONT - 0.48, 1.05, 0.5, 0.05, c, { roof: null, sides: 1 }); box(N, f, x, 1.7, FRONT - 0.48, 1.05, 0.5, 0.05, DARK, { roof: null, sides: 1 }); } for (const x of [-6.4, 0, 6.4]) box(N, f, x, 5.6, FRONT - 0.48, 4.6, 0.5, 0.05, WARM, { skin: "lamp", roof: null, sides: 1 });   // through the doors: shelves, and the lights over them
       for (let k = 0; k <= 6; k++) box(N, f, -9.6 + k * 3.2, 0, FRONT - 0.5, 0.18, 7.3, 0.14, DARK, { roof: null, sides: 1 }); box(N, f, 0, 3, FRONT - 0.5, W - 5.4, 0.2, 0.16, DARK, { roof: null, sides: 1 });
       const gf = { ...f, ...frame(...((p) => [p[0], p[2], p[1]])(pointIn(f, 0, 0, FRONT - 2.4)), lot.spot(DOOR, 0).h + Math.PI / 2) }; gable(B, gf, 0, 11.5, 0, 6.6, W + 3, TOWER - 11.5, 0x4a4037, { end: 0x2a2119, endSkin: "plain" });
       letters(B, on(-5.8 + 0.7), "MONTE'S", 3.1, 7.95, 0.5, GOLD); moose(B, on(-5.75), 3.5, 14.6, 0.24); lamp(DOOR, FRONT - 7, 9, 17);
@@ -133,7 +134,7 @@ export const BOARDS = Object.freeze([[2000, ["MONTE'S", "2 KM"]], [1450, ["72 PU
 
 /* The bronze moose at the door, on its stone, looking down the lot: 5 m at the antlers. */
 function statue(N, f, x, z) {
-  box(N, f, x, 0, z, 6.4, 1.3, 3.4, STONE, { skin: "brick", roof: 0x9c9080 }); const g = { ...f }, y = 1.3, b = (dx, y0, dz, sx, sy, sz, c = BRONZE) => box(N, g, x + dx, y + y0, z + dz, sx, sy, sz, c);
+  box(N, f, x, 0, z, 6.4, 1.3, 3.4, STONE, { skin: "brick", roof: 0x9c9080 }); const g = { ...f }, y = 1.3, b = (dx, y0, dz, sx, sy, sz, c = BRONZE, o) => box(N, g, x + dx, y + y0, z + dz, sx, sy, sz, c, o), ANT = 0xa87424, LIT = { skin: "lamp" };
   for (const [dx, dz] of [[-1.35, -0.45], [-1.35, 0.45], [1.1, -0.45], [1.1, 0.45]]) b(dx, 0, dz, 0.34, 1.9, 0.34); b(-0.1, 1.7, 0, 3.4, 1.35, 1.25); b(-1.5, 2.3, 0, 1.2, 1.2, 1.1); b(-2.2, 2.9, 0, 0.9, 0.9, 0.7); b(-2.95, 2.75, 0, 1.3, 0.62, 0.56); b(-2.6, 2.15, 0, 0.24, 0.6, 0.16);
-  for (const s of [-1, 1]) { b(-2.15, 3.75, s * 0.75, 0.3, 0.22, 1.2, 0xc08a3e); b(-2.15, 3.85, s * 1.75, 0.95, 0.2, 1.1, 0xc08a3e); for (const k of [-0.36, 0, 0.36]) b(-2.15 + k, 4, s * (2.15 - Math.abs(k) * 0.6), 0.16, 0.7, 0.16, 0xc08a3e); }
+  for (const s of [-1, 1]) { b(-2.15, 3.75, s * 0.75, 0.3, 0.22, 1.2, ANT, LIT); b(-2.15, 3.85, s * 1.75, 0.95, 0.2, 1.1, ANT, LIT); for (const k of [-0.36, 0, 0.36]) b(-2.15 + k, 4, s * (2.15 - Math.abs(k) * 0.6), 0.16, 0.7, 0.16, ANT, LIT); }
 }
