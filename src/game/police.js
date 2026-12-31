@@ -15,7 +15,8 @@
    instead"; "I want weaving to still matter"]: whoever is ahead in the lane it is in goes over when they have heard it and there is room, as for the player's horn but without a panic or a dash (SIREN; sim/makeway.js), nobody comes into
    that lane, or the one it is making for, in front of it, and somebody level there lets it in. The lane beside is not cleared for it until it is in it.
 
-   THE PIT. It sits on their tail first (TAIL). Then it has a go: it comes up beside the one it is after and holds its nose level with their rear wheel, and drops back to try again if they shake it off (GO_S). Once it has been there HOLD s with nobody else near enough to be hurt (CLEAR), it leans in, and they spin. If they are not where they
+   THE PIT. It sits on their tail first (TAIL). Then it has a go: it closes right up, from behind or from beside, and once it has been that near for HOLD s with nobody else near enough to be hurt (clearRound), it goes for the corner of their car with its nose, and they spin; if that
+   has not come off in LEAN s, or GO_S altogether, it drops back and tries again. Before 31 December it waited to be level beside them, and hardly ever was: Jay asked "What is the police car trying to do? Hit me to stop?" If they are not where they
    were when it gets across, it missed and has to line up again. So a car with traffic round it is not touched: the player's cover is the traffic, and an empty road is the dangerous one. The player spun out is the end of the run
    [Jay, 3 December: "Getting caught (the cruiser touches the back of your vehicle) ends the run"].
 
@@ -49,9 +50,8 @@ export const POLICE = Object.freeze({
   /* THE TRAP: `off` m from the right lane's middle, on its shoulder; put there from this far past the player's sight, inside the traffic's window (endless.js WINDOW_AHEAD). */
   OFF: 4.0, WINDOW: 480,
   /* THE RADAR AND THE START [Jay, 30 December 2026: "They would see you speeding on the approach and be ready to go by the time you're passing"]. It reads everybody coming who is over the line from M m off; READ s of it, all but unbroken,
-     locks (slowing down in time does not), the one furthest over where there are several, and one OVERTAKE m/s more over than the one it has takes their place until it sets off. It sets off so that by the time they draw level it is up to LEVEL of
+     locks (slowing down in time does not), the fastest where there are several, and one OVERTAKE m/s faster than the one it has takes their place until it sets off. It sets off so that by the time they draw level it is up to LEVEL of
      their speed, its lights on as it goes; WAIT s for them to come, at most. */
-  YOURS: 0.85, LEAST: 20,
   RADAR: Object.freeze({ M: 460, READ: 1.2, OVERTAKE: 5, LEVEL: 0.9, WAIT: 25 }),
   /* THE CAR: its pull and its everyday braking, m/s^2, its sideways comfort (hothead.js LATERAL), its top; and never less than OVER_TOP of the player's car's, or a fast enough car would only have to hold its foot down. Down a hill it is carried past that as far as theirs is (cars.js downOf) [Jay, 31 December: "easy to lose them, especially if I just go flat out downhill"], and no more than OVER_HILL of it; on the flat again it comes off that at COAST m/s^2. */
   ACCEL: 8, BRAKE: 5.5, LATERAL: 5, TOP: 250 / KMH, OVER_TOP: 1.12, OVER_HILL: 1.4, COAST: 0.8,
@@ -70,13 +70,13 @@ export const POLICE = Object.freeze({
   LOOK: 4, SETTLE: 0.3, EDGE: 8, HEADWAY: 0.7,
   /* m/s^2 it comes off its speed at; CATCH m/s faster than the one it is after, PULL m/s for each m it is off its place and no more than it can come off again before it is there, DROP m/s slower at most; beside them from NEAR m back. */
   EASE: 4.5, CATCH: 90 / KMH, PULL: 1.2, DROP: 9, NEAR: 90,
-  /* THE PIT: its middle this far behind theirs, m, so its nose is beside their rear wheel, and no more than SLIP off that; HOLD s there; LEAN s at most to get across; STOP: m/s it wants to be slower than it is while it pulls up beside them; nobody else within BACK s behind them (CLEAR s, and the lane on either side, where they are one of the traffic) nor AHEAD m in front, and SLIDE s more of any closing speed, in their lane; and with anybody in the one they are pushed toward (WIDE m) only as hard as LIGHT; and after a miss REST s. And where the one it is after
+  /* THE PIT: its middle this far behind theirs, m, so its nose is beside their rear wheel; from FROM_M m short of that to SLIP past it counts as near enough; HOLD s there; LEAN s at most to touch them, CORNER m off their middle, from OFF_BUMPER m behind; STOP: m/s it wants to be slower than it is while it pulls up beside them; nobody else within BACK s behind them (CLEAR s, and the lane on either side, where they are one of the traffic) nor AHEAD m in front, and SLIDE s more of any closing speed, in their lane; and with anybody in the one they are pushed toward (WIDE m) only as hard as LIGHT; and after a miss REST s. And where the one it is after
      is not the player, never where the player could not stop or steer round the spin: SAFE_S s of the player's speed behind it, SAFE m at least. */
-  SLOT: 3.4, SLIP: Object.freeze([-2.6, 0.9]), FROM_M: 9, HOLD: 1.1, LEAN: 1.2, BACK: 0.6, CLEAR: 1.2, AHEAD: 9, SLIDE: 1.8, WIDE: 5.4, NARROW: 2, LIGHT: 0.25, ASIDE: 3.6, STOP: 1.3, REST: 1, SAFE_S: 2, SAFE: 45, FROM: 25 / KMH,
+  SLOT: 3.4, SLIP: Object.freeze([-2.6, 0.9]), FROM_M: 9, HOLD: 1.1, LEAN: 1.5, BACK: 0.6, CLEAR: 1.2, AHEAD: 9, SLIDE: 1.8, WIDE: 5.4, NARROW: 2, LIGHT: 0.25, ASIDE: 3.6, STOP: 1.3, REST: 1, SAFE_S: 2, SAFE: 45, FROM: 25 / KMH,
   /* PASSING A SCENE: within M m of it and WIDE m to its side, down to V m/s by FROM m before it, at EASE m/s^2. Where it lies across their way, seen from NEAR m, they stop SHORT m short of it at STOP m/s^2, and creep at CREEP m/s while they change lane round it. */
   PASSBY: Object.freeze({ M: 170, WIDE: 24, V: 11, FROM: 25, EASE: 2, NEAR: 70, STOP: 2.5, SHORT: 9, CREEP: 3 }),
   /* GETTING AWAY. Harder since Jay drove it (29 December: "Make them harder"): the fast hand of the checks was caught in 2 of 17 chases on seeds 401-420 and in 7 with these, the numbers of the chase, the PIT and the shoulder above among them [M]. */
-  LOSE: Object.freeze({ M: 350, S: 6 }), GIVE_UP: 80, SLOW: Object.freeze({ KMH: Object.freeze([140, 250]), LEAST: 0.5 }), BONUS: 1500, LINKS: 5,
+  LOSE: Object.freeze({ M: 350, S: 6 }), GIVE_UP: 80, SLOW: Object.freeze({ KMH: Object.freeze([140, 250]), LEAST: 0.65 }), BONUS: 1500, LINKS: 5,
   /* ONE OF THE TRAFFIC IN A HURRY: at this share of the traps, a car from BAIT_AT[0] m ahead of the player to BAIT_AT[1] m short of the trap; the speed it wants, km/h over what sets the trap off, though held up by the traffic it is gone after at BAIT_TRIP km/h less. Chased, its NERVE goes: from AFTER s into the chase, over S s, down to TO of the limit, and it makes for the right lane, the shoulder beside it: which is where it can be caught. */
   BAIT: 0.7, BAIT_AT: Object.freeze([25, 130]), BAIT_OVER: 20, BAIT_TRIP: 20, BAIT_ACCEL: 5, NERVE: Object.freeze({ AFTER: 8, S: 16, TO: 1.02 }),
   /* THE WORDS on the screen, s. */
@@ -87,8 +87,6 @@ export const POLICE_PAINT = "#e9ecef", POLICE_BODY = "sportsedan";
 
 /* km/h at which somebody passing on a road of `posted` km/h sets the trap off. */
 export const tripAt = (posted, cfg = POLICE) => posted + cfg.OVER.find(([under]) => posted < under)[1];
-/* ...and for the player in a car with not much in it (`top` m/s): YOURS of its top, never under LEAST km/h over the limit [Jay, 31 December: "The non upgraded grimsel(top speed 140) couldn't trigger the police response at all"]. */
-export const yourTripAt = (posted, top, cfg = POLICE) => { const t = tripAt(posted, cfg); return top > 0 ? Math.min(t, Math.max(posted + cfg.LEAST, Math.round((cfg.YOURS * top * KMH) / 5) * 5)) : t; };
 const postedOf = (world, a) => (limitAt(world.course, a) ?? 27.8) * KMH;
 const secOf = (road) => sectionOfRoad(road);
 
@@ -161,12 +159,12 @@ export function policeTick(st, world, { sec, fastest = 0, downhill = 0 }, cfg = 
     if (Object.keys(units).length >= cfg.MOST || r() > cfg.THERE) return;
     const a = patrolAt({ ...world, spawned }, trap, i, cfg); if (!a) return;
     spawned++; actors = [...actors, a]; count("traps");
-    units = { ...units, [a.id]: { trap: i, state: "wait", t, read: {}, lead: r() < cfg.BAIT, trip: tripAt(postedOf(world, a), cfg), yours: yourTripAt(postedOf(world, a), fastest, cfg) } };
+    units = { ...units, [a.id]: { trap: i, state: "wait", t, read: {}, lead: r() < cfg.BAIT, trip: tripAt(postedOf(world, a), cfg) } };
     /* the one in a hurry: between the player and the trap, whoever has the most road in front of it, and it only has to put its foot down, so it may well be in sight */
     if (units[a.id].lead && !bait) {
       const room = (c) => actors.reduce((y, o) => { if (o.id === c.id || o.shadow) return y; const q = relOf(world, c, o); return q.turn < 60 && Math.abs(q.across) < 2.2 && q.along > 0 ? Math.min(y, q.along) : y; }, 200);
       const list = actors.filter((c) => usable(c) && anyPlace(world, c)?.road === anyPlace(world, a)?.road || usable(c) && here && anyPlace(world, c)?.road === here.road).map((c) => ({ c, r: relOf(world, pl, c) })).filter(({ r: q }) => q.turn < 60 && q.along > cfg.BAIT_AT[0] && q.along < d - cfg.BAIT_AT[1]).map((q) => ({ ...q, y: room(q.c) })).sort((p1, q) => q.y - p1.y);
-      if (list.length) { const c = list[0].c, v = (units[a.id].yours + cfg.BAIT_OVER) / KMH; actors = actors.map((x) => (x.id === c.id ? inHurry(world, x, v, cfg) : x)); bait = { id: c.id, for: a.id }; }
+      if (list.length) { const c = list[0].c, v = (units[a.id].trip + cfg.BAIT_OVER) / KMH; actors = actors.map((x) => (x.id === c.id ? inHurry(world, x, v, cfg) : x)); bait = { id: c.id, for: a.id }; }
     }
   });
 
@@ -180,16 +178,16 @@ export function policeTick(st, world, { sec, fastest = 0, downhill = 0 }, cfg = 
     if (u0.state === "wait" || u0.state === "seen") {
       set(id, { v: 0, brakeLamp: false, blinker: null });
       /* who is coming, how fast, and for how long it has been reading them */
-      const R = cfg.RADAR, side = isSide(secOf(anyPlace(world, a)?.road)), read = {}, by = (o) => (o.v ?? 0) - (o.player ? u0.yours ?? u0.trip : u0.trip) / KMH; let lock = null, from = null;   // `by`: how far each is over their own line
+      const R = cfg.RADAR, side = isSide(secOf(anyPlace(world, a)?.road)), read = {}; let lock = null, from = null;
       for (const o of actors) {
         if (o.id === id || o.crash || o.shadow || o.police || o.shadowOf || (o.v ?? 0) < 10) continue;
-        const over = o.v * KMH >= (o.player ? u0.yours ?? u0.trip : bait?.id === o.id ? (u0.yours ?? u0.trip) - cfg.BAIT_TRIP : u0.trip), held = u0.read?.[o.id] ?? 0, had = u0.after === o.id; if (!over && !held && !had) continue;
+        const over = o.v * KMH >= u0.trip - (bait?.id === o.id ? cfg.BAIT_TRIP : 0), held = u0.read?.[o.id] ?? 0, had = u0.after === o.id; if (!over && !held && !had) continue;
         const q = relOf(world, a, o); if (q.along > 12 && !had || q.along < -R.M || q.turn > 60 || isSide(secOf(anyPlace(world, o)?.road)) !== side) continue;
         read[o.id] = Math.min(R.READ, Math.max(0, held + (over ? DT : -2 * DT)));
         if (had) from = { o, d: -q.along };
-        if (read[o.id] >= R.READ - DT / 2 && (!lock || by(o) > by(lock.o))) lock = { o, d: -q.along };
+        if (read[o.id] >= R.READ - DT / 2 && (!lock || o.v > lock.o.v)) lock = { o, d: -q.along };
       }
-      const T = from && !(lock && by(lock.o) > by(from.o) + R.OVERTAKE) ? from : lock ?? from;
+      const T = from && !(lock && lock.o.v > from.o.v + R.OVERTAKE) ? from : lock ?? from;
       if (!T || (u0.state === "seen" && t - u0.t > R.WAIT)) { unit(id, { state: "wait", after: null, read: T ? {} : read }); continue; }
       if (u0.after !== T.o.id) unit(id, { state: "seen", t, after: T.o.id });
       unit(id, { read });
@@ -333,7 +331,7 @@ export function radarView(st, world, cfg = POLICE) {
     if (u.state !== "wait" && !(u.state === "seen" && u.after === pl.id)) continue;
     const a = world.actors.find((x) => x.id === id); if (!a) continue;
     const r = relOf(world, pl, a); if (r.along < 0 || r.along > cfg.RADAR.M || r.turn > 60 || isSide(secOf(anyPlace(world, a)?.road)) !== isSide(secOf(anyPlace(world, pl)?.road))) continue;
-    if (!best || r.along < best.d) best = { v: (pl.v ?? 0) * KMH, trip: u.yours ?? u.trip, read: Math.min(1, (u.read?.[pl.id] ?? 0) / cfg.RADAR.READ), locked: u.state === "seen", d: r.along };
+    if (!best || r.along < best.d) best = { v: (pl.v ?? 0) * KMH, trip: u.trip, read: Math.min(1, (u.read?.[pl.id] ?? 0) / cfg.RADAR.READ), locked: u.state === "seen", d: r.along };
   }
   return best;
 }

@@ -22,6 +22,8 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { POLICE, POLICE_PAINT, tripAt, policeTick, policeView, radarView, newPolice, spotOf, patrolAt, inHurry } from "../src/game/police.js";
+import { flatOut } from "./lib/flat-out.mjs";
+import { CLIMB } from "../src/game/sections.js";
 import { flowStep, placeOn } from "../src/game/flow.js";
 import { TRAPS } from "../src/game/traps.js";
 import { TRAPPED, WORDS, sidePay, isSide } from "../src/game/sideroads.js";
@@ -77,6 +79,7 @@ const stage = staged(0), long = staged(2);   // `long`: with 600 m of one path b
 const lap = (w0, st0, secs, move) => { let w = w0, st = st0, out = null; for (let t = 0; t < secs; t += DT) { w = move({ ...w, t: w.t + DT, tick: (w.tick ?? 0) + 1 }); const r = policeTick(st, w, { sec: 0 }); w = r.world; st = r.st; if (r.result) { out = r.result; break; } } return { w, st, out }; };
 {
   check(tripAt(100) === 150 && tripAt(80) === 130 && tripAt(60) === 100, `100 km/h: ${tripAt(100)}; 80: ${tripAt(80)}; 60: ${tripAt(60)}`);
+  check(tripAt(100) > CARS.wagon.top * 3.6 && tripAt(100) < CARS.hatch.top * 3.6, `a car the player starts with is left out of it: the Grimsel does ${(CARS.wagon.top * 3.6).toFixed(0)} as it comes, under the ${tripAt(100)} that sets it off`);
   /* `kmh(d)`: how fast they come, by the m still to go to the trap */
   const by = (who, kmh, secs = 40) => {
     const from = Math.min(430, long((es, at) => [at.s]).actors[0] - 80), v0 = kmh(from) / 3.6;
@@ -104,8 +107,8 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
 
 {
   let own = 0, chases = 0, secs = 0, astride = 0, moves = 0, hard = 0, seen = 0, asked = 0, cleared = 0, panics = 0, cutIn = 0, overIt = 0, both = 0, tight = Infinity, spunHit = 0, spins = 0, eased = 0; const spunSeen = new Set(); const bad = [];
-  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [1007, 3, 700], [47, 0, 700], [47, 2, 700], [1015, 2, 700], [64, 1, 700, 0.8], [1009, 1, 700], [601, 2, 700], [614, 1, 700], [955, 0, 700, 0.8], [1301, 2, 700, 0.5], [1302, 1, 700, 0.5], [1221, 0, 700, 0.8], [1225, 1, 700, 0.8], [1381, 2, 700, 0.9]]) {
-    let es = atTrap(seed, i, { car: CAR }, back); const pol = hand(aim), lc = new Map(), heard = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
+  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [1007, 3, 700], [47, 0, 700], [47, 2, 700], [1015, 2, 700], [64, 1, 700, 0.8], [1009, 1, 700], [601, 2, 700], [614, 1, 700], [955, 0, 700, 0.8], [1301, 2, 700, 0.5], [1302, 1, 700, 0.5], [1221, 0, 700, 0.8], [2204, 0, 700, "flat"], [2201, 2, 700, "flat"]]) {
+    let es = atTrap(seed, i, { car: CAR }, back); const pol = aim === "flat" ? flatOut(CARS[CAR], { dodge: 1 }) : hand(aim), lc = new Map(), heard = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
     while (!es.end && es.world.t - t0 < 105 && !(es.world.t - t0 > 28 && !Object.values(es.police.units).some((u) => /seen|chase|scene/.test(u.state)) && !es.police.show)) {
       const was = es; es = enTick(es, pol(es)); const w = es.world, st = es.police;
       if (es.police.show && !was.police.show) lost ??= { was, es };
@@ -193,6 +196,10 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
     return { near, least, ask, v: cop().v * 3.6, off: cop().off };
   };
   const one = among(200, 0, [[0, 150, 100]], 8, 200), rank = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((l) => [l, 380, 100]), edge = among(250, 0, rank, 13), wall = among(250, 0, [...rank, [0, 380, 100, 3.8]], 17), slot = among(180, 0, [[0, 100, 100], [1, 60, 100], [1, 128, 100], [2, 100, 100]], 9, 180), side = among(30, 4, [[0, -30, 95], [0, -8, 95], [0, 12, 95], [0, 60, 95], [1, -20, 95], [1, 10, 95]], 9, 130);
+  const hill = (grade, v) => { const w = long((es, at) => [{ ...me(es.world), k: at.k, route: at.route, off: 0, psi: 0, s: at.s - 200, v: 83 }, { ...patrolAt(es.world, es.police.traps[2], 2), id: "cop", skirt: undefined, dual: undefined, steered: true, off: 0, psi: 0, s: at.s - 450, v, grade, hot: { v, base: v }, police: { trap: 2, on: true, after: me(es.world).id } }]);
+    return policeTick({ ...newPolice([]), units: { cop: { trap: 2, state: "chase", after: me(w).id, t: w.t, best: 250, off: 0, hold: 0, rest: 0 } } }, w, { sec: 0, fastest: CARS[CAR].top, downhill: CARS[CAR].down }).world.actors.find((a) => a.id === "cop").hot.v * 3.6; };
+  const level = hill(0, 75), down = hill(-CLIMB.most, 75), up = hill(CLIMB.most, 75);
+  check(Math.abs(level - POLICE.OVER_TOP * CARS[CAR].top * 3.6) < 1 && up === level && down > CARS[CAR].down * 3.6 * 1.05, `250 m behind, after ${CAR} at 300: it goes for ${level.toFixed(0)} on the level and ${down.toFixed(0)} down the steepest hill, where they can do ${(CARS[CAR].down * 3.6).toFixed(0)}`);
   const wait = among(100, 0, [[0, 40, 60], [0, 40, 60, 3.8], [1, -98, 200]], 9, 130);
   check(wait.near > 0.3 && wait.ask < POLICE.CARE * 1.3, `somebody slow in front and somebody doing 200 coming up beside: out to pass with at most ${wait.ask.toFixed(1)} m/s^2 asked of them, ${wait.near.toFixed(1)} m clear`);
   check(one.near > 0.3 && one.least > 0.8, `one car doing 100 in its way at 200: round it, ${one.near.toFixed(1)} m clear, and never under ${(one.least * 100).toFixed(0)}% of its speed`);

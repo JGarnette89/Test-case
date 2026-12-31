@@ -140,7 +140,7 @@ console.log("4. THE RESULT");
 console.log("5. ON SCREEN");
 {
   const hr = readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8"), gj = readFileSync(new URL("../src/game/Game.jsx", import.meta.url), "utf8");
-  check(/drawRace\(ctx, size, hs\.race, raceView\(/.test(hr) && /A CHALLENGER APPEARS/.test(hr) && /IS COMING/.test(hr), "HighwayRun draws the race bar, the banner and the challenger's name in the warning");
+  check(/drawRace\(ctx, size, hs\.race, (chased \|\| radar \? null : )?raceView\(/.test(hr) && /A CHALLENGER APPEARS/.test(hr) && /IS COMING/.test(hr), "HighwayRun draws the race bar, the banner and the challenger's name in the warning");
   const calls = [...gj.matchAll(/newEndless\(endSeed, \{([^}]*)\}\)/g)].map((m) => m[1]);
   check(calls.length >= 2 && calls.filter((c) => /limit: TEST_S/.test(c)).every((c) => !/race: true/.test(c)) && calls.filter((c) => !/limit: TEST_S/.test(c)).every((c) => /race: true/.test(c)), `Game.jsx: the race asked for in Endless, not in the test drive (${calls.length} calls)`);
   check(RACE.WHO.every((n) => RIVALS.some((r) => r.name === n)) && usable && asChallenger, "every challenger is one of the rivals");
