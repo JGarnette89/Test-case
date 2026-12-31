@@ -211,7 +211,7 @@ function relevanceOf(world, list) {
     const a = list[n], k = a.k ?? 0, p = course.at[k]?.layout?.paths[a.route];
     idx.k[n] = k;
     if (a.pass) idx.passers.push(n);
-    if (a.player) idx.players.push(n);
+    if (a.player || a.steered) idx.players.push(n);
     idx.maxRear = Math.max(idx.maxRear, a.rear ?? lenOf(a) / 2);
     if (!p) continue;
     const plain = present && isPlain(a);
@@ -251,7 +251,7 @@ function relevanceOf(world, list) {
    lane by following alone -- not the player (who can straddle a line), not
    passing a bus, not changing lane (in two lanes at once), not a bus (which
    a bay can take out of every lane). */
-const isPlain = (a) => !a.player && !a.pass && !a.lc && !a.skirt && a.kind !== "bus";   // a skirter (skirt.js) is out of its lane for a while, like a passer
+const isPlain = (a) => !a.player && !a.steered && !a.pass && !a.lc && !a.skirt && a.kind !== "bus";   // a skirter (skirt.js) is out of its lane for a while, like a passer
 /* The first place in `xs` (sorted by `key`) whose key is above `v`. */
 /* A bucket sorted by its key, the first time anybody walks it. */
 function sortedBy(idx, xs, key) {
@@ -1485,7 +1485,7 @@ export function whatStops(me, world) {
        reaches into the next lane once it is more than half the spare width
        of a lane off their line, and to the traffic in that lane they are
        then the car in front. */
-    const straddles = them.player && (() => {
+    const straddles = (them.player || them.steered) && (() => {
       const lm = layout.legs[mine.from], lt = layout.legs[theirs.from];
       if (!lm || !lt || lm.base !== lt.base) return false;
       const d = (lm.pos ?? lm.lane) - (lt.pos ?? lt.lane), reach = ((world.road?.lane ?? 3.6) - widthOf(them)) / 2, off = them.off ?? 0;
@@ -1954,7 +1954,7 @@ export function step(world) {
          yields to and follows, but nobody decides for: the screen
          steps them from the controls and writes them in before each
          tick (sim/drive.js), and hands them on at the seam itself. */
-      if (raw.player) return raw;
+      if (raw.player || raw.steered) return raw;   // `steered`: a police car at speed, driven as the player's car is (game/police.js, game/flow.js)
       /* CRASHED: stopped where it hit, deciding nothing, until cleared. */
       if (raw.crash) return raw.v === 0 && raw.a === 0 ? raw : { ...raw, v: 0, a: 0 };
       /* THE DRIVER AS THEY ARE RIGHT NOW: their disposition under
@@ -2298,8 +2298,8 @@ export function step(world) {
          along the road just joined: measured on the highway, a car that
          turned onto it from a 50 km/h side road drove the next 940 m at
          52 km/h. The limit is the road's, from the box's far edge. */
-      if (me && !me.player && !me.crash) me = exitLimit(world, me);
-      if (!me || me.player || me.s <= pathOf(world, me).length) return me;
+      if (me && !me.player && !me.steered && !me.crash) me = exitLimit(world, me);
+      if (!me || me.player || me.steered || me.s <= pathOf(world, me).length) return me;
       let wanted = null;
       const on = nextFor(world.course, me.k ?? 0, me.route, (k, side) => { const w = wantFor(world, me, k, side); wanted = w.want; return w.route; });
       if (!on) return null;
@@ -3299,7 +3299,7 @@ export function poseOf(world, actor) {
      and heading are their own, kept on them, not the weave and lane change
      below. Without this case every reader here had them on their route's
      centreline, pointing along it. */
-  if (actor.player && world.course.graph && actor.route != null) {
+  if ((actor.player || actor.steered) && world.course.graph && actor.route != null) {
     const q = playerPoseOn(world.course, actor), { length, width, height } = vehicleOf(actor);
     return { x: q.x, y: q.y, z: q.z, rot: q.heading, length, width, height };
   }
@@ -3371,6 +3371,7 @@ export function poseOf(world, actor) {
 export const carriedWorld = (world, carry) => (carry ? { ...world, t: world.t + carry, carried: true } : world);   // `carried`: its cars are copies made for one picture (bare.js placeOn)
 export function carriedPose(carried, a, carry) {
   if (a.slide) return slidePose(a.slide, carry);   // a sliding wreck is carried along its own motion (sim/wreck.js)
+  if (a.steered) { const psi = (a.psi ?? 0) + (a.psiDot ?? 0) * carry; return poseOf(carried, { ...a, psi, off: (a.off ?? 0) + ((a.v ?? 0) * Math.sin(psi) + (a.strafe ?? 0)) * carry, s: Math.min(a.s + (a.v ?? 0) * Math.cos(psi) * carry, carried.course.at[a.k].layout.paths[a.route].length) }); }   // as the tick itself moves it (player.js)
   return poseOf(carried, { ...a, s: Math.min(a.s + a.v * carry, carried.course.at[a.k].layout.paths[a.route].length) });
 }
 

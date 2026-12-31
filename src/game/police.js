@@ -4,19 +4,18 @@
    car which gets a PIT maneuver). This could be a modifier on an exit or along the main highway"). Endless only, where the run asks for it (endless.js newEndless `police`), at the traps the lap has (traps.js).
 
    THE TRAP. A marked car stands on a wide shoulder, its lights off, and its radar reads whoever is coming from RADAR.M m off. Over the line for READ s, the player or anybody else, is a lock; slowing down before that clears it. Then it
-   does not wait to be passed: it sets off early enough to be up to most of their speed as they draw level, lights on, along the shoulder, and comes into the right lane at the first gap that makes nobody brake hard (gapSpeed, and
-   sim/skirt.js `care`). Jay had driven the first build, where it was read at the car and started from a stand, and lost them all, about five times, "by just simply going really fast, no real feeling of pursuit" (30 December); a push to a speed it does
+   does not wait to be passed: it sets off early enough to be up to most of their speed as they draw level, lights on, along the shoulder, and comes into the traffic at the first gap that makes nobody brake hard. Jay had driven the first build, where it was read at the car and started from a stand, and lost them all, about five times, "by just simply going really fast, no real feeling of pursuit" (30 December); a push to a speed it does
    not have was his fallback, "which will seem strange", and is not in it. The player is shown the radar (radarView), and a lock on somebody else is not. At some traps a car of the traffic ahead of the player has lost patience and may be
    the one that is caught (BAIT), so the player sees one happen.
 
-   HOW IT DRIVES. As a reckless driver does (hothead.js asHot: it looks ahead for the better lane, takes two at once, takes the shoulder when stuck), with a sound driver's eyes and hands, never misjudging a gap; and it is CAREFUL
-   (sim/lanechange.js careOk): it takes no gap that would have the car behind brake harder than CARE, never goes faster than it could stop from behind whoever is in its lane, however far ahead (seeSpeed), and it comes off its own speed gently, so nobody behind it is caught out. THE TRAFFIC MAKES WAY FOR IT
-   [Jay, 30 December, in place of what he asked for the day before, quoted above, having lost every one: "they don't get around traffic well. Let's try making traffic actually move out of the polices way instead"; "I want weaving to still
-   matter"]: whoever is ahead in the lane it is in goes over when they have heard it and there is room, as for the player's horn but without a panic or a dash (SIREN; sim/makeway.js), nobody comes into that
-   lane, or the one it is making for, in front of it, and somebody level there lets it in. The lane beside is not cleared for it until it is in it, so the player who crosses lanes makes it find its own way over [M: with both cleared, none of 30
-   chases was got away from].
+   HOW IT DRIVES. AS THE PLAYER DOES, from the moment it moves (flow.js) [Jay, 30 December, still outrunning it: "Can you make them drive like the player? Less lane hunting and more free to move and flow between traffic"]: the
+   player's own car model, a wheel and tyres, anywhere across the road, over a line or between two cars where it fits, looking for the way that gets it furthest. It is CAREFUL still: no way that touches anybody, and none that would have
+   somebody behind brake harder than CARE; and what it takes in of the one it is after is REACT s late, so they can shake it off for a moment.
+   THE TRAFFIC MAKES WAY FOR IT [Jay, 30 December, in place of what he asked for the day before, quoted above, having lost every one: "they don't get around traffic well. Let's try making traffic actually move out of the polices way
+   instead"; "I want weaving to still matter"]: whoever is ahead in the lane it is in goes over when they have heard it and there is room, as for the player's horn but without a panic or a dash (SIREN; sim/makeway.js), nobody comes into
+   that lane, or the one it is making for, in front of it, and somebody level there lets it in. The lane beside is not cleared for it until it is in it.
 
-   THE PIT. It makes for the lane beside the one it is after and holds its nose level with their rear wheel. Once it has been there HOLD s with nobody else near enough to be hurt (CLEAR), it leans in, and they spin. If they are not where they
+   THE PIT. It sits on their tail first (TAIL). Then it has a go: it comes up beside the one it is after and holds its nose level with their rear wheel, and drops back to try again if they shake it off (GO_S). Once it has been there HOLD s with nobody else near enough to be hurt (CLEAR), it leans in, and they spin. If they are not where they
    were when it gets across, it missed and has to line up again. So a car with traffic round it is not touched: the player's cover is the traffic, and an empty road is the dangerous one. The player spun out is the end of the run
    [Jay, 3 December: "Getting caught (the cruiser touches the back of your vehicle) ends the run"].
 
@@ -29,7 +28,7 @@ import { limitAt, exitSAt, approachSAt } from "../sim/graph.js";
 import { VEHICLES, lenOf, widthOf } from "../sim/traffic.js";
 import { anyPlace } from "../sim/bare.js";
 import { LANE } from "../map/format.js";
-import { changing, lateralOf } from "../sim/lanechange.js";
+import { changing, lateralOf, lateralRate } from "../sim/lanechange.js";
 import { skirtOffset } from "../sim/skirt.js";
 import { bySiren } from "../sim/makeway.js";
 import { rng } from "../core/rng.js";
@@ -39,6 +38,7 @@ import { sectionOfRoad } from "./sections.js";
 import { isSide, SIDE_BASE } from "./sideroads.js";
 import { rightWay, endWay } from "./plow.js";
 import { BAY } from "./traps.js";
+import { flowStep, placeOn, FLOW } from "./flow.js";
 
 const KMH = 3.6;
 export const POLICE = Object.freeze({
@@ -50,26 +50,28 @@ export const POLICE = Object.freeze({
   OFF: 4.0, WINDOW: 480,
   /* THE RADAR AND THE START [Jay, 30 December 2026: "They would see you speeding on the approach and be ready to go by the time you're passing"]. It reads everybody coming who is over the line from M m off; READ s of it, all but unbroken,
      locks (slowing down in time does not), the fastest where there are several, and one OVERTAKE m/s faster than the one it has takes their place until it sets off. It sets off so that by the time they draw level it is up to LEVEL of
-     their speed, its lights on as it goes; WAIT s for them to come, at most. On the shoulder until RUN of their speed, where there is shoulder enough. */
-  RADAR: Object.freeze({ M: 460, READ: 1.2, OVERTAKE: 5, LEVEL: 0.9, WAIT: 25, RUN: 0.6 }),
+     their speed, its lights on as it goes; WAIT s for them to come, at most. */
+  RADAR: Object.freeze({ M: 460, READ: 1.2, OVERTAKE: 5, LEVEL: 0.9, WAIT: 25 }),
   /* THE CAR: its pull and its everyday braking, m/s^2, its sideways comfort (hothead.js LATERAL), its top; and never less than OVER_TOP of the player's car's, or a fast enough car would only have to hold its foot down. */
   ACCEL: 8, BRAKE: 5.5, LATERAL: 5, TOP: 250 / KMH, OVER_TOP: 1.12,
-  SEE: Object.freeze({ M: 350, FROM: 35, EASE: 6, ROOM: 10, WIDE: 1.5, WIDER: 0.006, BETTER: 4 }),   // seeSpeed: from FROM m/s up; m off its lane's middle that somebody counts as in it, and m more for each m away
   /* THE SIREN [Jay, 30 December 2026, having lost them easily again: "they don't get around traffic well. Let's try making traffic actually move out of the polices way instead"]: everybody in the lane it is in, or making for, from M m ahead,
      but no more than PAST m beyond the one it is after, makes way (sim/makeway.js), asked again after AGAIN s; and nobody from BEHIND m back goes into that lane; one within GIVE m back in a lane it wants lets it in. */
   SIREN: Object.freeze({ M: 450, PAST: 60, BEHIND: 25, AGAIN: 7, GIVE: 28 }),
+  RUNNING: 0.85,   // of the limit: GIVE_UP counts only the time they go at least that fast, so nobody waits one out
+  /* THE CHASE, now that it is driven as the player's car is (flow.js) [Jay, 30 December, still outrunning them "fairly easily": "Can you make them drive like the player? Less lane hunting and more free to move and flow between traffic"].
+     EASE_NEAR: EASE once within 40 m, for it has to follow somebody braking. REACT s late in what it takes in of them. TAIL m off their tail for TAIL_S s; then GO_S s to come up beside them and push, or back for BACK_S s and again.
+     Beside them is ALONGSIDE m between the two; the push stops TOUCH m short; PULL_OVER: m of road a m, what being over on their side of the road is worth from afar. RUNNING: of the limit; GIVE_UP counts only the time they go at least
+     that fast, so nobody waits one out. */
+  EASE_NEAR: 8, REACT: 0.65, TAIL: 15, TAIL_S: 7, GO_S: 6, BACK_S: 6, ALONGSIDE: 0.75, TOUCH: 0.3, PULL_OVER: 0.12, RUNNING: 0.85,
   PART: 450,   // m before a road's end that it makes for their side of it, whoever is in the way
-  /* COMING IN OFF THE SHOULDER (gapSpeed): m clear in front and behind of a gap it takes, how much worse one behind it is than one ahead, m/s it goes up or back to one at most and m/s^2 it eases to it; from LOOK s of shoulder left on. */
-  GAP_IN: Object.freeze({ FRONT: 9, BACK: 4, WORSE: 2, OVER: 1, MOST: 9, EASE: 3, LOOK: 4 }),
   /* THE DRIVER. `caution` is a gap taker's (sim/lanechange.js kappaOf): bold, but never under CARE. */
   RATINGS: Object.freeze({ observation: 1, confidence: 0.85, steering: 1, braking: 1, knowledge: 0.3, compliance: 0.1 }), CAUTION: 0.15, CARE: 2.5,
-  /* SKIRT_S s held up and it takes the shoulder, where there is one. HEADWAY s behind whoever is ahead, HEEL s once it is close to the one it is after. */
-  LOOK: 4, SETTLE: 0.3, EDGE: 8, HEADWAY: 0.7, HEEL: 0.3, HELD_S: 0.3, SKIRT_S: 0.8, GAP: 30, BACK_OFF: 3.5, PASS: 11, PASS_M: 40,
+  LOOK: 4, SETTLE: 0.3, EDGE: 8, HEADWAY: 0.7,
   /* m/s^2 it comes off its speed at; CATCH m/s faster than the one it is after, PULL m/s for each m it is off its place and no more than it can come off again before it is there, DROP m/s slower at most; beside them from NEAR m back. */
   EASE: 4.5, CATCH: 90 / KMH, PULL: 1.2, DROP: 9, NEAR: 90,
-  /* THE PIT: its middle this far behind theirs, m, so its nose is beside their rear wheel, and no more than SLIP off that; HOLD s there, ROOM m of it free; LEAN s to get across; nobody else within BACK s behind them (CLEAR s, and the lane on either side, where they are one of the traffic) nor AHEAD m in front, and SLIDE s more of any closing speed, in their lane; and with anybody in the one they are pushed toward (WIDE m) only as hard as LIGHT; and after a miss REST s. And where the one it is after
+  /* THE PIT: its middle this far behind theirs, m, so its nose is beside their rear wheel, and no more than SLIP off that; HOLD s there, ROOM m of it free; LEAN s at most to get across; STOP: m/s it wants to be slower than it is while it pulls up beside them; nobody else within BACK s behind them (CLEAR s, and the lane on either side, where they are one of the traffic) nor AHEAD m in front, and SLIDE s more of any closing speed, in their lane; and with anybody in the one they are pushed toward (WIDE m) only as hard as LIGHT; and after a miss REST s. And where the one it is after
      is not the player, never where the player could not stop or steer round the spin: SAFE_S s of the player's speed behind it, SAFE m at least. */
-  SLOT: 3.4, ROOM: 8, SLIP: Object.freeze([-2.6, 0.9]), HOLD: 0.25, LEAN: 0.4, BACK: 0.6, CLEAR: 1.2, AHEAD: 9, SLIDE: 1.8, WIDE: 5.4, NARROW: 2, LIGHT: 0.25, ASIDE: 0.5, STOP: 0.89, REST: 1, SAFE_S: 2, SAFE: 45, FROM: 40 / KMH,
+  SLOT: 3.4, ROOM: 8, SLIP: Object.freeze([-2.6, 0.9]), HOLD: 1.2, LEAN: 1.6, BACK: 0.6, CLEAR: 1.2, AHEAD: 9, SLIDE: 1.8, WIDE: 5.4, NARROW: 2, LIGHT: 0.25, ASIDE: 3.6, STOP: 1.3, REST: 1, SAFE_S: 2, SAFE: 45, FROM: 25 / KMH,
   /* PASSING A SCENE: within M m of it and WIDE m to its side, down to V m/s by FROM m before it, at EASE m/s^2. Where it lies across their way, seen from NEAR m, they stop SHORT m short of it at STOP m/s^2, and creep at CREEP m/s while they change lane round it. */
   PASSBY: Object.freeze({ M: 170, WIDE: 24, V: 11, FROM: 25, EASE: 2, NEAR: 70, STOP: 2.5, SHORT: 9, CREEP: 3 }),
   /* GETTING AWAY. Harder since Jay drove it (29 December: "Make them harder"): the fast hand of the checks was caught in 2 of 17 chases on seeds 401-420 and in 7 with these, the numbers of the chase, the PIT and the shoulder above among them [M]. */
@@ -82,7 +84,6 @@ export const POLICE = Object.freeze({
 /* ITS PAINT AND ITS BODY (cars.js BODY_IDS): an invented force's; the rest of its look is three/patrol.js's. */
 export const POLICE_PAINT = "#e9ecef", POLICE_BODY = "sportsedan";
 
-const HELD = Object.freeze({ ...HOT, STUCK_SHARE: 0.92 });   // it counts as held up sooner than a reckless driver does
 /* km/h at which somebody passing on a road of `posted` km/h sets the trap off. */
 export const tripAt = (posted, cfg = POLICE) => posted + cfg.OVER.find(([under]) => posted < under)[1];
 const postedOf = (world, a) => (limitAt(world.course, a) ?? 27.8) * KMH;
@@ -129,93 +130,6 @@ export function clearRound(world, a, T, dir, cfg = POLICE, wide = cfg.WIDE) {
   }
   return true;
 }
-/* NOBODY AHEAD IN ITS LANE THAT IT COULD NOT STOP BEHIND: the most it does with them there, at SEE.EASE m/s^2 and ROOM m to spare, out to SEE.M m. The sim's drivers read the car in front only as far as the next junction piece of the
-   road, about 100 m, which is far enough for everybody else; at 250 km/h it is not, and three police cars in 70 chases ran into somebody just past a seam [M, seeds 901-938, traffic thinned to 0.4]. On a bend the lane goes off to the
-   side: by half of what they are turned, over the way to them. For its own lane, 0, and the ones to its left and right, -1 and 1. */
-export function seeSpeed(world, a, T, cfg = POLICE) {
-  const S = cfg.SEE, P = poseOf(world, a), v = a.v ?? 0, most = { [-1]: Infinity, 0: Infinity, 1: Infinity }; if (v < S.FROM) return most;
-  const shift = (o) => (changing(o.lc, world.t) ? lateralOf(o.lc, world.t) : 0), own = shift(a);   // one changing lane counts in both: a police car at 238 km/h met a truck coming over at 100 [M, seed 966]
-  for (const o of world.actors) {
-    if (o.id === a.id || o.id === T?.id || o.shadow || o.shadowOf || (!o.crash && (o.v ?? 0) > v)) continue;
-    const r = relOf(world, a, o); if (r.along < -5 || r.along > S.M || r.turn > 50) continue;
-    const t = ((((poseOf(world, o).rot - P.rot) % 360) + 540) % 360 - 180) * (Math.PI / 360), y = r.across + (a.nudge?.y ?? 0) + own - r.along * Math.tan(o.crash ? 0 : t), to = y - shift(o), u = o.crash ? 0 : o.v ?? 0;
-    for (const l of [-1, 0, 1]) if ((l || r.along > 5) && Math.min(Math.abs(y - l * LANE), Math.abs(to - l * LANE)) < S.WIDE + S.WIDER * Math.abs(r.along)) most[l] = Math.min(most[l], Math.sqrt(u * u + 2 * S.EASE * Math.max(0, r.along - S.ROOM - (lenOf(a) + lenOf(o)) / 2)));
-  }
-  return most;
-}
-/* NEVER PAST ANYBODY MUCH FASTER THAN THEY GO: the most it does with somebody close ahead in the lane beside, who may come across without looking (nobody who has heard the siren does, so they are passed at any speed): PASS m/s more than they, from PASS_M m back. */
-export function pastSpeed(world, a, T, cfg = POLICE) {
-  let most = Infinity;
-  for (const o of world.actors) {
-    if (o.id === a.id || o.id === T?.id || o.shadow || o.shadowOf || o.sirenOn || (o.v ?? 0) + cfg.PASS > most || (o.v ?? 0) + cfg.PASS > (a.v ?? 0) + 6) continue;
-    const r = relOf(world, a, o); if (r.along > 0 && r.along < cfg.PASS_M && r.turn < 60 && Math.abs(r.across) < 1.5 * LANE) most = Math.max(8, o.v ?? 0) + cfg.PASS;
-  }
-  return most;
-}
-/* HELD UP with somebody level in the lane it would go to: the speed at which it drops in behind them, the quickest such side; Infinity where there is none. Nobody makes room for it, so it has to make its own. */
-export function dropIn(world, a, at, cfg = POLICE) {
-  const side = { [-2]: [], [-1]: [], 1: [], 2: [] }; let lead = null;
-  for (const o of world.actors) {
-    if (o.id === a.id || o.shadow || o.shadowOf) continue;
-    const r = relOf(world, a, o); if (r.turn > 60 || r.along < -60 || r.along > 110) continue;
-    const l = Math.round(r.across / LANE);
-    if (l === 0 && r.along > 0 && (!lead || r.along < lead.along)) lead = { along: r.along, v: o.v ?? 0 };
-    else if (l && Math.abs(l) < 3) side[l].push({ along: r.along, v: o.crash ? 0 : o.v ?? 0 });
-  }
-  if (!lead) return Infinity;
-  let best = null;
-  for (const d of [-1, 1]) {
-    if (at.pos + d < 0 || at.pos + d >= at.across) continue;
-    const beside = side[d].filter((c) => c.along > -9 && c.along < 20).sort((p, q) => p.along - q.along)[0]; if (!beside) continue;
-    const on = at.pos + 2 * d >= 0 && at.pos + 2 * d < at.across && !side[2 * d].some((c) => c.along > -9 && c.along < 80);   // the lane beyond open: worth getting to, whatever this one does
-    if (!on && beside.v < lead.v + 1) continue;
-    const next = side[d].filter((c) => c.along < beside.along - 1).sort((p, q) => q.along - p.along)[0];
-    if (next && beside.along - next.along < cfg.GAP) continue;
-    if (!best || beside.v + (on ? 8 : 0) > best.w) best = { ...beside, w: beside.v + (on ? 8 : 0) };
-  }
-  return best ? Math.max(8, best.v - (best.along < 14 ? cfg.BACK_OFF : 0)) : Infinity;
-}
-/* THE LANE TO MAKE FOR beside `T`, of `on`'s place: the one with nobody in the way of its slot there (level with their tail) nor on the way up to it, the nearer of two, sooner the one from which they are sent onto the shoulder; with
-   both taken, the one they are in, close behind them, until one opens. Null where there is somebody slower in the way in every one: round them first, as anywhere else. `x`, `y`: how far they are ahead and to the right of it. */
-export function besideLane(world, a, T, at, on, x, y, cfg = POLICE) {
-  const mine = Math.round(y / LANE), block = { 0: false, 1: false, [-1]: false }, vT = T.v ?? 0;
-  for (const o of world.actors) {
-    if (o.id === a.id || o.id === T.id || o.shadow || o.shadowOf) continue;
-    const r = relOf(world, a, o); if (r.along < -2 || r.along > x + cfg.ROOM || r.turn > 60) continue;
-    const l = Math.round((r.across - y) / LANE); if (l < -1 || l > 1) continue;
-    const from = r.along - (x - cfg.SLOT), level = from > -7 && from < cfg.ROOM;
-    if (l !== 0 && level) block[l] = true;
-    else if (r.along > 2 && r.along < x && (o.v ?? 0) < vT + 2) block[l] = true;
-  }
-  let best = null;
-  for (const l of [-1, 1]) {
-    const p = on.pos + l; if (p < 0 || p >= on.across || block[l]) continue;
-    const s = Math.abs(l + mine) - ((l > 0 ? on.pos : on.across - 1 - on.pos) === 0 ? 1.5 : 0);   // `mine` lanes to the right of it they are, so it is -mine from them
-    if (!best || s < best.s) best = { p, s };
-  }
-  return best ? best.p : block[0] ? null : on.pos;
-}
-
-/* THE GAP IT GOES IN AT, off the shoulder: the speed that brings it level with the nearest one it fits in the lane beside, one ahead sooner than one behind, or Infinity where that lane is open. A police car that only put its foot
-   down ran out of shoulder beside a line of cars in five starts of eleven and stood there while the player drove off [M, seeds 921-928]. */
-export function gapSpeed(world, a, cfg = POLICE) {
-  const line = []; let v = 0;
-  for (const o of world.actors) {
-    if (o.id === a.id || o.shadow || o.shadowOf) continue;
-    const r = relOf(world, a, o); if (r.turn > 60 || Math.abs(r.along) > 130 || Math.abs(r.across + cfg.OFF) > 1.9) continue;
-    line.push({ y: r.along, v: o.crash ? 0 : o.v ?? 0, half: lenOf(o) / 2 });
-  }
-  if (!line.length) return Infinity;
-  line.sort((p, q) => p.y - q.y); for (const c of line) v += c.v / line.length;
-  const G = cfg.GAP_IN, half = lenOf(a) / 2; let best = null;
-  for (let i = 0; i <= line.length; i++) {   // the gap behind line[i], in front of line[i - 1]
-    const lo = i ? line[i - 1].y + line[i - 1].half + half + G.BACK : -Infinity, hi = i < line.length ? line[i].y - line[i].half - half - G.FRONT : Infinity; if (hi < lo) continue;
-    const y = lo > 0 ? lo + 1 : hi < 0 ? hi - 1 : 0, u = i < line.length ? line[i].v : line[i - 1].v, cost = y >= 0 ? y : -y * G.WORSE;
-    if (!best || cost < best.cost) best = { y, u, cost, open: i === line.length };
-  }
-  return !best ? v : best.y === 0 ? (best.open ? Infinity : best.u + G.OVER) : Math.max(5, best.u + Math.sign(best.y) * Math.min(G.MOST, Math.sqrt(2 * G.EASE * Math.abs(best.y))));
-}
-
 /* ONE TICK, after the sim's and everybody else's: `st` as above, `sec` the section the player is in, `fastest` their car's top speed, m/s. Returns { world, st, result }: `result` "pit" on the tick the player is spun
    out ({ dir }), "away" on the one they are free of it, else null. */
 export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
@@ -274,15 +188,17 @@ export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
       unit(id, { read });
       const vT = T.o.v ?? 0, k = R.LEVEL; if (T.d > (vT * vT * (k - (k * k) / 2)) / (0.85 * cfg.ACCEL)) continue;
       count(T.o.id === pl.id ? "onYou" : "onThem"); log = [...log, { t, what: "go", after: T.o.id }];
-      const flow = Math.max(0.8 * Math.min(110 / KMH, postedOf(world, a) / KMH), R.RUN * vT), v = Math.min(top, vT + cfg.CATCH);
-      set(id, { dual: undefined, v0: v, follows: true, skirt: { ...a.skirt, hold: false, minV: flow }, hot: { ...a.hot, v, base: v }, police: { ...a.police, on: true, after: T.o.id } });
+      const v = Math.min(top, vT + cfg.CATCH);
+      set(id, { dual: undefined, v0: v, follows: true, steered: true, off: skirtOffset(a.skirt, a.s), psi: 0, skirt: undefined, plan: [], flow: null, damage: 0, hot: { ...a.hot, v, base: v }, police: { ...a.police, on: true, after: T.o.id } });
       unit(id, { state: "chase", t, best: Infinity, off: 0, hold: 0, rest: 0 });
       continue;
     }
-    if (u0.state === "over" || u0.state === "scene") {   // back from the push into its own lane, and a little to its far side while it stops beside the one it spun
-      const y = a.nudge?.y ?? 0, to = u0.state === "scene" && (a.v ?? 0) > 1 ? -(u0.dir ?? 0) * cfg.ASIDE : u0.state === "scene" ? y : 0, by = Math.max(-2.5 * DT, Math.min(2.5 * DT, to - y));
-      if (y || to) set(id, { nudge: { y: y + by, vy: by / DT } });
-      if (u0.state === "scene") set(id, { v0: Math.max(0.1, cfg.STOP * (a.v ?? 0)) });   // it comes to rest at about 4.5 m/s^2, so whoever is behind has the time to as well
+    if (u0.state === "over" || u0.state === "scene") {
+      if (a.steered) {   // it stops by the one it spun, a little to the far side; or eases back into a lane, and is then an ordinary driver again
+        const still = u0.state === "scene", y = a.off ?? 0, wreck = still && get(u0.after), q = wreck && placeOn({ ...world, actors }, a, wreck), beside = q && Math.abs(q.along) < 9 && Math.abs(q.across) < cfg.ASIDE;   // it slides on level with them for a while: over from it, not into it
+        if (!still && Math.abs(y) < 0.4 && Math.abs(a.psi ?? 0) < 0.02 && anyPlace(world, a)) set(id, { steered: false, nudge: { y, vy: 0 }, off: 0, psi: 0, flow: null });
+        else set(id, flowStep({ ...world, actors }, a, { want: still ? Math.max(0, (a.v ?? 0) - cfg.STOP) : postedOf(world, a) / KMH, line: { x: beside ? -Math.sign(u0.dir || q.across || 1) * 1.8 : still ? 0 : -y, pull: 2 }, care: cfg.CARE }));
+      } else if (a.nudge) { const y = Math.sign(a.nudge.y) * Math.max(0, Math.abs(a.nudge.y) - DT); set(id, { nudge: y ? { y, vy: (y - a.nudge.y) / DT } : null }); }
       continue;
     }
 
@@ -292,70 +208,60 @@ export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
     if (!T) { stop("lost"); continue; }
     if (T.crash) {   // spun out, by the police or by themselves: it stops there
       unit(id, { state: "scene", t, dir: u0.spun }); log = [...log, { t, what: "scene", after: u0.after }]; if (bait?.id === T.id) bait = null;
-      set(id, { dual: 5, scene: true, v0: Math.max(0.1, cfg.STOP * (a.v ?? 0)), hot: { ...a.hot, v: 0.1, base: 0.1, lane: null, skirt: false } }); continue;
+      set(id, { dual: 5, scene: true, hot: { ...a.hot, v: 0.1, base: 0.1 } }); continue;
     }
-    const at = anyPlace(world, a), on = anyPlace(world, T), same = !!at && !!on && at.road === on.road, r = relOf(world, a, T), lean = a.nudge?.y ?? 0, across = r.across + lean, vT = T.v ?? 0, far = Math.hypot(r.along, r.across);
+    const W = { ...world, actors }, at = anyPlace(world, a), on = anyPlace(world, T), seen = placeOn(W, a, T), r = seen ?? relOf(world, a, T), across = r.across, vT = T.v ?? 0, far = Math.hypot(r.along, r.across), v0 = a.v ?? 0;
+    const same = seen ? !at || !on || isSide(secOf(at.road)) === isSide(secOf(on.road)) : !!at && !!on && at.road === on.road, bodies = (widthOf(a) + widthOf(T)) / 2;
     /* lost them? */
     const off = r.along > cfg.LOSE.M || r.along < -cfg.LOSE.M || (!same && isSide(secOf(at?.road)) !== isSide(secOf(on?.road)) && far > 60) ? u0.off + DT : 0;
-    if (off > cfg.LOSE.S || t - u0.t > cfg.GIVE_UP) { stop(off > cfg.LOSE.S ? "lost" : "called off"); if (mine) { result = { kind: "away", why: "lost" }; count("lost"); show = { kind: "away", t }; } if (bait?.id === T.id) bait = null; continue; }
-    let u = { off, best: Math.min(u0.best, far), rest: Math.max(0, u0.rest - DT), hold: u0.hold, pit: u0.pit ?? null }, nudge = a.nudge ?? null;
+    if (off > cfg.LOSE.S || (u0.run ?? 0) > cfg.GIVE_UP) { stop(off > cfg.LOSE.S ? "lost" : "called off"); if (mine) { result = { kind: "away", why: "lost" }; count("lost"); show = { kind: "away", t }; } if (bait?.id === T.id) bait = null; continue; }
+    /* WHAT IT HAS TAKEN IN OF THEM: how fast they go and where they are, REACT s late, as anybody following is: so a sudden brake or a swerve shakes it off for a moment, and a steady driver does not */
+    const late = { v: (u0.late?.v ?? vT) + ((vT - (u0.late?.v ?? vT)) * DT) / cfg.REACT, x: (u0.late?.x ?? 0) * (1 - DT / cfg.REACT) + (T.player ? vT * Math.sin(T.psi ?? 0) : T.lc ? lateralRate(T.lc, t) : 0) * DT };
+    const u = { off, best: Math.min(u0.best, far), rest: Math.max(0, u0.rest - DT), hold: u0.hold, pit: u0.pit ?? null, late, run: (u0.run ?? 0) + (vT * KMH > postedOf(world, a) * cfg.RUNNING ? DT : 0), go: u0.go ?? null, tail: u0.tail ?? 0 };
 
-    /* where it wants to be: behind until NEAR, then the lane beside, its nose at their rear wheel */
-    const close = same && r.along < cfg.NEAR && r.along > -20 && r.turn < 60 && !a.skirt;
-    const slotOff = r.along - cfg.SLOT, beside = Math.abs(Math.abs(across) - LANE) < 1.1;
-    let lane = null;
-    if (close) {
-      lane = besideLane({ ...world, actors }, a, T, at, on, r.along, across, cfg);
-      if (u.pit) lane = at.pos;
+    /* A GO AT THEM, AND ONE AGAIN: it sits on their tail for TAIL_S s first, then comes up beside them to push; if that has not come off in GO_S s, for they have swerved or braked or there was somebody there, it drops back for BACK_S s. */
+    if (!u.pit) {
+      const near = same && r.along > -12 && r.along < 45;
+      if (u.go != null) { u.go += DT; u.tail = 0; if (u.go > cfg.GO_S || !near) { u.go = null; u.tail = cfg.TAIL_S - cfg.BACK_S; } }
+      else { if (near && r.along > 0) u.tail += DT; if (u.tail >= cfg.TAIL_S) u.go = 0; }
     }
-    const aT = close ? 0.85 * (u0.aT ?? 0) + (0.15 * (vT - (u0.vT ?? vT))) / DT : 0;   // whether they are speeding up or slowing, smoothed: it goes with them, not after them
-    u.vT = vT; u.aT = aT;
-    const gap = close ? slotOff : Math.max(slotOff, 0), want = Math.min(top, Math.max(close ? 0 : postedOf(world, a) / KMH, vT + Math.max(-cfg.DROP, Math.min(cfg.CATCH, gap * cfg.PULL, gap > 0 ? Math.sqrt(2 * cfg.EASE * 0.7 * gap) : 0)) + aT));
-    let v = Math.max(want, (a.hot.base ?? want) > (a.v ?? 0) ? Math.min(a.hot.base, Math.max(want, (a.v ?? 0) - cfg.EASE * DT)) : a.hot.base - cfg.EASE * DT);
+    const going = u.go != null || !!u.pit, close = same && r.along < cfg.NEAR && r.along > -20 && r.turn < 60, slotOff = r.along - (going ? cfg.SLOT : cfg.TAIL), beside = Math.abs(across) > bodies + 0.2 && Math.abs(across) < LANE + 0.8;
+    /* right in front of them: out of the way first, for if it eased off there they would too */
+    const inFront = r.along < 0 && r.along > -30 && Math.abs(across) < bodies + 0.4, gap = inFront ? 0 : same ? slotOff : Math.max(slotOff, 0), ease = far < 40 ? cfg.EASE_NEAR : cfg.EASE;
+    const want = Math.min(top, Math.max(close ? 0 : postedOf(world, a) / KMH, late.v + Math.max(-cfg.DROP, Math.min(cfg.CATCH, gap * cfg.PULL, gap > 0 ? Math.sqrt(2 * cfg.EASE * 0.7 * gap) : 0)))), base = a.hot.base ?? want;
+    const v = Math.max(want, base > v0 ? Math.min(base, Math.max(want, v0 - ease * DT)) : base - ease * DT);   // off its speed by and by, so nobody behind it is caught out
 
     /* THE PIT */
     if (u.pit) {
-      const f = Math.min(1, (t - u.pit.t) / cfg.LEAN), s = f * f * (3 - 2 * f), y = u.pit.dir * u.pit.need * s, held = slotOff > cfg.SLIP[0] - 0.8 && slotOff < cfg.SLIP[1] + 0.8 && Math.abs(Math.abs(across) - u.pit.across) < 0.9 && Math.sign(across) === u.pit.dir && same;
-      nudge = { y, vy: (y - lean) / DT };
-      if (!held) { u.pit = null; u.rest = cfg.REST; u.hold = 0; }
-      else if (f >= 0.85) {
+      if (!(same && t - u.pit.t < cfg.LEAN && slotOff > cfg.SLIP[0] - 0.8 && slotOff < cfg.SLIP[1] + 0.8 && Math.abs(across) < LANE + 0.9 && Math.sign(across) === u.pit.dir)) { u.pit = null; u.rest = cfg.REST; u.hold = 0; }
+      else if (Math.abs(across) - bodies < cfg.TOUCH + 0.3) {   // short of touching by what its nose gains by being turned in: the sim's own contact would wreck them both
         count("pits"); log = [...log, { t, what: "pit", after: u0.after }];
-        const dir = u.pit.dir, push = clearRound({ ...world, actors }, a, T, dir, cfg) ? 1 : cfg.LIGHT;   // somebody in the lane they would be sent into: lightly, so they stay out of it
+        const dir = u.pit.dir, push = clearRound(W, a, T, dir, cfg) ? 1 : cfg.LIGHT;   // somebody in the lane they would be sent into: lightly, so they stay out of it
         if (mine) { result = { kind: "pit", dir: dir * push, by: id }; }
         else { const p = poseOf(world, T); actors = actors.map((x) => (x.id === T.id ? { ...x, v: 0, a: 0, crash: { t, with: "road", at: { x: p.x, y: p.y }, speed: vT, spun: dir * push, nose: -dir, by: "police", shover: id } } : x)); if (bait?.id === T.id) bait = null; }
         u.pit = null; u.rest = 99; u.spun = dir;
       }
     } else {
-      if (nudge) { const y = Math.sign(nudge.y) * Math.max(0, Math.abs(nudge.y) - 3 * DT); nudge = Math.abs(y) < 0.01 ? null : { y, vy: (y - nudge.y) / DT }; }
-      const ready = close && beside && !nudge && slotOff > cfg.SLIP[0] && slotOff < cfg.SLIP[1] && !a.lc && (T.player || !T.lc) && !T.skirt && u.rest <= 0 && vT > cfg.FROM && clearRound({ ...world, actors }, a, T, Math.sign(across), cfg, cfg.NARROW);
+      const ready = going && close && beside && slotOff > cfg.SLIP[0] && slotOff < cfg.SLIP[1] && (T.player || !T.lc) && !T.skirt && u.rest <= 0 && vT > cfg.FROM && clearRound(W, a, T, Math.sign(across), cfg, cfg.NARROW);
       u.hold = ready ? u.hold + DT : Math.max(0, u.hold - 2 * DT);
-      if (u.hold >= cfg.HOLD) u.pit = { t, dir: Math.sign(across), across: Math.abs(across), need: Math.max(0.1, Math.abs(across) - (widthOf(a) + widthOf(T)) / 2 - 0.42) };   // short of touching by what its nose gains by being turned in: the sim's own contact would wreck them both
+      if (u.hold >= cfg.HOLD) u.pit = { t, dir: Math.sign(across) };
     }
-    v = Math.min(v, Math.max(pastSpeed({ ...world, actors }, a, T, cfg), (a.v ?? 0) - cfg.EASE * DT));
-    if (a.skirt && a.skirt.s2 == null && a.skirt.minV && ((a.v ?? 0) >= a.skirt.minV || a.skirt.end - a.s < 50 + ((a.v ?? 0) ** 2) / 9 + cfg.GAP_IN.LOOK * (a.v ?? 0))) v = Math.min(v, Math.max(gapSpeed({ ...world, actors }, a, cfg), (a.v ?? 0) - cfg.EASE * DT));
-    const stuck = close && lane != null ? 0 : stuckOf(a, v, HELD);
-    if (stuck > cfg.HELD_S && at) v = Math.min(v, dropIn({ ...world, actors }, a, at, cfg));
+
+    /* WHERE ACROSS THE ROAD: beside them for a go, on the side it is nearer; out of their way in front; before that only roughly toward them; and into the lanes that go where they are going, before the road parts */
+    const L = world.course.at[a.k ?? 0].layout, path = L.paths[a.route], room = (d) => !on || (on.pos - d >= 0 && on.pos - d < on.across), dir = u0.dir && slotOff < 12 ? u0.dir : Math.sign(across) || 1, to = room(dir) ? dir : -dir, x = across - late.x; u.dir = to;
+    const line = u.pit ? { x: across - u.pit.dir * (bodies + cfg.TOUCH) } : inFront ? { x: across - to * LANE, pull: 2 } : close && going && slotOff < 25 ? { x: x - to * (bodies + cfg.ALONGSIDE), pull: slotOff < 6 ? 3 : 1 } : same ? { x: across, pull: cfg.PULL_OVER } : null;
+    const theirs = T.k === a.k && a.s < path.stopAt && L.legs[L.paths[T.route]?.from]?.base === L.legs[path.from].base ? L.legs[L.paths[T.route].to]?.road : null, left = path.stopAt - a.s, leg = L.legs[path.from];
+    const not = theirs && left < cfg.PART ? (y) => { const l = L.legAt?.(leg.base, (leg.pos ?? leg.lane) + Math.round(((a.off ?? 0) + y) / LANE)); return l && L.routesFrom(l).some((q) => L.legs[L.paths[q].to].road === theirs) ? 0 : 200 * (1 - left / cfg.PART) + 20; } : null;
+    const go = u.pit ? Math.max(0, vT + slotOff * 2) : v, moved = flowStep(W, a, { want: go, line, care: cfg.CARE, hold: !!u.pit, not, enough: same ? Math.max(20, slotOff + vT * FLOW.H * 1.8) : Infinity });
+    set(id, { ...moved, hot: { ...a.hot, v: go, base: go }, police: { ...a.police, on: true, close, hold: Math.min(1, u.hold / cfg.HOLD), pit: !!u.pit, side: beside && going && close && r.along < 12 ? Math.sign(across) : 0 } });
     unit(id, u);
-    const see = seeSpeed({ ...world, actors }, a, T, cfg);
-    if (!close && at && !a.skirt && see[0] < Math.max(v, want)) {   // held up by somebody still far off: over to the better lane beside now, while there is time to
-      let best = null; for (const l of [-1, 1]) if (at.pos + l >= 0 && at.pos + l < at.across && see[l] > see[0] + cfg.SEE.BETTER && (!best || see[l] > see[best])) best = l;
-      if (best) lane = at.pos + best;
-    }
-    /* and the side of the road they are on: more than a lane off, toward it when that lane is no worse, and whatever it is like where the lanes part before long. One that wove up the far side was carried off by the exit lane while they drove on [M, seed 921] */
-    u.pos = same ? on.pos : isSide(secOf(on?.road)) && !isSide(secOf(at?.road)) ? 99 : u0.pos ?? null;
-    if (!close && at && !a.skirt && !a.lc && u.pos != null && Math.abs(u.pos - at.pos) >= 2) {
-      const l = Math.sign(u.pos - at.pos), p = at.pos + l;
-      if (p >= 0 && p < at.across && (lane == null || lane === at.pos) && (see[l] >= Math.min(see[0], Math.max(v, want)) - cfg.SEE.BETTER || at.end - at.u < cfg.PART)) lane = p;
-    }
-    const v0 = close && lane != null && v > (a.v ?? 0) ? Math.min(top, v + 3 * (v - (a.v ?? 0))) : v;   // foot down for a small difference too: a driver easing up to the speed they want would never stay beside them
-    set(id, { v0: Math.min(v0, see[0]), headway: close ? cfg.HEEL : cfg.HEADWAY, nudge: nudge ?? undefined, hot: { ...a.hot, v: Math.max(v0, want), base: Math.max(v, want), lane, stuck, skirt: stuck >= cfg.SKIRT_S }, police: { ...a.police, on: true, close, hold: Math.min(1, u.hold / cfg.HOLD), pit: !!u.pit, side: beside && close && r.along < 12 ? Math.sign(across) : 0 } });
   }
 
   /* 2a. MAKING WAY for each one that is after somebody. */
   const S = cfg.SIREN, asked = new Map();
   for (const [id, u] of Object.entries(units)) {
     const a = u.state === "chase" ? get(id) : null, T = a && get(u.after); if (!T || a.crash) continue;
-    const at = anyPlace(world, a), P = poseOf(world, a), lc = changing(a.lc, t) ? lateralOf(a.lc, t) : 0, own = (a.nudge?.y ?? 0) + lc + (a.skirt ? skirtOffset(a.skirt, a.s) : 0), to = a.hot.lane != null && at ? Math.max(-1, Math.min(1, a.hot.lane - at.pos)) : 0;
+    const at = anyPlace(world, a), P = poseOf(world, a), own = a.off ?? 0, to = Math.sign(Math.round((a.flow?.aim ?? 0) / LANE));
     let give = null;
     const far = Math.min(S.M, Math.max(S.PAST, relOf(world, a, T).along + S.PAST));
     for (const o of actors) {
@@ -364,7 +270,7 @@ export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
       const bend = ((((poseOf(world, o).rot - P.rot) % 360) + 540) % 360 - 180) * (Math.PI / 360), p = at && !changing(o.lc, t) ? anyPlace(world, o) : null,
         l = p && p.road === at.road ? p.pos - at.pos : Math.round((r.across + own - r.along * Math.tan(bend) - (changing(o.lc, t) ? lateralOf(o.lc, t) : 0)) / LANE);   // lanes to the right of its own: by the road's own lanes, or on the next road by the bend between them
       if (to && l === to && !changing(a.lc, t) && r.along > -S.GIVE && r.along < 3 && (!give || r.along > give.y)) give = { id: o.id, y: r.along };
-      const lanes = to ? [0, to] : [0], inIt = r.along > (a.skirt ? -15 : 5) && l === 0, on = lanes.includes(l + 1) ? 1 : lanes.includes(l - 1) ? -1 : 0, was = asked.get(o.id);
+      const lanes = to ? [0, to] : [0], inIt = r.along > (own > 2.5 ? -15 : 5) && l === 0, on = lanes.includes(l + 1) ? 1 : lanes.includes(l - 1) ? -1 : 0, was = asked.get(o.id);
       asked.set(o.id, { ask: inIt || !!was?.ask, on: on || was?.on || 0 });
     }
     if (give || a.nose) set(id, { nose: give ? { at: t, dir: to, give: give.id, after: null } : null });   // it wants to come over: whoever is level with it or just behind there eases off and lets it in (sim/makeway.js giveWay)

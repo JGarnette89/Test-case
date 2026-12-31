@@ -508,7 +508,7 @@ export function enTick(es, inp) {
   if (race && !c.fresh?.length) ({ world, rs: race, result: raceEnd } = raceTick(race, world, { wave, vMe: me.v ?? 0, meDist: dist, car: es.car, narrow: narrow && sideOf(sec, es.lay)?.extra !== "racers", test: es.limit != null }));
   /* THE POLICE (police.js), last, so whoever they are after is where everybody else has put them. */
   let police = es.police ?? null, law = null;
-  if (police && !c.fresh?.length) ({ world, st: police, result: law } = policeTick(police, world, { sec, fastest: CARS[es.car]?.top ?? 0 }));
+  if (police && !c.fresh?.length) ({ world, st: police, result: law } = policeTick(police, world, { sec, fastest: (es.spec ?? CARS[es.car])?.top ?? 0 }));
   /* WHAT KINDS HAVE BEEN TAKEN (sideroads.js AGAIN): `taken` counts the side roads left behind, so on one it is how often its kind was taken before this time; a road left for a moment and driven back on to is the same time. */
   const taken = turned && isSide(es.sec) && !over ? { ...(es.taken ?? {}), [sideOf(es.sec, es.lay).kind]: (es.taken?.[sideOf(es.sec, es.lay).kind] ?? 0) + 1 } : es.taken ?? null, here = taken;
   /* SNOW OR RAIN ON THIS ROAD ONLY (sideroads.js weatherOn): in as the car drives on, and the run's own weather back as it drives off. `snowed`: the run's own plan while it has a weather of its own. */
