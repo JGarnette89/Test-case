@@ -330,6 +330,41 @@
 .mn .sights p { margin: 0; text-align: center; display: grid; gap: 1px; padding: 6px 4px; }
 .mn .sights b { font-size: 17px; font-weight: 700; }
 .mn .sights span { font-size: 14px; color: rgba(255, 255, 255, 0.74); }
+/* something to do at each of its sights (ClimbTest.jsx, stopplay.js) */
+.mn .do { display: grid; gap: 8px; }
+.mn .do .act, .mn .photo .act { min-height: 52px; padding: 0 12px; justify-content: center; text-align: center; background: #fff; color: #08090b; font-size: 17px; font-weight: 700; line-height: 1.15; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mn .do .act.big { min-height: 96px; }
+.mn .do .act:active { background: var(--paint); color: var(--on); }
+.mn .do .act[aria-pressed="true"] { background: var(--paint); color: var(--on); }
+.mn .three { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.mn .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mn .told { margin: 0; padding: 8px 12px; font-size: 16px; line-height: 1.3; color: rgba(255, 255, 255, 0.86); background: rgba(8, 9, 11, 0.62); }
+.mn .told b { color: #fff; }
+.mn .gauge { position: relative; height: 34px; overflow: hidden; background: rgba(8, 9, 11, 0.78); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
+.mn .gauge i { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: var(--paint); }
+.mn .gauge em { position: absolute; top: 0; bottom: 0; background: rgba(255, 210, 74, 0.55); box-shadow: inset 2px 0 0 #ffd24a, inset -2px 0 0 #ffd24a; }
+.mn .gauge b { position: absolute; left: 10px; top: 0; line-height: 34px; font-size: 16px; color: #fff; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.mn .gauge.thin { height: 12px; }
+.mn .gauge.revs { height: 44px; }
+.mn .gauge.revs em[data-good="1"] { background: rgba(166, 255, 31, 0.6); box-shadow: inset 2px 0 0 #a6ff1f, inset -2px 0 0 #a6ff1f; }
+.mn .gauge u { position: absolute; top: 0; bottom: 0; width: 6px; margin-left: -3px; background: #fff; }
+.mn .crowd { display: grid; grid-template-columns: auto 1fr 26px; align-items: center; gap: 10px; padding: 4px 10px; font-size: 16px; font-weight: 650; background: rgba(8, 9, 11, 0.62); }
+.mn .crowd span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.mn .shelf { gap: 5px; }
+.mn .shelf button { min-height: 50px; padding: 5px 12px; display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; text-align: left; background: rgba(38, 41, 48, 0.92); color: #fff; }
+.mn .shelf b { font-size: 16px; font-weight: 700; } .mn .shelf span { grid-row: 2; font-size: 14px; color: rgba(255, 255, 255, 0.78); }
+.mn .shelf em { grid-area: 1 / 2 / 3 / 3; font-style: normal; font-size: 17px; font-weight: 700; }
+.mn .shelf [aria-pressed="true"] { box-shadow: inset 4px 0 0 var(--paint); } .mn .shelf [disabled] b, .mn .shelf [disabled] em { opacity: 0.5; }
+.mn .leave { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 6px; }
+.mn.climb .leave .home { padding: 0 8px; min-height: 60px; font-size: 16px; line-height: 1.15; justify-content: center; text-align: center; }
+.mn.climb .leave .slab { padding: 6px 14px; font-size: 19px; text-align: left; }
+.mn .leave small { display: block; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.mn .photo { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; gap: 10px; padding: max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); background: #08090b; }
+.mn .photo img { max-width: 100%; max-height: 100%; object-fit: contain; -webkit-touch-callout: default; }
+.mn .photo .two { width: 100%; max-width: 480px; }
+.mn .flash { position: fixed; inset: 0; z-index: 6; background: #fff; opacity: 0; pointer-events: none; animation: mn-flash 0.5s ease-out; }
+@keyframes mn-flash { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mn .flash { animation: none; } }
 @media (orientation: landscape) and (max-height: 520px) { .mn.climb.pumps .low { left: auto; width: 340px; gap: 8px; } .mn.climb.pumps .ui::before { background: linear-gradient(to left, rgba(8, 9, 11, 0.9) 300px, rgba(8, 9, 11, 0) 460px); } }
 @keyframes mn-pumps { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 @media (max-height: 520px) { .mn.climb .hero { display: none; } .mn.climb .low { gap: 8px; } .mn.climb h1 { font-size: 34px; } .mn .rungs button { display: grid; grid-template-columns: 96px 1fr; column-gap: 12px; align-items: center; padding: 6px 10px; } .mn .rungs img, .mn .rungs .shape { grid-row: 1 / 4; } .mn.climb .slab { min-height: 52px; } }

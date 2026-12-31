@@ -19,7 +19,8 @@ import { yawRateFor, sliderFor } from "../sim/player.js";
 import { laneState } from "./highway.js";
 import { inputsOf } from "./cars.js";
 import { relOf } from "./hothead.js";
-import { newChainState } from "./chain.js";
+import { newChainState, chainStep } from "./chain.js";
+import { chainOf, coverOf } from "./stopplay.js";
 import { isSide, sideOf, SIDE_BASE } from "./sideroads.js";
 import { FIRST_FRAME, heightAt } from "./sections.js";
 import { YARD, padFor } from "./yard.js";
@@ -62,7 +63,7 @@ export const stationOn = (sec, lay) => isSide(sec) && !!sideOf(sec, lay)?.statio
 /* BANKED: what the run has made since the last stop is safe, and the car is the station's from here. Returns the run with its stop, its score and its chain so. */
 export function bankIt(es) {
   const v = es.me.v ?? 0, d = Math.max(60, YARD.STOP - alongRoad(es.world, es.me)), got = Math.round(es.score ?? 0), was = es.stop ?? newStop();
-  return { ...es, ...newChainState(), stop: { ...was, banked: was.banked + got, got, n: was.n + 1, phase: "in", at: es.world.t, lat: acrossRoad(es.world, es.me), brake: Math.max(STATION.BRAKE, (v * v) / (2 * d)) }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, show: null } } : {}) };
+  return { ...es, ...newChainState(), perks: null, stop: { ...was, banked: was.banked + got, got, n: was.n + 1, did: null, phase: "in", at: es.world.t, lat: acrossRoad(es.world, es.me), brake: Math.max(STATION.BRAKE, (v * v) / (2 * d)) }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, show: null, call: null } } : {}) };
 }
 
 const smooth = (x) => { const p = Math.max(0, Math.min(1, x)); return p * p * (3 - 2 * p); };
@@ -99,10 +100,11 @@ export function driveOff(es) {
   const me = { ...es.me, s: Math.min(es.me.s + C.ON, p.length - 5), off: 0, psi: 0, slip: 0, slipDot: 0, signal: null, v: Math.min(C.ON_V, limitAt(world.course, es.me) ?? C.ON_V) };
   const at = { ...world.actors.find((a) => a.player), s: me.s, off: 0, psi: 0, v: me.v }, w = { ...world, actors: world.actors.map((a) => (a.player ? at : a)) };
   const actors = w.actors.filter((a) => a.player || (!a.climb && Math.hypot(...((r) => [r.along, r.across])(relOf(w, at, a))) > C.CLEAR));
-  return { ...es, ...newChainState(), me, world: { ...w, actors }, strafe: 0, slip: 0, hand: undefined, stop: { ...es.stop, phase: null }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, ahead: {}, show: null, crew: null, next: Math.max(es.climb.next, world.t + 6) } } : {}) };
+  const { perks } = es, fresh = newChainState();   // what was got at the stop, for this stretch (stopplay.js)
+  return { ...es, ...fresh, ...(perks?.links ? { chain: chainStep(fresh.chain, perks.links, world.t, chainOf(es)) } : {}), me, world: { ...w, actors }, strafe: 0, slip: 0, hand: undefined, stop: { ...es.stop, phase: null }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, ahead: {}, show: null, crew: null, next: Math.max(es.climb.next, world.t + 6), call: perks?.call ? { ...perks.call, at: world.t, id: null } : null } } : {}) };
 }
 /* m to the next station's exit from `u` m round the loop, or null on a lap with none. */
 export function gasAhead(lay, u, lap) { const d = (lay?.sides ?? []).filter((s) => s.station).map((s) => (((s.fork - u) % lap) + lap) % lap); return d.length ? Math.min(...d) : null; }
 export const stationRoads = (lay) => (lay?.sides ?? []).flatMap((s, i) => (s.station ? [`lanes-${SIDE_BASE + i}-0`] : []));
 /* What it leaves on the end card: the points kept, and those that were not banked. */
-export const settled = (es) => (es.stop ? { banked: es.stop.banked, lost: es.stop.phase ? 0 : Math.round(es.score ?? 0), stops: es.stop.n } : null);
+export function settled(es) { if (!es.stop) return null; const all = es.stop.phase ? 0 : Math.round(es.score ?? 0), kept = es.end ? coverOf(es, all) : 0; return { banked: es.stop.banked + kept, lost: all - kept, stops: es.stop.n, ...(kept ? { kept } : {}) }; }

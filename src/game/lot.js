@@ -44,15 +44,15 @@ export const PARKED = Object.freeze({ FROM: 532, STEP: 3.1, E: 57 });
 const SHAPES = ["hatch", "wagon", "citycar", "estate", "sportsedan", "pickup", "van", "crossover", "fastback"], PLAIN = ["#8e1b22", "#1d3557", "#c9b98a", "#8d939a", "#1a1c20", "#d9dbdc", "#5f9bd0", "#6b4428", "#2d5a3d"];
 /* WHO IS IN THE SHOW ROW: the crews of the night's named racers, two at a time with their paint, and others who came to be looked at. `glow`: the light under the car. */
 const paintOf = (name) => RIVALS.find((r) => r.name === name)?.colour ?? "#f2f2f0";
-const ROW = [
+export const ROW = [   // [car, paint, the light under it, whose crew]
   ["widebody", "#a6ff1f", "#a6ff1f"], ["midengine", "#a6ff1f", "#a6ff1f"], ["aero", "#2b2f36", "#38e1ff"],
-  ["gt", paintOf("Hannah"), "#ffd24a"], ["roadster", paintOf("Hannah"), null], ["fastback", paintOf("Hannah"), null],
+  ["gt", paintOf("Hannah"), "#ffd24a", "Hannah"], ["roadster", paintOf("Hannah"), null, "Hannah"], ["fastback", paintOf("Hannah"), null, "Hannah"],
   ["countach", "#f4f4f2", "#ff2e88"], ["supra", "#7a3cff", "#7a3cff"],
-  ["bigbrake", paintOf("Mason"), "#38e1ff"], ["sportsedan", paintOf("Mason"), null],
+  ["bigbrake", paintOf("Mason"), "#38e1ff", "Mason"], ["sportsedan", paintOf("Mason"), null, "Mason"],
   ["cobra", "#c9302c", "#ff5a2a"], ["wingedhatch", "#ff2e88", "#ff2e88"], ["fastback", "#ff2e88", null],
-  ["longtail", paintOf("Victor"), "#ffffff"], ["gt", paintOf("Victor"), null], ["wingedhatch", paintOf("Victor"), null],
+  ["longtail", paintOf("Victor"), "#ffffff", "Victor"], ["gt", paintOf("Victor"), null, "Victor"], ["wingedhatch", paintOf("Victor"), null, "Victor"],
 ];
-const bodyOf = (id) => CARS[id]?.body ?? id;   // the model the game draws that car with
+export const bodyOf = (id) => CARS[id]?.body ?? id;   // the model the game draws that car with
 
 /* Everything that stands where it is, made once: { id, d, e, turn (radians from the road's way), drives, colour, glow, kind } */
 const STILL = (() => {
@@ -77,6 +77,8 @@ export function donutAt(t) {
   const R = PIT.R * (0.55 + 0.45 * go), slide = dir * 0.95 * go;
   return { d: PIT.d + Math.cos(a) * R, e: PIT.e + Math.sin(a) * R, turn: a + (dir * Math.PI) / 2 + slide, go, dir };
 }
+/* The same while the player has the pit (stopplay.js): `pit` { at(t): the donuts' own clock, off: when they stopped, or null }, or null for the car that is always there. */
+export function donutsOf(pit, t) { if (!pit) return donutAt(t); const q = donutAt(pit.at(t)); return pit.off != null && t > pit.off ? { ...q, go: q.go * Math.max(0, 1 - (t - pit.off) / 0.8) } : q; }
 /* The two cars going round the aisles: a loop with rounded ends, `s` m along it. */
 export const LOOP = (() => { const r = (AISLE.b - AISLE.a) / 2, L = AISLE.TO - AISLE.FROM - 2 * r; return { r, L, all: 2 * L + 2 * Math.PI * r }; })();
 export function loopAt(s) {
@@ -88,12 +90,14 @@ export function loopAt(s) {
 }
 
 const DEG = 180 / Math.PI;
-/* THE LOT'S CARS at `t`, as poses for the picture (HighwayRun.js adds them to the frame's): the player's car is not one. */
-export function carsAt(lot, t) {
+/* A car stood at (d, e) and turned `turn` from the road's way: where it is in the world, for a pose. */
+export const standAt = (lot, { d, e, turn }) => { const p = lot.spot(d, e); return { x: p.x, y: p.y, z: p.z, heading: (p.h + turn) * DEG }; };
+/* THE LOT'S CARS at `t`, as poses for the picture (HighwayRun.js adds them to the frame's): the player's car is not one. `pit`: the player has it, and its own car is away; `rev`: { i, k } the one being revved for them. */
+export function carsAt(lot, t, { pit = null, rev = null } = {}) {
   if (!lot.still) lot.still = STILL.map((c, i) => { const p = lot.spot(c.d, c.e); return { id: c.id, n: i, kind: "car", x: p.x, y: p.y, z: p.z, heading: (p.h + c.turn) * DEG, length: 4.5, width: 1.8, drives: c.drives, colour: c.colour, hot: true, dark: c.kind !== "show", show: c.kind === "show" ? c.i : null }; });
-  const out = lot.still.map((a) => { if (a.show == null) return a; const k = revAt(a.show, t); return k > 0.02 ? { ...a, body: { roll: 0.035 * k * Math.sin(t * 34 + a.show), pitch: 0.012 * k, pivot: 0.35 }, brakeLamp: k > 0.7 } : a; });
+  const out = lot.still.map((a) => { if (a.show == null) return a; const k = rev ? (rev.i === a.show ? rev.k : 0) : revAt(a.show, t); return k > 0.02 ? { ...a, body: { roll: 0.035 * k * Math.sin(t * 34 + a.show), pitch: 0.012 * k, pivot: 0.35 }, brakeLamp: k > 0.7 } : a; });
   const at = (id, q, more) => { const p = lot.spot(q.d, q.e); return { id, n: 7, kind: "car", x: p.x, y: p.y, z: p.z, heading: (p.h + q.turn) * DEG, length: 4.5, width: 1.8, hot: true, ...more }; };
-  const q = donutAt(t); out.push(at("lot-donut", q, { drives: "fastback", colour: "#ff7a1a", body: { roll: 0.06 * q.dir * q.go, pitch: 0, pivot: 0.35 } }));
+  const q = donutAt(t); if (!pit) out.push(at("lot-donut", q, { drives: "fastback", colour: "#ff7a1a", body: { roll: 0.06 * q.dir * q.go, pitch: 0, pivot: 0.35 } }));
   out.push(at("lot-round-0", loopAt(t * 5.2), { drives: "pickup", colour: "#d9dbdc" }), at("lot-round-1", loopAt(t * 5.2 + LOOP.all * 0.55), { drives: "crossover", colour: "#1d3557" }));
   return out;
 }

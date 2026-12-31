@@ -9,10 +9,12 @@
      7. DRAWN: the lot is level, the land stays under it, nothing of the lap's stands on it and nothing at all in the car's way; there is one for each; its page writes nothing but the look.
      8. THE LOT'S LIFE: as many cars and people as it says, none through another, and none where the car drives in.
      9. ARRIVING: the camera's way in never jumps, goes low or goes through the canopy; a tap goes straight to the pumps, with the same points.
+     10. SOMETHING TO DO at each sight (game/stopplay.js): each once a stop and only at the pumps; what it gives holds for the next stretch and ends at the next stop; one called out comes, and the race is on; and a run without a stop is as it was.
    Sabotaged once each (30 December): the station's ground not kept clear of the road's own things failed 7 (fences, poles and pines where the shop is); a crash that lost nothing failed 5 twice; the hands left on the wheel while it pulls in
    failed 4; drivers left close by failed 6; stations placed without asking how far apart failed 2 (2.3 km).
    And on the travel center: the donuts let out to 15 m failed 8 (3.4 m from the crowd); a lot that keeps the road's own height failed 7 (18 m out of level, 48 things in the way); a camera let under the ground, and a tap that stops the car where it is, each
    failed 9.
+   And on the things to do (31 December): a race that never starts on meeting the one called out failed 10 three times; the store giving credit failed 10; a call left standing at the next stop failed 10 (which found it so).
    Usage: node tools/verify-station.mjs [sections, e.g. 1 4]
    ===================================================================== */
 import * as THREE from "three";
@@ -33,6 +35,10 @@ import { conditionsFor } from "../src/game/conditions.js";
 import { CARS } from "../src/game/cars.js";
 import { PICKS } from "../src/game/climb.js";
 import { DT } from "../src/sim/crossing.js";
+import { PLAY, SHELF, SHOWN, PHOTO, fillAt, fillOf, newTurn, turnStep, bandAt, pitPays, newPitClock, clockStep, clockAt, blipAt, showAt, filled, turned, bought, called, chainOf, perkWords, cropOf } from "../src/game/stopplay.js";
+import { CHAIN, quietLeft } from "../src/game/chain.js";
+import { bankIt } from "../src/game/station.js";
+import { donutAt, donutsOf, ROW } from "../src/game/lot.js";
 import { threader } from "./lib/threader.mjs";
 import { atFork, toSide } from "./lib/side-start.mjs";
 
@@ -176,6 +182,47 @@ if (on(9)) {
   const es = drive(2, PICKS[2][0], { until: (e) => e.stop.phase === "in" && e.stop.lat > -0.2 && laneState(e.me, e.world).pos + 1 === laneState(e.me, e.world).lanes }), now = atOnce(es), l = laneState(now.me, now.world); let on = driveOff(now); for (let k = 0; k < 60; k++) on = enTick(on, { steer: 0, slider: 0.4 });
   check(now.stop.phase === "at" && now.stop.banked === es.stop.banked && now.me.v === 0 && Math.abs(along(now) - YARD.STOP) < 2 && Math.abs(now.me.off - YARD.IN - 1.83) < 0.6 && l.pos + 1 === l.lanes && !on.end && on.me.v > 10, "a tap stands it at the pumps with the same points, and it drives on from there");
   check(atOnce(now) === now, "and does nothing once it is there");
+}
+if (on(10)) {
+  console.log("10. SOMETHING TO DO");
+  const car = PICKS[1][0], at = drive(1, car, { score: 5000, until: (e) => e.stop.phase === "at" }), B = at.stop.banked, play = (T, f) => { while (!T.done) T = turnStep(T, f(T), 1 / 60); return T; };
+  /* the pump */
+  const f = filled(at, 0.97), g = filled(at, 0.8), go = driveOff(f);
+  check(f.perks.links === PLAY.FULL_LINKS && g.perks.links === PLAY.GOOD_LINKS && [0.3, 1.01].every((v) => filled(at, v).perks.links === 0) && filled(g, 0.97) === g && filled(go, 0.97) === go, "the pump: full, near and neither, once a stop, and only there");
+  check(go.chain.mult === 1.5 && driveOff(g).chain.mult === 1.2 && driveOff(at).chain.mult === 1 && fillAt(PLAY.FILL_S) === 1 && fillOf(1).kind === "full", `a full tank drives off at x${go.chain.mult}`);
+  const later = (e, secs) => { for (let k = 0; k < secs / DT && !e.end; k++) e = enTick(e, { steer: 0, slider: 0 }); return e; };
+  /* the pit */
+  const good = play(newTurn(), (T) => T.rev < bandAt(T.t)), idle = play(newTurn(), () => false), flat = play(newTurn(), () => true), slow = (() => { let T = newTurn(), q = []; while (!T.done) { q.push(T.rev < bandAt(T.t)); T = turnStep(T, q.length > 15 ? q[q.length - 16] : false, 1 / 60); } return T; })();
+  check(good.done === "won" && pitPays(good) === PLAY.PAYS && idle.done === "time" && pitPays(idle) < 100 && flat.done === "spun" && flat.t < 1.5, `the pit: won by a good hand in ${good.t.toFixed(1)} s, nothing for nobody at the wheel, and held flat out it spins in ${flat.t.toFixed(1)} s`);
+  check(slow.done !== "spun" && pitPays(slow) >= 300, `a hand a quarter of a second behind still earns ${pitPays(slow)}`);
+  const w = turned(at, good); check(w.stop.banked === B + PLAY.PAYS && turned(w, good) === w && turned(at, newTurn()) === at && settled(w).banked === B + PLAY.PAYS, "it is banked, and there is one turn a stop");
+  const C = newPitClock(); let p = 0, leap = 0; for (let k = 0; k < 900; k++) { const T = 100 + k / 60, q = clockStep(C, T, 1 / 60, 0.55 + 0.75 * ((k % 60) / 60)); leap = Math.max(leap, q - p); p = q; } const D = { at: (q) => clockAt(C, q) + 1.5, off: null }, a = donutsOf(D, 113), b = donutsOf(D, 113 + 1 / 60);
+  check(leap < 0.03 && Math.hypot(a.d - b.d, a.e - b.e) < 0.6 && Math.abs(clockAt(C, 113) - C.seen.find((q) => q.T >= 113 - 1e-9).p) < 0.02 && donutsOf(null, 5).d === donutAt(5).d && [...Array(200)].every((_, k) => donutsOf(D, 109 + k * 0.03).go > 0.9), "the car goes round smoothly at the needle's own rate, all the way through");
+  const flatLot = { id: "flat", spot: (d, e) => ({ x: d, y: e, z: 0, h: 0 }) }, ids = (o) => carsAt(flatLot, 3, o).map((x) => x.id);
+  check(ids({}).includes("lot-donut") && !ids({ pit: D }).includes("lot-donut") && carsAt(flatLot, 0.4, { rev: { i: 5, k: 1 } }).filter((x) => x.body && x.show != null).map((x) => x.show).join() === "5", "the car that is always there makes room, and only the car asked for is revved");
+  /* the row */
+  const race = SHOWN.filter((x) => x.race), named = race.filter((x) => x.race.g === "named");
+  check(SHOWN.length === SHOW.N && race.length >= 10 && ["Victor", "Mason", "Hannah"].every((n) => named.some((x) => x.who === n)) && race.every((x) => x.kmh > 100 && x.race.drives) && SHOWN.every((x, i) => x.id === ROW[i][0] && showAt(i).at[0] === SHOW.FROM + i * SHOW.STEP) && blipAt(0.3) > 0.8 && blipAt(9) === 0, `the show row: ${race.length} of ${SHOWN.length} can be called out`);
+  check(called(at, 2) === at && called(at, 8).perks.call.name === "Mason" && called(called(at, 8), null).perks.call === null && called(go, 8) === go, "those who don't race can't be, and anyone can be let off again");
+  for (const [i, who, want] of [[0, "green", 1], [11, "pink", 1], [8, "Mason", 3]]) {
+    let n = 0, races = 0, wait = [], first = 0, drives = 0; for (let seed = 1; seed <= 3; seed++) { const home = drive(seed, car, { until: (e) => e.stop.phase === "at" }); let es = driveOff(called(home, i)); const bot = threader(CARS[car], { nerve: 1.3 }), t0 = es.world.t; n++; let shown = false, met = null;
+      while (es.world.t - t0 < 60 && !es.end && !met) { es = enTick(es, bot(es)); if (es.climb.show?.kind === "called") shown = true; if (es.climb.now) met = es.climb.now; }
+      if (met && shown) { races++; wait.push(es.world.t - t0); if (met.g === SHOWN[i].race.g && (!SHOWN[i].race.name || met.name === SHOWN[i].race.name) && !es.climb.call) first++; if (es.world.actors.find((x) => x.id === met.id)?.drives === SHOWN[i].race.drives) drives++; } }
+    check(races >= n - 1 && first === races && drives === races, `${who} called out: racing in ${races} of ${n}, ${wait.map((x) => x.toFixed(0)).join(", ")} s after driving off, in the car from the row`);
+  }
+  /* the store */
+  const poor = { ...at, stop: { ...at.stop, banked: 100 } }, all = SHELF.reduce((e, x) => bought(e, x.id), at), cost = SHELF.reduce((q, x) => q + x.costs, 0);
+  check(all.stop.banked === B - cost && SHELF.every((x) => all.perks[x.id] && bought(all, x.id) === all && bought(poor, x.id) === poor) && bought(go, "horn") === go && bought(at, "petrol") === at, `the store: all three for ${cost}, each once, and nothing on credit`);
+  const crash = (e) => ({ ...e, score: 1000, end: { why: "contact" } }), covered = settled(crash(driveOff(bought(at, "cover")))), bare = settled(crash(driveOff(at)));
+  check(covered.kept === 500 && covered.lost === 500 && covered.banked === B - SHELF[1].costs + 500 && bare.lost === 1000 && bare.kept === undefined && settled({ ...driveOff(bought(at, "cover")), score: 1000 }).lost === 1000, "crash cover keeps half of a crash, and only a crash");
+  const strong = driveOff(bought(f, "coffee")), T = CHAIN.QUIET, q = chainOf(strong).QUIET; check(q === T * 1.5 && chainOf(go) === CHAIN && quietLeft(strong.chain, strong.world.t + T + 1, chainOf(strong)) > 0 && quietLeft(go.chain, go.world.t + T + 1) === 0, `coffee: the chain waits ${q} s, not ${T}`);
+  const honk = (e) => { let n = 0; for (let k = 0; k < 4; k++) { const me = e.world.actors.find((x) => x.player), was = e.horn.n; e = enTick(e, { steer: 0, slider: 0.3, horn: true }); n = Math.max(n, was - e.horn.n); e = later(e, 0.5); } return { n, left: e.horn.n }; }, hn = honk(driveOff(bought(at, "horn"))); check(hn.n === 0 && hn.left === 3, "and the air horn never runs out");
+  /* on, and over */
+  const next = bankIt({ ...driveOff(called(bought(f, "coffee"), 0)), score: 10 }); check(next.perks === null && next.stop.did === null && !next.climb.call && perkWords(called(bought(f, "coffee"), 8).perks) === "x1.5, coffee, racing Mason" && perkWords({ horn: true }) === "Air horn" && perkWords(null) === "", "all of it is over at the next stop, and the button says what is had");
+  const plain = newEndless(3, { sections: true, vary: true, sides: true, race: true }); check(!("perks" in plain) && !("perks" in enTick(plain, { steer: 0, slider: 0.5 })) && chainOf(plain) === CHAIN, "a run without a stop has none of it");
+  /* the photo */
+  const shot = sightShot(PHOTO.shot), signUp = (Math.atan2(44 - shot[2], Math.hypot(shot[0] - (YARD.FROM - 8), shot[1] - 11)) * 180) / Math.PI, carGap = Math.hypot(shot[0] - PHOTO.car.d, shot[1] - PHOTO.car.e), c1 = cropOf(390, 844), c2 = cropOf(844, 390);
+  check(signUp > 20 && signUp < 42 && carGap > 7 && carGap < 12 && c1.h < 844 * 0.75 && c1.w === 390 && c2.w <= 844 - 340 && c2.h === 390 && !lotCars.some((x) => Math.hypot(x.d - PHOTO.car.d, x.e - PHOTO.car.e) < 6) && !CROWD.some((x) => Math.hypot(x.d - PHOTO.car.d, x.e - PHOTO.car.e) < 3), `the photo: the car ${carGap.toFixed(0)} m off, the sign ${signUp.toFixed(0)} degrees up over it, and the page's panel cut away`);
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall held");
 process.exit(failed ? 1 : 0);

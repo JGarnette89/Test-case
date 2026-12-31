@@ -33,8 +33,9 @@ export function shotAt(d, e, first) {
 function clear(d, e, z, own) { const { FROM, STEP, COLS, UNDER, CANOPY: [a, b] } = PUMPS; if (d < FROM - 2 || d > FROM + STEP * COLS + 2 || e < a - 1.5 || e > b + 1.5) return z; const low = UNDER - 0.9; return own ? Math.min(z, low) : z < low ? z : z < UNDER + 0.7 ? low : Math.max(z, UNDER + 2.8); }
 /* PARKED: the shot of sight `i`, turned `yaw` radians and raised `rise` m by the finger. */
 const OWN = Object.freeze({ back: 11, up: 3.1, from: -2.62 });
+/* Or a shot of its own, given as a sight is: { at, back, up, from } (stopplay.js). */
 export function sightShot(i, yaw = 0, rise = 0) {
-  const s = SIGHTS[i] ?? SIGHTS[0], [d, e, z] = s.at ?? [YARD.STOP + 1, YARD.IN + 0.6, 1.3], { back, up, from } = s.at ? s : OWN, a = from + (s.turn ? Math.max(-s.turn, Math.min(s.turn, yaw)) : yaw);
+  const s = typeof i === "object" ? i : SIGHTS[i] ?? SIGHTS[0], [d, e, z] = s.at ?? [YARD.STOP + 1, YARD.IN + 0.6, 1.3], { back, up, from } = s.at ? s : OWN, a = from + (s.turn ? Math.max(-s.turn, Math.min(s.turn, yaw)) : yaw);
   const x = d + Math.cos(a) * back, y = e + Math.sin(a) * back; return [x, y, clear(x, y, Math.max(ARRIVE.LOW, z + up + rise), !s.at), d, e, z - back * ARRIVE.TIP, 1];
 }
 /* The camera's own state: where it is now, eased toward the shot. `dt` s. */

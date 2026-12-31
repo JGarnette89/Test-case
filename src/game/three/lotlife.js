@@ -5,7 +5,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { YARD } from "../yard.js";
-import { CROWD, personAt, lotCars, revAt, donutAt, STORE } from "../lot.js";
+import { CROWD, personAt, lotCars, revAt, donutsOf, STORE } from "../lot.js";
 import { ADD_LIGHT } from "./kit.js";
 import { hazed, AFTER } from "./farland.js";
 import { MATTE } from "./bloom.js";
@@ -54,7 +54,7 @@ export function newLotLife(scene, lots, lift = null) {
   return {
     group,
     /* `camera`: the frame's; (x, y): what it is near; `t`: the lot's own clock, s */
-    update(camera, x, y, t) {
+    update(camera, x, y, t, pit = null) {
       let lot = null, best = 620; for (const l of lots) { const c = l.mid ??= l.spot(590, 45), d = Math.hypot(c.x - x, c.y - y); if (d < best) { best = d; lot = l; } }
       group.visible = !!lot; if (!lot) return;
       const at = (d, e, up = 0) => { const p = lot.spot(d, e); return P.set(p.x, p.z + up + (lift ? lift(p.x, p.y) : 0), p.y), p.h; };
@@ -71,7 +71,7 @@ export function newLotLife(scene, lots, lift = null) {
       camera.matrixWorld.extractBasis(R, U, B);
       const face = (o, i, size) => { M.makeBasis(D.copy(R).multiplyScalar(size), S.copy(U).multiplyScalar(size), B).setPosition(P); o.setMatrixAt(i, M); };   // turned to the camera
       const LIFE = 3.4; for (let i = 0; i < PUFFS; i++) {
-        const born = (Math.floor((t * PUFFS) / LIFE) - i) * (LIFE / PUFFS) - (((i * 53) % 17) / 17) * 0.09, age = t - born, q = donutAt(born), rear = i % 2 ? 0.8 : -0.8, w = ((i * 37) % 11) / 11;
+        const born = (Math.floor((t * PUFFS) / LIFE) - i) * (LIFE / PUFFS) - (((i * 53) % 17) / 17) * 0.09, age = t - born, q = donutsOf(pit, born), rear = i % 2 ? 0.8 : -0.8, w = ((i * 37) % 11) / 11;
         at(q.d - Math.cos(q.turn) * 1.5 - Math.sin(q.turn) * rear + age * (0.4 + w * 1.3), q.e - Math.sin(q.turn) * 1.5 + Math.cos(q.turn) * rear - age * (0.9 - w * 1.4), 0.35 + age * (0.55 + 0.4 * w));
         smoke.setColorAt(i, col.setScalar((0.12 + 0.12 * w) * q.go * Math.min(1, age / 0.15) * (1 - age / LIFE) ** 1.4)); face(smoke, i, 1.2 + age * (1.3 + w * 1.8));
       } smoke.count = PUFFS; smoke.instanceColor.needsUpdate = true;
