@@ -19,6 +19,10 @@ import { readFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { pauseRect, pauseMenuRects, canPause, PAUSE_TITLE } from "../src/game/pause.js";
+import { lookPickRect } from "../src/game/dashcam.js";
+import { soundRect } from "../src/game/sound.js";
+import { ghostRect } from "../src/game/runghost.js";
+import { statsButton } from "../src/game/stats.js";
 import { lookRects, lookToggleRect } from "../src/game/glance.js";
 import { watchRects, WATCH } from "../src/game/watch.js";
 import { signalRects, hornRect } from "../src/game/signalbuttons.js";
@@ -81,7 +85,7 @@ function beforeCrash(seed, car, lead) {
   return tape[Math.max(0, tape.length - 1 - Math.round(lead / DT))];
 }
 
-async function play(hs0, { low = true, raster = false } = {}) {
+async function play(hs0, { low = true, raster = false, carry = null } = {}) {
   const { runHighwayDrive } = await loop();
   const L = {}, drawn = [], canvas = { clientWidth: W, clientHeight: H, width: 0, height: 0, addEventListener: (t, fn) => { L[t] = fn; }, removeEventListener() {}, setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
   canvas.getContext = () => textCtx(drawn);
@@ -89,16 +93,16 @@ async function play(hs0, { low = true, raster = false } = {}) {
   const doc = { visibilityState: "visible", createElement: () => hz, addEventListener: (t, fn) => { docL[t] = fn; }, removeEventListener() {} };
   const win = { devicePixelRatio: 1, addEventListener: (t, fn) => { (keys[t] ??= []).push(fn); }, removeEventListener() {}, document: doc };
   let pending = null, p = null, now = 1000;
-  const ended = [];
+  const ended = [], looked = [];
   const makeStage = () => { const st = createStage({}, { renderer: standIn() }); const f = st.frame; st.frame = (q) => { p = q; return f(q); }; return st; };
-  runHighwayDrive({ canvas, gl: {}, hs0, low, raster, makeStage, win, raf: (fn) => { pending = fn; return 1; }, cancel: () => { pending = null; }, onEnd: (v) => ended.push(v) });
+  runHighwayDrive({ canvas, gl: {}, hs0, low, raster, makeStage, win, raf: (fn) => { pending = fn; return 1; }, cancel: () => { pending = null; }, onEnd: (v) => ended.push(v), carry, onLook: (...a) => looked.push(a) });
   globalThis.performance.now = () => now;
   const frame = () => { drawn.length = 0; const fn = pending; pending = null; fn?.(now); now += 50; return { text: drawn.slice(), t: p?.t }; };
   const ptr = (t, id, at) => L[t]?.({ pointerId: id, clientX: at.x, clientY: at.y });
   const tap = (id, r) => { ptr("pointerdown", id, centre(r)); ptr("pointerup", id, centre(r)); };
   const key = (k, type = "keydown") => { for (const fn of keys[type] ?? []) fn({ type, key: k, repeat: false, preventDefault() {} }); };
   const hide = () => { doc.visibilityState = "hidden"; docL.visibilitychange?.(); doc.visibilityState = "visible"; };
-  return { frame, tap, key, hide, ended, alive: () => pending != null };
+  return { frame, tap, key, hide, ended, looked, alive: () => pending != null };
 }
 const size = { w: W, h: H }, btn = pauseRect(size), menu = Object.fromEntries(pauseMenuRects(size).map((r) => [r.kind, r]));
 const showsMenu = (text) => text.includes(PAUSE_TITLE) && ["Resume", "Restart", "End run"].every((l) => text.includes(l));   // REVISED 28 December: the words as the menu says them (menu/onroad.js); they were RESUME, RESTART and QUIT
@@ -141,6 +145,18 @@ for (const [name, low] of [["low camera", true], ["3D chase look", false]]) {
   frames(r2, 5); r2.tap(1, btn); let f = r2.frame(); const t = f.t; f = frames(r2, 10);
   check(f.t === t && r2.alive(), "Night Raster: the pause holds and draws without a fault");
 }
+/* THE LOOK, from the pause screen (30 December): the next one, the same run, paused still; nothing is ended or scored. */
+{
+  const hs0 = withLowCam(newEndless(5, { car: DEFAULT_CAR })), run = await play(hs0, { raster: true }), pick = lookPickRect(size);
+  let f = frames(run, 30); check(!f.text.some((x) => x.startsWith("Look: ")), "the look's button is not drawn while driving");
+  run.tap(1, btn); f = run.frame(); const t = f.t; check(f.text.includes("Look: Night Raster"), "paused, it says the look");
+  run.tap(2, pick); const [next, hs, carry] = run.looked[0] ?? []; frames(run, 2);
+  check(run.looked.length === 1 && next.sixteen && !next.raster && !next.dash && !run.alive() && !run.ended.length, "a tap: the next look, 16-bit, the old loop stopped and no run ended");
+  const on = await play(hs, { raster: false, carry }); f = frames(on, 12);
+  check(Math.abs(f.t - t) < 0.06 && f.text.includes("Look: smooth 3D") && showsMenu(f.text), `the run goes on from ${t.toFixed(2)} s, still paused, in the look it is given`);
+  on.tap(3, menu.resume); f = frames(on, 20); check(f.t > t + 0.5, "and drives on");
+  for (const q of [{ w: 320, h: 568 }, { w: 412, h: 915 }, { w: 568, h: 320 }, { w: 915, h: 412 }]) { const k = lookPickRect(q); check(k.h >= 44 && k.w >= 150 && k.x >= 0 && ![...pauseMenuRects(q), soundRect(q), ghostRect(q), statsButton(q)].some((m) => overlap(k, m)), `${q.w} x ${q.h}: clear of everything else on it`); }
+}
 /* e */
 {
   let hs0 = null, seed = 0;
@@ -162,6 +178,7 @@ for (const [name, low] of [["low camera", true], ["3D chase look", false]]) {
 console.log("4. THE WORDS");
 check(typeof END_WORDS.quit === "string" && END_WORDS.quit.length > 0, `the end card says "${END_WORDS.quit}"`);
 const game = readFileSync("src/game/Game.jsx", "utf8");
+check(/onLook: \(n, hs, carry\) => \{ frozen\.current = hs; carryRef\.current = carry;/.test(game) && (game.match(/\$\{lookN\}/g) ?? []).length === 2 && /\[phase, ix, attempt, lookN\]/.test(game), "Game.jsx goes on with the same run in the next look, on fresh canvases");
 check(/if \(v\.again\) \{ playEndless\(car\); return; \}/.test(game), "Game.jsx starts a fresh run on `again`");
 
 console.log(failed ? `\nFAILED: ${failed}` : "\nALL PASS");

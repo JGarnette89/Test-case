@@ -4,7 +4,8 @@
    Endless only, before a crash: in the watch after a crash (watch.js) AGAIN and SCORE already stand where the controls were and nothing is at stake. The keys P and Escape pause and resume (Escape keeps its own meaning in
    the watch, SCORE). A run also pauses when the page is hidden (the phone locked, another app or tab), so a player who comes back is not already in the traffic. While paused nothing is stepped: the world, the score and the
    chain stand still, and the picture stays as it was. RESTART starts a fresh run at once and QUIT goes to the end card; both keep the best the way a crash does (Game.jsx), because the points so far were earned and nothing
-   here makes up a score. No settings yet: the camera and the look buttons have their own places (glance.js, lowcam.js).
+   here makes up a score. The look is changed at the top left of it (dashcam.js lookPickRect),
+   beside the sound, the ghost and the stats.
 
    Pure geometry and words, no three, no React: HighwayRun.js draws the button and the menu and takes the taps, and a check reads it here where the screen cannot be imported.
    Every number [invented, for Jay], kept on the 44 px floor (GAME.md rule 7).

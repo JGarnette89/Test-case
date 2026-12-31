@@ -242,6 +242,11 @@ async function drive(d, { page, bad, res, shoot }) {
       const now = (await at()).t; if (t > now) await frames(page, Math.max(1, Math.round((t - now) * FPS)));
       const q = await at(); await see(`${++n}-${label}`, `${words} (${q.t.toFixed(1)} s, ${q.out.map((u) => `${u.state}${u.you ? " you" : ""}`).join(", ") || "nobody"}${q.end ? `, ${q.end}` : ""})`);
     }
+    if (!(await at()).end) {   // paused, the look changed from there, and driven on
+      await page.keyboard.press("p"); await frames(page, 4); await see(`${++n}-paused`, "paused");
+      const t0 = (await at()).t; await page.mouse.click(60, 34); await page.waitForTimeout(6000); await frames(page, 6).catch(() => {}); await see(`${++n}-newlook`, `the look pressed: ${t0.toFixed(1)} s, then ${(await at()).t.toFixed(1)} s`);
+      await page.keyboard.press("p"); await frames(page, 40); await see(`${++n}-goeson`, `and driven on (${(await at()).t.toFixed(1)} s)`);
+    }
     return;
   } else if (d.press) {   // a drive by a list of keys and pictures
     const list = [...d.press.flatMap(([at, k, n]) => [[at, () => page.keyboard.down(k)], [at + n, () => page.keyboard.up(k)]]), ...d.see.map(([at, l, w]) => [at, () => see(l, w)])].sort((a, b) => a[0] - b[0]); let now = 0;
