@@ -10,14 +10,17 @@
    the one that is caught (BAIT), so the player sees one happen.
 
    HOW IT DRIVES. As a reckless driver does (hothead.js asHot: it looks ahead for the better lane, takes two at once, takes the shoulder when stuck), with a sound driver's eyes and hands, never misjudging a gap; and it is CAREFUL
-   (sim/lanechange.js careOk): it takes no gap that would have the car behind brake harder than CARE, never goes faster than it could stop from behind whoever is in its lane, however far ahead (seeSpeed), and it comes off its own speed gently, so nobody behind it is caught out. NOBODY MOVES OVER FOR IT: to the traffic it is a car like any
-   other, only faster. So traffic is what holds it up, and what hides whoever can get through it better.
+   (sim/lanechange.js careOk): it takes no gap that would have the car behind brake harder than CARE, never goes faster than it could stop from behind whoever is in its lane, however far ahead (seeSpeed), and it comes off its own speed gently, so nobody behind it is caught out. THE TRAFFIC MAKES WAY FOR IT
+   [Jay, 30 December, in place of what he asked for the day before, quoted above, having lost every one: "they don't get around traffic well. Let's try making traffic actually move out of the polices way instead"; "I want weaving to still
+   matter"]: whoever is ahead in the lane it is in goes over when they have heard it and there is room, as for the player's horn but without a panic or a dash (SIREN; sim/makeway.js), nobody comes into that
+   lane, or the one it is making for, in front of it, and somebody level there lets it in. The lane beside is not cleared for it until it is in it, so the player who crosses lanes makes it find its own way over [M: with both cleared, none of 30
+   chases was got away from].
 
    THE PIT. It makes for the lane beside the one it is after and holds its nose level with their rear wheel. Once it has been there HOLD s with nobody else near enough to be hurt (CLEAR), it leans in, and they spin. If they are not where they
    were when it gets across, it missed and has to line up again. So a car with traffic round it is not touched: the player's cover is the traffic, and an empty road is the dangerous one. The player spun out is the end of the run
    [Jay, 3 December: "Getting caught (the cruiser touches the back of your vehicle) ends the run"].
 
-   GETTING AWAY. More than LOSE.M m clear for LOSE.S s, or on another road for as long, and it has lost them; and after GIVE_UP s it calls it off. The player who gets away is paid (BONUS), as for a race won (race.js).
+   GETTING AWAY. More than LOSE.M m clear for LOSE.S s, or on another road for as long, and it has lost them; and after GIVE_UP s it calls it off, as a pursuit in traffic is; the player who has woven that long has won it. The player who gets away is paid (BONUS), as for a race won (race.js).
 
    Pure: no React, no three, no canvas. Every number is in POLICE, [invented, for Jay] unless marked.
    ===================================================================== */
@@ -70,7 +73,7 @@ export const POLICE = Object.freeze({
   /* PASSING A SCENE: within M m of it and WIDE m to its side, down to V m/s by FROM m before it, at EASE m/s^2. Where it lies across their way, seen from NEAR m, they stop SHORT m short of it at STOP m/s^2, and creep at CREEP m/s while they change lane round it. */
   PASSBY: Object.freeze({ M: 170, WIDE: 24, V: 11, FROM: 25, EASE: 2, NEAR: 70, STOP: 2.5, SHORT: 9, CREEP: 3 }),
   /* GETTING AWAY. Harder since Jay drove it (29 December: "Make them harder"): the fast hand of the checks was caught in 2 of 17 chases on seeds 401-420 and in 7 with these, the numbers of the chase, the PIT and the shoulder above among them [M]. */
-  LOSE: Object.freeze({ M: 350, S: 6 }), GIVE_UP: 120, BONUS: 1500, LINKS: 5,
+  LOSE: Object.freeze({ M: 350, S: 6 }), GIVE_UP: 80, BONUS: 1500, LINKS: 5,
   /* ONE OF THE TRAFFIC IN A HURRY: at this share of the traps, a car from BAIT_AT[0] m ahead of the player to BAIT_AT[1] m short of the trap; the speed it wants, km/h over what sets the trap off, though held up by the traffic it is gone after at BAIT_TRIP km/h less. Chased, its NERVE goes: from AFTER s into the chase, over S s, down to TO of the limit, and it makes for the right lane, the shoulder beside it: which is where it can be caught. */
   BAIT: 0.7, BAIT_AT: Object.freeze([25, 130]), BAIT_OVER: 20, BAIT_TRIP: 20, BAIT_ACCEL: 5, NERVE: Object.freeze({ AFTER: 8, S: 16, TO: 1.02 }),
   /* THE WORDS on the screen, s. */
@@ -358,16 +361,17 @@ export function policeTick(st, world, { sec, fastest = 0 }, cfg = POLICE) {
     for (const o of actors) {
       if (o.id === id || o.player || o.police || o.crash || o.shadow || o.shadowOf || o.id === T.id || o.n == null) continue;
       const r = relOf(world, a, o); if (r.along > far || r.along < -S.BEHIND || r.turn > 50) continue;
-      const bend = ((((poseOf(world, o).rot - P.rot) % 360) + 540) % 360 - 180) * (Math.PI / 360), y = r.across + own - r.along * Math.tan(bend) - (changing(o.lc, t) ? lateralOf(o.lc, t) : 0), l = Math.round(y / LANE);
+      const bend = ((((poseOf(world, o).rot - P.rot) % 360) + 540) % 360 - 180) * (Math.PI / 360), p = at && !changing(o.lc, t) ? anyPlace(world, o) : null,
+        l = p && p.road === at.road ? p.pos - at.pos : Math.round((r.across + own - r.along * Math.tan(bend) - (changing(o.lc, t) ? lateralOf(o.lc, t) : 0)) / LANE);   // lanes to the right of its own: by the road's own lanes, or on the next road by the bend between them
       if (to && l === to && !changing(a.lc, t) && r.along > -S.GIVE && r.along < 3 && (!give || r.along > give.y)) give = { id: o.id, y: r.along };
-      const lanes = to ? [0, to] : [0], inIt = r.along > (a.skirt ? -15 : 5) && lanes.includes(l), on = lanes.includes(l + 1) ? 1 : lanes.includes(l - 1) ? -1 : 0, was = asked.get(o.id);
+      const lanes = to ? [0, to] : [0], inIt = r.along > (a.skirt ? -15 : 5) && l === 0, on = lanes.includes(l + 1) ? 1 : lanes.includes(l - 1) ? -1 : 0, was = asked.get(o.id);
       asked.set(o.id, { ask: inIt || !!was?.ask, on: on || was?.on || 0 });
     }
     if (give || a.nose) set(id, { nose: give ? { at: t, dir: to, give: give.id, after: null } : null });   // it wants to come over: whoever is level with it or just behind there eases off and lets it in (sim/makeway.js giveWay)
   }
   if (asked.size || actors.some((o) => o.sirenOn)) actors = actors.map((o) => {
     const q = asked.get(o.id); if (!q && !o.sirenOn) return o;
-    const ask = q?.ask && !(bySiren(o) && t - o.hornAt < S.AGAIN) && !changing(o.lc, t), on = q && !q.ask ? q.on : 0;
+    const ask = q?.ask && !(bySiren(o) && t - o.hornAt < S.AGAIN) && !changing(o.lc, t), on = q ? q.on : 0;
     return ask || on !== (o.sirenOn ?? 0) ? { ...o, sirenOn: on, ...(ask ? { hornAt: t, siren: t, hornV: 0 } : {}) } : o;
   });
 

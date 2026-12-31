@@ -1295,7 +1295,7 @@ function attempt(world, out, path, best, T0) {
     if (own.ahead && clearBetween(own.da, out, own.ahead) < Math.max(best.horn && out.v > MAKE_WAY.BRISK ? MAKE_WAY.TAIL : lenOf(out), Math.max(0, out.v - (own.ahead.v ?? 0)) * T0 * 0.5)) return out;
   }
   const { leadGap, lagGap, leadOk, lagOk, lagSurvivable } = gapFor(out, nb, kappa, world, !!best.merge, best.squeeze ?? 1);
-  if (out.sirenOn === best.dir && !best.horn) return out;   // nobody goes into the lane a siren is coming up (game/police.js)
+  if (out.sirenOn === best.dir) return out;   // nobody goes into the lane a siren is coming up (game/police.js), making way for it or for a horn or not
   if (!careOk(out, nb) || !careSeen(world, out, best.dir)) return out;
 
   /* THE BLIND-SPOT CHECK, AT THIS DRIVER'S OBSERVATION. Drawn once per
