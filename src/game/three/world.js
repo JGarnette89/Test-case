@@ -6,6 +6,8 @@
    `sc` is { roads: [{ road }], junctions, sidewalks, stops, props } as sceneFor (apps/MapRoad.jsx) makes them. Nothing here writes to any of it.
    Built without a document (a check in Node) the same graph is made with flat colours: textures.js answers null.
    ===================================================================== */
+import { stationRoads } from "../station.js";
+import { padBeds } from "../lot.js";
 import * as THREE from "three";
 import { cornersOf } from "../../iso/gamelook.js";
 import { lightAt, arrowAt, movementLight } from "../../sim/signal.js";
@@ -294,6 +296,7 @@ export function buildWorld(sc, opts = {}) {
   }) : [];
   /* THE PLACES (game/places.js; Jay, 23 December: "fill in the surrounding area with varying environment"): only where the screen gives the lap (`sc.lay`, the low camera's) and it has them */
   const site = sc.lay?.places?.length ? newSite(sc.tall ? { ...sc.lay, tunnels: [] } : sc.lay, roads, junctions) : null;
+  for (const id of stationRoads(sc.lay)) { const r = roads.find((q) => String(q.id) === id); if (r) beds.push(...padBeds(r)); }   // THE TRAVEL CENTER'S PAD (gas.js) is level ground
   const land = landOf(sc, [...roads, ...beds], { x0: x0 - MARGIN, y0: y0 - MARGIN, x1: x1 + MARGIN, y1: y1 + MARGIN }, site?.shape);
   world.groundAt = land ? (site ? (x, y) => site.surface(x, y, land.at) : land.at) : () => zLow; world.held = site && land ? site.held : null; world.land = !!land; world.landAt = land?.drawn ?? null; world.standAt = land ? standOn(roads, site ? (x, y) => site.surface(x, y, land.drawn) : land.drawn) : null;
   if (land) {

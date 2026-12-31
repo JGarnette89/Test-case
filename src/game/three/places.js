@@ -16,7 +16,7 @@ import * as THREE from "three";
 import { RASTER } from "../nightraster/palette.js";
 import { LAP } from "../sections.js";
 import { placeAt } from "../places.js";
-import { exitsAhead } from "../sideroads.js";
+import { exitsAhead, SIDE_BASE } from "../sideroads.js";
 import { DU, LEFT, OTHER, STREET, smooth, wrap, wave } from "./site.js";
 import { Pour, kitMaterial, frame, box, gable, drum, bar, LAYER, SKINS, THIN, quiet, mixHex, pointIn } from "./kit.js";
 import { newWoods } from "./woods.js";
@@ -427,8 +427,11 @@ export function buildPlaces(sc, ctx) {
   }
 
   for (const l of lamps) { const g = (Z(l.u + 6) - Z(l.u - 6)) / 12, h = spot(l.u, 0).h; l.pz = Z(l.u); l.gx = g * Math.cos(h); l.gy = g * Math.sin(h); }
-  /* THE GAS STATIONS (gas.js), on a lap that has them, with lights of their own */
-  const gas = buildGas({ roads: (sc.roads ?? []).map((r) => r.road ?? r), ids: stationRoads(sc.lay), of: (x, y) => of(site.unroll(x, y).u), ground, board }); lamps.push(...gas.lamps.map((l) => ({ ...l, u: site.unroll(l.x, l.y).u }))); stats.gas = gas.at.length;
+  const kitM = kitMaterial();
+  /* THE TRAVEL CENTERS (gas.js), on a lap that has them, with lights of their own */
+  const gas = buildGas({ roads: (sc.roads ?? []).map((r) => r.road ?? r), ids: stationRoads(sc.lay), group, kit: kitM, mat, Buf, add, S_ASPH, before: (id, back) => {   // its billboards stand beside the highway, off every other road
+    const side = sc.lay.sides[Number(id.split("-")[1]) - SIDE_BASE]; for (let k = 0; k < 14; k++) { const u = wrap(side.fork - back + (k % 2 ? 1 : -1) * 18 * ((k + 1) >> 1)), q = stand(u, 1, 9); if (site.bore(u).m > -30 || !signsClear(u) || site.ramp(q.x, q.y) < 14 || Math.abs(q.z - Z(u)) > 9) continue; return { ...q, z: Math.max(q.z, Z(u) - 2) }; } return null; } });
+  lamps.push(...gas.lamps.map((l) => ({ ...l, u: site.unroll(l.x, l.y).u }))); stats.gas = gas.lots.length;
 
   /* NOTHING IN FRONT OF A SIGN: the trees whose boughs cross the way to one from the lanes, over the last SEEN m before it, are taken out */
   const SEEN = 90, faces = [...group.children.filter((o) => o.userData.kind === "board").map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: o.geometry.parameters.width / 2 })), ...(ctx.signs ?? []).map((o) => ({ x: o.position.x, y: o.position.z, z: o.position.y, w: /^big-sign/.test(o.userData.kind) ? 4.5 : 0.7 }))].map((b) => ({ ...b, ...site.unroll(b.x, b.y) })).filter((b) => b.off > 0 && b.off < 60);
@@ -441,7 +444,7 @@ export function buildPlaces(sc, ctx) {
   }
 
   /* ---- pour each chunk, the wires, and the packed things ---- */
-  const kit = kitMaterial(), kids = [];
+  const kit = kitM, kids = [...gas.kids];
   for (const [all, far] of [[chunks, 0], [larges, Infinity]]) for (const [k, P] of all) { if (!P.count) continue; const o = new THREE.Mesh(P.geometry(), kit); o.castShadow = true; o.receiveShadow = true; o.userData = { kind: "place-chunk", k, ...(far ? { far } : {}) }; group.add(o); kids.push(o); }   // `far`: m it is drawn out to (scenery.js), here as far as anything
   chunks.clear(); larges.clear();   // their lists are in the meshes now; kept, they held some 80 MB for the whole run
   if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(wires, 3)); g.setAttribute("mid", new THREE.Float32BufferAttribute(mids, 2));
@@ -457,5 +460,5 @@ export function buildPlaces(sc, ctx) {
   /* a side road's own pines (surroundings.js) are the woods' too, near by; the far land goes on with the places' own */
   const woods = newWoods(ctx.pines?.length ? [...trees, ...ctx.pines] : trees); stats.trees = trees.length; group.add(woods.group);
   stats.triangles = kids.reduce((a, o) => a + o.geometry.attributes.position.count / 3, 0);
-  return { group, site, ground: mat.ground, roads: (sc.roads ?? []).map((r) => r.road ?? r), woods, trees, mists, told, lamps, gas: gas.at, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
+  return { group, site, ground: mat.ground, roads: (sc.roads ?? []).map((r) => r.road ?? r), woods, trees, mists, told, lamps, lots: gas.lots, turbines, stats, kit, bores, chunks: kids, texts: [...texts.values()], cuts };
 }

@@ -19,7 +19,7 @@
    ===================================================================== */
 import { road, LANE } from "../map/format.js";
 import { fitOf } from "./tires.js";
-import { YARD, yardPatch } from "./yard.js";
+import { YARD, yardPatch, padShare } from "./yard.js";
 
 export const KINDS = Object.freeze({
   /* two lanes, one bend after another, over hills: nowhere to hide from a slow car */
@@ -233,6 +233,7 @@ export function climbsAlong(rand, kind, S, ends, [f0, f1], { SAG_R, CREST_R }) {
 /* The height at point `p` ({ X, s }) of side road `side`'s plan, `S` m long; `loop(u)` the loop's height at u. Beside the loop it is the loop's height straight across from it, so the ground between the two is level. */
 export function sideZ(side, p, S, loop, climbZ) {
   const [f0, f1] = side.follow ?? [];
+  if (side.level != null) { const w = padShare(p.s, S), own = side.climbs && p.s > f0 && p.s < S - f1 ? loop(side.fork + side.leaves) + climbZ(LEAD + p.s, side.climbs) - climbZ(LEAD + f0, side.climbs) : loop(side.fork + p.X); return own + (side.level - own) * w; }   // THE TRAVEL CENTER stands on level ground (yard.js)
   if (!side.climbs || p.s <= f0 || p.s >= S - f1) return loop(side.fork + p.X);
   return loop(side.fork + side.leaves) + climbZ(LEAD + p.s, side.climbs) - climbZ(LEAD + f0, side.climbs);
 }

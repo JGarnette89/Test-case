@@ -21,29 +21,31 @@ import { inputsOf } from "./cars.js";
 import { relOf } from "./hothead.js";
 import { newChainState } from "./chain.js";
 import { isSide, sideOf, SIDE_BASE } from "./sideroads.js";
-import { YARD } from "./yard.js";
+import { heightAt } from "./sections.js";
+import { YARD, padFor } from "./yard.js";
 
 export const STATION = Object.freeze({
   FIRST: [2500, 8000],      // m past where a run starts, the nearest and the farthest the first station should be
-  CRUISE: 34,               // m/s: slower than this, it drives on at this until it has to slow
+  CRUISE: 42,               // m/s: slower than this, it drives on at this until it has to slow
+  ROLL: [13, 22], ROLL_AT: 430,   // m/s it rolls through the lot at, the first time that run and after; and m along the road it is down to that by
   BRAKE: 8, LEAD: 14,       // m/s^2: the least it slows at for the pumps, and the most for a car in front
   ACROSS: 3.6, TURN: 0.3,   // m/s across the road, and never more than this share of its speed
   BESIDE: 9,                // m either way in which a car in the next lane keeps it in its own
   ON: 60, ON_V: 25,         // m past the pumps and m/s it is back on the road at
   CLEAR: 260,               // m round it with nobody else on the road, as it is
-  NAME: "Gas Station",
+  NAME: "Monte's",
 });
 /* How good a side road is for one: gentle hills and two or three lanes first, the wide road next, the steep one last; and never the inner of a pair, whose right side is the outer one's. */
 export const RANK = { express: 0, trucks: 0, wide: 1, ridge: 2 };
-/* The lap `lay` with its stations: the two points where roads leave, about half a lap apart, that suit one best. The same roads in the same places: their extras, plow and drivers' tempers go, and their name is the station's. */
-const made = new WeakMap();
+/* The lap `lay` with its stations: the two points where roads leave, about half a lap apart, that suit one best: a road that comes level for the pad (yard.js) without a steep climb before or after it, on a road of a fitting kind. The same roads in the same places: their extras, plow and drivers' tempers go, and their name is the station's. */
+const made = new WeakMap(), steepness = (q) => Math.max(0, q.pad.steep - 0.07) * 250;   // 2.5 for each 1 % over 7 %
 export function withStations(lay, lap) {
   if (!lay?.sides) return lay;
   if (made.has(lay)) return made.get(lay);
-  const can = lay.sides.flatMap((s, i) => (s.exits ? [{ i, s, from: (((s.fork - lay.startAt) % lap) + lap) % lap }] : [])).sort((a, b) => a.from - b.from), pairs = [];
-  can.forEach((a, k) => can.slice(k + 1).forEach((b) => pairs.push({ of: [a, b], bad: 10 * (RANK[a.s.kind] + RANK[b.s.kind]) + Math.abs(b.from - a.from - lap / 2) / 500 + (a.from < STATION.FIRST[0] || a.from > STATION.FIRST[1] ? 8 : 0) })));
-  const best = pairs.sort((a, b) => a.bad - b.bad)[0]?.of.map((q) => q.i) ?? [];
-  const sides = lay.sides.map((s, i) => { if (!best.includes(i)) return s; const { extra, plow, ...rest } = s; return Object.freeze({ ...rest, drivers: "good", station: true, name: STATION.NAME }); });
+  const can = lay.sides.flatMap((s, i) => (s.exits ? [{ i, s, from: (((s.fork - lay.startAt) % lap) + lap) % lap, pad: padFor((q) => heightAt(s.fork + (q * (s.join - s.fork)) / s.length, lay), s.length) }] : [])).sort((a, b) => a.from - b.from), pairs = [];
+  can.forEach((a, k) => can.slice(k + 1).forEach((b) => pairs.push({ of: [a, b], bad: 10 * (RANK[a.s.kind] + RANK[b.s.kind]) + steepness(a) + steepness(b) + Math.abs(b.from - a.from - lap / 2) / 300 + (a.from < STATION.FIRST[0] || a.from > STATION.FIRST[1] ? 8 : 0) })));
+  const best = new Map((pairs.sort((a, b) => a.bad - b.bad)[0]?.of ?? []).map((q) => [q.i, q.pad.z]));
+  const sides = lay.sides.map((s, i) => { if (!best.has(i)) return s; const { extra, plow, ...rest } = s; return Object.freeze({ ...rest, drivers: "good", station: true, level: best.get(i), name: STATION.NAME }); });
   const out = Object.freeze({ ...lay, sides });
   made.set(lay, out);
   return out;
@@ -74,10 +76,20 @@ export function pullIn(es, car) {
   const lat1 = shut ? stop.lat : stop.lat + move;
   let most = Math.sqrt(2 * stop.brake * Math.max(0, left));
   for (const { r, a } of near) if (r.along > 0 && Math.abs(r.across) < 2.3) most = Math.min(most, Math.sqrt((a.crash ? 0 : a.v ?? 0) ** 2 + 2 * C.LEAD * Math.max(0, r.along - 9)));
+  most = Math.min(most, Math.sqrt(C.ROLL[stop.n > 1 ? 1 : 0] ** 2 + 2 * C.BRAKE * Math.max(0, C.ROLL_AT - along)));
   const acc = Math.max(-0.95 * car.brake, Math.min(4, (Math.min(most, Math.max(v, C.CRUISE)) - v) * 2)), sp = Math.max(v, 5);
   /* the wheel: held to that line as the road bends, with the car's own grip */
   const wmax = Math.max(0.02, yawRateFor(1, sp, car.grip)), W = 1.7, kd = (2 * 0.95 * W) / wmax, kp = (W * W) / (wmax * sp), slope = shut ? 0 : move / DT / sp, st = Math.max(-1, Math.min(1, -(lat - lat1) * kp - ((me.psi ?? 0) - slope) * kd));
   return { inp: { steer: st, slider: acc < 0 ? Math.max(-1, acc / car.brake) : sliderFor(acc, v, me.grade ?? 0, inputsOf(car, v).power, car.drag), signal: null }, most: Math.max(left > 1 ? 1.2 : 0, most), stop: { ...stop, lat: lat1 }, there: left <= 1 };
+}
+
+/* STRAIGHT TO THE PUMPS (a tap while it pulls in): the car where it would have come to rest. */
+export function atOnce(es) {
+  if (es.stop?.phase !== "in" || es.end) return es;
+  const { world } = es; let me = { ...es.me }; const p = world.course.at[me.k ?? 0].layout.paths[me.route], left = YARD.STOP - alongRoad(world, me);
+  me = { ...me, s: Math.min(me.s + left, p.length - 5), off: me.off + LANE / 2 + YARD.IN - acrossRoad(world, me), psi: 0, slip: 0, slipDot: 0, v: 0 };
+  const w = { ...world, actors: world.actors.map((a) => (a.player ? { ...a, s: me.s, off: me.off, psi: 0, v: 0 } : a)) };
+  return { ...es, me, world: w, strafe: 0, slip: 0, hand: undefined, stop: { ...es.stop, phase: "at" } };
 }
 
 /* BACK ON THE ROAD, past the station in its right lane, at the road's pace, with nobody close: the picture has been the station's screen. The racers there are gone and the next is a while off. */

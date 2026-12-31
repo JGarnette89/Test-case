@@ -14,6 +14,7 @@ import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.j
 import { buildWorld, setLights } from "./world.js";
 import { newActors, updateActors, useFleet, setGlow } from "./actors.js";
 import { buildLamps } from "./lamps.js";
+import { newLotLife } from "./lotlife.js";
 import { newSnowTracks } from "./snowtracks.js";
 import { newPlowStrip } from "./plowstrip.js";
 import { lightOnCars } from "./carlight.js";
@@ -122,7 +123,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 400 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
-  let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
+  let world = null, actors = null, beams = null, lamps = null, scn = null, lotLife = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null, bright = 1;   // `bright`: LIT where the 16-bit look is drawn
   let sprites = null;   // THE 16-BIT LOOK's vehicles, trees and signs (sixteen/sprites.js)
   let sixteen = false;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
@@ -212,6 +213,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       { const bank = sc.lay ? bankOf(sc.lay) : null; if (bank && world.places) bankWorld(world, farland, bank); }   // BANKED CURVES (game/bank.js): the finished world tilted into its bends, once the far land has been laid from it and before the scenery is cut up
       if (lean) scenery = newScenery(world);
       life?.dispose(); life = world.places ? newPlaceLife(scene, Object.assign(world.places, { tintLand: world.tintLand })) : null;
+      lotLife?.dispose(); lotLife = world.places?.lots?.length ? newLotLife(scene, world.places.lots, world.bank?.lift ?? null) : null;   // THE TRAVEL CENTER'S people, smoke and lights (lotlife.js)
       actors = newActors(scene); actors.time = time;
       if (lean) useFleet(actors);
       beams = newBeams(scene);
@@ -240,7 +242,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       beams.lift = bank?.lift ?? null; if (snowTracks) snowTracks.lift = beams.lift; if (plowStrip) plowStrip.lift = beams.lift;
       if (p.size.w !== w || p.size.h !== h) { w = p.size.w; h = p.size.h; renderer.setSize(w, h, false); }
       size.w = w; size.h = h;
-      const low = p.low ?? null;
+      const low = p.low ?? null, c0 = p.cam;
       const nr = !!(low && low.raster), dc = !!(low && low.dash && !nr);
       if (dc && !dash) dash = newDashcam(renderer);
       const six = nr && !!low.sixteen;
@@ -256,7 +258,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       CAR_HAZE.uCar.value.set(...(seen ? [low.fogNear, low.fogFar] : [1e6, 1e6 + 1])); CAR_HAZE.uSolid.value = nr && raster?.ok ? 1 : 0;
       if (low) {
         lowCamera ??= newLowCamera();
-        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size: dc && low.band ? { w, h: low.band.h } : size, far: air + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}), ...(bank ? { lean: bank.slope(p.cam.x, p.cam.y, (low.heading * Math.PI) / 180) * (low.dash ? 1 : CAM_LEAN) } : {}) });
+        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size: dc && low.band ? { w, h: low.band.h } : size, far: air + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}), ...(bank ? { lean: bank.slope(p.cam.x, p.cam.y, (low.heading * Math.PI) / 180) * (low.dash ? 1 : CAM_LEAN) } : {}), ...(low.eye ? { eye: bank ? { ...low.eye, up: bank.lift(low.eye.tx, low.eye.ty) } : low.eye } : {}) });
+        if (lotLife) lotLife.update(lowCamera, c0.x, c0.y, p.lotT ?? p.t);
         lowCamera.userData.reach = low.fogFar + 100;   // how far the near world is drawn
         if (low.cockpit || cockpit) (cockpit ??= newCockpit(scene)).update(lowCamera, dc ? low.cockpit ?? null : null, time === "night");   // the cockpit rides on the camera, shown only when asked
         scene.fog.near = nr && raster.ok ? 1e6 : low.fogNear; scene.fog.far = nr && raster.ok ? 1e6 + 1 : air;
@@ -325,7 +328,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
       isReady?.();
     },
-    dispose() { mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { lotLife?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
