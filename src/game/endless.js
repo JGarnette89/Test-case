@@ -449,7 +449,7 @@ function bankNow(es) {
 /* ONE TICK. `inp` is { steer, slider, signal }. The run ends on the first contact with anything, and on leaving the paved road. */
 export function enTick(es, inp) {
   es = skyTick(es);
-  if (es.stop?.phase === "at") return es;   // at the pumps (station.js): nothing moves until the player drives on
+  if (es.stop?.phase === "at") return { ...es, world: withDriver(step(withDriver(es.world, es.me)), es.me) };   // at the pumps (station.js) the player's car stands and the road goes by, until they drive on
   const held = es.car ? snowHold(es) : null, W = weatherOf(es.wx ?? es.cond?.weather ?? null), clear = es.car && W.water > 0 ? clearedBy(es.world) : 0;
   const myCar = es.car ? carIn(es.spec ?? CARS[es.car], held ? onTracks(W, held) : onCleared(W, clear)) : null;   // the car as upgraded (es.spec) and as the run's weather lets it grip and brake (cars.js carIn): clear and stock, the car itself
   /* THE TOP-DOWN CAMERA PAST THE TOP: it opens wider on a descent (viewPast), so new traffic is placed beyond that, and at the car's own sight again once it is back under its top. The low camera's sight already covers it (hazeAt). */

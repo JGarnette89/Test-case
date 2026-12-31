@@ -39,7 +39,11 @@ import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
 import { relOf } from "./hothead.js";
 import { climbView, climbShow, climbBehind, climbLine } from "./climb.js";
-import { driveOff, settled } from "./station.js";
+import { driveOff, settled, atOnce, stationRoads } from "./station.js";
+import { lotOf, carsAt } from "./lot.js";
+import { ARRIVE, newArrival, arriveStep, shotAt, sightShot, eyeOf } from "./arrive.js";
+import { newLotSound } from "./lotsound.js";
+import { YARD } from "./yard.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
@@ -159,7 +163,11 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   /* AT THE PUMPS (station.js): the run stands still and only its picture is drawn; the page is told what was banked, how to drive on and how to end the night there. */
   let atPumps = false; const pumps = () => !!hs.stop && hs.stop.phase === "at";
   const endWith = (why, more = {}) => ({ endless: true, ...(hs.climb ? { climb: hs.climb.met } : {}), ...(hs.stop ? { stop: settled(hs) } : {}), why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...more });
-  const goOn = () => { if (!atPumps || stopped) return; hs = driveOff(hs); atPumps = false; chase = null; owed = 0; lastAt = 0; held.clear(); };
+  /* THE TRAVEL CENTERS (lot.js) of this lap, and their own clock, which runs while the run stands at the pumps; `tour`: the camera of an arrival and of the look round after it (arrive.js) */
+  const lots = lowOn ? stationRoads(hs0.lay).map((id) => sc.roads.map((r) => r.road ?? r).find((r) => String(r.id) === id)).filter(Boolean).map(lotOf) : [], lotSound = lots.length ? newLotSound() : null; let lotT = 0, tour = newArrival(), cine = false, cineD = 0;
+  const lotNear = (x, y) => { let near = null, best = 560; for (const l of lots) { const c = l.mid ??= l.spot(590, 45), d = Math.hypot(c.x - x, c.y - y); if (d < best) { best = d; near = l; } } return near; };
+  const skipIn = () => { if (hs.stop?.phase !== "in" || cineD < ARRIVE.FROM || paused) return false; hs = atOnce(hs); return true; };   // a tap while it pulls in: straight to the pumps
+  const goOn = () => { if (!atPumps || stopped) return; hs = driveOff(hs); atPumps = false; tour = newArrival(); free.yaw = free.rise = 0; chase = null; owed = 0; lastAt = 0; held.clear(); };
   const nightOver = () => { if (stopped) return; stop(); onEnd(endWith("night"), { tape: null, def, ghost: null }); };
   const pauseNow = () => { if (atPumps || paused || stopped || !canPause(endless, hs.end, watchAt != null)) return; paused = true; held.clear(); hornQ = false; };   // a key held at the pause is let go, so the car does not run on at the resume
 
@@ -183,7 +191,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (lowOn) freeGrab(free, q.id, q.x, q.y);
       return;
     }
+    if (atPumps) { if (lowOn) freeGrab(free, q.id, q.x, q.y); return; }   // at the pumps a finger looks round (arrive.js)
     if (hs.end) return;
+    if (hs.stop?.phase === "in" && !(canPause(endless, hs.end, false) && inRect(pauseRect(size), q.x, q.y)) && skipIn()) { btnIds.add(q.id); return; }
     if (!askedFull && wantsFullscreen(size, win?.document)) { askedFull = true; win.document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); }   // sideways, the whole screen (layout.js), once a run
     if (canPause(endless, hs.end, false) && inRect(pauseRect(size), q.x, q.y)) { btnIds.add(q.id); pauseNow(); return; }
     if (endless && inRect(hornRect(size), q.x, q.y)) { btnIds.add(q.id); hornQ = true; return; }
@@ -218,7 +228,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   win?.document?.addEventListener?.("visibilitychange", onHide);
   const stop = () => {
     if (stopped) return;   // the run's end stops the loop and the screen's cleanup calls stop again: the stage is torn down once (code review, 13 December)
-    stopped = true; cancel(handle); stage?.dispose(); sound?.dispose();
+    stopped = true; cancel(handle); stage?.dispose(); sound?.dispose(); lotSound?.dispose();
     canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove); canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
     win?.removeEventListener("keydown", onKey); win?.removeEventListener("keyup", onKey);
     win?.document?.removeEventListener?.("visibilitychange", onHide);
@@ -236,21 +246,22 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     owed += dt;
     const sp0 = performance.now();
     const watching = watchAt != null;
-    for (let steps = 0; !paused && !atPumps && (!hs.end || watching) && pageMore(owed, steps, performance.now() - sp0); steps++) {
+    for (let steps = 0; !paused && (!hs.end || watching) && pageMore(owed, steps, performance.now() - sp0); steps++) {
       owed -= DT;
       if (watching) { hs = enTick(hs, HANDS_OFF); continue; }   // after the crash the world goes on with the player's hands off (watch.js); the score is already settled
       const sent = ctl.state.signal;
       const bot = win?.__bot?.(hs); if (bot) { ctl.state.slider = bot.slider; ctl.state.steer = bot.steer; }
       hs = (endless ? enTick : hwTick)(hs, { steer: ctl.state.steer, slider: ctl.state.slider, signal: sent, ...(hornQ ? { horn: true } : {}) });
-      if (win && hs.climb) { const pl = hs.world.actors.find((a) => a.player); win.__see = { stop: hs.stop?.phase ?? null, banks: hs.stop?.n, gas: toGas(hs), sec: hs.sec, card: sideCard(hs)?.rows?.length ?? 0, kd: hs.me.s, t: hs.world.t - hs.t0, v: Math.round(hs.me.v * 3.6), end: hs.end?.why ?? null, view: climbView(hs.climb, hs.world, hs.dist), show: hs.climb.show, age: hs.climb.show ? hs.world.t - hs.climb.show.t : 0, behind: climbBehind(hs.world), near: hs.world.actors.filter((a) => a.climb).map((a) => { const r = relOf(hs.world, pl, a); return { g: a.climb.g, y: r.along, x: r.across }; }) }; } hornQ = false;   // a horn press is one tick's input
+      if (win && hs.climb) { const pl = hs.world.actors.find((a) => a.player); win.__see = { d: cineD, lots: lots.length, stop: hs.stop?.phase ?? null, banks: hs.stop?.n, gas: toGas(hs), sec: hs.sec, card: sideCard(hs)?.rows?.length ?? 0, kd: hs.me.s, t: hs.world.t - hs.t0, v: Math.round(hs.me.v * 3.6), end: hs.end?.why ?? null, view: climbView(hs.climb, hs.world, hs.dist), show: hs.climb.show, age: hs.climb.show ? hs.world.t - hs.climb.show.t : 0, behind: climbBehind(hs.world), near: hs.world.actors.filter((a) => a.climb).map((a) => { const r = relOf(hs.world, pl, a); return { g: a.climb.g, y: r.along, x: r.across }; }) }; } hornQ = false;   // a horn press is one tick's input
       if (sent && !hs.me.signal) ctl.state.signal = null;   // a lane change cancels the stalk, as a car's does
       if (tape && dueAt(tape, hs.world.t - hs.t0)) recordAt(tape, hs.world.t - hs.t0, driverPose(hs.me, hs.world.course), hs.dist);
       if (hs.end && endAt == null) { endAt = now; if (endless && watched(hs.end)) watchAt = now; }
     }
-    if (pumps() && !atPumps) { atPumps = true; held.clear(); if (onStop) onStop({ banked: hs.stop.banked, got: hs.stop.got, n: hs.stop.n }, { go: goOn, end: nightOver }); else goOn(); }
-    owed = atPumps ? 0 : hs.end && watchAt == null ? 0 : pageLeft(owed);
+    if (pumps() && !atPumps) { atPumps = true; held.clear(); if (onStop) onStop({ banked: hs.stop.banked, got: hs.stop.got, n: hs.stop.n }, { go: goOn, end: nightOver, look: (i) => { tour.sight = i; tour.since = 0; free.yaw = free.rise = 0; } }); else goOn(); }
+    owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
     const inside = insideNow();
     sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused: paused || atPumps, ended: !!hs.end, dt: raw / 1000, inside });
+    lotT += dt;
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? endWith(hs.end.why, leave === "again" ? { again: true } : {}) : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */
@@ -292,7 +303,17 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const camDz = dashOn ? jz + (watchAt == null && !paused ? shakeAt(t, me.v ?? 0) : 0) : jz * 0.5;
     const allJ = dashOn && insideBody(hs0.car, lensNow) ? allJ0.filter((a) => !a.player) : allJ0;
     const cockpit = dashOn && cockpitShown(hs0.car, lensNow, gl8.yaw, watchAt != null) ? cockpitFor(hs0.car, lensNow, car.colour) : null;   // the cockpit in the car's place, looking ahead from the seat (three/cockpit.js)
-    if (lowOn) stage.frame({ size, k, cam: { x: p.x, y: p.y, z: (p.z ?? 0) + camDz }, rot: cam.rot, offset: null, actors: allJ, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, hazeNow.far) }, low: { heading: UP_HEADING - chase.rot + gl8.yaw + free.yaw + mount - swing, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, dash: dashOn, band: bandOf(size), cockpit, lens: glanceLens(lens0, gl8.back), sixteen: sixOn, steer: Math.max(-1, Math.min(1, ctl.state.steer || 0)) }, ghost: ghostA, tracks, mirror: size.mirror ? { rect: mirrorRect(size), fog: { near: hazeNow.near, far: hazeNow.far }, ...mirrorView({ x: p.x, y: p.y, z: (p.z ?? 0) + jz * 0.5 + (stage.world?.bank?.lift(p.x, p.y) ?? 0), heading: p.heading }, stage.world?.land ? stage.world.groundAt : null, !!hs.me.body) } : null });   // `mirror`: the rear-view mirror (mirror.js; hs.me.body is the truck's). The car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    /* THE TRAVEL CENTER: its cars among the frame's own; and pulling in or parked, its camera in the chase camera's place (arrive.js) */
+    const lot = lots.length ? lotNear(p.x, p.y) : null, here = hs.stop?.phase && lot && !hs.end ? lot : null, lotCars = lot ? carsAt(lot, lotT) : null; let eye = null; cine = false;
+    if (here) {
+      const m = lotPlace(here, p); cineD = m.d; const first = hs.stop.n <= 1;
+      if (atPumps) { tour.since += dt; arriveStep(tour, sightShot(tour.sight, (free.yaw * Math.PI) / 180 + (free.yaw || free.rise ? 0 : tour.since * ARRIVE.DRIFT), free.rise), dt); } else if (m.d > ARRIVE.FROM) arriveStep(tour, shotAt(m.d, m.e, first), dt);
+      if (tour.q) { eye = eyeOf(here, tour.q, size.h > size.w); cine = !atPumps && first && m.d > ARRIVE.FROM + 12; }
+    } else cineD = 0;
+    lotSound?.frame(lot, lotT, eye ? { x: eye.x, y: eye.y } : p, raw / 1000, paused || !!hs.end);
+    if (eye) size.mirror = false;
+    const camAt = eye && atPumps && tour.sight ? { x: eye.tx, y: eye.ty, z: eye.tz } : { x: p.x, y: p.y, z: (p.z ?? 0) + camDz };   // what the picture is about: the lights and the near things are set round it
+    if (lowOn) stage.frame({ size, k, cam: camAt, rot: cam.rot, offset: null, actors: lotCars ? [...allJ, ...lotCars] : allJ, lotT, t, lights: world.lights, beams: { world, poses: all, strength, reach: Math.min(DRAW_M, hazeNow.far) }, low: { ...(eye ? { eye } : {}), heading: eye ? (Math.atan2(eye.ty - eye.y, eye.tx - eye.x) * 180) / Math.PI : UP_HEADING - chase.rot + gl8.yaw + free.yaw + mount - swing, fogNear: fogNow.near, fogFar: fogNow.far, raster: nrOn, dash: dashOn, band: bandOf(size), cockpit, lens: glanceLens(lens0, gl8.back), sixteen: sixOn, steer: Math.max(-1, Math.min(1, ctl.state.steer || 0)) }, ghost: ghostA, tracks, mirror: size.mirror ? { rect: mirrorRect(size), fog: { near: hazeNow.near, far: hazeNow.far }, ...mirrorView({ x: p.x, y: p.y, z: (p.z ?? 0) + jz * 0.5 + (stage.world?.bank?.lift(p.x, p.y) ?? 0), heading: p.heading }, stage.world?.land ? stage.world.groundAt : null, !!hs.me.body) } : null });   // `mirror`: the rear-view mirror (mirror.js; hs.me.body is the truck's). The car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) }, ghost: ghostA, tracks }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
@@ -363,6 +384,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.textAlign = "right"; ctx.fillStyle = "#ff3b30"; ctx.strokeText("REC", size.w / 2 + 14 - lw / 2 - 8, y2); ctx.fillText("REC", size.w / 2 + 14 - lw / 2 - 8, y2);
       if (recOn(now)) { ctx.beginPath(); ctx.arc(size.w / 2 + 14 - lw / 2 - 8 - ctx.measureText("REC").width - 9, y2 + 6.5, 4.5, 0, Math.PI * 2); ctx.fill(); }
     }
+    /* THE FIRST ARRIVAL has the screen to itself: the name across it, and nothing else (arrive.js) */
+    if (cine && !paused) { drawArrival(ctx, size, cineD, nrOn ? skin : null); noteFrame(stats, raw, performance.now() - w0); handle = schedule(tick); return; }
     /* THE HUD, on the canvas. */
     if (size.mirror) { const mr = mirrorRect(size); ctx.strokeStyle = nrOn ? SH.border : "rgba(20,22,26,0.9)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(mr.x - 2, mr.y - 2, mr.w + 4, mr.h + 4, 8); ctx.stroke(); ctx.fillStyle = ctx.strokeStyle; ctx.fillRect(mr.x + mr.w / 2 - 3, 0, 6, mr.y - 2); }   // the mirror's frame and its stem (mirror.js); the glass is the 3D canvas under this one
     if (lowOn && statsShown && !paused && watchAt == null) drawStats(ctx, size, stats, { raster: nrOn, font: FONT, ...(nrOn ? skin : {}), box: sixOn ? skin.box : null });
@@ -523,6 +546,20 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   };
   handle = schedule(tick);
   return stop;
+}
+
+/* Where the car at `p` is on the lot: { d, e }, near enough for a camera. */
+function lotPlace(lot, p) { let d = lot.was ?? YARD.FROM, e = 0; for (let i = 0; i < 6; i++) { const q = lot.spot(Math.max(0, d), 0), dx = p.x - q.x, dy = p.y - q.y; d += dx * Math.cos(q.h) + dy * Math.sin(q.h); e = -dx * Math.sin(q.h) + dy * Math.cos(q.h); } lot.was = d; return { d, e }; }
+/* The arrival's title, from ARRIVE.TITLE[0] to [1] m along, and how to skip it. */
+function drawArrival(ctx, size, d, skin) {
+  const [a, b] = ARRIVE.TITLE, k = Math.max(0, Math.min(1, (d - a) / 22, (b - d) / 22)), y = size.h * (size.h > size.w ? 0.15 : 0.14);
+  if (k > 0) {
+    ctx.save(); ctx.globalAlpha = k; const w = Math.min(size.w * 0.86, 520);
+    if (skin) { const px = Math.max(3, Math.floor(w / pixelWidth("MONTE'S", 1))); skin.text(ctx, "MONTE'S", size.w / 2, y, { px, colour: "#ffc23a", align: "center" }); skin.text(ctx, "72 PUMPS. OPEN ALL NIGHT.", size.w / 2, y + px * 9 + 8, { px: 1.5, colour: "#ffffff", align: "center" }); }
+    else { let px = 92; ctx.textAlign = "center"; ctx.textBaseline = "top"; do ctx.font = `800 ${px -= 4}px Archivo, ${FONT}`; while (px > 30 && ctx.measureText("MONTE'S").width > w); ctx.fillStyle = "#ffc23a"; ctx.fillText("MONTE'S", size.w / 2, y); ctx.font = `600 17px Archivo, ${FONT}`; ctx.fillStyle = "#ffffff"; ctx.fillText("72 pumps. Open all night.", size.w / 2, y + px + 4); }
+    ctx.restore();
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.font = `600 15px Archivo, ${FONT}`; ctx.fillStyle = "rgba(255,255,255,0.72)"; ctx.fillText("Tap to skip", size.w / 2, size.h - 26);
 }
 
 /* THE SIDE ROADS' CARD as a green highway sign, its edge amber once you are taking the exit; the pay large on the right. */

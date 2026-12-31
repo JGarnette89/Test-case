@@ -403,11 +403,17 @@ const climb = (carId, secs) => async ({ page, bad, res, shoot }, keys) => {
   await shoot("1-pick", "the pick"); await page.locator(`[data-car="${carId}"]`).click(); await shoot("2-picked", "picked");
   await page.evaluate(() => { window.__play.arm = true; }); await page.locator('[data-go="drive"]').click();
   await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 });
-  let s = null; const see = async (f, ok, name) => { for (let k = 0; k < f && s?.stop !== "at"; k += 6) { await frames(page, 6); s = await page.evaluate(() => window.__see); if (s?.end) break; if (s && ok(s)) { await shoot(name, `${name} at ${s.t.toFixed(1)} s, ${s.v} km/h, gas ${s.gas}`); return true; } } return false; };
-  await see(300, (q) => q.gas != null && q.gas < 950, "3-far"); await see(900, (q) => q.gas != null && q.gas < 420, "3-sign"); await see(600, (q) => q.gas != null && q.gas < 90, "3-exit"); const inn = await see(600, (q) => q.stop === "in", "4-in");
-  let t0 = s?.t ?? 0; for (const dt of [3.5, 5, 6.5, 8]) await see(600, (q) => q.stop === "in" && q.t - t0 > dt, `4-in-${dt}`);
-  for (let k = 0; k < 900 && s?.stop === "in"; k += 6) { await frames(page, 6); s = await page.evaluate(() => window.__see); if (s?.end) break; } await frames(page, 12);
-  await page.locator("[data-pumps]").waitFor({ timeout: 90000 }).catch(() => bad.push("no station screen")); await pause(1500); await shoot("5-pumps", "the station's screen"); if (!inn) bad.push(`never pulled in: ${JSON.stringify(s)}`);
+  let s = null; const see = async (f, ok, name) => { for (let k = 0; k < f; k += 6) { await frames(page, 6); s = await page.evaluate(() => window.__see); if (s?.end) break; if (s && ok(s)) { await shoot(name, `${name} at ${s.t.toFixed(1)} s, ${s.v} km/h, gas ${s.gas}, d ${s.d}`); return true; } if (s?.stop === "at") break; } return false; };
+  const skip = /smooth/.test(keys ? JSON.stringify(keys) : "") || keys === SMOOTH, z0 = page.viewportSize();
+  await see(900, (q) => q.gas != null && q.gas < 420, "3-sign"); await see(900, (q) => q.gas != null && q.gas < 60, "3-exit"); const inn = await see(600, (q) => q.stop === "in", "4-in"); if (!inn) bad.push(`never pulled in: ${JSON.stringify(s)}`);
+  for (const d of skip ? [180, 300, 360, 410] : [180, 300, 340, 375, 410, 440, 465, 490, 520, 555, 590]) await see(900, (q) => q.d >= d, `4-in-${d}`);
+  if (skip) { await page.touchscreen.tap(z0.width / 2, z0.height * 0.5); await frames(page, 12); s = await page.evaluate(() => window.__see); if (s?.stop !== "at") bad.push(`a tap did not go to the pumps: ${s?.stop}`); }
+  else for (let k = 0; k < 900 && s?.stop === "in"; k += 6) { await frames(page, 6); s = await page.evaluate(() => window.__see); if (s?.end) break; }
+  await page.locator("[data-pumps]").waitFor({ timeout: 90000 }).catch(() => bad.push("no station screen")); await frames(page, 90); await pause(600); await shoot("5-pumps-0", "the station's screen");
+  const drag = async (x0, y0, x1, y1) => { await page.mouse.move(x0, y0); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6); await page.mouse.up(); };
+  await drag(z0.width * 0.8, z0.height * 0.3, z0.width * 0.1, z0.height * 0.34); await frames(page, 90); await shoot("5-pumps-turned", "turned by a finger");
+  for (let i = 1; i <= 4; i++) { await page.locator('[data-look="next"]').click(); await frames(page, 110); await shoot(`5-pumps-${i}`, `sight ${i}`); }
+  await page.locator('[data-look="next"]').click(); await frames(page, 60);
   await frames(page, 60); await page.locator('[data-go="on"]').click(); s = null; await frames(page, 90); s = await page.evaluate(() => window.__see); await shoot("6-on", `back on the road, ${JSON.stringify(s)}`); if (s?.stop) bad.push("still at the pumps");
   await frames(page, 300); await page.evaluate(() => { window.__wild = true; }); for (let k = 0; k < 900; k += 15) { await frames(page, 15); s = await page.evaluate(() => window.__see); if (s?.end) break; } await shoot("7-crash", `${s?.end}`); await frames(page, 60);
   res.why = `${s?.t.toFixed(0)} s; ${s?.end ?? "on"}; banked ${s?.banks}`; const done = page.locator("[data-score]"); await page.evaluate(() => window.__play.go(Infinity)); await pause(1500);

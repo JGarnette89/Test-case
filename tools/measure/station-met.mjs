@@ -13,9 +13,9 @@ const [a = 1, b = 4] = process.argv.slice(2, 4).map(Number), one = process.argv[
 for (let seed = a; seed <= b; seed++) for (const [i, s] of withStations(layoutOf(seed, { sides: true }), LAP).sides.entries()) if (s.station) for (const [car] of PICKS) if (!one || car === one) for (const nerve of [0.8, 1.3, 1.9]) {
   let es = { ...atFork(seed, i, { car, cond: conditionsFor(seed, { time: "night", season: "summer", weather: "clear" }), race: false, reckless: true, keep: true, climb: true, stations: true }), score: 1000 };
   const to = toSide(i), bot = threader(CARS[car], { nerve, goal: (e) => (isSide(e.sec) ? null : to(e)) }); let t0 = es.world.t, at = null; out.tries++;
-  while (es.world.t - t0 < 45 && !es.end && es.stop.phase !== "at" && !(at === null && isSide(es.sec) && !es.stop.phase)) { es = enTick(es, bot(es)); if (at === null && es.stop.phase) { at = es.world.t; kmh.push(es.me.v * 3.6); } }
+  while (es.world.t - t0 < 75 && !es.end && es.stop.phase !== "at" && !(at === null && isSide(es.sec) && !es.stop.phase)) { es = enTick(es, bot(es)); if (at === null && es.stop.phase) { at = es.world.t; kmh.push(es.me.v * 3.6); } }
   if (at === null) { out[es.end ? "before" : "missed"]++; continue; }
-  out.took++; if (es.stop.phase !== "at") { out.hitIn++; bad.push(`${seed}/${i} ${car} ${nerve}: ${es.end?.why ?? "45 s"}`); continue; }
+  out.took++; if (es.stop.phase !== "at") { out.hitIn++; bad.push(`${seed}/${i} ${car} ${nerve}: ${es.end?.why ?? "75 s"}`); continue; }
   out.stopped++; secs.push(es.world.t - at); es = driveOff(es); t0 = es.world.t; while (es.world.t - t0 < 10 && !es.end) es = enTick(es, bot(es)); if (es.end) out.hitOn++; else out.on++;
 }
 const s = (l) => { l.sort((x, y) => x - y); return `${l[0]?.toFixed(0)} to ${l.at(-1)?.toFixed(0)}, middle ${l[l.length >> 1]?.toFixed(0)}`; };

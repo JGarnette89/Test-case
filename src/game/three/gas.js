@@ -1,44 +1,139 @@
 /* =====================================================================
-   THE GAS STATION, DRAWN (game/station.js; Jay, 30 December 2026: "Build the gas station"): beside a side road that has one, a canopy with its lights over two rows of pumps, a shop with its window lit, and a tall sign at the way in. Built in
-   the places' own material (kit.js), so every look, hour and season treats it as they treat a building. The forecourt under it is the road's own pavement (game/yard.js).
-   Every size in it [invented, for the look].
+   MONTE'S, DRAWN (game/lot.js says where everything is; station.js, the rules; Jay, 30 December 2026: "I'm thinking of a huge Buc-ees type deal ... Think much grander"): the lot, 72 pumps under one canopy, a store as long as a city block with
+   its front all lit, a bronze moose at the door, lights strung over the show row, and a sign 44 m tall that is seen from the highway. Built in the places' own material (kit.js), so every look, hour and season treats it as they treat a building.
+   What moves on it is three/lotlife.js's. The name, the moose and every size are made up [mine, for Jay].
    ===================================================================== */
+import * as THREE from "three";
 import { YARD } from "../yard.js";
-import { box, drum, frame, pointIn, LAYER } from "./kit.js";
+import { lotOf, PUMPS, STORE, SHOW, PIT, PARKED } from "../lot.js";
+import { Pour, box, drum, gable, frame, pointIn, LAYER } from "./kit.js";
 
-const WHITE = 0xe9ecee, RED = 0xd8342c, STEEL = 0x8f979d, WARM = 0xffe9bf, COOL = 0xf4f8ff;
-export const GAS = Object.freeze({ under: 5.3, long: 30, deep: 13, mid: 9.4, shop: 27, sign: 10.5 });   // m: the canopy's height, length, depth and middle past the lane's edge; the shop's middle; the sign's height
+const WHITE = 0xeef0f0, RED = 0xe0322a, GOLD = 0xffc23a, STEEL = 0x8f979d, WARM = 0xffe2ae, COOL = 0xf4f8ff, DARK = 0x23262b, STONE = 0xb7a58c, BRONZE = 0x8a5a2c, GREEN = 0x2f5d3a;
+export const SIGN = Object.freeze({ d: YARD.FROM - 8, e: 11, high: 44, r: 7.2 });
+
+/* THE LETTERS, as strokes on a grid 4 wide and 6 tall, each drawn as a tube of light. */
+const FONT = {
+  B: [[0, 0, 0, 6, 3, 6, 4, 5, 3, 3.2, 0, 3.2], [3, 3.2, 4, 1.6, 3, 0, 0, 0]], F: [[0, 0, 0, 6, 4, 6], [0, 3, 3, 3]], K: [[0, 0, 0, 6], [4, 6, 0, 2.6], [1.2, 3.4, 4, 0]], W: [[0, 6, 1, 0, 2.2, 3.6, 3.4, 0, 4.4, 6]], "0": [[1, 0, 0, 1, 0, 5, 1, 6, 3, 6, 4, 5, 4, 1, 3, 0, 1, 0]], "3": [[0, 5, 1, 6, 3, 6, 4, 5, 3, 3.2, 1.4, 3.2], [3, 3.2, 4, 1.4, 3, 0, 1, 0, 0, 1]],
+  A: [[0, 0, 2, 6, 4, 0], [0.8, 2.2, 3.2, 2.2]], C: [[4, 1, 3, 0, 1, 0, 0, 1, 0, 5, 1, 6, 3, 6, 4, 5]], D: [[0, 0, 0, 6, 2.5, 6, 4, 4.5, 4, 1.5, 2.5, 0, 0, 0]], E: [[4, 0, 0, 0, 0, 6, 4, 6], [0, 3, 3, 3]], G: [[4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0, 3, 0, 4, 1, 4, 3, 2.4, 3]],
+  H: [[0, 0, 0, 6], [4, 0, 4, 6], [0, 3, 4, 3]], I: [[2, 0, 2, 6]], L: [[0, 6, 0, 0, 3.6, 0]], M: [[0, 0, 0, 6, 2.2, 2.6, 4.4, 6, 4.4, 0]], N: [[0, 0, 0, 6, 4, 0, 4, 6]], O: [[1, 0, 0, 1, 0, 5, 1, 6, 3, 6, 4, 5, 4, 1, 3, 0, 1, 0]], P: [[0, 0, 0, 6, 3, 6, 4, 5, 4, 3.7, 3, 2.8, 0, 2.8]],
+  R: [[0, 0, 0, 6, 3, 6, 4, 5, 4, 3.8, 3, 3, 0, 3], [2, 3, 4, 0]], S: [[4, 5, 3, 6, 1, 6, 0, 5, 0, 4, 1, 3.2, 3, 2.8, 4, 2, 4, 1, 3, 0, 1, 0, 0, 1]], T: [[2, 0, 2, 6], [0, 6, 4, 6]], U: [[0, 6, 0, 1, 1, 0, 3, 0, 4, 1, 4, 6]], V: [[0, 6, 2, 0, 4, 6]], X: [[0, 0, 4, 6], [0, 6, 4, 0]],
+  Y: [[0, 6, 2, 3, 4, 6], [2, 3, 2, 0]], "2": [[0, 5, 1, 6, 3, 6, 4, 5, 4, 3.8, 0, 0, 4, 0]], "4": [[3, 0, 3, 6, 0, 2, 4, 2]], "7": [[0, 6, 4, 6, 1.6, 0]], "'": [[0.5, 6, 0.2, 4.6]], " ": [], "&": [[4, 0, 1, 4.2, 1.2, 5.6, 2, 6, 2.8, 5.4, 2.6, 4.4, 0.4, 2.2, 0.2, 1, 1.2, 0, 2.6, 0, 4, 2]],
+};
+const wide = (c) => (c === "M" || c === "W" ? 4.4 : c === "'" ? 0.7 : c === "I" ? 4 : c === " " ? 2.4 : 4), GAP = 1.35;
+export const lettersWide = (text, tall) => ([...text].reduce((w, c) => w + wide(c) + GAP, -GAP) * tall) / 6;
+/* A tube of light from a to b, two points of a plane given by `at(x, y)` (three's own [x, up, y]), `t` m thick. */
+function tube(P, at, x0, y0, x1, y1, t, hex) {
+  const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, ux = (dx / l) * t * 0.42, uy = (dy / l) * t * 0.42, nx = (-dy / l) * t * 0.5, ny = (dx / l) * t * 0.5;
+  P.quad(at(x0 - ux + nx, y0 - uy + ny), at(x0 - ux - nx, y0 - uy - ny), at(x1 + ux - nx, y1 + uy - ny), at(x1 + ux + nx, y1 + uy + ny), hex, LAYER.lamp);
+}
+const strokes = (P, at, list, sx, sy, x, y, t, hex) => { for (const l of list) for (let i = 0; i + 3 < l.length; i += 2) tube(P, at, x + l[i] * sx, y + l[i + 1] * sy, x + l[i + 2] * sx, y + l[i + 3] * sy, t, hex); };
+/* `text`, `tall` m high, its middle at x = 0 and its foot at y */
+export function letters(P, at, text, tall, y, t, hex) { const k = tall / 6; let x = -lettersWide(text, tall) / 2; for (const c of text) { strokes(P, at, FONT[c] ?? [], k, k, x, y, t, hex); x += (wide(c) + GAP) * k; } }
+/* THE MOOSE, from in front, in a circle of 1: two broad antlers, a long nose, ears. */
+const HEAD = [[-0.2, 0.18, -0.26, -0.1, -0.2, -0.52, -0.1, -0.72, 0.1, -0.72, 0.2, -0.52, 0.26, -0.1, 0.2, 0.18, 0, 0.24, -0.2, 0.18], [-0.24, 0.06, -0.44, 0.1, -0.24, -0.06], [0.24, 0.06, 0.44, 0.1, 0.24, -0.06]];
+const ANTLER = [[0.14, 0.24, 0.3, 0.32, 0.42, 0.24, 0.78, 0.2, 0.9, 0.34, 0.8, 0.42, 0.86, 0.62, 0.7, 0.56, 0.66, 0.76, 0.54, 0.6, 0.44, 0.72, 0.38, 0.5, 0.24, 0.42, 0.14, 0.24]], EYES = [[-0.12, 0.0, -0.09, -0.03], [0.12, 0.0, 0.09, -0.03]], NOSE = [[-0.08, -0.56, -0.05, -0.58], [0.08, -0.56, 0.05, -0.58]];
+export function moose(P, at, r, y, t, bone = GOLD, face = WARM) { strokes(P, at, HEAD, r, r, 0, y, t, face); strokes(P, at, ANTLER, r, r, 0, y, t, bone); strokes(P, at, ANTLER, -r, r, 0, y, t, bone); strokes(P, at, [...EYES, ...NOSE], r, r, 0, y, t * 1.2, RED); }
 
 /* A panel of light looking down, sx by sz, at height y. */
 const downlight = (P, f, x, y, z, sx, sz) => { const a = sx / 2, b = sz / 2; P.quad(pointIn(f, x - a, y, z - b), pointIn(f, x + a, y, z - b), pointIn(f, x + a, y, z + b), pointIn(f, x - a, y, z + b), COOL, LAYER.lamp); };
 
-/* `roads`: the scene's; `ids`: the side roads with a station (station.js stationRoads); `of(x, y)`: the pour for there; `ground(x, y)`; `board`: places.js's own. Returns its lamps, for the pools they throw (lamps.js). */
-export function buildGas({ roads, ids, of, ground, board }) {
-  const lamps = [], at = [];
+/* `roads`: the scene's; `ids`: the side roads with one (station.js stationRoads); the rest as three/places.js has them. `group`: where its meshes go; `kit`: the places' material. Returns its lamps, for the pools they throw (lamps.js), and the lots. */
+export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before }) {
+  const lamps = [], lots = [], kids = [];
   for (const id of ids) {
-    const r = roads.find((q) => String(q.id) === id), edge = r?.edgeR ?? r?.right; if (!edge) continue;
-    const cum = [0]; for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y));
-    const spot = (d) => { let i = 1; while (i < cum.length - 1 && cum[i] < d) i++; const t = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), a = r.pts[i - 1], b = r.pts[i], e = edge[i - 1], g = edge[i], m = (p, q) => p + (q - p) * t; return { x: m(e.x, g.x), y: m(e.y, g.y), z: m(a.z ?? 0, b.z ?? 0), h: Math.atan2(b.y - a.y, b.x - a.x) }; };
-    const S = spot(YARD.STOP), f = frame(S.x, S.y, S.z, S.h), P = of(S.x, S.y), up = (x) => spot(YARD.STOP + x).z - S.z;   // `up`: how far the pavement has climbed or dropped `x` m on
-    /* the canopy: a white slab with a lit red band round it, on four posts between the pumps */
-    const G = GAS, y = G.under + Math.max(0, up(G.long / 2), up(-G.long / 2));
-    box(P, f, 0, y, G.mid, G.long, 0.9, G.deep, WHITE); box(P, f, 0, y + 0.22, G.mid, G.long + 0.14, 0.42, G.deep + 0.14, RED, { skin: "lamp", roof: null });
-    P.quad(pointIn(f, -G.long / 2, y, G.mid - G.deep / 2), pointIn(f, G.long / 2, y, G.mid - G.deep / 2), pointIn(f, G.long / 2, y, G.mid + G.deep / 2), pointIn(f, -G.long / 2, y, G.mid + G.deep / 2), 0xcfd4d6);
-    for (const x of [-10, 0, 10]) for (const z of [G.mid - 3.6, G.mid + 3.6]) { downlight(P, f, x, y - 0.03, z, 2.4, 1); const p = pointIn(f, x, 0, z); if (z < G.mid) lamps.push({ x: p[0], y: p[2], z: S.z + up(x), h: y - up(x), r: 8, px: { x: p[0], y: p[2] }, pz: S.z + up(x), gx: 0, gy: 0 }); }
-    for (const x of [-10.5, 10.5]) for (const z of [G.mid]) box(P, f, x, up(x) - 1, z, 0.5, y + 1 - up(x), 0.5, STEEL, { roof: null });
-    /* the pumps: two islands in a row, two pumps on each, a lit face to either side */
-    for (const x of [-5.5, 5.5]) { const u = up(x); box(P, f, x, u - 0.5, G.mid, 6.4, 0.68, 1.3, 0xb9b6ae); for (const dx of [-1.7, 1.7]) { box(P, f, x + dx, u + 0.18, G.mid, 1.05, 1.75, 0.7, RED); box(P, f, x + dx, u + 1.05, G.mid, 0.8, 0.55, 0.74, COOL, { skin: "lamp", roof: null }); box(P, f, x + dx, u + 1.93, G.mid, 1.15, 0.2, 0.8, WHITE); } }
-    /* the shop: its window and its door lit, a red band over them */
-    const Z = G.shop, back = pointIn(f, 0, 0, Z), low = Math.min(ground(back[0], back[2]), S.z) - S.z, foot = Math.max(low, -0.4);
-    box(P, f, 2, low - 2, Z, 22, 6.4 + foot - low, 9, 0xd9d3c6, { roof: 0x6d6a66 }); const T = foot + 4.4;
-    box(P, f, 2, T - 1.15, Z - 4.55, 22.1, 0.8, 0.2, RED, { skin: "lamp" }); box(P, f, 0, foot + 0.5, Z - 4.53, 15, 2.2, 0.12, WARM, { skin: "lamp", roof: null }); box(P, f, 10, foot + 0.05, Z - 4.53, 2.2, 2.65, 0.12, WARM, { skin: "lamp", roof: null });
-    for (let x = -7.5; x <= 7.5; x += 2.5) box(P, f, x, foot + 0.4, Z - 4.62, 0.12, 2.4, 0.08, 0x3b4046, { roof: null });
-    box(P, f, 0, foot + 0.5, Z - 4.64, 15, 0.7, 0.06, 0x9c3a2e, { roof: null });
-    /* the sign at the way in, tall enough to see over the traffic */
-    const E = spot(YARD.FROM - 16), e = frame(E.x, E.y, E.z, E.h), Q = of(E.x, E.y);
-    drum(Q, e, 0.75, -2, 5.2, 0.26, 0.2, G.sign + 2, STEEL, { n: 8, cap: null }); box(Q, e, 0.2, G.sign - 3.4, 5.2, 0.3, 3.9, 5.6, RED, { skin: "lamp" });
-    const b = pointIn(e, -0.05, G.sign - 1.45, 5.2); board(b[0], b[2], b[1], E.h, 5.1, 3.4, ["GAS", "OPEN 24 H"], "blue");
-    at.push({ id, x: S.x, y: S.y, z: S.z, h: S.h });
+    const road = roads.find((q) => String(q.id) === id); if (!road) continue;
+    const lot = lotOf(road), N = new Pour(), B = new Pour(), F = (d, e = 0) => { const p = lot.spot(d, e); return frame(p.x, p.y, p.z, p.h); };   // N: what is near by; B: what is big, seen from far off
+    const lamp = (d, e, h, r) => { const p = lot.spot(d, e); lamps.push({ x: p.x, y: p.y, z: p.z, h, r, px: { x: p.x, y: p.y }, pz: p.z, gx: 0, gy: 0 }); };
+
+    /* ---- the pavement, its curb and its paint ---- */
+    { const b = new Buf(S_ASPH), w = new Buf(), y = new Buf(), q = (d, e, up = 0) => { const p = lot.spot(d, e); return { x: p.x, y: p.y, z: p.z + up }; }, D = 10, R = 5;
+      for (let d = YARD.FROM; d < YARD.TO; d += D) for (let k = 0; k < R; k++) { const e0 = -0.4 + (k * (YARD.DEEP + 0.4)) / R, e1 = -0.4 + ((k + 1) * (YARD.DEEP + 0.4)) / R; b.poly([q(d, e0, -0.035), q(d + D, e0, -0.035), q(d + D, e1, -0.035), q(d, e1, -0.035)]); }
+      const line = (B1, d0, e0, d1, e1, t = 0.13) => B1.line(q(d0, e0), q(d1, e1), t, 0.012);
+      for (let i = 0; i <= SHOW.N; i++) { const d = SHOW.FROM + (i - 0.5) * SHOW.STEP; line(w, d - 0.75, SHOW.E - 3, d + 1.05, SHOW.E + 3); }
+      for (let d = PARKED.FROM - PARKED.STEP / 2; d < 698; d += PARKED.STEP) line(w, d, PARKED.E - 2.7, d, PARKED.E + 2.7);
+      for (let d = 400; d < 526; d += PARKED.STEP * 1.02) { line(w, d, 112, d, 117.5); }
+      for (let d = YARD.FROM + 26; d < 528; d += 9) line(y, d, 9.2, d + 4, 9.2);   // the way in
+      for (let d = 530; d < 700; d += 9) line(y, d, 48 + 4.4, d + 4, 52.4);
+      add(new THREE.Mesh(b.geometry(), mat.asphalt)).userData = { kind: "road", data: { id: `lot-${id}` } }; for (const [m, g] of [[mat.white, w], [mat.yellow, y]]) add(new THREE.Mesh(g.geometry(), m)).userData = { kind: "paint" };
+      const rim = (d0, e0, d1, e1) => { const a = q(d0, e0), c = q(d1, e1), z = 0.16; N.quad([a.x, a.z + z, a.y], [c.x, c.z + z, c.y], [c.x, c.z - 2.4, c.y], [a.x, a.z - 2.4, a.y], 0xbdb9b0, LAYER.concrete, 0, 0, 1.6, 0.8); };
+      for (let d = YARD.FROM; d < YARD.TO; d += D) rim(d, YARD.DEEP, d + D, YARD.DEEP); for (const d of [YARD.FROM, YARD.TO]) for (let e = 4; e < YARD.DEEP; e += 12) rim(d, e, d, Math.min(YARD.DEEP, e + 12)); }
+
+    /* ---- THE CANOPY: in lengths of a pump's step, so it bends with the road; a red band of light along both sides and gold under it, a light over every car ---- */
+    { const { FROM, STEP, COLS, ROWS, CANOPY: [e0, e1], UNDER } = PUMPS, em = (e0 + e1) / 2, deep = e1 - e0, long = STEP + 0.8;
+      for (let c = 0; c < COLS; c++) {
+        const d = FROM + (c + 0.5) * STEP, f = F(d, 0), u = UNDER, ends = (c === 0 ? 8 : 0) + (c === COLS - 1 ? 2 : 0);
+        box(B, f, 0, u, em, long, 1.5, deep, WHITE, { sides: 5 + ends, roof: 0xd4d7d8 });
+        for (const s of [e0, e1]) { box(B, f, 0, u + 0.42, s, long, 0.62, 0.2, RED, { skin: "lamp", roof: null, sides: s === e0 ? 1 : 4 }); box(B, f, 0, u + 0.12, s, long, 0.14, 0.24, GOLD, { skin: "lamp", roof: null, sides: s === e0 ? 1 : 4 }); }
+        for (const [on, x] of [[c === 0, -long / 2], [c === COLS - 1, long / 2]]) if (on) { box(B, f, x, u + 0.42, em, 0.2, 0.62, deep, RED, { skin: "lamp", roof: null }); box(B, f, x, u + 0.12, em, 0.24, 0.14, deep, GOLD, { skin: "lamp", roof: null }); }
+        N.quad(pointIn(f, -long / 2, u - 0.02, e0), pointIn(f, long / 2, u - 0.02, e0), pointIn(f, long / 2, u - 0.02, e1), pointIn(f, -long / 2, u - 0.02, e1), 0xdfe3e4);
+        for (const e of ROWS) {
+          for (const z of [-PUMPS.SIDE, PUMPS.SIDE]) for (const x of [-3.2, 3.2]) downlight(N, f, x, u - 0.05, e + z, 1.9, 0.95);
+          box(N, f, 0, 0, e, 6.6, 0.18, 1.3, 0xc9c5bb); box(N, f, 0, 0, e, 0.55, u, 0.55, WHITE, { roof: null });
+          for (const x of [-2, 2]) { box(N, f, x, 0.18, e, 1.05, 1.9, 0.62, x < 0 ? RED : DARK); box(N, f, x, 1.22, e, 0.84, 0.56, 0.68, COOL, { skin: "lamp", roof: null, sides: 5 }); box(N, f, x, 2.08, e, 1.2, 0.34, 0.74, GOLD, { skin: "lamp", roof: WHITE }); for (const s of [-1, 1]) box(N, f, x + 0.3, 0.62, e + s * 0.36, 0.1, 0.62, 0.1, DARK, { roof: null }); }
+          for (const x of [-3.1, 3.1]) drum(N, f, x, 0, e, 0.11, 0.11, 1, GOLD, { n: 6 });
+        }
+        if (c % 2 === 0) for (const e of [ROWS[0], ROWS[2]]) lamp(d + STEP / 2, e, u, 13);
+      }
+      const at = (d0, e, out) => { const f = F(d0, 0); return (x, y) => pointIn(f, -x, y, e + out); };   // on its long side, read from the road
+      for (const d of [FROM + 2.5 * STEP, FROM + (COLS - 2.5) * STEP]) { const w = lettersWide("MONTE'S", 2.6); box(B, F(d, 0), 0, UNDER + 1.5, e0 + 0.2, w + 2.4, 3.8, 0.3, DARK); letters(B, at(d, e0, -0.05), "MONTE'S", 2.6, UNDER + 2.1, 0.42, GOLD); }
+      { const f = F(FROM, 0), on = (x, y) => pointIn(f, -0.4, y, em + x); box(B, f, -0.1, UNDER + 1.5, em, 0.3, 4.4, 24, DARK); letters(B, on, "MONTE'S", 3, UNDER + 2.2, 0.5, GOLD); }   // and over the way in
+    }
+
+    /* ---- THE STORE ---- */
+    { const { FROM: a, TO: b, FRONT, BACK, HIGH, DOOR, TOWER } = STORE, f = F(DOOR, 0), L = b - a, em = (FRONT + BACK) / 2, deep = BACK - FRONT, mid = (a + b) / 2 - DOOR, on = (out) => (x, y) => pointIn(f, -x, y, FRONT + out);
+      box(B, f, mid, -1, em, L, HIGH + 1, deep, 0xe6dfd0, { roof: 0x6d6a66 }); box(B, f, mid, HIGH, em, L + 0.6, 0.9, deep + 0.6, RED, { roof: 0x6d6a66 }); box(B, f, mid, HIGH + 0.2, FRONT - 0.34, L + 0.7, 0.5, 0.1, GOLD, { skin: "lamp", roof: null, sides: 1 });
+      box(N, f, mid, 0, FRONT - 0.2, L + 0.2, 1.1, 0.4, STONE, { skin: "brick", roof: 0x8f8472, sides: 1 });
+      for (let x = a - DOOR + 5; x < b - DOOR; x += 9.6) { if (Math.abs(x) < 13) continue; const w = 7.6;   // the windows: the shelves behind them, and what is on them
+        box(B, f, x, 1.3, FRONT - 0.12, w, 4.9, 0.14, WARM, { skin: "lamp", roof: null, sides: 1 }); for (const y of [2.5, 3.7]) for (let k = 0; k < 6; k++) box(N, f, x - w / 2 + 0.75 + k * 1.22, y - 0.66, FRONT - 0.24, 0.8, 0.5 + ((k * 7 + x * 3) & 3) * 0.08, 0.06, [0xc9362c, 0x2f6fb0, 0xe0a030, 0x3c8a4a, 0x8a4aa0][(k + Math.floor(x + 99)) % 5], { roof: null, sides: 1 });
+        for (const y of [2.42, 3.62, 4.82]) box(N, f, x, y - 0.62, FRONT - 0.23, w, 0.07, 0.08, 0x6b5a45, { roof: null, sides: 1 }); for (const s of [-w / 2, 0, w / 2]) box(N, f, x + s, 1.3, FRONT - 0.26, 0.16, 4.9, 0.1, DARK, { roof: null, sides: 1 });
+        for (let k = 0; k < 6; k++) box(N, f, x - w / 2 + (k + 0.5) * (w / 6), 6.3, FRONT - 0.9, w / 6, 0.55, 1.7, k % 2 ? WHITE : RED, { roof: k % 2 ? WHITE : RED }); }   // a striped awning over each
+      /* the way in: a hall of timber and stone, its gable all glass and light, the name across it and the moose in the gable */
+      const W = 25; for (const s of [-1, 1]) box(B, f, s * (W / 2 - 1.3), 0, FRONT - 2.2, 2.6, 11.5, 5.4, STONE, { skin: "brick" }); box(B, f, 0, 7.4, FRONT - 2, W - 4, 4.1, 5, 0xdccfb6); box(N, f, 0, 0.1, FRONT - 0.3, W - 5.4, 7.3, 0.3, WARM, { skin: "lamp", roof: null, sides: 1 });
+      for (let k = 0; k <= 6; k++) box(N, f, -9.6 + k * 3.2, 0, FRONT - 0.5, 0.18, 7.3, 0.14, DARK, { roof: null, sides: 1 }); box(N, f, 0, 3, FRONT - 0.5, W - 5.4, 0.2, 0.16, DARK, { roof: null, sides: 1 });
+      const gf = { ...f, ...frame(...((p) => [p[0], p[2], p[1]])(pointIn(f, 0, 0, FRONT - 2.4)), lot.spot(DOOR, 0).h + Math.PI / 2) }; gable(B, gf, 0, 11.5, 0, 6.6, W + 3, TOWER - 11.5, 0x4a4037, { end: 0x2a2119, endSkin: "plain" });
+      letters(B, on(-5.8 + 0.7), "MONTE'S", 3.1, 7.95, 0.5, GOLD); moose(B, on(-5.75), 3.5, 14.6, 0.24); lamp(DOOR, FRONT - 7, 9, 17);
+      for (const [text, x] of [["GRILL", 42], ["TRAVEL CENTER", -48]]) letters(B, (a1, y) => pointIn(f, x - a1, y, FRONT - 0.5), text, 1.5, HIGH - 1.75, 0.24, RED);
+      box(N, f, mid, -0.02, FRONT - 3.2, L, 0.17, 6, 0xc4c0b6, { skin: "apron", roofSkin: "apron" }); for (let x = a - DOOR + 3; x < b - DOOR; x += 19.2) { lamp(DOOR + x, FRONT - 3.4, 6, 9); if (Math.abs(x) > 14) { box(N, f, x + 4.6, 0.1, FRONT - 1.5, 2.6, 0.9, 1, 0xb23a2e); box(N, f, x + 4.6, 1, FRONT - 1.4, 2.4, 0.5, 0.7, GREEN); } }   // planters along the walk
+      for (const x of [-38, -8, 24, 44]) { box(N, f, x, HIGH + 0.9, em + 4, 6, 2.2, 4.4, STEEL, { skin: "steel" }); }
+      statue(N, f, 0, FRONT - 13.5); lamp(DOOR, FRONT - 13.5, 5, 8); }
+
+    /* ---- THE SHOW ROW: lights strung over it between poles, a banner at each end ---- */
+    { const e0 = SHOW.E - 6, e1 = SHOW.E + 5.5, span = 21.6, sag = 1.5, top = 7.4;
+      for (let k = 0, d = SHOW.FROM - 5; k <= 4; k++, d += span) { const f = F(d, 0); for (const e of [e0, e1]) { drum(N, f, 0, 0, e, 0.12, 0.09, top + 0.2, DARK, { n: 6 }); box(N, f, 0, 0, e, 0.8, 0.6, 0.8, 0x9c988e); }
+        const run = (d0, ea, d1, eb) => { const n = 13; for (let i = 0; i <= n; i++) { const t = i / n, p = lot.spot(d0 + (d1 - d0) * t, ea + (eb - ea) * t), y = top - sag * 4 * t * (1 - t), g = frame(p.x, p.y, p.z, p.h); box(N, g, 0, y - 0.3, 0, 0.2, 0.26, 0.2, i % 4 === 1 ? 0xff7a4a : WARM, { skin: "lamp" }); } };
+        run(d, e0, d, e1); if (k < 4) { run(d, e0, d + span, e0); run(d, e1, d + span, e1); run(d, e0, d + span, e1); lamp(d + span / 2, SHOW.E, 6, 10); } }
+      /* a food truck behind it, its hatch open */
+      const f = F(SHOW.FROM + 72, 0), z = SHOW.E + 17; box(N, f, 0, 0.55, z, 7.4, 2.7, 2.5, 0x1f9d8f); box(N, f, 4.6, 0.55, z, 1.9, 1.9, 2.4, 0x1f9d8f); for (const x of [-2.4, 3.9]) for (const s of [-1.1, 1.1]) drum(N, f, x, 0, z + s, 0.45, 0.45, 0.9, DARK, { n: 8 });
+      box(N, f, -0.8, 1.5, z - 1.28, 4, 1.15, 0.1, WARM, { skin: "lamp", roof: null, sides: 1 }); box(N, f, -0.8, 2.75, z - 2, 4.4, 0.1, 1.6, RED); letters(N, (x, y) => pointIn(f, -x - 0.8, y, z - 1.35), "TACOS", 0.8, 3.45, 0.14, 0xff5ab0); box(N, f, -0.8, 3.3, z - 1.2, 4.6, 1.1, 0.1, DARK); lamp(SHOW.FROM + 71, z - 3.5, 4, 6); }
+
+    /* ---- THE LOT'S LIGHT: masts with four heads; and tires round the pit ---- */
+    for (const [d, e] of [[404, 46], [404, 104], [PIT.d - 30, PIT.e + 27], [PIT.d + 28, PIT.e + 27], [520, 62], [716, 48], [736, 92], [716, 20]]) { const f = F(d, 0); drum(N, f, 0, 0, e, 0.2, 0.13, 13, STEEL, { n: 6 }); box(N, f, 0, 0, e, 1.1, 0.8, 1.1, 0xb9b6ae); for (const [x, z] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) box(N, f, x, 12.8, e + z, 0.9, 0.16, 0.9, COOL, { skin: "lamp", roof: STEEL }); lamp(d, e, 13, 20); }
+    for (let i = 0; i < 26; i++) { const a = (i / 26) * 2 * Math.PI; if (Math.abs(Math.atan2(Math.sin(a + 2.2), Math.cos(a + 2.2))) < 0.3) continue; const f = F(PIT.d + Math.cos(a) * 15.2, 0), z = PIT.e + Math.sin(a) * 15.2; drum(N, f, 0, 0, z, 0.36, 0.36, 0.5, DARK, { n: 8 }); drum(N, f, 0, 0.5, z, 0.33, 0.33, 0.24, i % 3 ? DARK : WHITE, { n: 8 }); }
+
+    /* ---- THE SIGN: a round moose over the name, on two legs, both ways ---- */
+    { const { d, e, high, r } = SIGN, f = F(d, 0), w = lettersWide("MONTE'S", 3.6) + 3;
+      for (const s of [-3.6, 3.6]) drum(B, f, 0, -3, e + s, 0.75, 0.5, high - r + 3, STEEL, { n: 8, cap: null }); for (let y = 6; y < high - 22; y += 7) box(B, f, 0, y, e, 0.4, 0.4, 7.2, STEEL);
+      const disc = (x, s) => { const n = 28, c = pointIn(f, x, high, e); for (let i = 0; i < n; i++) { const p = (k, q) => pointIn(f, x, high + Math.sin((k / n) * 6.28318) * q, e + s * Math.cos((k / n) * 6.28318) * q); B.tri(c, p(i, r), p(i + 1, r), 0x7e1712, LAYER.plain); B.quad(p(i, r), p(i + 1, r), p(i + 1, r + 0.55), p(i, r + 0.55), GOLD, LAYER.lamp); } };
+      const y1 = high - r - 6.4;
+      for (const s of [-1, 1]) { const at = (x, y) => pointIn(f, s * 0.75, y, e - s * x); disc(s * 0.62, s); moose(B, at, r * 0.92, high + 0.2, 0.55); box(B, f, s * 0.3, y1, e, 0.6, 5.8, w, 0x7e1712); letters(B, at, "MONTE'S", 3.6, y1 + 1.1, 0.62, GOLD);
+        for (const q of [y1 - 0.1, y1 + 5.6]) box(B, f, s * 0.6, q, e, 0.12, 0.28, w, COOL, { skin: "lamp", roof: null, sides: 10 }); box(B, f, s * 0.3, y1 - 4.6, e, 0.6, 3.9, 16.5, DARK); letters(B, at, "72 PUMPS", 2.1, y1 - 3.7, 0.34, COOL); } }
+
+    /* ---- THE BILLBOARDS on the highway before its exit ---- */
+    for (const [back, lines] of BOARDS) { const f = before?.(id, back); if (!f) continue;
+      for (const z of [-4.2, 4.2]) box(N, f, 0, -4, z, 0.5, 9.4, 0.5, STEEL, { roof: null }); box(N, f, 0.2, 4.8, 0, 0.5, 6.6, 14, 0x7e1712); for (const y of [4.7, 11.3]) box(N, f, -0.1, y, 0, 0.14, 0.2, 14, GOLD, { skin: "lamp", roof: null, sides: 8 });
+      lines.forEach((t, i) => letters(N, (x, y) => pointIn(f, -0.12, y, x), t, i ? 1.7 : 2.3, i ? 5.6 : 8.1, i ? 0.27 : 0.36, i ? COOL : GOLD)); }
+
+    for (const [P, far] of [[N, 0], [B, Infinity]]) { const o = new THREE.Mesh(P.geometry(), kit); o.castShadow = true; o.receiveShadow = true; o.userData = { kind: "place-chunk", k: `lot-${id}-${far ? "far" : "near"}`, ...(far ? { far } : {}) }; group.add(o); kids.push(o); }
+    lots.push(lot);
   }
-  return { lamps, at };
+  return { lamps, lots, kids };
+}
+/* What the billboards say, and how far before the exit each stands, m. */
+export const BOARDS = Object.freeze([[2000, ["MONTE'S", "2 KM"]], [1450, ["72 PUMPS", "NO WAITING"]], [950, ["TACOS", "AND A MOOSE"]]].map(Object.freeze));
+
+/* The bronze moose at the door, on its stone, looking down the lot: 5 m at the antlers. */
+function statue(N, f, x, z) {
+  box(N, f, x, 0, z, 6.4, 1.3, 3.4, STONE, { skin: "brick", roof: 0x9c9080 }); const g = { ...f }, y = 1.3, b = (dx, y0, dz, sx, sy, sz, c = BRONZE) => box(N, g, x + dx, y + y0, z + dz, sx, sy, sz, c);
+  for (const [dx, dz] of [[-1.35, -0.45], [-1.35, 0.45], [1.1, -0.45], [1.1, 0.45]]) b(dx, 0, dz, 0.34, 1.9, 0.34); b(-0.1, 1.7, 0, 3.4, 1.35, 1.25); b(-1.5, 2.3, 0, 1.2, 1.2, 1.1); b(-2.2, 2.9, 0, 0.9, 0.9, 0.7); b(-2.95, 2.75, 0, 1.3, 0.62, 0.56); b(-2.6, 2.15, 0, 0.24, 0.6, 0.16);
+  for (const s of [-1, 1]) { b(-2.15, 3.75, s * 0.75, 0.3, 0.22, 1.2, 0xc08a3e); b(-2.15, 3.85, s * 1.75, 0.95, 0.2, 1.1, 0xc08a3e); for (const k of [-0.36, 0, 0.36]) b(-2.15 + k, 4, s * (2.15 - Math.abs(k) * 0.6), 0.16, 0.7, 0.16, 0xc08a3e); }
 }

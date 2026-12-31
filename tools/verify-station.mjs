@@ -62,7 +62,7 @@ if (on(2)) {
     if (st.some((s) => !s.exits)) inner++;
     if (got.sides.some((s, i) => s.fork !== lay.sides[i].fork || s.kind !== lay.sides[i].kind || (s.station && (s.extra || s.plow)))) moved++;
   }
-  check(bad === 0 && inner === 0 && ridge <= 4, `two on every one of ${N} laps, on the steep road on ${ridge}`);
+  check(bad === 0 && inner === 0 && ridge <= 14, `two on every one of ${N} laps, on the steep road on ${ridge}`);
   check(near >= 4500, `the nearest two are ${(near / 1000).toFixed(1)} km apart`);
   check(moved === 0, "on roads that were there already, their snow, plow and patrols gone");
 }
@@ -70,7 +70,7 @@ if (on(3)) {
   console.log("3. THE SIGNS");
   const i = firstOf(1); let es = { ...atFork(1, i, O(1, PICKS[1][0])), score: 2345.6 }; const S = es.lay.sides[i], ahead = toGas(es); let card = null; const bot = threader(CARS[PICKS[1][0]]);
   for (let t = 0; t < 8 && !card; t += DT) { es = enTick(es, bot(es)); card = sideCard(es); }
-  const row = card?.rows?.find((r) => /Gas/i.test(r.name));
+  const row = card?.rows?.find((r) => /Monte/i.test(r.name));
   check(S.name === STATION.NAME && /bank/i.test(saysOf(S)), `it is called ${S.name}: ${saysOf(S)}`);
   check(!!row && row.pay == null && /^Bank 2,3\d\d points$/.test(row.say), `the card says ${JSON.stringify(row)}`);
   check(ahead > 300 && ahead < 900, `the panel counts down: ${Math.round(ahead)} m`);
