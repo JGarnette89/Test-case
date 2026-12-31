@@ -65,8 +65,8 @@ export const blipAt = (s) => { if (!(s >= 0) || s > REV_S) return 0; const k = (
 export const showAt = (i) => ({ at: [SHOW.FROM + i * SHOW.STEP, SHOW.E, 0.7], back: 9.2, up: 2.1, from: -0.95 });
 
 /* ------------------------------------------------------------------ the photo */
-/* The car on the way in, with the sign up behind it, and where the camera stands: a finger goes round the car. */
-export const PHOTO = Object.freeze({ car: Object.freeze({ d: 432, e: 12, turn: 0.55 }), shot: Object.freeze({ at: Object.freeze([432, 12, 4.6]), back: 9.5, up: -3.3, from: 0.05 }) });
+/* The car on the way in, with the sign up behind it, and where the camera stands: a finger goes round the car. `wide`: with the phone held sideways, looking further up; `fill`: how many times the night's own light is on it. */
+export const PHOTO = Object.freeze({ car: Object.freeze({ d: 432, e: 12, turn: 0.55 }), shot: Object.freeze({ at: Object.freeze([432, 12, 4.6]), back: 9.5, up: -3.3, from: 0.05 }), wide: Object.freeze({ at: Object.freeze([432, 12, 6.2]), back: 10.5, up: -4.9, from: 0.05 }), fill: 2.4 });
 /* The part of the screen the picture is made of: over the page's panel, or beside it with the phone held sideways. */
 export const cropOf = (w, h) => (h > w ? { x: 0, y: 0, w, h: Math.round(h * 0.7) } : { x: 0, y: 0, w: Math.max(Math.round(w * 0.5), w - 360), h });
 
