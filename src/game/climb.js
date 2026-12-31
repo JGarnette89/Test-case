@@ -224,6 +224,9 @@ export function climbView(st, world, meDist, cfg = st?.cfg ?? CLIMB) {
   if (!st) return null;
   if (st.now?.more) { const all = [st.now.gap, ...st.now.more.map((m) => m.gap)], gap = Math.max(...all); return { name: gap === st.now.gap ? st.now.name : crewOf(st.now.name), g: st.now.g, colour: colourOf(st.now.g, st.now.name), gap: Math.max(-999, gap), left: Math.max(0, cfg.RACE_M - (meDist - st.now.me0)), place: 1 + all.filter((x) => x > 0).length, of: all.length + 1 }; }
   if (st.now) return { name: st.now.name, g: st.now.g, colour: colourOf(st.now.g, st.now.name), gap: st.now.gap, left: Math.max(0, cfg.RACE_M - (meDist - st.now.me0)) };
+  /* one called out, up ahead: how far */
+  const out = st.call?.id != null ? world.actors.find((x) => x.id === st.call.id) : null, me = out && world.actors.find((x) => x.player);
+  if (me) { const d = relOf(world, me, out).along; return d > 0 ? { name: out.climb.name, g: out.climb.g, colour: colourOf(out.climb.g, out.climb.name), hold: Math.max(0, Math.min(1, 1 - (d - cfg.CALL_NEAR) / 270)), catch: Math.round(d / 10) * 10 } : null; }
   let best = null;
   for (const [id, s] of Object.entries(st.near)) if (s > 1 && (!best || s > best.s)) best = { id, s };
   const a = best && world.actors.find((x) => String(x.id) === best.id);

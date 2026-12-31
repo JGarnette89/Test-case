@@ -34,7 +34,7 @@ import { shownLooks, LOOK_KEYS, newGlance, press as lookPress, release as lookRe
 import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holding as freeHolding, freeLens } from "./freelook.js";
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, toGas, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, HORN_MAX } from "./endless.js";
-import { PHOTO, SHOWN, showAt, newTurn, turnStep, inBand, bandAt, newPitClock, clockStep, clockAt, blipAt, filled, turned, bought, called, chainOf } from "./stopplay.js";
+import { PHOTO, SHOWN, showAt, newTurn, turnStep, inBand, bandAt, newPitClock, clockStep, clockAt, blipAt, turnShot, filled, turned, bought, called, chainOf } from "./stopplay.js";
 import { postcard } from "./postcard.js";
 import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
@@ -319,7 +319,8 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       if (doing.T.done) { doing.off = lotT; does((s) => turned(s, doing.T)); doing.onTurn(doing.T, till()); }
     }
     const pit = doing?.kind === "pit" ? { at: (q) => clockAt(doing.C, q) + 1.5, off: doing.off } : null, rev = doing?.kind === "row" ? { i: doing.i, k: doing.at == null ? 0 : blipAt(lotT - doing.at) } : null;
-    const lotCars = lot ? carsAt(lot, lotT, { pit, rev }) : null, q0 = pit ? donutsOf(pit, lotT) : null, stood = q0 ? { ...standAt(here, q0), body: { roll: 0.06 * q0.dir * q0.go, pitch: 0, pivot: 0.35 } } : doing?.kind === "photo" ? standAt(here, PHOTO.car) : null, out = stood ? (list) => list.map((a) => (a.player ? { ...a, ...stood } : a)) : (list) => list;   // the player's own car, where they have taken it
+    const lotCars = lot ? carsAt(lot, lotT, { pit, rev }) : null, q0 = pit ? donutsOf(pit, lotT) : null; if (q0 && !doing.off) tour.sight = turnShot(q0.d, q0.e);
+    const stood = q0 ? { ...standAt(here, q0), body: { roll: 0.06 * q0.dir * q0.go, pitch: 0, pivot: 0.35 } } : doing?.kind === "photo" ? standAt(here, PHOTO.car) : null, out = stood ? (list) => list.map((a) => (a.player ? { ...a, ...stood } : a)) : (list) => list;   // the player's own car, where they have taken it
     let eye = null; cine = false;
     if (here) {
       const m = lotPlace(here, p); cineD = m.d; const first = hs.stop.n <= 1;
@@ -623,7 +624,7 @@ function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const row = hudRows(size).race + (view?.g && !hudSides(size) ? 7 : 0);   // the climb's, upright: clear of the pace word above it and of the side roads' card under it
   if (view?.hold != null) {   // THE CLIMB (climb.js): one being kept up with, and how much of the ten seconds is done
-    const say = hudSides(size) ? view.name.toUpperCase() : `STAY WITH ${view.name.toUpperCase()}`, side = hudSides(size), y0 = row, px = 1.5;
+    const say = view.catch != null ? `CATCH ${view.name.toUpperCase()} ${view.catch} M` : hudSides(size) ? view.name.toUpperCase() : `STAY WITH ${view.name.toUpperCase()}`, side = hudSides(size), y0 = row, px = 1.5;
     ctx.font = `700 13px ${FONT}`;
     const w = Math.min(size.w - 24, Math.max(170, (skin ? pixelWidth(say, px) : ctx.measureText(say).width) + 44)), x0 = side ? side.right - w : (size.w - w) / 2, bar = w - 20;
     if (skin) { skin.box(ctx, x0, y0, w, 27, skin.H.panel, skin.H.border); ctx.fillStyle = colourOf(view); ctx.fillRect(Math.round(x0) + 9, y0 + 5, 10, 10); skin.text(ctx, say, x0 + 25, y0 + 5, { px, colour: skin.H.ink }); }
