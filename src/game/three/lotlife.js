@@ -41,7 +41,7 @@ export function newLotLife(scene, lots, lift = null) {
   const flat = new THREE.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2);
   const shows = lotCars.filter((c) => c.glow), under = inst(flat, light({ map: glow, opacity: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), shows.length); shows.forEach((c, i) => under.setColorAt(i, col.set(c.glow)));
   /* the smoke, and a flame at a show car's tail as its revs drop */
-  const PUFFS = 46, smoke = inst(new THREE.PlaneGeometry(1, 1), light({ map: glow, opacity: 0.5 }), PUFFS), revs = lotCars.filter((c) => c.kind === "show"), flames = inst(new THREE.PlaneGeometry(1, 1), light({ map: glow, color: 0xffb060, opacity: 1 }), revs.length, false);
+  const PUFFS = 84, smoke = inst(new THREE.PlaneGeometry(1, 1), light({ map: glow, opacity: 0.5 }), PUFFS), revs = lotCars.filter((c) => c.kind === "show"), flames = inst(new THREE.PlaneGeometry(1, 1), light({ map: glow, color: 0xffb060, opacity: 1 }), revs.length, false);
   /* two searchlights on the store's roof: a long thin cone, its light gone at its end */
   const beamG = new THREE.CylinderGeometry(9, 0.7, 190, 14, 1, true); beamG.translate(0, 95, 0); { const p = beamG.attributes.position, c = []; for (let i = 0; i < p.count; i++) { const k = p.getY(i) < 1 ? 0.5 : 0; c.push(k, k * 0.97, k * 0.86); } beamG.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); }
   const beams = inst(beamG, light({ vertexColors: true, opacity: 0.55, fog: false }), 2, false);
@@ -71,9 +71,9 @@ export function newLotLife(scene, lots, lift = null) {
       camera.matrixWorld.extractBasis(R, U, B);
       const face = (o, i, size) => { M.makeBasis(D.copy(R).multiplyScalar(size), S.copy(U).multiplyScalar(size), B).setPosition(P); o.setMatrixAt(i, M); };   // turned to the camera
       const LIFE = 3.4; for (let i = 0; i < PUFFS; i++) {
-        const born = (Math.floor((t * PUFFS) / LIFE) - i) * (LIFE / PUFFS), age = t - born, q = donutAt(born), rear = i % 2 ? 0.8 : -0.8, w = ((i * 37) % 11) / 11;
-        at(q.d - Math.cos(q.turn) * 1.5 - Math.sin(q.turn) * rear + age * (0.7 + w * 0.6), q.e - Math.sin(q.turn) * 1.5 + Math.cos(q.turn) * rear - age * 0.35, 0.35 + age * (0.55 + 0.4 * w));
-        smoke.setColorAt(i, col.setScalar(0.3 * q.go * Math.min(1, age / 0.15) * (1 - age / LIFE) ** 1.4)); face(smoke, i, 1.3 + age * 2.1);
+        const born = (Math.floor((t * PUFFS) / LIFE) - i) * (LIFE / PUFFS) - (((i * 53) % 17) / 17) * 0.09, age = t - born, q = donutAt(born), rear = i % 2 ? 0.8 : -0.8, w = ((i * 37) % 11) / 11;
+        at(q.d - Math.cos(q.turn) * 1.5 - Math.sin(q.turn) * rear + age * (0.4 + w * 1.3), q.e - Math.sin(q.turn) * 1.5 + Math.cos(q.turn) * rear - age * (0.9 - w * 1.4), 0.35 + age * (0.55 + 0.4 * w));
+        smoke.setColorAt(i, col.setScalar((0.12 + 0.12 * w) * q.go * Math.min(1, age / 0.15) * (1 - age / LIFE) ** 1.4)); face(smoke, i, 1.2 + age * (1.3 + w * 1.8));
       } smoke.count = PUFFS; smoke.instanceColor.needsUpdate = true;
       let n = 0; for (const c of revs) { const k = revAt(c.i, t), was = revAt(c.i, t - 0.12); if (!(was > 0.75 && k < was)) continue; at(c.d - Math.cos(c.turn) * 2.45, c.e - Math.sin(c.turn) * 2.45, 0.42); face(flames, n++, 1.1 + 0.7 * Math.abs(Math.sin(t * 70 + c.i))); } flames.count = n;
       for (let k = 0; k < 2; k++) { at(k ? STORE.TO - 6 : STORE.FROM + 6, STORE.BACK - 12, STORE.HIGH + 1); const a = t * 0.27 * (k ? -1 : 1) + k * 2; Q.setFromUnitVectors(UP, D.set(Math.cos(a) * 0.42, 1, Math.sin(a) * 0.42).normalize()); M.compose(P, Q, S.setScalar(1)); beams.setMatrixAt(k, M); } beams.count = 2;

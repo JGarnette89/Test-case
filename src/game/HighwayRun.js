@@ -303,7 +303,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const lot = lots.length ? lotNear(p.x, p.y) : null, here = hs.stop?.phase && lot && !hs.end ? lot : null, lotCars = lot ? carsAt(lot, lotT) : null; let eye = null; cine = false;
     if (here) {
       const m = lotPlace(here, p); cineD = m.d; const first = hs.stop.n <= 1;
-      if (atPumps) { tour.since += dt; arriveStep(tour, sightShot(tour.sight, (free.yaw * Math.PI) / 180 + (free.yaw || free.rise ? 0 : tour.since * ARRIVE.DRIFT), free.rise), dt); } else if (m.d > ARRIVE.FROM) arriveStep(tour, shotAt(m.d, m.e, first), dt);
+      if (atPumps) { tour.since += dt; arriveStep(tour, sightShot(tour.sight, (free.yaw * Math.PI) / 180 + (free.yaw || free.rise ? 0 : tour.since * ARRIVE.DRIFT), free.rise), dt); } else if (m.d > ARRIVE.FROM) arriveStep(tour, shotAt(tour.q ? m.d + (hs.me.v ?? 0) / ARRIVE.EASE : m.d, m.e, first), dt);
       if (tour.q) { eye = eyeOf(here, tour.q, size.h > size.w); cine = !atPumps && first && m.d > ARRIVE.FROM + 12; }
     } else cineD = 0;
     lotSound?.frame(lot, lotT, eye ? { x: eye.x, y: eye.y } : p, raw / 1000, paused || !!hs.end);

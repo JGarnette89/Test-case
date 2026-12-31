@@ -115,6 +115,6 @@ export const SIGHTS = Object.freeze([
   { id: "car", say: "Your car", line: "" },
   { id: "pit", say: "The pit", line: "Somebody is always showing off.", at: [PIT.d, PIT.e, 1], back: 25, up: 8.5, from: -2.2 },
   { id: "row", say: "The show row", line: "Crews park here between races.", at: [SHOW.FROM + 40, SHOW.E, 0.8], back: 17, up: 3.2, from: -0.75 },
-  { id: "store", say: "The store", line: "Open all night. So is the grill.", at: [STORE.DOOR, STORE.FRONT, 7], back: 28.5, up: -0.5, from: -1.3 },
+  { id: "store", say: "The store", line: "Open all night. So is the grill.", at: [STORE.DOOR, STORE.FRONT, 7], back: 28.5, up: -0.5, from: -1.42, turn: 1 },
   { id: "sign", say: "The moose", line: "You can see him from the highway.", at: [YARD.FROM - 8, 10, 30], back: 46, up: -14, from: 0.35 },
 ]);

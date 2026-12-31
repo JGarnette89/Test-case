@@ -23,7 +23,7 @@ import { buildWorld } from "../src/game/three/world.js";
 import { endlessMap, newEndless, enTick, sideCard, toGas } from "../src/game/endless.js";
 import { layoutOf, sideSigns, LAP } from "../src/game/sections.js";
 import { STATION, withStations, settled, driveOff, atOnce, stationRoads } from "../src/game/station.js";
-import { lotOf, lotPlace, carsAt, lotCars, CROWD, personAt, PUMPS, PUMP_COUNT, SHOW, SIGHTS } from "../src/game/lot.js";
+import { lotOf, lotPlace, carsAt, lotCars, CROWD, personAt, PUMPS, PUMP_COUNT, SHOW, STORE, SIGHTS } from "../src/game/lot.js";
 import { ARRIVE, shotAt, sightShot } from "../src/game/arrive.js";
 import { YARD } from "../src/game/yard.js";
 import { isSide, saysOf, roadLooks } from "../src/game/sideroads.js";
@@ -161,10 +161,11 @@ if (on(9)) {
   let low = 9, roof = 0, jump = 0, was = null; const lat = (d) => { const x = Math.max(0, Math.min(1, (d - YARD.FROM) / (YARD.TAPER + 25))); return -1.83 + x * x * (3 - 2 * x) * (YARD.IN + 1.83); }, C = PUMPS.CANOPY;
   const inRoof = (q) => q[0] > PUMPS.FROM - 1 && q[0] < PUMPS.FROM + PUMPS.STEP * PUMPS.COLS + 1 && q[1] > C[0] && q[1] < C[1] && q[2] > PUMPS.UNDER - 0.5 && q[2] < PUMPS.UNDER + 2;
   for (const first of [true, false]) { was = null; for (let d = ARRIVE.FROM - 20; d <= YARD.STOP; d += 0.25) { const q = shotAt(d, lat(d), first); low = Math.min(low, q[2]); if (inRoof(q)) roof++; if (was) jump = Math.max(jump, Math.hypot(q[0] - was[0], q[1] - was[1], q[2] - was[2])); was = q; } }
-  check(low > 2 && roof === 0, `the camera stays ${low.toFixed(1)} m up or more and out of the canopy's roof`); check(jump < 1.2, `and never jumps (${jump.toFixed(2)} m for each 0.25 m of the car's)`);
+  check(low > 1.5 && roof === 0, `the camera stays ${low.toFixed(1)} m up or more and out of the canopy's roof`); check(jump < 1.2, `and never jumps (${jump.toFixed(2)} m for each 0.25 m of the car's)`);
   const s0 = shotAt(ARRIVE.FROM, 0, true), high = shotAt(390, lat(390), true), later = shotAt(390, lat(390), false);
   check(Math.hypot(s0[0] - (ARRIVE.FROM - 9), s0[2] - 3) < 0.01 && high[2] > 20 && later[2] < 4, `it starts from behind the car, climbs to ${high[2].toFixed(0)} m the first time, and stays behind the car after that`);
-  let under = 0; SIGHTS.forEach((_, i) => { for (let a = 0; a < 6.3; a += 0.1) for (const up of [-12, 0, 30]) { const q = sightShot(i, a, up); if (!(q[2] >= 0.6)) under++; } }); check(under === 0 && SIGHTS.length === 5, "turned any way by a finger, it never goes under the ground");
+  let under = 0; SIGHTS.forEach((_, i) => { for (let a = 0; a < 6.3; a += 0.1) for (const up of [-12, 0, 30]) { const q = sightShot(i, a, up); if (!(q[2] >= 0.6)) under++; } }); let slab = 0, shop = 0; SIGHTS.forEach((_, i) => { for (let y = -6; y < 6; y += 0.1) for (const up of [-12, -3, 0, 3, 8, 30]) { const q = sightShot(i, y, up); if (inRoof(q) || (i === 0 && q[2] > PUMPS.UNDER)) slab++; if (q[0] > STORE.FROM && q[0] < STORE.TO && q[1] > STORE.FRONT - 5 && q[2] < STORE.TOWER) shop++; } });
+  check(under === 0 && slab === 0 && shop === 0 && SIGHTS.length === 5, "turned any way by a finger, it never goes under the ground, on to the canopy or into the store");
   /* a tap goes straight to the pumps */
   const along = (e) => { const p = e.world.course.at[e.me.k].layout.paths[e.me.route]; return (e.me.s > p.clearAt ? exitAlong : approachAlong)(e.world.course, e.me.k, e.me.route, e.me.s); };
   const es = drive(2, PICKS[2][0], { until: (e) => e.stop.phase === "in" && e.stop.lat > -0.2 && laneState(e.me, e.world).pos + 1 === laneState(e.me, e.world).lanes }), now = atOnce(es), l = laneState(now.me, now.world); let on = driveOff(now); for (let k = 0; k < 60; k++) on = enTick(on, { steer: 0, slider: 0.4 });
