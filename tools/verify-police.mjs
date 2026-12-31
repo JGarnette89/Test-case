@@ -102,7 +102,7 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
 
 {
   let own = 0, chases = 0, secs = 0, astride = 0, moves = 0, hard = 0, seen = 0, asked = 0, cleared = 0, panics = 0, cutIn = 0, overIt = 0, both = 0, tight = Infinity, spunHit = 0, spins = 0, eased = 0; const spunSeen = new Set(); const bad = [];
-  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [1007, 3, 700], [47, 0, 700], [47, 2, 700], [1015, 2, 700], [64, 1, 700, 0.8], [1009, 1, 700], [601, 2, 700], [614, 1, 700], [955, 0, 700, 0.8], [1301, 2, 700, 0.5], [1302, 1, 700, 0.5], [1221, 0, 700, 0.8], [1225, 1, 700, 0.8]]) {
+  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [1007, 3, 700], [47, 0, 700], [47, 2, 700], [1015, 2, 700], [64, 1, 700, 0.8], [1009, 1, 700], [601, 2, 700], [614, 1, 700], [955, 0, 700, 0.8], [1301, 2, 700, 0.5], [1302, 1, 700, 0.5], [1221, 0, 700, 0.8], [1225, 1, 700, 0.8], [1381, 2, 700, 0.9]]) {
     let es = atTrap(seed, i, { car: CAR }, back); const pol = hand(aim), lc = new Map(), heard = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
     while (!es.end && es.world.t - t0 < 105 && !(es.world.t - t0 > 28 && !Object.values(es.police.units).some((u) => /seen|chase|scene/.test(u.state)) && !es.police.show)) {
       const was = es; es = enTick(es, pol(es)); const w = es.world, st = es.police;
@@ -120,10 +120,10 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
         const u = st.units[a.id]; if (u?.state !== "chase") continue;
         secs += DT; both |= u.after === me(w).id ? 1 : 2;
         /* it has come in front of somebody: what that asks of them */
-        const pos = anyPlace(w, a)?.pos, prev = lc.get(a.id) ?? { pos, front: null }; if (pos != null && prev.pos != null && pos !== prev.pos) moves++; if (Math.abs(a.off ?? 0) > 0.6) astride += DT;
-        const front = new Set(); for (const o of w.actors) { if (o.id === a.id || o.shadow || o.crash) continue; const q = placeOn(w, a, o); if (!q || q.turn > 30 || q.along > 0 || q.along < -80 || Math.abs(q.across) > 1.9) continue; front.add(o.id); if (!prev.front || prev.front.has(o.id) || o.lc || o.player) continue;
+        const pos = anyPlace(w, a)?.pos, prev = lc.get(a.id) ?? { pos, front: null, near: new Set() }, near = new Set(); if (pos != null && prev.pos != null && pos !== prev.pos) moves++; if (Math.abs(a.off ?? 0) > 0.6) astride += DT;
+        const front = new Set(); for (const o of w.actors) { if (o.id === a.id || o.shadow || o.crash) continue; const q = placeOn(w, a, o); if (!q || q.turn > 30 || q.along > 0 || q.along < -80) continue; near.add(o.id); if (Math.abs(q.across) > 1.9) continue; front.add(o.id); if (!prev.front || prev.front.has(o.id) || !prev.near.has(o.id) || o.lc || o.player) continue;
           const dv = (o.v ?? 0) - a.v, room = -q.along - 4.6, ask = dv > 0 ? (dv * dv) / (2 * Math.max(0.1, room)) : 0; tight = Math.min(tight, room); if (ask > POLICE.CARE * 1.3) { hard++; bad.push(`seed ${seed}: ${ask.toFixed(1)} m/s^2 of ${o.id}, ${room.toFixed(1)} m`); } }
-        lc.set(a.id, { pos: pos ?? prev.pos, front });
+        lc.set(a.id, { pos: pos ?? prev.pos, front, near });   // `near`: somebody only now come up to within the 80 m has not been cut in on
       }
       for (const a of w.actors) { if (a.crash?.by === "police" && !spunSeen.has(`${seed}/${i}/${a.id}`)) { spunSeen.add(`${seed}/${i}/${a.id}`); spins++; } if (a.passby != null) eased++; }
       for (const q of w.crashes ?? []) if (q.t === w.t && [q.a, q.b].some((id) => w.actors.find((x) => x.id === id)?.crash?.by === "police")) { spunHit++; bad.push(`seed ${seed}: ${q.a} and ${q.b}, after a spin`); }

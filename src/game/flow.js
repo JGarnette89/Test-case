@@ -21,11 +21,11 @@ import { LANE } from "../map/format.js";
 
 export const FLOW = Object.freeze({
   /* Looking: s ahead it drives each way in its head, in steps of DS s; m apart the places it tries and how far to each side; ticks between two looks; how far off, m, anybody counts, ahead and behind. */
-  H: 3.2, DS: 0.16, STEP: 0.9, REACH: 9, LOOK_EVERY: 4, AHEAD: 400, BEHIND: 70,
+  H: 3.2, DS: 0.16, STEP: 0.9, REACH: 9, LOOK_EVERY: 4, AHEAD: 400, BEHIND: 120,
   /* The car: m/s it goes sideways at most and m/s^2 it gets there with, tyres' grip, m/s^2, its brakes and how hard it plans on using them, and what its engine gives from speed (POWER / v). TURN: radians it points across the road at most, and TAIL m from its middle to a corner, which that swings out. */
   TAIL: 2.2, TURN: 0.25, SIDE: 4.2, SIDE_A: 6, GRIP: 8.5, BRAKE: 7.5, PLAN: 6, POWER: 330, PULL: 1.5,
-  /* WRECK: m more for one lying in the road, FOOT: m/s^3 it puts its foot down at. THEIRS: m/s^2 that somebody behind in its lane can be left to brake with. m kept beside anybody and ahead of the bumper in front, and s of its own speed more. */
-  WRECK: 0.6, FOOT: 14, THEIRS: 4, BESIDE: 0.5, NOSE: 2, TIME: 0.12,
+  /* WRECK: m more for one lying in the road, FOOT: m/s^3 it puts its foot down at. THEIRS: m/s^2 that somebody behind in its lane can be left to brake with. SPARE: m/s^2 it always has left in a bend to go sideways with, up to BEND_TOP in all. CROSS: m it leaves to the bumper it cuts in behind, SLOWS: s that somebody braking now is taken to go on braking for. m kept beside anybody and ahead of the bumper in front, and s of its own speed more. */
+  SPARE: 2.5, BEND_TOP: 12, CROSS: 1.2, SLOWS: 1.2, WRECK: 0.6, FOOT: 14, THEIRS: 4, BESIDE: 0.5, NOSE: 2, TIME: 0.12,
   /* What a m to the side of where it is wanted costs, in m of road gained, a m from the way it has already chosen, and a m of shoulder. */
   OFF_LINE: 0.35, CHANGE: 0.5, SHOULDER: 4,
 });
@@ -66,6 +66,7 @@ export function placeOn(world, me, o, cfg = FLOW) {
 
 /* Everybody it has to think of, from its own place: { x: m to the right, y: m ahead, v, lc, ... }. */
 function around(world, me, cfg) {
+  const seen = me.flow?.seen ?? null, since = world.t - (seen?.t ?? 0);
   const spine = spineOf(world.course, me, cfg), mine = poseOf(world, me), list = [];
   for (const o of world.actors) {
     if (o.id === me.id || o.shadow || o.shadowOf || o.route == null) continue;
@@ -73,7 +74,7 @@ function around(world, me, cfg) {
     const q = onSpine(spine, Q); if (q.along > cfg.AHEAD || q.along < -cfg.BEHIND || Math.abs(q.across) > 40 || q.up > 4) continue;   // `up`: on a road over or under this one
     const turn = Math.cos((Q.rot * Math.PI) / 180 - q.h); if (turn < 0.5 && !o.crash) continue;
     const e = o.crash ? (Q.rot * Math.PI) / 180 - q.h : 0, L = lenOf(o) / 2, W = widthOf(o) / 2, long = L * Math.abs(Math.cos(e)) + W * Math.abs(Math.sin(e)), wide = L * Math.abs(Math.sin(e)) + W * Math.abs(Math.cos(e));   // a wreck lies any way round
-    list.push({ id: o.id, x: q.across - (me.off ?? 0), y: q.along, v: o.crash ? 0 : o.v ?? 0, lc: o.lc ?? null, lat: o.lc ? lateralOf(o.lc, world.t) : 0, half: long + lenOf(me) / 2, wide: wide + widthOf(me) / 2 + (o.crash ? cfg.WRECK : 0),
+    list.push({ id: o.id, x: q.across - (me.off ?? 0), y: q.along, v: o.crash ? 0 : o.v ?? 0, a: !o.crash && seen && since < 0.5 && since > 0 && seen.v.has(o.id) ? Math.max(-8, Math.min(0, ((o.v ?? 0) - seen.v.get(o.id)) / since)) : 0, lc: o.lc ?? null, lat: o.lc ? lateralOf(o.lc, world.t) : 0, half: long + lenOf(me) / 2, wide: wide + widthOf(me) / 2 + (o.crash ? cfg.WRECK : 0),
       sx: o.player || o.steered ? (o.v ?? 0) * Math.sin(o.psi ?? 0) : 0 });
   }
   return list;
@@ -93,18 +94,21 @@ function roadOf(world, me) {
 /* The most it can pull at `v`. */
 export const pullAt = (v, cfg = FLOW) => Math.min(8, cfg.POWER / Math.max(1, v));
 
+/* How far somebody gets in `t` s: whoever is braking brakes on for a while. */
+const went = (c, t) => { if (!c.a) return c.v * t; const s = Math.min(t, FLOW.SLOWS, c.v / -c.a); return c.v * t + c.a * s * (t - s / 2); };
+
 /* `hit` is by whoever it would come within BESIDE of; somebody it is that near to already, only if it would go nearer still, so there is always a way apart. `how`: 1 where they are in front of it, who braking would keep it off. */
 /* ONE WAY THERE, driven in its head: to `to` m to the right, wanting `want` m/s. { gain: m, hit: s until it touches somebody or runs out of road, or null, a: what it does with its foot now }. */
 function tryWay(me, list, road, to, want, care, now, cfg) {
-  const v0 = me.v ?? 0; let x = 0, y = 0, v = v0, sx = v0 * Math.sin(me.psi ?? 0) + (me.strafe ?? 0), a0 = null, hit = null, how = 0, shoulder = 0; const push = Math.max(2.5, Math.min(cfg.SIDE_A, cfg.GRIP - road.bend * v0 * v0 - 1));   // what the bend leaves of its tyres to go sideways with
+  const v0 = me.v ?? 0; let x = 0, y = 0, v = v0, sx = v0 * Math.sin(me.psi ?? 0) + (me.strafe ?? 0), a0 = null, hit = null, how = 0, shoulder = 0; const push = Math.max(cfg.SPARE, Math.min(cfg.SIDE_A, cfg.GRIP - road.bend * v0 * v0 - 1));   // what the bend leaves of its tyres to go sideways with
   const n = Math.round(cfg.H / cfg.DS), dt = cfg.DS, cut = new Set();
   const theirs = new Set(); for (const c of list) if (Math.abs(c.x) < c.wide + 0.2) { cut.add(c.id); const dv = c.v - v0, g = -c.y - c.half; if (g > 0.5 && (dv <= 0 || (dv * dv) / (2 * g) < cfg.THEIRS)) theirs.add(c.id); }   // whoever is behind in the lane it is in already has it in front of them, and to keep off is up to them
   for (let i = 0; i < n; i++) {
     const t = i * dt, yaw = cfg.TAIL * Math.min(0.3, Math.abs(sx) / Math.max(4, v)); let most = want;   // `yaw`: how far its corners stick out as it points across the road
     for (const c of list) {
       if (theirs.has(c.id)) continue;
-      const cy = c.y + c.v * t - y, cx = c.x + (c.lc ? lateralOf(c.lc, now + t) - c.lat : c.sx * Math.min(t, 0.5)) - x, over = Math.abs(cx) - c.wide - yaw;
-      if (Math.abs(cy) < c.half + 0.3 && over < (Math.abs(c.y) < c.half + 0.5 ? Math.min(cfg.BESIDE, Math.abs(c.x) - c.wide - 0.03) : cfg.BESIDE)) { hit = t; how = c.y > c.half ? 1 : 0; break; }
+      const cy = c.y + went(c, t) - y, cx = c.x + (c.lc ? lateralOf(c.lc, now + t) - c.lat : c.sx * Math.min(t, 0.5)) - x, over = Math.abs(cx) - c.wide - yaw;
+      if (Math.abs(cy) < c.half + (cy > 0 ? Math.max(0.3, Math.min(cfg.CROSS, c.y - c.half - 0.1)) : 0.3) && over < (Math.abs(c.y) < c.half + 0.5 ? Math.min(cfg.BESIDE, Math.abs(c.x) - c.wide - 0.03) : cfg.BESIDE)) { hit = t; how = c.y > c.half ? 1 : 0; break; }
       /* in the way ahead, or in the place it is going to */
       if (cy > 0 && (over < cfg.BESIDE || Math.abs(cx + x - to) < c.wide + cfg.BESIDE)) { const g = Math.max(0, cy - c.half - cfg.NOSE - cfg.TIME * v), s = Math.sqrt(c.v * c.v + 2 * cfg.PLAN * g); if (s < most) most = s; }
       else if (cy <= 0 && over < cfg.BESIDE && !cut.has(c.id)) { const g = -cy - c.half - 1, dv = c.v - v; cut.add(c.id); if (g < 0.5 || dv > 0 && (dv * dv) / (2 * g) > care) { hit = t; break; } }
@@ -124,11 +128,11 @@ function tryWay(me, list, road, to, want, care, now, cfg) {
 /* ONE TICK of it. `want` m/s; `line`: { x: m to the right it is wanted at, pull: how much that matters (OFF_LINE where left out) } or null; `hold`: straight for `line.x`, whatever is there; `care`: what it may ask of whoever is behind;
    `not`: (x) => m of cost of a place, or null; `enough`: m of road past which getting further is worth nothing. Returns the car, moved. */
 export function flowStep(world, me, { want, line = null, care = 2.5, hold = false, not = null, enough = Infinity }, cfg = FLOW) {
-  const v = me.v ?? 0, tick = (me.flow?.n ?? 0) + 1; let aim = me.flow?.aim ?? null, a = me.flow?.a ?? 0, why = me.flow?.why;   // `aim`: m from the middle of its lane
+  const v = me.v ?? 0, tick = (me.flow?.n ?? 0) + 1; let aim = me.flow?.aim ?? null, a = me.flow?.a ?? 0, seen = me.flow?.seen;   // `aim`: m from the middle of its lane
   const wasRoute = me.route, off = me.off ?? 0;
   if (hold && line) { aim = off + line.x; a = (want - v) * 3; }
   else if (aim == null || tick % cfg.LOOK_EVERY === 0) {
-    const list = around(world, me, cfg), road = roadOf(world, me), was = aim == null ? null : aim - off; let best = null, clear = null;
+    const list = around(world, me, cfg); seen = { t: world.t, v: new Map(list.map((c) => [c.id, c.v])) }; const road = roadOf(world, me), was = aim == null ? null : aim - off; let best = null, clear = null;
     const tries = new Set([0]); for (let x = cfg.STEP; x <= cfg.REACH; x += cfg.STEP) { tries.add(x); tries.add(-x); } if (was != null) tries.add(was); if (line) tries.add(Math.max(-cfg.REACH, Math.min(cfg.REACH, line.x)));
     for (const to of tries) {
       const s = road.at(20); if (to > road.right + Math.max(0, s.right) || to < road.left - Math.max(0, s.left)) { if (Math.abs(to) > 0.01 || tries.size < 2) continue; }
@@ -137,18 +141,18 @@ export function flowStep(world, me, { want, line = null, care = 2.5, hold = fals
       if (w.hit == null) { if (!best || score > best.score) best = { to, score, a: w.a }; }
       else if (!clear || w.hit > clear.hit || w.hit === clear.hit && score > clear.score) clear = { to, score, hit: w.hit, how: w.how, a: w.a };
     }
-    if (globalThis.FLOWLOG) globalThis.FLOWLOG(world.t, list, road, best, clear, me, [...tries].map((to) => { const w = tryWay(me, list, road, to, want, care, world.t, cfg); return `${to.toFixed(1)}:${w.hit == null ? w.gain.toFixed(0) : "x" + w.hit.toFixed(1)}/${not ? not(to).toFixed(0) : ""}`; }), line);
     const pick = best ?? { ...clear, a: Math.min(clear?.a ?? 0, clear?.how ? (clear.hit < 1.6 ? -cfg.BRAKE : -3) : 0), to: clear?.hit > 0.5 ? clear.to : 0 };
-    aim = off + (pick.to ?? 0); a = Math.min(pick.a, Math.max(a, 0) + cfg.FOOT * cfg.LOOK_EVERY * DT);   // off the pedal at once, on to it by and by why = best ? "" : `!${clear?.hit?.toFixed(1)}`;
+    aim = off + (pick.to ?? 0); a = Math.min(pick.a, Math.max(a, 0) + cfg.FOOT * cfg.LOOK_EVERY * DT);   // off the pedal at once, on to it by and by
   }
   /* the hands: toward the place, by the way the car points, as the bend asks */
-  const L = world.course.at[me.k ?? 0].layout, p = L.paths[me.route], inBox = me.s >= p.stopAt && me.s <= p.clearAt, w = Math.max(0.02, yawRateFor(1, Math.max(v, 4), cfg.GRIP));
+  const L = world.course.at[me.k ?? 0].layout, p = L.paths[me.route], inBox = me.s >= p.stopAt && me.s <= p.clearAt, bend = inBox ? 0 : bendAt(world.course, me, 0, Math.max(4, v * 0.1));
+  const grip = Math.max(cfg.GRIP, Math.min(cfg.BEND_TOP, Math.abs(bend) * v * v + cfg.SPARE)), w = Math.max(0.02, yawRateFor(1, Math.max(v, 4), grip));   // something is always left to go sideways with, as the player's own sidestep at speed leaves them (endless.js strafeTarget)
   const side = Math.max(-cfg.SIDE, Math.min(cfg.SIDE, (aim - off) * cfg.PULL)), psi = Math.asin(Math.max(-cfg.TURN, Math.min(cfg.TURN, side / Math.max(v, 6))));
-  const steer = Math.max(-1, Math.min(1, ((inBox ? 0 : bendAt(world.course, me, 0, Math.max(4, v * 0.1)) * v) + 7 * (psi - (me.psi ?? 0))) / w));
+  const steer = Math.max(-1, Math.min(1, (bend * v + 7 * (psi - (me.psi ?? 0))) / w));
   const grade = me.grade ?? 0, drag = 1e-6, go = Math.max(-cfg.BRAKE, Math.min(pullAt(v, cfg), a)), input = go >= 0
     ? { slider: 1, power: Math.max(0.01, (go + resistance(v, grade, drag)) / T_MAX), brake: cfg.BRAKE } : { slider: -(0.12 + 0.88 * Math.max(0, Math.min(1, (-go - resistance(v, grade, drag)) / cfg.BRAKE))), power: 1, brake: cfg.BRAKE };
-  const next = stepDriver({ ...me, signal: null }, { ...input, steer, assist: 0, grip: cfg.GRIP, drag, vmax: 150, over: 0 }, world, DT);
+  const next = stepDriver({ ...me, signal: null }, { ...input, steer, assist: 0, grip, drag, vmax: 150, over: 0 }, world, DT);
   /* its lane's middle moved under it: where it was going has not */
   const moved = next.route !== wasRoute ? (next.off ?? 0) - (off + v * Math.sin(next.psi ?? 0) * DT) : 0;
-  return { ...next, flow: { n: tick, aim: Math.abs(moved) > 1 ? aim + moved : aim, a, why } };
+  return { ...next, flow: { n: tick, aim: Math.abs(moved) > 1 ? aim + moved : aim, a, seen } };
 }
