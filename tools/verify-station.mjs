@@ -33,7 +33,7 @@ import { laneState } from "../src/game/highway.js";
 import { relOf } from "../src/game/hothead.js";
 import { conditionsFor } from "../src/game/conditions.js";
 import { CARS } from "../src/game/cars.js";
-import { PICKS } from "../src/game/climb.js";
+import { PICKS, climbView } from "../src/game/climb.js";
 import { DT } from "../src/sim/crossing.js";
 import { PLAY, SHELF, SHOWN, PHOTO, fillAt, fillOf, newTurn, turnStep, bandAt, pitPays, newPitClock, clockStep, clockAt, blipAt, showAt, filled, turned, bought, called, chainOf, perkWords, cropOf } from "../src/game/stopplay.js";
 import { CHAIN, quietLeft } from "../src/game/chain.js";
@@ -205,9 +205,9 @@ if (on(10)) {
   check(SHOWN.length === SHOW.N && race.length >= 10 && ["Victor", "Mason", "Hannah"].every((n) => named.some((x) => x.who === n)) && race.every((x) => x.kmh > 100 && x.race.drives) && SHOWN.every((x, i) => x.id === ROW[i][0] && showAt(i).at[0] === SHOW.FROM + i * SHOW.STEP) && blipAt(0.3) > 0.8 && blipAt(9) === 0, `the show row: ${race.length} of ${SHOWN.length} can be called out`);
   check(called(at, 2) === at && called(at, 8).perks.call.name === "Mason" && called(called(at, 8), null).perks.call === null && called(go, 8) === go, "those who don't race can't be, and anyone can be let off again");
   for (const [i, who, want] of [[0, "green", 1], [11, "pink", 1], [8, "Mason", 3]]) {
-    let n = 0, races = 0, wait = [], first = 0, drives = 0; for (let seed = 1; seed <= 3; seed++) { const home = drive(seed, car, { until: (e) => e.stop.phase === "at" }); let es = driveOff(called(home, i)); const bot = threader(CARS[car], { nerve: 1.3 }), t0 = es.world.t; n++; let shown = false, met = null;
-      while (es.world.t - t0 < 60 && !es.end && !met) { es = enTick(es, bot(es)); if (es.climb.show?.kind === "called") shown = true; if (es.climb.now) met = es.climb.now; }
-      if (met && shown) { races++; wait.push(es.world.t - t0); if (met.g === SHOWN[i].race.g && (!SHOWN[i].race.name || met.name === SHOWN[i].race.name) && !es.climb.call) first++; if (es.world.actors.find((x) => x.id === met.id)?.drives === SHOWN[i].race.drives) drives++; } }
+    let n = 0, races = 0, wait = [], first = 0, drives = 0; for (let seed = 1; seed <= 3; seed++) { const home = drive(seed, car, { until: (e) => e.stop.phase === "at" }); let es = driveOff(called(home, i)); const bot = threader(CARS[car], { nerve: 1.3 }), t0 = es.world.t; n++; let shown = false, met = null, says = null;
+      while (es.world.t - t0 < 60 && !es.end && !met) { es = enTick(es, bot(es)); if (es.climb.show?.kind === "called") shown = true; if (es.climb.call?.id) says ??= climbView(es.climb, es.world, es.dist); if (es.climb.now) met = es.climb.now; }
+      if (met && shown && (!says || says.catch > 30)) { races++; wait.push(es.world.t - t0); if (met.g === SHOWN[i].race.g && (!SHOWN[i].race.name || met.name === SHOWN[i].race.name) && !es.climb.call) first++; if (es.world.actors.find((x) => x.id === met.id)?.drives === SHOWN[i].race.drives) drives++; } }
     check(races >= n - 1 && first === races && drives === races, `${who} called out: racing in ${races} of ${n}, ${wait.map((x) => x.toFixed(0)).join(", ")} s after driving off, in the car from the row`);
   }
   /* the store */

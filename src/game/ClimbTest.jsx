@@ -38,13 +38,13 @@ const held = (down, up) => ({ onPointerDown: (e) => { e.currentTarget.setPointer
 
 /* THE PUMP: hold, and let go on the line. The gauge is moved by hand, not by React. */
 function Pump({ stop, view, set }) {
-  const bar = useRef(null), say = useRef(null), run = useRef(null), done = view.did.fill;
+  const bar = useRef(null), say = useRef(null), run = useRef(null), done = view.did.fill, had = done ? Math.min(1.1, done.level) : 0;
   useEffect(() => () => cancelAnimationFrame(run.current?.id), []);
   const show = (v) => { if (bar.current) bar.current.style.transform = `scaleX(${Math.min(1, v / 1.1)})`; if (say.current) say.current.textContent = `${Math.round(Math.min(v, 1.1) * PLAY.LITRES)} L`; };
   const up = () => { const r = run.current; if (!r) return; run.current = null; cancelAnimationFrame(r.id); const v = fillAt((performance.now() - r.at) / 1000); show(v); shopSounds.clunk(); set(stop.fill(v)); };
   const down = () => { if (done || run.current) return; const r = { at: performance.now(), id: 0, n: 0 }; run.current = r; const step = () => { if (run.current !== r) return; const v = fillAt((performance.now() - r.at) / 1000); show(v); if (Math.floor(v * 24) > r.n) { r.n = Math.floor(v * 24); shopSounds.tick(); } if (v >= 1.1) up(); else r.id = requestAnimationFrame(step); }; step(); };
-  return <div className="do"><div className="gauge" aria-hidden="true"><i ref={bar} /><em style={{ left: `${PLAY.FULL / 0.011}%`, width: `${(1 - PLAY.FULL) / 0.011}%` }} /><b ref={say}>0 L</b></div>
-    {done ? <p className="told" data-did={`fill-${done}`}>{FILLED[done]}{view.perks.links ? ` You start at x${startsAt(view.perks.links).toFixed(1)}.` : ""}</p> : <button className="act" data-do="fill" {...held(down, up)}>Hold to fill, let go on the line</button>}</div>;
+  return <div className="do"><div className="gauge" aria-hidden="true"><i ref={bar} style={{ transform: `scaleX(${had / 1.1})` }} /><em style={{ left: `${PLAY.FULL / 0.011}%`, width: `${(1 - PLAY.FULL) / 0.011}%` }} /><b ref={say}>{Math.round(had * PLAY.LITRES)} L</b></div>
+    {done ? <p className="told" data-did={`fill-${done.kind}`}>{FILLED[done.kind]}{view.perks.links ? ` You start at x${startsAt(view.perks.links).toFixed(1)}.` : ""}</p> : <button className="act" data-do="fill" {...held(down, up)}>Hold to fill, let go on the line</button>}</div>;
 }
 /* THE PIT: the needle kept in the band by holding and letting go, while it wanders. */
 function Pit({ stop, view, set, busy, setBusy }) {

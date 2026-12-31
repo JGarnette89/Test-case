@@ -12,7 +12,7 @@
 import { CARS } from "./cars.js";
 import { CHAIN, multOf } from "./chain.js";
 import { GROUPS } from "./climb.js";
-import { ROW, SHOW, bodyOf } from "./lot.js";
+import { ROW, SHOW, PIT, bodyOf } from "./lot.js";
 
 export const PLAY = Object.freeze({
   /* s from empty to full; the line is the last bit of the tank, GOOD is near enough; litres in a full one; links for each */
@@ -45,6 +45,8 @@ export function turnStep(T, hold, dt) {
 }
 /* What a turn is worth, to the nearest ten. */
 export const pitPays = (T) => Math.round((T.warm * PLAY.PAYS) / 10) * 10;
+/* Where the camera stands for it: nearer than the pit is looked at from, turned a little after the car at (d, e). */
+export const turnShot = (d, e) => ({ at: [PIT.d + (d - PIT.d) * 0.5, PIT.e + (e - PIT.e) * 0.5, 1], back: 19, up: 5.5, from: -2.2 });
 /* The donuts' own clock (lot.js donutAt) while the player has the pit: as fast as the needle is high, and what it read at any moment of the last few seconds, so the smoke stays where it was made. */
 export const newPitClock = () => ({ seen: [] });
 export function clockStep(C, T, dt, rate) { const last = C.seen[C.seen.length - 1], p = last ? last.p + dt * rate : 0; C.seen.push({ T, p }); if (C.seen.length > 400) C.seen.splice(0, 100); return p; }
@@ -79,7 +81,7 @@ export const SHELF = Object.freeze([
 const at = (es) => es.stop?.phase === "at" && !es.end;
 const used = (es, k) => !!es.stop?.did?.[k];
 const did = (es, k, how, perks = {}, points = 0) => ({ ...es, perks: { ...es.perks, ...perks }, stop: { ...es.stop, banked: es.stop.banked + points, did: { ...es.stop.did, [k]: how } } });
-export function filled(es, level) { return !at(es) || used(es, "fill") ? es : did(es, "fill", fillOf(level).kind, { links: fillOf(level).links }); }
+export function filled(es, level) { return !at(es) || used(es, "fill") ? es : did(es, "fill", { kind: fillOf(level).kind, level }, { links: fillOf(level).links }); }
 export function turned(es, T) { return !at(es) || used(es, "pit") || !T.done ? es : did(es, "pit", { how: T.done, points: pitPays(T) }, {}, pitPays(T)); }
 export function bought(es, id) { const x = SHELF.find((q) => q.id === id); return !x || !at(es) || used(es, id) || es.stop.banked < x.costs ? es : did(es, id, true, { [id]: true }, -x.costs); }
 /* Called out, or let off again with null. */
