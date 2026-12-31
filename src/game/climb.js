@@ -48,6 +48,8 @@ export const CLIMB = Object.freeze({
   CLOSE: 80, HOLD_S: 10, RACE_M: 2000, DROP: 300, LINKS: 5,
   LOOK: 3, EDGE: 6,
   BRAKE: 9, GAP: 4,
+  /* CALLED OUT at a travel center (stopplay.js): CALL_S s after the car is back on the road they are up ahead, out of sight (or, with nobody there to be them, coming up from behind), going CALL_WAIT m/s until the player is CALL_NEAR m off; and the race is on, with no HOLD_S to wait. Nobody else comes meanwhile. */
+  CALL_S: 5, CALL_WAIT: 22, CALL_NEAR: 30,
   FLASH_S: 3, FLASH_MIN: 50, FLASH_REST: 8,
   TRAFFIC: 0.5,
   /* THE HUNT (Jay, 29 December, having driven it: "I was able to keep a green car behind me by just blocking it. Can we make the racers be even more aggressive once activated? I'd like them to keep looking for gaps even after I take
@@ -105,7 +107,7 @@ export function climbTick(st, world, { sec, meDist }, cfg = st.cfg ?? CLIMB) {
   const pl = world.actors.find((a) => a.player), t = world.t, quick = Math.max(1, world.weather?.pace ?? 1);   // `quick`: a road whose traffic is in a hurry (sideroads.js TEMPO) hurries everybody but these
   if (!pl) return { world, st, result: null };
   const vMe = pl.v ?? 0, pace = st.pace == null ? vMe : st.pace + (vMe - st.pace) * Math.min(1, DT / 6), rest = rng((world.seed ?? 1) * 2707 + st.n * 19 + 7);
-  let { next, n, now, show, old, log, crew = null } = st, result = null, changed = false, live = 0;
+  let { next, n, now, show, old, log, crew = null, call = null } = st, result = null, changed = false, live = 0;
   const near = {}, ahead = {}, met = { ...st.met }, count = (g, k) => { met[g] = { ...met[g], [k]: met[g][k] + 1 }; };
   if (show && t - show.t > (show.kind === "lost" || show.kind === "won" ? 3.5 : 3)) show = null;
   const seen = [], climbers = [], flashed = new Map(), slowed = new Map();
@@ -113,7 +115,7 @@ export function climbTick(st, world, { sec, meDist }, cfg = st.cfg ?? CLIMB) {
   let actors = world.actors.map((a) => {
     if (!a.climb || a.crash) return a;
     changed = true;
-    const G = GROUPS[a.climb.g], v = G.kmh / 3.6 * crewPace(world, a, leads, racing, cfg), stuck = stuckOf(a, v), r = relOf(world, pl, a), here = withMe(sec, sideAt(world, a)) && r.turn < 60;
+    const G = GROUPS[a.climb.g], r = relOf(world, pl, a), v = a.id === call?.id && r.along > cfg.CALL_NEAR ? cfg.CALL_WAIT : G.kmh / 3.6 * crewPace(world, a, leads, racing, cfg), stuck = stuckOf(a, v), here = withMe(sec, sideAt(world, a)) && r.turn < 60;
     if (a.climb.g !== "old" && !a.climb.crew && (t - a.climb.at < cfg.COME_S || Math.abs(r.along) < 80)) live++;   // one held up out of reach keeps nobody else away
     climbers.push({ a, r });
     if (here) {
@@ -169,7 +171,8 @@ export function climbTick(st, world, { sec, meDist }, cfg = st.cfg ?? CLIMB) {
   }
   /* A RACE BEGUN: the one who has been kept up with the longest, once it is HOLD_S s */
   if (!now) {
-    const s = seen.find((x) => (near[x.a.id] ?? 0) >= cfg.HOLD_S - 1e-9);
+    const s = seen.find((x) => x.a.id === call?.id && Math.abs(x.r.along) < cfg.CALL_NEAR) ?? (call ? null : seen.find((x) => (near[x.a.id] ?? 0) >= cfg.HOLD_S - 1e-9));
+    if (s) call = null;
     if (s) {
       const more = seen.filter((x) => x.a.climb.crew === s.a.id).map((x) => ({ id: x.a.id, gap: x.r.along, pace: cfg.CREW_PACE[x.a.climb.i % cfg.CREW_PACE.length] })), all = new Set([s.a.id, ...more.map((m) => m.id)]);
       now = { id: s.a.id, name: s.a.climb.name, g: s.a.climb.g, at: t, me0: meDist, them: s.r.along, gap: s.r.along, ...(more.length ? { more } : {}) };
@@ -178,19 +181,23 @@ export function climbTick(st, world, { sec, meDist }, cfg = st.cfg ?? CLIMB) {
     }
   }
   /* A NEW ONE: from behind where they are faster than the player has been going, from ahead where they are not */
-  const make = (g, name) => {
+  const make = (g, name, out = null) => {   // `out`: called out (st.call), so ahead first
     const v = GROUPS[g].kmh / 3.6, sight = world.shapeSight ?? 200, pick = (lo, hi) => actors.filter((a) => { if (!usable(a) || a.climb || !straightOn(world, a) || !withMe(sec, sideAt(world, a))) return false; const r = relOf(world, pl, a); return r.turn < 60 && r.along >= lo && r.along <= hi; });
-    const list = v > pace * cfg.FASTER ? pick(-cfg.BEHIND[1], -cfg.BEHIND[0]) : pick(sight + 5, sight + cfg.AHEAD);
+    const back = v > pace * cfg.FASTER, there = () => pick(sight + 5, sight + cfg.AHEAD); let list = out || !back ? there() : []; if (!list.length && back) list = pick(-cfg.BEHIND[1], -cfg.BEHIND[0]);
     if (!list.length) return null;
     /* The one with the most road in front of it, already going as fast as that road lets it (up to its pace): it is far enough back, or out of sight ahead, for nobody to see it pick up. */
     const goes = (c) => { let y = 200, vl = v; for (const o of actors) { if (o.id === c.id || o.shadow) continue; const q = relOf(world, c, o); if (q.turn < 60 && Math.abs(q.across) < 2.2 && q.along > 0 && q.along < y) { y = q.along; vl = Math.min(v, o.crash ? 0 : o.v ?? 0); } } return Math.min(v, Math.sqrt(vl * vl + 2 * cfg.EASE * Math.max(0, y - 25))); };
     const c = list.map((a) => ({ a, v: Math.max(a.v ?? 0, goes(a)) })).sort((p, q) => q.v - p.v)[0];
-    actors = actors.map((a) => (a.id === c.a.id ? { ...asClimber(world, a, g, (world.seed ?? 1) * 7177 + n * 131 + 3, name), v: c.v } : a));
+    actors = actors.map((a) => (a.id === c.a.id ? { ...asClimber(world, a, g, (world.seed ?? 1) * 7177 + n * 131 + 3, name), v: out && relOf(world, pl, a).along > 0 ? a.v ?? 0 : c.v, ...(out ? { drives: out.drives } : {}) } : a));
     n += 1; changed = true;
     return c.a.id;
   };
-  if (t >= old.next) { const id = make("old", null); if (id != null) old = { id, next: t + cfg.OLD_AGAIN }; }
-  else if (t >= next && live < cfg.MOST && !now?.more) {
+  if (call && call.id != null && !actors.some((a) => a.id === call.id && !a.crash)) call = { ...call, id: null };   // they never got here: another try
+  if (call && call.id == null && !now && t - call.at >= cfg.CALL_S) {
+    const id = make(call.g, call.name, call);
+    if (id != null) { call = { ...call, id }; next = Math.max(next, t + between(rest, cfg.EVERY)); show = { kind: "called", name: call.name ?? GROUPS[call.g].say, g: call.g, t }; if (call.g === "named") crew = { id, n: 0, until: t + cfg.CREW_S }; }
+  } else if (t >= old.next && !call) { const id = make("old", null); if (id != null) old = { id, next: t + cfg.OLD_AGAIN }; }
+  else if (t >= next && live < cfg.MOST && !now?.more && !call) {
     const g = cfg.TURN[n % cfg.TURN.length];
     const id = g ? make(g, g === "named" ? cfg.WHO[Math.floor(n / 3) % cfg.WHO.length] : null) : null;
     if (id != null) { next = t + between(rest, cfg.EVERY); if (g === "named") crew = { id, n: 0, until: t + cfg.CREW_S }; }
@@ -201,7 +208,7 @@ export function climbTick(st, world, { sec, meDist }, cfg = st.cfg ?? CLIMB) {
     if (c) { actors = [...actors, c]; spawned = (spawned ?? 0) + 1; changed = true; crew = { ...crew, n: crew.n + 1 }; }
     if (!lead || lead.crash || t >= crew.until || crew.n >= cfg.CREW) crew = null;
   }
-  return { world: changed ? { ...world, actors, ...(spawned !== world.spawned ? { spawned } : {}) } : world, st: { ...(st.cfg ? { cfg } : {}), ...(crew ? { crew } : {}), next, n, pace, near, ahead, now, show, old, met, log }, result };
+  return { world: changed ? { ...world, actors, ...(spawned !== world.spawned ? { spawned } : {}) } : world, st: { ...(st.cfg ? { cfg } : {}), ...(crew ? { crew } : {}), ...(call ? { call } : {}), next, n, pace, near, ahead, now, show, old, met, log }, result };
 }
 
 /* A crew car's pace, as a share of the leader's: its own in the race; before it, whatever keeps it just behind them. 1 for everybody else. */
@@ -230,8 +237,8 @@ export function climbShow(st, cfg = st?.cfg ?? CLIMB) {
   const w = st?.show; if (!w) return null;
   const NAME = w.name.toUpperCase(), who = w.g === "named" || w.g === "old" ? NAME : `THE ${NAME}`, d = `${(cfg.RACE_M / 1000).toFixed(0)} km`;
   return { kind: w.kind, t: w.t, colour: colourOf(w.g, w.name),
-    top: w.kind === "race" ? `RACE ${who}` : w.kind === "won" ? `YOU BEAT ${who}` : w.why === "dropped" ? "LEFT BEHIND" : `${(w.by ?? w.name).toUpperCase()} WINS`,
-    sub: w.kind === "race" ? (w.of ? `${w.of} cars, first to ${d}` : `First to ${d}`) : w.kind === "won" ? (w.bonus ? `+${pointsText(w.bonus)}` : "") : w.why === "dropped" ? `${w.name} is too far ahead` : w.of ? `You came ${nth(w.place)} of ${w.of}` : "No points lost" };
+    top: w.kind === "called" ? `${NAME} IS WAITING` : w.kind === "race" ? `RACE ${who}` : w.kind === "won" ? `YOU BEAT ${who}` : w.why === "dropped" ? "LEFT BEHIND" : `${(w.by ?? w.name).toUpperCase()} WINS`,
+    sub: w.kind === "called" ? "Catch up and race" : w.kind === "race" ? (w.of ? `${w.of} cars, first to ${d}` : `First to ${d}`) : w.kind === "won" ? (w.bonus ? `+${pointsText(w.bonus)}` : "") : w.why === "dropped" ? `${w.name} is too far ahead` : w.of ? `You came ${nth(w.place)} of ${w.of}` : "No points lost" };
 }
 /* One coming up from behind, for the warning at the foot of the screen: { d, across, name, g }. */
 export function climbBehind(world, cfg = CLIMB) {

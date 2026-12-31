@@ -40,6 +40,7 @@ import { placeOn, anyPlace, middleOf, shareAt } from "../sim/bare.js";
 import { lateralOf } from "../sim/lanechange.js";
 import { TRACKS, bestLine, trackStep, packedUnder, holdOf, easeHold, gaugeOf, marked, print, scrapedOf } from "../sim/tracks.js";
 import { newChainState, chainObserve, chainStep, pointsText } from "./chain.js";
+import { chainOf } from "./stopplay.js";
 import { lowSightFor, hazeAt } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
@@ -522,10 +523,10 @@ export function enTick(es, inp) {
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
   /* POINTS NEED PACE (pace.js): with `pace`, the metres the chain scores are scaled by how near the limit the car is, and by half again flat out. */
   const pc = es.pace ? paceOf(me.v, fairLimit(limitAt(world.course, me) ?? 27.8, W.pace, sideOf(sec, es.lay)?.extra), inp.slider) : null;
-  const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) * payOf(sec, es.lay, here) });   // a side road pays more (sideroads.js KINDS pay)
+  const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) * payOf(sec, es.lay, here) }, chainOf(es));   // a side road pays more (sideroads.js KINDS pay)
   /* A RACE WON (race.js): RACE.LINKS links on the chain, then RACE.BONUS points at the multiplier they make. */
-  if (raceEnd?.won) { ch.chain = chainStep(ch.chain, RACE.LINKS, world.t); const bonus = Math.round(RACE.BONUS * ch.chain.mult); ch.score += bonus; race = { ...race, show: { ...race.show, bonus }, log: race.log.map((e, i) => (i === race.log.length - 1 ? { ...e, bonus } : e)) }; }
-  if (climbEnd?.won) { ch.chain = chainStep(ch.chain, CLIMB.LINKS, world.t); const bonus = Math.round(GROUPS[climbEnd.g].bonus * ch.chain.mult); ch.score += bonus; climb = { ...climb, show: { ...climb.show, bonus } }; }
+  if (raceEnd?.won) { ch.chain = chainStep(ch.chain, RACE.LINKS, world.t, chainOf(es)); const bonus = Math.round(RACE.BONUS * ch.chain.mult); ch.score += bonus; race = { ...race, show: { ...race.show, bonus }, log: race.log.map((e, i) => (i === race.log.length - 1 ? { ...e, bonus } : e)) }; }
+  if (climbEnd?.won) { ch.chain = chainStep(ch.chain, CLIMB.LINKS, world.t, chainOf(es)); const bonus = Math.round(GROUPS[climbEnd.g].bonus * ch.chain.mult); ch.score += bonus; climb = { ...climb, show: { ...climb.show, bonus } }; }
   /* A LANE CHANGE CANCELS THE STALK, as a car's does and as hwTick's does (slice 31 review): Endless left it on, so one signal could pay GREAT SIGNAL on every later change the same way, and the traffic kept
      offering courtesy to a signal already spent. HighwayRun turns the button off when me.signal comes back null. */
   if (moved && me.signal === moved) me = { ...me, signal: null };   // only the signal for the move just made: one already put on the other way, for the next move, stays
@@ -540,7 +541,7 @@ export function enTick(es, inp) {
   else if (es.reckless) world = slideWrecks(es.world, world);   // with reckless drivers, a wreck slides and spins while the run is on: the thing to get past
   me = asWreck(afterContact(me, c, world).me, world);
   world = trackStep(es.world, withDriver(world, me), placeOn, trackMiddle);   // the tracks everybody has left this tick, on a road under snow
-  const out = { ...es, me, world, ...(held || es.hold != null ? { hold: held?.hold ?? null } : {}), ...(snow || es.slip ? { slip: snow?.slip ?? 0, tug: snow ? hands.pull ?? 0 : 0 } : {}), ...(W.water > 0 || es.clear ? { clear } : {}), horn: ht.h, strafe, ...(hd ? { hand: hd.h } : {}), dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(swim !== undefined ? { swim } : {}), ...(plow || es.plow ? { plow } : {}), ...(race ? { race } : {}), ...(climb ? { climb } : {}), ...(pc ? { paceNow: pc } : {}) };
+  const out = { ...es, me, world, ...(held || es.hold != null ? { hold: held?.hold ?? null } : {}), ...(snow || es.slip ? { slip: snow?.slip ?? 0, tug: snow ? hands.pull ?? 0 : 0 } : {}), ...(W.water > 0 || es.clear ? { clear } : {}), horn: es.perks?.horn ? { n: HORN_MAX, acc: 0 } : ht.h, strafe, ...(hd ? { hand: hd.h } : {}), dist, wave, end, ...ch, ...(holes ? { holes } : {}), ...(es.sections ? { sec } : {}), ...(es.lay?.sides ? { taken, snowed, ...(sky ? { sky } : {}), skillTo, skillAt, ...(turned ? { turnedAt: world.t } : {}) } : {}), ...(es.reckless ? { hotAt, hotN } : {}), ...(swim !== undefined ? { swim } : {}), ...(plow || es.plow ? { plow } : {}), ...(race ? { race } : {}), ...(climb ? { climb } : {}), ...(pc ? { paceNow: pc } : {}) };
   /* THE GAS STATION (station.js): on to its road, and what the run has made is banked; pulling in, nothing more is made; at the pumps, it waits. */
   if (!out.stop) return out;
   if (pull) return { ...out, ...newChainState(), paceNow: null, stop: { ...pull.stop, ...(pull.there && !end ? { phase: "at" } : {}) } };
