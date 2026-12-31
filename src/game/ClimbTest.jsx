@@ -17,6 +17,7 @@ import { inkOn } from "./menu/onroad.js";
 import { noUps } from "./upgrades.js";
 import { GROUPS, CLIMB, PICKS, metWords } from "./climb.js";
 import { threader } from "../../tools/lib/threader.mjs";
+import { LAP } from "./sections.js";
 import { atFork, toSide } from "../../tools/lib/side-start.mjs";
 import { SIGHTS } from "./lot.js";
 import { lookOf, LOOK_LABEL } from "./dashcam.js";
@@ -62,8 +63,8 @@ export default function ClimbTest() {
     let halt = null; setStop(null);
     const h = setTimeout(() => {
       const seed = 2, cond = conditionsFor(seed, { time: "night", season: "summer", weather: "clear" });
-      const ask = { car, race: false, sections: true, vary: true, sides: true, cond, reckless: true, keep: true, pace: true, climb: true, stations: true }, side = newEndless(seed, ask).lay.sides.findIndex((s) => s.station);
-      const hs0 = { ...atFork(seed, side, ask, 700), score: 5210 }, to = toSide(side), drv = threader(CARS[car], { nerve: 1.3, goal: (e) => (e.sec >= 100 ? null : to(e)) });
+      const ask = { car, race: false, sections: true, vary: true, sides: true, cond, reckless: true, keep: true, pace: true, climb: true, stations: true }, lay = newEndless(seed, ask).lay, side = lay.sides.map((s, i) => [s.station ? (((s.fork - lay.startAt) % LAP) + LAP) % LAP : 1e9, i]).sort((a, b) => a[0] - b[0])[0][1];
+      const hs0 = withLowCam(newEndless(seed, { car, sections: true, vary: true, sides: true, ...ask })), to = toSide(side), drv = threader(CARS[car], { nerve: 1.3, goal: (e) => (e.sec >= 100 ? null : to(e)) });
       window.__bot = (e) => (window.__wild ? { slider: 1, steer: 0.5 } : drv(e));
       halt = runHighwayDrive({ canvas: canvas.current, gl: able ? gl.current : null, hs0, low: able, raster: able && look.raster, sixteen: able && look.sixteen && !look.raster, dash: able && look.dash && !look.raster,
         onStop: (at, hand) => setStop({ ...at, ...hand, since: performance.now() }),

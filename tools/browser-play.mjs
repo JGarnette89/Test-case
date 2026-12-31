@@ -406,7 +406,7 @@ const climb = (carId, secs, pick) => async ({ page, bad, res, shoot }, keys) => 
   await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 });
   let s = null; const see = async (f, ok, name) => { for (let k = 0; k < f; k += 6) { await frames(page, 6); s = await page.evaluate(() => window.__see); if (s?.end) break; if (s && ok(s)) { await shoot(name, `${name} at ${s.t.toFixed(1)} s, ${s.v} km/h, gas ${s.gas}, d ${s.d}`); return true; } if (s?.stop === "at") break; } return false; };
   const skip = pick, z0 = page.viewportSize();
-  await see(900, (q) => q.gas != null && q.gas < 420, "3-sign"); await see(900, (q) => q.gas != null && q.gas < 60, "3-exit"); const inn = await see(600, (q) => q.stop === "in", "4-in"); if (!inn) bad.push(`never pulled in: ${JSON.stringify(s)}`);
+  await see(60, (q) => q.gas != null, "3-start"); await see(9000, (q) => q.gas != null && q.gas < 420, "3-sign"); await see(900, (q) => q.gas != null && q.gas < 60, "3-exit"); const inn = await see(600, (q) => q.stop === "in", "4-in"); if (!inn) bad.push(`never pulled in: ${JSON.stringify(s)}`);
   for (const d of skip ? [300, 410, 480, 540] : [180, 300, 340, 375, 410, 440, 465, 490, 520, 555, 590]) await see(900, (q) => q.d >= d, `4-in-${d}`);
   if (skip) { await page.touchscreen.tap(z0.width / 2, z0.height * 0.5); await frames(page, 12); s = await page.evaluate(() => window.__see); if (s?.stop !== "at") bad.push(`a tap did not go to the pumps: ${s?.stop}`); }
   else for (let k = 0; k < 900 && s?.stop === "in"; k += 6) { await frames(page, 6); s = await page.evaluate(() => window.__see); if (s?.end) break; }
@@ -423,7 +423,7 @@ const climb = (carId, secs, pick) => async ({ page, bad, res, shoot }, keys) => 
   await done.waitFor({ timeout: 60000 }); await pause(1500); await shoot("8-end", "the end card");
   const kept = await page.evaluate(() => Object.keys(localStorage)); if (kept.length !== (pick ? 3 : Object.keys(keys).length)) bad.push(`something was kept: ${kept.join(" ")}`);
 };
-if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-dashcam-bernina", { width: 740, height: 360 }, "mclarenf1", 60, {}]]) visits.push([n, size, (v) => climb(car, secs, n.split("-")[1].replace("raster", ""))(v, keys)]);
+if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-bernina", { width: 360, height: 740 }, "mclarenf1", 55, NIGHT]]) visits.push([n, size, (v) => climb(car, secs, n.split("-")[1].replace("raster", ""))(v, keys)]);
 const wanted = visits.filter(([n]) => !only || only.includes(n)), queue = wanted.slice(), ORDER = wanted.map(([n]) => n);
 await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) await visit(...queue.shift()); }));   // two at once: the clock is the frame count, so neither changes the other's run
 results.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
