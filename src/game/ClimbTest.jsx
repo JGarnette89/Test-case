@@ -2,7 +2,7 @@
    THE NIGHT CLIMB'S TEST PAGE (climb.js; Jay, 29 December 2026: "Build it"). A page opened with ?climb is this and nothing else (main.jsx): pick a free car, a middle one or a supercar, all stock and all already yours here, and
    drive one clear night with the climb's racers on the road and two gas stations a lap to bank at (station.js; Jay, 30 December: "Build the gas station"). The game's own screens don't know it is there.
 
-   NOTHING IS KEPT: no best, no credits, no ghost, no last car. It reads the look the player drives in and writes nothing.
+   NOTHING IS KEPT: no best, no credits, no ghost, no last car. All it writes is the look, under the game's own keys: the player picks it here too (Jay, 30 December: "Try to keep this option on all test builds").
    ===================================================================== */
 import React, { useEffect, useRef, useState } from "react";
 import "./menu/menu.css";
@@ -19,10 +19,12 @@ import { GROUPS, CLIMB, PICKS, metWords } from "./climb.js";
 import { threader } from "../../tools/lib/threader.mjs";
 import { atFork, toSide } from "../../tools/lib/side-start.mjs";
 import { SIGHTS } from "./lot.js";
-import { readJSON } from "../storage.js";
+import { lookOf, LOOK_LABEL } from "./dashcam.js";
+import { readJSON, writeJSON } from "../storage.js";
 
 const PLURAL = { green: "Green racers", pink: "Pink racers", named: "Victor, Mason, Hannah", old: "Your old car" };
 const LOOK_KEYS = { raster: "yourturn.raster", sixteen: "yourturn.sixteen", dash: "yourturn.dashcam" };
+const LOOKS = ["raster", "sixteen", "smooth", "dashcam"], CAP = (s) => s[0].toUpperCase() + s.slice(1);
 
 const WORDS = { night: "You called it a night." };
 /* What the night kept and what it lost (station.js `settled`): the big number over it is what was banked. */
@@ -53,6 +55,7 @@ export default function ClimbTest() {
     }
     return () => { off = true; };
   }, []);
+  const pickLook = (k) => { const n = { raster: k === "raster", sixteen: k === "sixteen", dash: k === "dashcam" }; setLook(n); for (const q of Object.keys(n)) writeJSON(LOOK_KEYS[q], n[q]).catch(() => {}); };
   /* Built after the screen has said so, as Game.jsx builds a run. */
   useEffect(() => {
     if (phase !== "drive" || !look) return undefined;
@@ -85,6 +88,7 @@ export default function ClimbTest() {
         : <><h1>Night climb</h1><p className="sub">Racers drive at their own speed tonight, whatever you drive. Stay close to one for {CLIMB.HOLD_S} seconds and it's a race, first to {CLIMB.RACE_M / 1000} km. Victor, Mason and Hannah each bring a crew. Your old car comes by too.</p><p className="sub">Your score only counts once you bank it. Take the exit to Monte's to bank it. If you crash, you lose what you haven't banked.</p></>}
       <div className="rungs" role="group" aria-label="Car">{PICKS.map(([id, what]) => <button key={id} data-car={id} aria-pressed={car === id} onClick={() => setCar(id)}>
         {pics[id] ? <img src={pics[id]} alt="" /> : <span className="shape" />}<b>{CARS[id].name}</b><span>{what}</span><span>{statsOf(CARS[id]).top} km/h</span></button>)}</div>
+      {able && look && <div className="lookrow" role="group" aria-label="Look">{LOOKS.map((k) => <button key={k} data-looks={k} aria-pressed={lookOf(look.raster, look.dash, look.sixteen) === k} onClick={() => pickLook(k)}>{CAP(LOOK_LABEL[k])}</button>)}</div>}
       <button className="slab" data-go="drive" onClick={() => { if (end && performance.now() - end.at < 600) return; /* a second tap on the pause menu's End run, which stands in the same place */ setRun((n) => n + 1); setPhase("drive"); }}><b>{end && end.car === car ? "Again" : `Drive the ${CARS[car].name}`}</b><i aria-hidden="true">→</i></button>
       <p className="note">A test. Nothing here changes your garage, credits or bests.</p>
     </div></div></div>;
