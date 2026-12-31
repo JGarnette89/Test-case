@@ -358,7 +358,7 @@
 .mn .leave { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 6px; }
 .mn.climb .leave .home { padding: 0 8px; min-height: 60px; font-size: 16px; line-height: 1.15; justify-content: center; text-align: center; }
 .mn.climb .leave .slab { padding: 6px 14px; text-align: left; }
-.mn.climb .leave .slab b { font-size: 18px; line-height: 1.2; }
+.mn.climb .leave .slab { gap: 6px; } .mn.climb .leave .slab b { font-size: 17px; font-stretch: 100%; line-height: 1.2; } .mn.climb .leave .slab i { font-size: 24px; }
 .mn .leave small { display: block; font-size: 14px; font-stretch: 100%; font-weight: 600; line-height: 1.2; }
 .mn .photo { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; gap: 10px; padding: max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); background: #08090b; }
 .mn .photo img { max-width: 100%; max-height: 100%; object-fit: contain; -webkit-touch-callout: default; }
