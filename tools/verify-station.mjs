@@ -1,7 +1,7 @@
 /* =====================================================================
    THE GAS STATION (game/station.js, game/yard.js, three/gas.js; Jay, 30 December 2026: "Build the gas station"). A test build, on the night climb's page only. What it holds:
      1. NONE UNASKED: a run that doesn't ask has the lap, the signs and the state it always had.
-     2. WHERE: over 60 seeds every lap has two, on roads that were there already, 4.5 km apart or more both ways round, and the steep road on no more than 14 of them.
+     2. WHERE: over 60 seeds every lap has two, on roads that were there already, 4.5 km apart or more both ways round, and the steep road on no more than 14 of them; the first about 3 km from where the run starts, every time.
      3. THE SIGNS: its exit is called Gas Station, says no multiple, and the card at the exit says what would be banked; the panel counts down to it.
      4. PULLING IN, on enTick itself, in three cars: the score is banked on its road, the car stops off the road at the pumps by itself, nothing is made on the way and the hands do nothing; at the pumps the run waits.
      5. LOST: a crash keeps what is banked and loses the rest, on the road and while pulling in.
@@ -21,7 +21,7 @@ import { loadMap, groundFor } from "../src/map/load.js";
 import { graphOf, junctionsOf, exitAlong, approachAlong } from "../src/sim/graph.js";
 import { buildWorld } from "../src/game/three/world.js";
 import { endlessMap, newEndless, enTick, sideCard, toGas } from "../src/game/endless.js";
-import { layoutOf, sideSigns, LAP } from "../src/game/sections.js";
+import { layoutOf, sideSigns, LAP, FIRST_FRAME } from "../src/game/sections.js";
 import { STATION, withStations, settled, driveOff, atOnce, stationRoads } from "../src/game/station.js";
 import { lotOf, lotPlace, carsAt, lotCars, CROWD, personAt, PUMPS, PUMP_COUNT, SHOW, STORE, SIGHTS } from "../src/game/lot.js";
 import { ARRIVE, shotAt, sightShot, eyeOf } from "../src/game/arrive.js";
@@ -60,16 +60,19 @@ if (on(1)) {
 }
 if (on(2)) {
   console.log("2. WHERE");
-  let bad = 0, near = Infinity, ridge = 0, moved = 0, inner = 0; const N = 60;
+  let bad = 0, near = Infinity, ridge = 0, moved = 0, inner = 0; const N = 60, first = [Infinity, 0];
   for (let seed = 1; seed <= N; seed++) {
     const lay = layoutOf(seed, { sides: true }), got = withStations(lay, LAP), st = got.sides.filter((s) => s.station); if (st.length !== 2) { bad++; continue; }
     const d = (((st[1].fork - st[0].fork) % LAP) + LAP) % LAP; near = Math.min(near, d, LAP - d);
+    const f = Math.min(...st.map((s) => (((s.fork - lay.startAt) % LAP) + LAP) % LAP)) - FIRST_FRAME; first[0] = Math.min(first[0], f); first[1] = Math.max(first[1], f);
     if (st.some((s) => s.kind === "ridge")) { ridge++; }
     if (st.some((s) => !s.exits)) inner++;
     if (got.sides.some((s, i) => s.fork !== lay.sides[i].fork || s.kind !== lay.sides[i].kind || (s.station && (s.extra || s.plow)))) moved++;
   }
   check(bad === 0 && inner === 0 && ridge <= 14, `two on every one of ${N} laps, on the steep road on ${ridge}`);
   check(near >= 4500, `the nearest two are ${(near / 1000).toFixed(1)} km apart`);
+  check(first[0] >= 3000 && first[1] <= 3400, `the first is ${(first[0] / 1000).toFixed(2)} to ${(first[1] / 1000).toFixed(2)} km in on every one of them, as Jay picked`);
+  const seen = [3, 2654435761].map((seed) => toGas(newEndless(seed, { car: PICKS[0][0], sections: true, vary: true, sides: true, climb: true, reckless: true, stations: true }))); check(seen.every((m) => m > 3000 && m < 3500), `and the panel says so as a run starts: ${seen.map((m) => (m / 1000).toFixed(1)).join(" and ")} km`);
   check(moved === 0, "on roads that were there already, their snow, plow and patrols gone");
 }
 if (on(3)) {
