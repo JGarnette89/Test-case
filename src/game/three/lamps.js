@@ -51,7 +51,7 @@ export function buildLamps(sc, given = null) {
   const m = new THREE.Matrix4();
   sites.forEach((s, i) => {
     if (s.own) {
-      const k = s.r / POOL_R, w = s.unseen ? 0 : s.mast ? 3.2 : 1.1;   // `unseen`: its light, with nothing hanging there (gas.js: the photo's)
+      const k = s.r / POOL_R, w = s.mast ? 3.2 : 1.1;
       m.makeScale(0, 0, 0); P.setMatrixAt(i, m);
       m.makeScale(w, s.mast ? 2.4 : 1, w * (s.mast ? 2.6 : 1)).setPosition(s.x, s.z + s.h, s.y); H.setMatrixAt(i, m);
       m.set(k, 0, 0, s.px.x, s.gx * k, 1, s.gy * k, s.pz + POOL_LIFT, 0, 0, k, s.px.y, 0, 0, 0, 1); G.setMatrixAt(i, m);

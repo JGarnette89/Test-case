@@ -40,7 +40,7 @@ import { placeOn, anyPlace, middleOf, shareAt } from "../sim/bare.js";
 import { lateralOf } from "../sim/lanechange.js";
 import { TRACKS, bestLine, trackStep, packedUnder, holdOf, easeHold, gaugeOf, marked, print, scrapedOf } from "../sim/tracks.js";
 import { newChainState, chainObserve, chainStep, pointsText } from "./chain.js";
-import { chainOf } from "./stopplay.js";
+import { chainOf, carsOf, metresOf, winsOf } from "./stopplay.js";
 import { lowSightFor, hazeAt } from "./lowcam.js";
 import { slideWrecks } from "../sim/wreck.js";
 import { hotTick, HOT } from "./hothead.js";
@@ -523,15 +523,15 @@ export function enTick(es, inp) {
   /* THE CHAIN (slice 31, chain.js): read from the state the sim has just made, written back to nothing of the world's. A tick of contact adds no link. */
   /* POINTS NEED PACE (pace.js): with `pace`, the metres the chain scores are scaled by how near the limit the car is, and by half again flat out. */
   const pc = es.pace ? paceOf(me.v, fairLimit(limitAt(world.course, me) ?? 27.8, W.pace, sideOf(sec, es.lay)?.extra), inp.slider) : null;
-  const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) * payOf(sec, es.lay, here) }, chainOf(es));   // a side road pays more (sideroads.js KINDS pay)
+  const { moved, ...ch } = chainObserve(es, { me, world, inp, t0: es.world.t, end: !!c.fresh?.length, dm: me.v * DT * (pc ? pc.factor : 1) * metresOf(es, payOf(sec, es.lay, here), isSide(sec)) }, chainOf(es));   // a side road pays more (sideroads.js KINDS pay)
   /* A RACE WON (race.js): RACE.LINKS links on the chain, then RACE.BONUS points at the multiplier they make. */
   if (raceEnd?.won) { ch.chain = chainStep(ch.chain, RACE.LINKS, world.t, chainOf(es)); const bonus = Math.round(RACE.BONUS * ch.chain.mult); ch.score += bonus; race = { ...race, show: { ...race.show, bonus }, log: race.log.map((e, i) => (i === race.log.length - 1 ? { ...e, bonus } : e)) }; }
-  if (climbEnd?.won) { ch.chain = chainStep(ch.chain, CLIMB.LINKS, world.t, chainOf(es)); const bonus = Math.round(GROUPS[climbEnd.g].bonus * ch.chain.mult); ch.score += bonus; climb = { ...climb, show: { ...climb.show, bonus } }; }
+  if (climbEnd?.won) { ch.chain = chainStep(ch.chain, CLIMB.LINKS, world.t, chainOf(es)); const bonus = Math.round(GROUPS[climbEnd.g].bonus * winsOf(es) * ch.chain.mult); ch.score += bonus; climb = { ...climb, show: { ...climb.show, bonus } }; }
   /* A LANE CHANGE CANCELS THE STALK, as a car's does and as hwTick's does (slice 31 review): Endless left it on, so one signal could pay GREAT SIGNAL on every later change the same way, and the traffic kept
      offering courtesy to a signal already spent. HighwayRun turns the button off when me.signal comes back null. */
   if (moved && me.signal === moved) me = { ...me, signal: null };   // only the signal for the move just made: one already put on the other way, for the next move, stays
   let skillTo = es.skillTo ?? null, skillAt = es.skillAt ?? null;
-  if (wave !== es.wave || newSec) { const L = levelHere(wave, es.sections ? sec : null, es.lay ?? CLASSIC); world = { ...world, target: es.climb ? Math.round(L.target * CLIMB.TRAFFIC) : L.target, skill: es.lay?.sides ? world.skill : L.skill, trucks: L.trucks, shapeAhead: L.ahead }; skillTo = L.skill; }
+  if (wave !== es.wave || newSec) { const L = levelHere(wave, es.sections ? sec : null, es.lay ?? CLASSIC); world = { ...world, target: es.climb ? Math.round(L.target * CLIMB.TRAFFIC * carsOf(es)) : L.target, skill: es.lay?.sides ? world.skill : L.skill, trucks: L.trucks, shapeAhead: L.ahead }; skillTo = L.skill; }
   if (es.lay?.sides && skillTo != null && world.skill !== skillTo && world.t - (es.skillAt ?? -Infinity) >= SKILL_EVERY - 1e-6) { world = { ...world, skill: round3(world.skill + Math.max(-SKILL_STEP, Math.min(SKILL_STEP, skillTo - world.skill))) || 0 }; skillAt = world.t; }
   if (c.fresh?.length) end = { why: "contact" };
   else if (me.atEdge) end = { why: "edge" };

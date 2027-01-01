@@ -184,7 +184,7 @@ export const multOf = (links, cfg = CHAIN) => Math.min(cfg.MULT_MAX, 1 + cfg.MUL
    close, steady follow, which the quiet stretch does not count; `kept`, on the chain once there have been any, is their sum since the last link. */
 export function chainStep(chain, links, t, cfg = CHAIN, hold = 0) {
   let { links: L, lastAt, best } = chain, kept = L > 0 ? (chain.kept ?? 0) + hold : 0;
-  if (L > 0 && lastAt != null && t - lastAt - kept >= cfg.QUIET - EPS) { L = 0; lastAt = null; kept = 0; }
+  if (L > 0 && lastAt != null && t - lastAt - kept >= cfg.QUIET - EPS) { L = cfg.FLOOR ?? 0; lastAt = L ? t : null; kept = 0; }   // `FLOOR`: links it never falls under (stopplay.js, the thermos)
   if (links > 0) { L += links; lastAt = t; kept = 0; }
   const mult = multOf(L, cfg);
   return { links: L, mult, lastAt, best: Math.max(best, mult), ...(kept > 0 ? { kept } : {}) };
