@@ -127,7 +127,8 @@ transformed.xz += vec2(0.008, 0.005) * gust * position.y * position.y${far ? "" 
 lThin = 0.0;
 { vec4 s = texture2D(${far ? "tTree" : "tSpray"}, vUvL); ${ALPHA(far ? "1024.0, 512.0" : "2048.0, 1024.0")}
   if (vLk.y > 0.5) { wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); lAl = 1.0; float b = wearAt(vec2(vUvL.x * 0.9, vUvL.y * 2.2), 2.0, 1.0).b, g = wearAt(vec2(vUvL.x, vUvL.y * 9.0), 1.0, 1.0).a; diffuseColor.rgb = mix(${BARK_GL}, vec3(0.30, 0.31, 0.29), smoothstep(0.55, 0.75, g) * 0.35) * (0.45 + 1.1 * b); }
-  else { lAl = clamp((al - 0.42) / max(fwidth(al), 0.06) + 0.5, 0.0, 1.0); if (lAl < 0.30) discard;
+  else { ${far ? "" : "if (vUvL.x < 0.5 && vUvL.y < 0.5)"} al *= smoothstep(${far ? "0.06, 0.24" : "0.14, 0.40"}, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));   // a card seen from its edge would be a green blade sticking out of the crown
+    lAl = clamp((al - 0.42) / max(fwidth(al), 0.06) + 0.5, 0.0, 1.0); if (lAl < 0.30) discard;
     vec3 c = diffuseColor.rgb, warm = c * vec3(1.22, 1.06, 0.72); c = mix(c, warm, fract(s.r * 5.3 + vSpot.y * 0.13) * 0.5); diffuseColor.rgb = mix(c * (${far ? "0.10 + 2.35" : "0.16 + 1.95"} * s.r), ${BARK_GL} * (0.5 + s.r), s.g) * vLk.x; lThin = (1.0 - s.g) * (0.35 + 0.65 * s.r); } }`)
       .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;")
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
