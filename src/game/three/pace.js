@@ -7,8 +7,8 @@
 export const PACE = Object.freeze({ SLOW: 21, LEAST: 1.15, STEP: 0.82, WAIT: 1400, FIRST: 2500 });   // ms between pictures it will not put up with; pixels to a point, at the fewest; what one step keeps; ms it watches before a step, and when the look has just come on
 
 /* `ratio`: what the stage set out with. `step(on, now)`: once a picture; `now` ms. Answers whether the picture's size has just changed. */
-export function newPace(renderer) {
-  const full = renderer.getPixelRatio?.() ?? 1; let held = full, was = null, avg = null, from = 0, lit = false;
+export function newPace(renderer, kept = {}) {   // `kept`: what the last run came down to, so the next one need not find out again
+  const full = renderer.getPixelRatio?.() ?? 1; let held = Math.min(full, kept.held ?? full), was = null, avg = null, from = 0, lit = false;
   const set = (r) => { if (Math.abs((renderer.getPixelRatio?.() ?? r) - r) < 1e-3) return false; renderer.setPixelRatio(r); return true; };
   return {
     get held() { return held; },
@@ -19,7 +19,7 @@ export function newPace(renderer) {
       if (ms <= 0 || ms > 250 || now < from) return false;   // a page put away and come back to, or the look's own pictures being painted
       avg = avg == null ? ms : avg * 0.94 + ms * 0.06; const before = from + PACE.WAIT > now;
       if (before || avg < PACE.SLOW || held <= PACE.LEAST + 1e-3) return false;
-      held = Math.max(PACE.LEAST, held * PACE.STEP); from = now; avg = null; return set(held);
+      held = kept.held = Math.max(PACE.LEAST, held * PACE.STEP); from = now; avg = null; return set(held);
     },
   };
 }

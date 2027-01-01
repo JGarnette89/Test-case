@@ -18,7 +18,7 @@ import { U as GLOSS, COAT, glossed } from "./gloss.js";
 import { MATTE } from "./bloom.js";
 import { wornCars } from "./wear.js";
 import { RICH } from "./rich.js";
-import { SHADE, SHADE_VERT, SHADE_GLSL, shadeBox, patchMaterial, pack, CABIN_GLSL } from "./carshade.js";
+import { SHADE, SHADE_VERT, SHADE_GLSL, shadeBox, freshShades, patchMaterial, pack, CABIN_GLSL } from "./carshade.js";
 
 const FIXED = 0, PAINT = 1, TAIL = 2, LEFT = 3, RIGHT = 4;   // what a vertex takes from its instance
 const M = new THREE.Matrix4(), INV = new THREE.Matrix4(), N3 = new THREE.Matrix3(), P = new THREE.Vector3(), S = new THREE.Sphere();
@@ -135,7 +135,7 @@ function plain(parts) {
 export const SOFT = { size: 0.8, light: 0.7 };   // a lamp's painted glow where the bloom does the rest [invented, for Jay]
 /* `use` is actors.js's own: { box, tail: [off, run, on], blink: [off, on], shadowOnly, pool: { geo, mat }, glow(kind) -> its sprite material }: the materials and shapes a part is recognised by. */
 export function newFleet(parent, use) {
-  const group = new THREE.Group(); group.userData.kind = "fleet"; parent.add(group);
+  const group = new THREE.Group(); group.userData.kind = "fleet"; parent.add(group); freshShades();
   const linear = (m) => m.color.clone(), lit = (m) => m.emissive.clone().multiplyScalar(m.emissiveIntensity);
   const lampU = { tailCol: { value: use.tail.map(linear) }, tailEmi: { value: use.tail.map(lit) }, blinkCol: { value: use.blink.map(linear) }, blinkEmi: { value: use.blink.map(lit) } };
   const mats = [fusedMaterial(THREE.FrontSide, lampU), fusedMaterial(THREE.DoubleSide, lampU)].map(wornCars);   // with the road's dirt on them (wear.js)
