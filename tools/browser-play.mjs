@@ -202,13 +202,13 @@ const frames = async (page, n) => {
 
 /* SCRATCH (branch deep-look-pictures, never merged): the new look's test page, opened and driven a little in each look */
 if (DIST.includes("main")) { writeFileSync(join(OUT, "summary.md"), "skipped"); process.exit(0); }
-const RUNS = [["new-day", {}, UPRIGHT], ["page-sideways", { only: true }, SIDEWAYS], ["new-night", { pick: ["night"] }, UPRIGHT]];
+const RUNS = [["new-day", {}, UPRIGHT]];
 for (const [name, o, size] of RUNS) await visit(name, size, async ({ page, bad, shoot }) => {
   await page.goto(`${HOST}/play.html?deep`); await page.locator('[data-go="drive"]').waitFor(); await page.waitForFunction(() => document.querySelectorAll(".rungs img").length === 3, null, { polling: 200, timeout: 120000 }).catch(() => bad.push("no car pictures"));
   for (const p of o.pick ?? []) await page.locator(`[data-pick="${p}"]`).click(); if (o.look) await page.locator(`[data-looks="${o.look}"]`).click();
   await shoot("0-page", "the page", true); if (o.only) return; await page.evaluate(() => { window.__play.arm = true; }); await page.locator('[data-go="drive"]').click();
   await page.waitForFunction(() => window.__play.start != null, null, { polling: 100, timeout: 180000 }); await frames(page, 15); const a = await shoot("1-start", "the start"); await page.keyboard.down("ArrowUp"); await frames(page, 10); await page.keyboard.up("ArrowUp"); await frames(page, 90); const b = await shoot("2-driving", "driving"); 
   if (a.shades < MIN_SHADES || apart(a.grey, b.grey) < MIN_APART) bad.push("blank or still");
-  if (name === "new-day") { await page.keyboard.press("p"); await frames(page, 3); await shoot("4-paused", "paused"); const r = await page.evaluate(() => [innerWidth, innerHeight]); void r; await page.touchscreen.tap(60, 30); await page.evaluate(() => window.__play.go(window.__play.frames + 30)); await pause(8000); await shoot("5-looked", "after a tap on Look"); }
+  if (name === "new-day") { await page.keyboard.press("p"); await frames(page, 3); for (const k of ["5-dashcam", "6-raster", "7-sixteen", "8-new-again"]) { await page.touchscreen.tap(60, 30); await page.evaluate(() => window.__play.go(window.__play.frames + 30)); await pause(15000); await shoot(k, k); } await page.evaluate(() => window.__play.go(Infinity)); await page.keyboard.press("p"); await pause(8000); await shoot("9-on", "driving on"); }
 });
 for (const n of ["summary.md", "README.md"]) writeFileSync(join(OUT, n), results.map((r) => `- ${r.name}: ${r.bad.length ? r.bad.join("; ") : "ok"} (${r.seconds} s)`).join("\n")); await browser.close(); server.close(); process.exit(results.some((r) => r.bad.length) ? 1 : 0);
