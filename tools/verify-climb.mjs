@@ -51,7 +51,7 @@ console.log("2 and 3. THEIR OWN PACE, AND LEFT BEHIND");
     let es = start(seed, car); const t0 = es.world.t, bot = threader(CARS[car], { brake: 0.75, nerve: 1.8, T: 1 }); let old = false;
     while (es.world.t - t0 < secs && !es.end) {
       es = enTick(es, bot(es));
-      for (const a of es.world.actors) { if (a.hot && !a.climb) other++; if (!a.climb || a.crash) continue; const G = GROUPS[a.climb.g]; if ((a.v ?? 0) * 3.6 > G.kmh * (a.climb.raced ? CLIMB.BURST : a.climb.crew ? CLIMB.CREW_CATCH : 1) + 1) over++; if (!a.climb.crew) (pace[a.climb.g] ??= new Set()).add(Math.round(a.hot.base * 3.6)); if (a.climb.g === "old") { old = true; if (es.world.t - t0 < CLIMB.OLD_AT) early++; } }
+      for (const a of es.world.actors) { if (a.hot && !a.climb && !a.police) other++; if (!a.climb || a.crash) continue; const G = GROUPS[a.climb.g]; if ((a.v ?? 0) * 3.6 > G.kmh * (a.climb.raced ? CLIMB.BURST : a.climb.crew ? CLIMB.CREW_CATCH : 1) + 1) over++; if (!a.climb.crew) (pace[a.climb.g] ??= new Set()).add(Math.round(a.hot.base * 3.6)); if (a.climb.g === "old") { old = true; if (es.world.t - t0 < CLIMB.OLD_AT) early++; } }
     }
     if (es.end?.why === "contact") { const c = es.world.crashes.at(-1); if (es.world.actors.some((a) => a.climb && (a.id === c.a || a.id === c.b) && relOf(es.world, me(es.world), a).along < 0)) ran++; }
     if (car === "hatch") { by.push(Object.values(es.climb.met).reduce((s, m) => s + m.by, 0)); if (old) oldRuns++; }
@@ -107,7 +107,7 @@ console.log("7. THE LIGHTS");
 console.log("8. ON SCREEN");
 {
   const read = (p) => readFileSync(new URL(`../src/game/${p}`, import.meta.url), "utf8"), run = read("HighwayRun.js"), page = read("ClimbTest.jsx"), game = read("Game.jsx") + read("menu/Menu.jsx");
-  check(/drawRace\(ctx, size, \{ show: climbShow\(hs\.climb\) \}, hs\.climb\.show \? null : climbView\(/.test(run) && /climbBehind\(world\)\?\.name/.test(run), "the bar, the race line, the banner and the name of who is coming are drawn");
+  check(/drawRace\(ctx, size, \{ show: climbShow\(hs\.climb\) \}, hs\.climb\.show \|\| chased \|\| radar \? null : climbView\(/.test(run) && /climbBehind\(world\)\?\.name/.test(run), "the bar, the race line, the banner and the name of who is coming are drawn");
   check(!/Storage|localStorage|bank\(/.test(page) && (page.match(/writeJSON\(/g) ?? []).length === 1 && /writeJSON\(LOOK_KEYS\[q\], n\[q\]\)/.test(page) && /LOOK_KEYS = \{ raster: "yourturn\.raster", sixteen: "yourturn\.sixteen", dash: "yourturn\.dashcam" \}/.test(page), "the test page writes down the look and nothing else");
   check(!/climb: true|ClimbTest/.test(game), "the game's own screens never ask for it");
   check(PICKS.length === 3 && CARS[PICKS[0][0]].price === 0 && PICKS.every(([c], i) => !i || (CARS[c].price > CARS[PICKS[i - 1][0]].price && CARS[c].topKmh > CARS[PICKS[i - 1][0]].topKmh)) && !PICKS.some(([c]) => GROUPS.old.cars.includes(c)), `three cars: ${PICKS.map(([c]) => `${CARS[c].name} ${CARS[c].topKmh}`).join(", ")}, none of them your old one`);
