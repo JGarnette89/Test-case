@@ -105,6 +105,7 @@ export function newSky(scene, renderer) {
       if (!painted) { painted = true; RICH.tSky.value ??= bake(renderer, 2048, 512, CLOUDS, { wrapT: THREE.ClampToEdgeWrapping, mips: true, sharp: 2 }); U.uHas.value = RICH.tSky.value ? 1 : 0; }
       const S = SKY[time] ?? SKY.day, o = Math.min(1, over * 1.15); hor.set(S.hor).lerp(C(S.grey), o);
       U.uHor.value.copy(hor); U.uMid.value.set(S.mid); U.uZen.value.set(S.zen); U.uSunCol.value.set(S.sun); U.uHalo.value.set(S.halo); U.uLit.value.set(S.lit); U.uDim.value.set(S.dim); U.uLid.value.set(S.lid);
+      RICH.uSkyA.value.set(S.lit).lerp(hor, 0.15); RICH.uSkyB.value.set(S.dim); RICH.uSkyOver.value = o;
       U.uOver.value = o; U.uGlow.value = S.glow; U.uDisc.value = S.disc; U.uStars.value = S.stars;
       return hor;
     },

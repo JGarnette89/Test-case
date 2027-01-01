@@ -55,8 +55,21 @@ export function setLamps(lamps, x, y, k) {
 /* ---- the sums, for the shaders ---- */
 export const SKY_GLSL = /* glsl */ `
 uniform float uGloss; uniform vec3 uZen, uHor, uGnd, uLampCol; uniform vec4 uLampAt[${LAMPS_NEAR}];
+#ifdef DEEP_SKY
+/* THE DEEP LOOK (rich.js): the real clouds overhead, and along the horizon not one even band but what stands there, high here and low there, sliding by as the car passes it */
+vec3 deepSky(vec3 r, float rough) {
+  float w = 0.02 + 0.5 * rough, e = r.y, az = atan(r.z, r.x); vec3 up = mix(uHor, uZen, smoothstep(0.05, 0.75, e));
+  if (e > 0.0) { vec4 k = textureLod(tSky, vec2(az / 3.14159265 + uT * 0.00022, pow(min(asin(min(e, 1.0)) / 1.02, 1.0), 0.7407)), 1.0 + 6.0 * rough); up = mix(up, mix(uSkyB, uSkyA, k.r), max(k.a, k.b * 0.4) * (1.0 - uSkyOver)); }
+  vec2 q = (cameraPosition.xz + r.xz * 30.0) / 17.0; float tall = 0.10 + 0.13 * sin(az * 5.0 + q.x) * sin(az * 3.0 - q.y * 0.7) + 0.07 * sin(az * 17.0 + q.y * 2.3);
+  up *= mix(0.22, 1.0, smoothstep(tall - w, tall + w, e));
+  return mix(uGnd, up, smoothstep(-w, w, e));
+}
+#endif
 /* what lies in direction r (the world's), seen in a surface this rough */
 vec3 skyIn(vec3 r, float rough) {
+#ifdef DEEP_SKY
+  if (uRich > 0.5) return deepSky(r, rough);
+#endif
   float w = 0.03 + 0.55 * rough, e = r.y;
   vec3 up = mix(uHor, uZen, smoothstep(0.12, 0.8, e));
   up *= mix(${SKYLINE.dark.toFixed(2)}, 1.0, smoothstep(${SKYLINE.top.toFixed(2)} - w, ${SKYLINE.top.toFixed(2)} + w, e));   // the towers and trees that stand along the horizon, darker than the sky over them

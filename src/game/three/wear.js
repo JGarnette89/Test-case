@@ -357,12 +357,22 @@ export function wornCars(m) {
 if (uWear > 0.0 && dot(vFEmi, vec3(1.0)) < 0.05) {
   wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); vec3 b = vBody; float wear = fract(vOwn * 7.13), near = 1.0 - smoothstep(14.0, 45.0, vViewPosition.z); vec2 q = vec2(b.x + b.z * 0.7 + vOwn * 9.0, b.y);
   float d = wearAt(q / 2.1, 1.0, 1.07).a, st = wearAt(q / vec2(1.7, 2.6), 2.0, 0.77).b, sc = wearAt(q / vec2(2.3, 1.4) + vOwn, 2.0, 0.49).g;
-  cDirt = (1.0 - smoothstep(0.18, 0.62 + 0.5 * wear * d, b.y)) * (0.35 + 0.55 * wear) + 0.10 * wear * d + 0.12 * st * wear; if (vFRM.x > 0.99) cDirt = 0.0; else if (vFRM.y > 0.9) cDirt *= 0.35; vec3 mud = vec3(0.16, 0.145, 0.125);
+  cDirt = (1.0 - smoothstep(0.18, 0.62 + 0.5 * wear * d, b.y)) * (0.35 + 0.55 * wear) + 0.10 * wear * d + 0.12 * st * wear; if (vFRM.x > 0.99) cDirt = 0.0; else if (uRich > 0.5 && vAoIn.w < -1.5) cDirt *= 0.3; else if (vFRM.y > 0.9) cDirt *= 0.35; vec3 mud = vec3(0.16, 0.145, 0.125);
   diffuseColor.rgb = mix(diffuseColor.rgb, mud, clamp(cDirt, 0.0, 0.8) * uWear); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42), sc * near * step(0.45, wear) * 0.45 * uWear);
   if (near > 0.0 && vFRM.x > 0.2) { vec2 cell = floor(q / 0.7); vec4 h = hash4(cell + vOwn * 91.0); if (h.x < 0.10 + 0.22 * wear) { vec2 o = (fract(q / 0.7) - 0.5 - (h.yz - 0.5) * 0.4) * 0.7 * vec2(1.0, 0.7 + h.w); cHigh = -near * 0.016 * exp(-dot(o, o) / 0.006); } }   // a ding here and there, in the paint and never in glass
 }
 float roughnessFactor = mix(vFRM.x, 0.95, clamp(cDirt * 1.2, 0.0, 1.0) * uWear);`).replace("material.roughness, vFCoat)", "material.roughness, vFCoat * (1.0 - clamp(cDirt * 1.4, 0.0, 0.9) * uWear))")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (cHigh > 0.0) normal = bumped(normal, -vViewPosition, cHigh * uWear);");
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (cHigh > 0.0) normal = bumped(normal, -vViewPosition, cHigh * uWear);")
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+if (uRich > 0.5) {   // the deep look: what is behind the glass, and a lamp's ribs (carshade.js); less of the sky's light in the folds and under the sills (carshade.js), less of the sky's reflection too; and the clouds' shadow
+  float open = openSky(normalize(vAoN)); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open * open; reflectedLight.directDiffuse *= 0.45 + 0.55 * open; reflectedLight.directSpecular *= open;
+  if (uCloud > 0.0) { float cs = cloudOn((cameraPosition - vViewPosition * mat3(viewMatrix)).xz); reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }
+  if (vFRM.x <= 0.2 && vCabin > 0.5 && abs(vAo.z - 0.5) < 0.5 - 0.48 * vAoIn.z && vViewPosition.z < 90.0) {
+    vec3 c = vec3(floor(vCabin / 65536.0), mod(floor(vCabin / 256.0), 256.0), mod(vCabin, 256.0)) / 255.0 / vec3(vAoIn.x, vAoIn.x, vAoIn.y), p = vec3(vAo.x, vAo.y, vAo.z - 0.5) / vAoIn.xyz;
+    vec2 k = cabinAt(p, normalize(vAoE), c.x, c.y, c.z, 0.5 / vAoIn.z - 0.55); reflectedLight.indirectDiffuse *= 0.25; reflectedLight.directDiffuse *= 0.25;
+    totalEmissiveRadiance += (1.0 - smoothstep(50.0, 90.0, vViewPosition.z)) * (uHor * vec3(0.55, 0.68, 0.66) * k.y * 0.42 + uHor * 0.030 * k.x + uGnd * 0.012);
+  }
+}`)
   });
 }
 
