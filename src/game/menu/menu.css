@@ -355,6 +355,8 @@
 .mn.pumps .goods b { font-size: 16px; font-weight: 700; } .mn.pumps .goods span { grid-row: 2; font-size: 14px; color: rgba(255, 255, 255, 0.78); }
 .mn.pumps .goods em { grid-area: 1 / 2 / 3 / 3; font-style: normal; font-size: 17px; font-weight: 700; }
 .mn.pumps .goods [aria-pressed="true"] { box-shadow: inset 4px 0 0 var(--paint); } .mn.pumps .goods [disabled] b, .mn.pumps .goods [disabled] em { opacity: 0.5; }
+.mn.pumps .board button { border-left: 4px solid #ff5a4a; } .mn.pumps .board [data-take="road"] { border-color: #38c6ff; } .mn.pumps .board [data-take="job"] { border-color: #a6ff1f; } .mn.pumps .board b i { font-style: normal; font-weight: 600; font-size: 14px; color: rgba(255, 255, 255, 0.72); margin-right: 8px; }
+.mn.pumps .board [aria-pressed="true"] { box-shadow: inset 0 0 0 2px #fff; }
 .mn.pumps .leave { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 6px; }
 .mn.climb.pumps .leave .home { padding: 0 8px; min-height: 60px; font-size: 16px; line-height: 1.15; justify-content: center; text-align: center; }
 .mn.climb.pumps .leave .slab { padding: 6px 14px; text-align: left; }

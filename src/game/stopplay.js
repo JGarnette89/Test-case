@@ -117,7 +117,7 @@ export function roadAhead(es) {
   for (const { s, i, d } of rows) {
     const K = KINDS[s.kind], two = s.exits === 2 ? "R" : !s.exits ? "L" : null, wx = weatherOn(s);
     out.push(s.station ? { i, d, name: nameOf(s), say: "Bank your score", pay: null, side: null, wx: null, fits: 0, station: true }
-      : { i, d, name: nameOf(s), say: [K.say, DRIVERS[s.drivers].say, s.extra && EXTRAS[s.extra].say, s.plow && PLOWED.say].filter(Boolean).join(", "), pay: sidePay(s, es.taken) + (es.perks?.toll ? PLAY.TOLL : 0), side: two, wx, fits: fitOf(es.spec?.tires, wx ?? es.cond?.weather ?? null), station: false });
+      : { i, d, name: nameOf(s), say: [K.say, DRIVERS[s.drivers].say, s.extra && EXTRAS[s.extra].say, s.plow && PLOWED.say].filter(Boolean).join(", "), pay: sidePay(s, es.taken) + (es.perks?.toll ? PLAY.TOLL : 0), side: two, wx, fits: fitOf(es.spec?.tires, wx ?? es.perks?.take?.wx ?? es.cond?.weather ?? null), station: false });
     if (s.station) break;
   }
   return out;
@@ -149,7 +149,7 @@ export function shod(es, tires) {
 }
 export function marked(es, i) { const r = i == null ? null : roadAhead(es).find((x) => x.i === i && !x.station); return !at(es) || (i != null && !r) ? es : { ...es, mark: r ? { i, from: r.d } : null }; }
 /* Called out, or let off again with null. */
-export function called(es, i) { const race = i == null ? null : SHOWN[i]?.race; return !at(es) || race === undefined || (i != null && !race) ? es : { ...es, perks: { ...es.perks, call: race } }; }
+export function called(es, i) { const race = i == null ? null : SHOWN[i]?.race; return !at(es) || race === undefined || (i != null && !race) ? es : { ...es, perks: { ...es.perks, call: race, ...(es.perks?.take?.kind === "rival" ? { take: undefined } : {}) } }; }   // instead of tonight's rival (tonight.js)
 
 /* ------------------------------------------------------------------ and on the road */
 /* The chain's numbers on this stretch (chain.js CHAIN): the very ones, with nothing bought that changes them. */
@@ -161,13 +161,13 @@ export function chainOf(es) {
   return c;
 }
 /* Times the cars on the road, and the points a metre makes: `side`, on an exit road that pays `pay`. */
-export const carsOf = (es) => (es.perks?.rush ? PLAY.RUSH[0] : 1) * (es.perks?.easy ? PLAY.EASY : 1);
+export const carsOf = (es) => (es.perks?.rush ? PLAY.RUSH[0] : 1) * (es.perks?.easy ? PLAY.EASY : 1) * (es.perks?.take?.cars ?? 1);   // `take`: tonight's road (tonight.js)
 export const metresOf = (es, pay, side) => (pay + (side && es.perks?.toll ? PLAY.TOLL : 0)) * (es.perks?.rush ? PLAY.RUSH[1] : 1);
 export const winsOf = (es) => (es.perks?.bounty ? PLAY.TWICE : 1);
 /* What a crash leaves of `lost` points. */
 export const coverOf = (es, lost) => (es.perks?.cover ? Math.round(lost * PLAY.COVER) : 0);
 /* What the next stretch has, in a few words, for the button that starts it. */
 export function perkWords(p) {
-  const out = []; if (p?.links) out.push(`x${startsAt(p.links).toFixed(1)}`); const got = GOODS.filter((x) => p?.[x.id]); if (got.length > 2) out.push(`${got.length} things from the store`); else for (const x of got) out.push(x.say.toLowerCase());
+  const out = []; if (p?.links) out.push(`x${startsAt(p.links).toFixed(1)}`); if (p?.take && !p.take.call) out.push(p.take.perk); const got = GOODS.filter((x) => p?.[x.id]); if (got.length > 2) out.push(`${got.length} things from the store`); else for (const x of got) out.push(x.say.toLowerCase());
   if (p?.call) out.push(`racing ${p.call.name ?? `a ${GROUPS[p.call.g].say.toLowerCase()}`}`); const s = out.join(", "); return s && !p.links ? s[0].toUpperCase() + s.slice(1) : s;
 }

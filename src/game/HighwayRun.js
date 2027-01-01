@@ -35,6 +35,7 @@ import { newFree, grab as freeGrab, drag as freeDrag, letGo as freeLetGo, holdin
 import { drawSlider, drawWheelBar, drawReadout } from "../iso/hud.js";
 import { enTick, toGas, trackUnder, sideCard, roadUnder, kmOf, endlessZoom, viewPast, HORN_MAX } from "./endless.js";
 import { SHOWN, BAY_CAR, showAt, newTurn, turnStep, inBand, bandAt, wideAt, newPitClock, clockStep, clockAt, blipAt, turnShot, filled, turned, bought, called, chainOf, metresOf, shelfOf, rollCosts, rolled, dressed, shod, marked, roadAhead, toMark, hexOf } from "./stopplay.js";
+import { boardOf, took, tonightTag } from "./tonight.js";
 import { CHAIN, pointsText, multText, quietLeft, isHotWord, heldNow, KEPT, POP_WORDS } from "./chain.js";
 import { hotBehind, HOT } from "./hothead.js";
 import { raceView, RACE } from "./race.js";
@@ -171,11 +172,11 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const skipIn = () => { if (hs.stop?.phase !== "in" || cineD < ARRIVE.FROM || paused) return false; hs = atOnce(hs); return true; };   // a tap while it pulls in: straight to the pumps
   const goOn = () => { if (!atPumps || stopped) return; hs = driveOff(hs); atPumps = false; act = null; tour = newArrival(); free.yaw = free.rise = 0; chase = null; owed = 0; lastAt = 0; held.clear(); };
   /* WHAT THE PLAYER IS DOING THERE (stopplay.js): `act` { kind: "row", i, at } the show car looked at and when it was last revved; { kind: "pit", T, C, hold, onTurn } their turn at the donuts, `off` when it ended; { kind: "bay" } the car stood in the bay. */
-  let act = null; const till = () => ({ banked: hs.stop?.banked ?? 0, did: hs.stop?.did ?? {}, perks: hs.perks ?? {}, looks: hs.looks ?? {}, tires: hs.spec?.tires ?? "all", mark: hs.mark?.i ?? null, shelf: shelfOf(hs), roll: rollCosts(hs), ahead: roadAhead(hs) }), does = (f) => { if (atPumps && !stopped) hs = f(hs); return till(); }, turnTo = (s, a = null) => { act = a; tour.sight = s; tour.since = 0; free.yaw = free.rise = 0; };
+  let act = null; const offers = () => boardOf(hs, roadAhead(hs).at(-1)?.d ?? 6000), till = () => ({ board: offers(), take: hs.perks?.take?.kind ?? null, paid: hs.stop?.paid ?? null, banked: hs.stop?.banked ?? 0, did: hs.stop?.did ?? {}, perks: hs.perks ?? {}, looks: hs.looks ?? {}, tires: hs.spec?.tires ?? "all", mark: hs.mark?.i ?? null, shelf: shelfOf(hs), roll: rollCosts(hs), ahead: roadAhead(hs) }), does = (f) => { if (atPumps && !stopped) hs = f(hs); return till(); }, turnTo = (s, a = null) => { act = a; tour.sight = s; tour.since = 0; free.yaw = free.rise = 0; };
   const atMontes = {
-    till, look: (i) => turnTo(i, SIGHTS[i]?.id === "bay" ? { kind: "bay" } : null), roll: () => does(rolled), dress: (kind, id) => does((s) => dressed(s, kind, id)), shoe: (t) => does((s) => shod(s, t)), mark: (i) => does((s) => marked(s, i)), fill: (level) => does((s) => filled(s, level)), buy: (id) => does((s) => bought(s, id)), call: (i) => does((s) => called(s, i)),
+    till, take: (kind) => does((s) => took(s, kind, offers())), look: (i) => turnTo(i, SIGHTS[i]?.id === "bay" ? { kind: "bay" } : null), roll: () => does(rolled), dress: (kind, id) => does((s) => dressed(s, kind, id)), shoe: (t) => does((s) => shod(s, t)), mark: (i) => does((s) => marked(s, i)), fill: (level) => does((s) => filled(s, level)), buy: (id) => does((s) => bought(s, id)), call: (i) => does((s) => called(s, i)),
     show: (i) => turnTo(showAt(i), { kind: "row", i, at: null }), rev: () => { if (act?.kind === "row") act.at = lotT; },
-    turn: (onTurn) => { if (!hs.stop?.did?.pit) turnTo(1, { kind: "pit", T: newTurn(), C: newPitClock(), hold: false, off: null, onTurn }); }, hold: (on) => { if (act?.kind === "pit") act.hold = on; },
+    turn: (onTurn) => { if (!hs.stop?.did?.pit) turnTo(SIGHTS.findIndex((x) => x.id === "pit"), { kind: "pit", T: newTurn(), C: newPitClock(), hold: false, off: null, onTurn }); }, hold: (on) => { if (act?.kind === "pit") act.hold = on; },
   };
   const paintNow = () => (hs.looks?.paint ? hexOf("paint", hs.looks.paint) : car.colour);   // the bay's paint, for the night
   const nightOver = () => { if (stopped) return; stop(); onEnd(endWith("night"), { tape: null, def, ghost: null }); };
@@ -415,7 +416,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const markIn = endless ? toMark(hs) : null, gasIn = markIn ?? (endless ? toGas(hs) : null);   // m to the next gas station's exit (station.js), in the km's place on a run that has them
     if (endless && nrOn) {
       const ch = hs.chain ?? { links: 0, mult: 1 };
-      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), gas: gasIn, exit: markIn != null, wave: hs.wave, kmh: watchAt != null ? null : me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t, chainOf(hs)) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, top: (car?.top ?? 55) * 3.6, engine: sound?.engine ?? null, popS: CHAIN.POP_S, ...heldNow(hs, world.t, chainOf(hs)) }, skin);
+      drawRasterHud(ctx, size, { pace: paceWord(hs.paceNow), paceFlat: !!hs.paceNow?.flat, score: hs.score ?? 0, km: kmOf(hs.dist), gas: gasIn, exit: markIn != null, wave: hs.wave, tag: tonightTag(hs), kmh: watchAt != null ? null : me.v * 3.6, road: roadPay, mult: ch.mult, links: ch.links, quiet: ch.links > 0 ? quietLeft(ch, world.t, chainOf(hs)) : 0, pop: hs.pop ? { word: hs.pop.word, age: world.t - hs.pop.t } : null, top: (car?.top ?? 55) * 3.6, engine: sound?.engine ?? null, popS: CHAIN.POP_S, ...heldNow(hs, world.t, chainOf(hs)) }, skin);
       ctx.textAlign = "center"; ctx.textBaseline = "top";
     } else if (endless) {
       const pts = pointsText(hs.score ?? 0), kmText = `${gasIn != null ? (markIn != null ? `exit ${(gasIn / 1000).toFixed(1)}` : `gas ${(gasIn / 1000).toFixed(1)}`) : kmOf(hs.dist).toFixed(1)} km${roadPay ? ` · ROAD ${roadPay}` : ""}`, ch = hs.chain ?? { links: 0, mult: 1 }, T = hudRows(size).top;   // T: the score's top (layout.js; 74 upright, so 78 is T + 4 as it always was)
@@ -424,7 +425,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.beginPath(); ctx.roundRect(left, T + 4, bw, 34, 17); ctx.fill();
       ctx.fillStyle = AMBER; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pts, pcx, T + 17);
       ctx.font = `600 10px ${FONT}`; ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.fillText(kmText, pcx, T + 30);
-      ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(`wave ${hs.wave}`, side ? left + 4 : left + bw + 10, side ? T + 50 : T + 21);   // at the sides, under the pill
+      ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = "rgba(230,232,236,0.85)"; ctx.fillText(tonightTag(hs) ?? `wave ${hs.wave}`, side ? left + 4 : left + bw + 10, side ? T + 50 : T + 21);   // at the sides, under the pill
       /* POINTS NEED PACE (pace.js): under the pill. */
       const pw = paceWord(hs.paceNow);
       if (pw) { ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = hs.paceNow.flat ? AMBER : "#ff6b5e"; if (side) { ctx.textAlign = "right"; ctx.fillText(pw, side.right, hudRows(size).pace); } else ctx.fillText(pw, size.w / 2, hudRows(size).pace); }   // layout.js hudRows: upright 164, below the last link's word (118) and the test drive's line (140 to 155)

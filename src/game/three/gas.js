@@ -5,7 +5,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { YARD } from "../yard.js";
-import { BAY, DESK, lotOf, PUMPS, STORE, SHOW, PIT, PARKED } from "../lot.js";
+import { BAY, DESK, BOARD, lotOf, PUMPS, STORE, SHOW, PIT, PARKED } from "../lot.js";
 import { Pour, box, drum, gable, frame, pointIn, LAYER } from "./kit.js";
 
 const WHITE = 0xeef0f0, RED = 0xe0322a, GOLD = 0xffc23a, STEEL = 0x8f979d, WARM = 0xffe2ae, COOL = 0xf4f8ff, DARK = 0x23262b, STONE = 0xb7a58c, BRONZE = 0x8a5a2c, GREEN = 0x2f5d3a;
@@ -78,6 +78,11 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
       for (const d of [FROM + 2.5 * STEP, FROM + (COLS - 2.5) * STEP]) { const w = lettersWide("MONTE'S", 2.6); box(B, F(d, 0), 0, UNDER + 1.5, e0 + 0.2, w + 2.4, 3.8, 0.3, DARK); letters(B, at(d, e0, -0.05), "MONTE'S", 2.6, UNDER + 2.1, 0.42, GOLD); }
       { const f = F(FROM, 0), on = (x, y) => pointIn(f, -0.4, y, em + x); box(B, f, -0.1, UNDER + 1.5, em, 0.3, 4.4, 24, DARK); letters(B, on, "MONTE'S", 3, UNDER + 2.2, 0.5, GOLD); }   // and over the way in
     }
+
+    /* ---- THE BOARD of tonight's three, under the canopy and facing the player's pump (lot.js BOARD): a lit head and a panel for each, in the colours of the screen's three ---- */
+    { const { d, e, WIDE: w, LOW, TOP } = BOARD, f = F(d, 0), on = (x, y) => pointIn(f, -0.2, y, e + x); for (const z of [-w / 2 + 0.5, w / 2 - 0.5]) box(N, f, 0, TOP, e + z, 0.12, PUMPS.UNDER - TOP, 0.12, STEEL, { roof: null });
+      box(N, f, 0, LOW, e, 0.3, TOP - LOW, w, DARK); for (const y of [LOW - 0.06, TOP]) box(N, f, -0.1, y, e, 0.3, 0.1, w + 0.1, GOLD, { skin: "lamp", roof: null }); letters(N, on, "TONIGHT", 0.62, TOP - 0.82, 0.12, GOLD);
+      [0xff5a4a, 0x38c6ff, 0xa6ff1f].forEach((c, k) => box(N, f, -0.17, LOW + 0.14, e + (k - 1) * (w / 3 - 0.06), 0.06, 0.74, w / 3 - 0.35, c, { skin: "lamp", roof: null })); }
 
     /* ---- THE STORE ---- */
     { const { FROM: a, TO: b, FRONT, BACK, HIGH, DOOR, TOWER } = STORE, f = F(DOOR, 0), L = b - a, em = (FRONT + BACK) / 2, deep = BACK - FRONT, mid = (a + b) / 2 - DOOR, on = (out) => (x, y) => pointIn(f, -x, y, FRONT + out);

@@ -20,6 +20,7 @@ import { SIGHTS } from "./lot.js";
 import { PLAY, SHOWN, PAINTS, GLOWS, fillAt, startsAt, perkWords, hexOf } from "./stopplay.js";
 import { TIRES, TIRE_IDS } from "./tires.js";
 import { payText } from "./sideroads.js";
+import { nightOf } from "./tonight.js";
 import { shopSounds } from "./benchsound.js";
 import { lookOf, LOOK_LABEL } from "./dashcam.js";
 import { readJSON, writeJSON } from "../storage.js";
@@ -38,6 +39,12 @@ const still = (e) => e.preventDefault();
 /* Held with a thumb, or with a key: `down` and `up`, once each. */
 const held = (down, up) => ({ onPointerDown: (e) => { e.currentTarget.setPointerCapture?.(e.pointerId); down(); }, onPointerUp: up, onPointerCancel: up, onLostPointerCapture: up, onContextMenu: still, onKeyDown: (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { still(e); down(); } }, onKeyUp: up, onBlur: up });
 
+/* TONIGHT'S THREE (tonight.js): a rival, a road and a job, one of them at a time; and how the last one went. */
+const KIND = { rival: "Rival", road: "Road", job: "Job" };
+function Board({ stop, view, set }) {
+  return <div className="do goods board">{view.paid && <p className="told" data-paid={view.paid.points}>{view.paid.say} {view.paid.points ? `+${pointsText(view.paid.points)} banked.` : ""}</p>}
+    {view.board.map((x) => { const on = view.take === x.kind; return <button key={x.kind} data-take={x.kind} data-id={x.id} aria-pressed={on} onClick={() => { shopSounds.click(); set(stop.take(on ? null : x.kind)); }}><b><i>{KIND[x.kind]}</i>{x.say}</b><span>{x.line}</span><em>{on ? "Taken" : pointsText(x.pays)}</em></button>; })}</div>;
+}
 /* THE PUMP: hold, and let go on the line. The gauge is moved by hand, not by React. */
 function Pump({ stop, view, set }) {
   const bar = useRef(null), say = useRef(null), run = useRef(null), done = view.did.fill, had = done ? Math.min(1.1, done.level) : 0;
@@ -98,6 +105,7 @@ function Pumps({ stop, paint, left }) {
   const back = <button className="home" data-go="night" onClick={press(stop.end)}>Call it a night</button>;
   return <div className="mn climb pumps" data-pumps={stop.n} style={{ "--paint": now, "--on": inkOn(now) }}><div className="ui"><div className="low">
     {!busy && <div className="sights"><button data-look="back" aria-label="Look at the last one" onClick={go(-1)}>‹</button><p><b data-sight={S.id}>{S.say}</b><span>{S.line || "Drag to look around"}</span></p><button data-look="next" aria-label="Look at the next one" onClick={go(1)}>›</button></div>}
+    {S.id === "board" && <Board stop={stop} view={view} set={set} />}
     {S.id === "car" && <Pump stop={stop} view={view} set={set} />}
     {S.id === "pit" && <Pit stop={stop} view={view} set={set} busy={busy} setBusy={setBusy} />}
     {S.id === "row" && <Row stop={stop} view={view} set={set} i={car} setI={setCar} />}
@@ -129,7 +137,7 @@ export default function ClimbTest() {
     let halt = null; setStop(null);
     const h = setTimeout(() => {
       const seed = (Math.random() * 2 ** 31) >>> 0, cond = conditionsFor(seed, { time: "night", season: "summer", weather: "clear" });
-      const hs0 = withLowCam(newEndless(seed, { car, sections: true, vary: true, sides: true, cond, reckless: true, keep: true, pace: true, climb: true, stations: true }));
+      const hs0 = withLowCam(newEndless(seed, { car, sections: true, vary: true, sides: true, cond, reckless: true, keep: true, pace: true, climb: true, stations: true, tonight: nightOf(new Date()) }));
       halt = runHighwayDrive({ canvas: canvas.current, gl: able ? gl.current : null, hs0, low: able, raster: able && look.raster, sixteen: able && look.sixteen && !look.raster, dash: able && look.dash && !look.raster,
         onStop: (at, hand) => setStop({ ...at, ...hand, since: performance.now() }),
         onEnd: (v) => { if (v.again) setRun((n) => n + 1); else { setEnd({ ...v, car, at: performance.now() }); setPhase("pick"); } } });

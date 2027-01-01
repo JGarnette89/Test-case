@@ -10,6 +10,7 @@
      8. THE LOT'S LIFE: as many cars and people as it says, none through another, and none where the car drives in.
      9. ARRIVING: the camera's way in never jumps, goes low or goes through the canopy; a tap goes straight to the pumps, with the same points.
      10. SOMETHING TO DO at each sight (game/stopplay.js): each once a stop and only at the pumps; what it gives holds for the next stretch and ends at the next stop; one called out comes, and the race is on; and a run without a stop is as it was.
+     12. TONIGHT'S THREE (tonight.js): the board, one at a time, what each does to the stretch and how it pays at the next center; a rival stays until beaten; nothing makes the car faster; a run without a night has no board.
    Sabotaged once each (30 December): the station's ground not kept clear of the road's own things failed 7 (fences, poles and pines where the shop is); a crash that lost nothing failed 5 twice; the hands left on the wheel while it pulls in
    failed 4; drivers left close by failed 6; stations placed without asking how far apart failed 2 (2.3 km).
    And on the travel center: the donuts let out to 15 m failed 8 (3.4 m from the crowd); a lot that keeps the road's own height failed 7 (18 m out of level, 48 things in the way); a camera let under the ground, and a tap that stops the car where it is, each
@@ -25,7 +26,7 @@ import { loadMap, groundFor } from "../src/map/load.js";
 import { graphOf, junctionsOf, exitAlong, approachAlong } from "../src/sim/graph.js";
 import { buildWorld } from "../src/game/three/world.js";
 import { endlessMap, newEndless, enTick, sideCard, toGas } from "../src/game/endless.js";
-import { layoutOf, sideSigns, LAP, FIRST_FRAME } from "../src/game/sections.js";
+import { layoutOf, sectionsLoop, sideSigns, LAP, FIRST_FRAME } from "../src/game/sections.js";
 import { STATION, withStations, settled, driveOff, atOnce, stationRoads } from "../src/game/station.js";
 import { lotOf, lotPlace, carsAt, lotCars, CROWD, personAt, PUMPS, PUMP_COUNT, SHOW, STORE, SIGHTS } from "../src/game/lot.js";
 import { ARRIVE, shotAt, sightShot, eyeOf } from "../src/game/arrive.js";
@@ -41,6 +42,9 @@ import { PLAY, GOODS, SLOTS, SHOWN, PAINTS, GLOWS, BAY_CAR, fillAt, fillOf, newT
 import { CHAIN, quietLeft, chainStep } from "../src/game/chain.js";
 import { bankIt } from "../src/game/station.js";
 import { donutAt, donutsOf, ROW, BAY, DESK } from "../src/game/lot.js";
+import { ROADS, JOBS, boardOf, took, tonightTick, tonightTag, nightOf } from "../src/game/tonight.js";
+import { NIGHTLY } from "../src/game/nightly.js";
+import { trapsOn } from "../src/game/traps.js";
 import { threader } from "./lib/threader.mjs";
 import { atFork, toSide } from "./lib/side-start.mjs";
 
@@ -48,7 +52,7 @@ const only = process.argv.slice(2).map(Number), on = (n) => !only.length || only
 let failed = 0;
 const check = (ok, what) => { if (!ok) failed++; console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); };
 const NIGHT = (seed) => conditionsFor(seed, { time: "night", season: "summer", weather: "clear" });
-const O = (seed, car, more = {}) => ({ car, cond: NIGHT(seed), race: false, reckless: true, keep: true, climb: true, stations: true, ...more });
+const O = (seed, car, more = {}) => ({ car, cond: NIGHT(seed), race: false, reckless: true, keep: true, climb: true, stations: true, police: false, ...more });
 const firstOf = (seed) => withStations(layoutOf(seed, { sides: true }), LAP).sides.findIndex((s) => s.station);
 /* Driven to station road `i` from 520 m back with `score` at risk, until `stop(es)`. */
 function drive(seed, car, { score = 1234, until, tick = null, secs = 60 }) {
@@ -176,7 +180,7 @@ if (on(9)) {
   const s0 = shotAt(ARRIVE.FROM, 0, true), high = shotAt(390, lat(390), true), later = shotAt(390, lat(390), false);
   check(Math.hypot(s0[0] - (ARRIVE.FROM - 9), s0[2] - 3) < 0.01 && high[2] > 20 && later[2] < 4, `it starts from behind the car, climbs to ${high[2].toFixed(0)} m the first time, and stays behind the car after that`);
   let under = 0; SIGHTS.forEach((_, i) => { for (let a = 0; a < 6.3; a += 0.1) for (const up of [-12, 0, 30]) { const q = sightShot(i, a, up); if (!(q[2] >= 0.6)) under++; } }); let slab = 0, shop = 0; SIGHTS.forEach((_, i) => { for (let y = -6; y < 6; y += 0.1) for (const up of [-12, -3, 0, 3, 8, 30]) { const q = sightShot(i, y, up); if (inRoof(q) || (i === 0 && q[2] > PUMPS.UNDER)) slab++; if (q[0] > STORE.FROM && q[0] < STORE.TO && q[1] > STORE.FRONT - 5 && q[2] < STORE.TOWER) shop++; } });
-  check(under === 0 && slab === 0 && shop === 0 && SIGHTS.length === 6, "turned any way by a finger, it never goes under the ground, on to the canopy or into the store");
+  check(under === 0 && slab === 0 && shop === 0 && SIGHTS.length === 7, "turned any way by a finger, it never goes under the ground, on to the canopy or into the store");
   const flat = { spot: (d, e) => ({ x: d, y: e, z: 0, h: 0 }) }, aside = (up) => { const q = sightShot(0), y = eyeOf(flat, q, up, true), to = Math.atan2(y.ty - y.y, y.tx - y.x), at = Math.atan2(q[4] - q[1], q[3] - q[0]); return ((((to - at) % 6.2832) + 9.4248) % 6.2832) - 3.1416; };
   check(Math.abs(aside(true)) < 0.001 && aside(false) > 0.3, "held sideways, the car stands to the left of the page's words");
   /* a tap goes straight to the pumps */
@@ -254,6 +258,41 @@ if (on(10)) {
       check(toMark(m) === null && Math.abs(first - rows[1].d) < 500 && seen.length > 100 && seen[seen.length - 1] < 60 && end && marked(e, last.i) === e && marked(m, null).mark === null && bankIt({ ...x, score: 1 }).mark === null, `an exit marked is counted down to, ${Math.round(first)} m to ${Math.round(seen[seen.length - 1])} m, and then it is over`); } }
   /* the two new places */
   check(!lotCars.some((x) => Math.hypot(x.d - BAY_CAR.d, x.e - BAY_CAR.e) < 6) && !CROWD.some((x) => Math.hypot(x.d - BAY_CAR.d, x.e - BAY_CAR.e) < 3) && BAY.FRONT - BAY_CAR.e > 3 && BAY.d + BAY.WIDE / 2 < YARD.TO - 8 && BAY.d - BAY.WIDE / 2 > STORE.TO + 8 && BAY.FRONT + BAY.DEEP < YARD.DEEP && !lotCars.some((x) => Math.abs(x.d - DESK.d) < DESK.WIDE / 2 + 2 && Math.abs(x.e - DESK.e) < 3), "the bay and the desk stand clear of the cars, the store and the lot's edge");
+}
+if (on(12)) {
+  console.log("12. TONIGHT'S THREE");
+  const car = PICKS[1][0], NIGHT0 = 20819, base = drive(1, car, { until: (e) => e.stop.phase === "at" }), at = { ...base, tonight: { night: NIGHT0, beaten: [], still: "clear" } }, far = roadAhead(at).at(-1).d, B = at.stop.banked, board = (e) => boardOf(e, far), go = (k, e = at) => driveOff(took(e, k, board(e))), withOf = (x, e = at) => driveOff(took(e, x.kind, [x]));
+  const into = (e, st = null) => bankIt({ ...e, ...(st ? { perks: { ...e.perks, take: { ...e.perks.take, st: { ...e.perks.take.st, ...st } } } } : {}), score: 100 }), paid = (e, st) => into(e, st).stop.paid, now = (id) => [...ROADS, ...JOBS].find((x) => x.id === id);
+  /* the board */
+  const ids = (n, e = at) => boardOf({ ...e, tonight: { ...e.tonight, night: n } }, far).map((x) => x.id), nights = [...Array(40)].map((_, k) => ids(NIGHT0 + k));
+  check(board(at).map((x) => x.kind).join() === "rival,road,job" && JSON.stringify(ids(NIGHT0)) === JSON.stringify(ids(NIGHT0)) && nights.every((q, k) => !k || q.every((x, i) => x !== nights[k - 1][i])) && [0, 1, 2].every((i) => new Set(nights.map((q) => q[i])).size === [4, ROADS.length, JOBS.length][i]), "a rival, a road and a job; each another one than last night's, and all of them in time");
+  const later = [...Array(6)].map((_, k) => boardOf({ ...at, stop: { ...at.stop, n: k + 1 } }, far).map((x) => x.id)); check(later.every((q, k) => !k || (q[1] !== later[k - 1][1] && q[2] !== later[k - 1][2] && q[0] === later[0][0])), "at the next center the road and the job have moved on, and the rival is still there");
+  check(PICKS.every(([c]) => { const v = boardOf({ ...at, car: c, spec: undefined }, far)[0]; return v.call.kmh < CARS[c].topKmh * 0.9 && v.call.kmh > CARS[c].topKmh * 0.45; }) && NIGHTLY.every((x) => CARS[x.car] && !["Victor", "Mason", "Hannah"].includes(x.name)) && new Set(NIGHTLY.map((x) => x.paint)).size === NIGHTLY.length, "the rival is of the car's own size, slower than it is flat out, in a paint nobody shares");
+  check(boardOf(base, far).length === 0 && took(base, "road", []) === base && newEndless(1, { car, sections: true, vary: true, sides: true }).tonight === undefined, "without a night there is no board");
+  /* one at a time */
+  const r1 = took(at, "rival", board(at)), r2 = took(r1, "road", board(r1)), r3 = took(r2, null, board(r2)), c1 = called(r1, 0); check(r1.perks.call.name === board(at)[0].say && r2.perks.take.kind === "road" && !r2.perks.call && !r3.perks.take && c1.perks.call.g === "green" && !c1.perks.take && took(c1, "rival", board(c1)).perks.call.g === "rival" && took(go(null), "road", board(at)).perks?.take === undefined, "one at a time, put back again, never with somebody from the show row as well, and only at the pumps");
+  check(/^Racing /.test(perkWords(r1.perks)) && perkWords(r2.perks).toLowerCase().includes(board(at)[1].perk.toLowerCase()), "the button says what is taken");
+  /* the roads */
+  const D = go(null), dbl = withOf(now("double")), run = (e, s, slider = 0.4) => { for (let t = 0; t < s && !e.end; t += DT) e = enTick(e, { steer: 0, slider }); return e; };
+  check(Math.abs(dbl.world.target / D.world.target - 2) < 0.1 && Math.abs(into(dbl).world.target - D.world.target) <= 1 && withOf(now("trucks")).world.trucks === 0.6, `twice the cars, ${dbl.world.target} and not ${D.world.target}, and as they were after it; truck night has its trucks`);
+  const fog = run(withOf(now("fog")), 7, 0), rain = run(withOf(now("rain")), 7, 0), out1 = into(fog); let after = { ...out1 }; for (let t = 0; t < 7; t += DT) after = enTick(after, { steer: 0, slider: 0 });
+  check(fog.cond.weather === "fog" && fog.world.shapeSight < D.world.shapeSight && rain.cond.weather === "heavy" && carIn(CARS[car], rain.cond.weather).grip < CARS[car].grip && at.cond.weather === "clear" && after.cond.weather === "clear", "the fog and the rain come in once on the road, and are gone at the next center");
+  check(roadAhead(took(shod(at, "summer"), "road", [now("rain")])).filter((x) => !x.wx && !x.station).every((x) => x.fits === -1), "and the info desk reads the tires against them");
+  const sup = run(withOf(now("super")), 4, 0), plain = sup.world.actors.filter((a) => !a.player && (a.kind ?? "car") === "car" && !a.shadow && !a.crash); check(plain.length > 3 && plain.every((a) => a.drives) && sup.world.weather.pace === 1.2 && !run(D, 4, 0).world.weather, `supercar night: all ${plain.length} are in one, in a hurry, and on other nights none is`);
+  const law = withOf(now("police")), gone = into(law); check(!at.police && law.police.traps.length >= 1 && gone.police.traps.length === 0 && driveOff(gone).police.traps.length === 0 && trapsOn(sectionsLoop(at.lay), at.lay).length === law.police.traps.length, `police night: ${law.police.traps.length} traps, and none after it`);
+  /* the jobs */
+  const g0 = withOf(now("gearbox")), calm = run(g0, 6, 0.1), hard = run({ ...g0, me: { ...g0.me, v: 45 } }, 3, -1); check(calm.end || (calm.perks.take.st.load > 0.93 && hard.perks.take.st.load < calm.perks.take.st.load - 0.05), `the gearbox: gently ${Math.round(calm.perks.take.st.load * 100)}% after 6 s, braking flat out ${Math.round(hard.perks.take.st.load * 100)}% after 3`);
+  check(paid(g0, { load: 0.5 }).points === 750 && paid(withOf(now("nervous")), { n: 3 }).points === 1050 && paid(withOf(now("nervous")), { n: 20 }).points === 0 && paid(withOf(now("show")), { n: 4 }).points === 600 && paid(withOf(now("show")), { n: 40 }).points === 1500, "what is left of the gearbox pays; Walt takes 150 off a pass and Bo adds it");
+  const lt = (driveOff({ ...at, perks: { take: { ...now("late"), secs: 100, st: {} } } })), on5 = run(lt, 5, 0.2); check(Math.abs(lt.perks.take.st.left - on5.perks.take.st.left - (on5.world.t - lt.world.t)) < 0.11 && paid(lt).points === 1800 && paid(lt, { left: -1 }).points === 300, "the clock runs as the run does; in time pays 1,800, late 300");
+  const near = { kind: "pass", near: true }, wt = withOf(now("show")), w2 = tonightTick({ ...wt, chainLog: [near, { kind: "pass" }, near] }, { ...wt, chainLog: [] }); check(w2.perks.take.st.n === 2 && /^BO 300$/.test(tonightTag(w2)) && tonightTag(D) === null && ROADS.every((x) => tonightTag(withOf(x)) === x.tag && x.tag.length <= 10), "close passes are counted as the chain counts them, and the screen says so");
+  /* what it pays, and when */
+  const w = into(go("road")); check(w.stop.banked === B + 100 + w.stop.paid.points && w.stop.paid.points === board(at)[1].pays && !w.perks && settled({ ...go("road"), score: 100, end: { why: "contact" } }).banked === B, "a road pays once the next center is reached, and a crash on the way pays nothing");
+  /* the rival */
+  let won = 0, met = 0, said = []; for (const seed of [1, 2, 5]) { let e = { ...drive(seed, car, { until: (x) => x.stop.phase === "at" }), tonight: { night: seed, beaten: [], still: "clear" } }; const v = boardOf(e, 8000)[0]; e = driveOff(took(e, "rival", [v])); const bot = threader(CARS[car], { nerve: 1.3 }), t0 = e.world.t; let len = null; while (e.world.t - t0 < 110 && !e.end && !e.perks.take.st.how) { e = enTick(e, bot(e)); if (e.climb.now?.g === "rival") len = e.climb.now.m; } const a = e.world.actors.find((x) => x.climb?.g === "rival"); if (len === v.call.m) met++; if (e.perks.take.st.how === "won") won++; said.push(`${v.say} ${e.perks.take.st.how ?? e.end?.why}`); if (a && (a.colour !== v.paint || a.drives !== v.call.drives)) met = -9; }
+  check(met === 3, `taken on, they are out there in their own car, and the race is their own length: ${said.join(", ")}`);
+  const beat = into(go("rival"), { how: "won" }), lost = into(go("rival"), { how: "lost" }), no = into(go("rival")); check(beat.stop.paid.points === 2000 && beat.tonight.beaten.length === 1 && board(beat)[0].id !== board(at)[0].id && lost.stop.paid.points === 0 && board(lost)[0].id === board(at)[0].id && /never raced/.test(no.stop.paid.say), "beaten, they pay 2,000 and somebody else is there next; not beaten, they are still there");
+  check([...ROADS, ...JOBS].every((x) => { const e = withOf(x); return (e.spec ?? CARS[car]) === (at.spec ?? CARS[car]); }), "and nothing on the board changes the car");
+  check(nightOf(new Date(2027, 0, 2, 5, 59)) === nightOf(new Date(2027, 0, 1, 20)) && nightOf(new Date(2027, 0, 2, 6)) === nightOf(new Date(2027, 0, 1, 20)) + 1, "a night lasts until six in the morning");
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall held");
 process.exit(failed ? 1 : 0);

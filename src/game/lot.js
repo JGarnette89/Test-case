@@ -39,6 +39,8 @@ export const STORE = Object.freeze({ FROM: 540, TO: 690, FRONT: 72, BACK: 116, H
 /* THE BAY: a workshop past the store's far end, two doors wide and open to the road, where tires and looks are changed; and THE INFO DESK's board, beside the bronze moose at the store's door */
 export const BAY = Object.freeze({ d: 722, FRONT: 80, WIDE: 24, DEEP: 15, HIGH: 6.6 });
 export const DESK = Object.freeze({ d: 605.5, e: 58.5, WIDE: 8.4, HIGH: 4.6 });
+/* THE BOARD of tonight's three (tonight.js): hung from the canopy ahead of the player's own pump, facing them */
+export const BOARD = Object.freeze({ d: 621, e: 20.5, WIDE: 7.4, LOW: 4.1, TOP: 5.9 });
 export const SHOW = Object.freeze({ FROM: 442, STEP: 5.4, N: 16, E: 31 });      // the show row: nose to the road, a car every STEP m
 export const PIT = Object.freeze({ d: 478, e: 78, R: 9.5, CROWD: 18 });         // where somebody is doing donuts, and how far out the crowd stands
 export const AISLE = Object.freeze({ a: 48, b: 66, FROM: 528, TO: 700 });       // the lane two cars go round, between the canopy and the parked cars and in front of the store
@@ -119,7 +121,8 @@ export const personAt = (p, t) => { if (!p.walk) return p; const T = p.walk.ever
 
 /* THINGS TO LOOK AT from the pumps: what the camera is turned to (d, e and m up), from how far, how high and which way round, and what the page says of it. */
 export const SIGHTS = Object.freeze([
-  { id: "car", say: "Your car", line: "" },
+  { id: "board", say: "Tonight", line: "Take one on to the next Monte's." },
+  { id: "car", say: "The pump", line: "" },
   { id: "pit", say: "The pit", line: "Somebody is always showing off.", at: [PIT.d, PIT.e, 1], back: 25, up: 8.5, from: -2.2 },
   { id: "row", say: "The show row", line: "Crews park here between races.", at: [SHOW.FROM + 40, SHOW.E, 0.8], back: 17, up: 3.2, from: -0.75 },
   { id: "store", say: "The store", line: "Open all night. So is the grill.", at: [STORE.DOOR, STORE.FRONT, 7], back: 28.5, up: -0.5, from: -1.42, turn: 1 },
