@@ -48,11 +48,8 @@ import { newSky } from "./sky.js";
 import { paintLeaves } from "./leaves.js";
 import { newMeadow } from "./meadow.js";
 
-<<<<<<< HEAD
 const LOTLIGHT = new THREE.Color(0xffe3b8);
-=======
 const KEPT_PACE = {};
->>>>>>> deep-look
 export function hasWebGL() {
   try {
     if (typeof document === "undefined") return false;
