@@ -79,7 +79,7 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
         if (c % 2 === 0) for (const e of [ROWS[0], ROWS[2]]) lamp(d + STEP / 2, e, u, 13);
       }
       {   /* the pumps' own gear (folk.js), for the deep look alone: one shape, set out at every pump */
-        const g = pumpGear(), m = new THREE.InstancedMesh(g, GEAR, 14), V = (p, o) => new THREE.Vector3(p[0] - o[0], p[1] - o[1], p[2] - o[2]); lot.gear = { mesh: m, at: gear.map(([o, x, z]) => new THREE.Matrix4().makeBasis(V(x, o), new THREE.Vector3(0, 1, 0), V(z, o)).setPosition(...o)) }; m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.userData.kind = "lot-gear"; group.add(m); }
+        const g = pumpGear(), m = new THREE.InstancedMesh(g, GEAR, 14), V = (p, o) => new THREE.Vector3(p[0] - o[0], p[1] - o[1], p[2] - o[2]); lot.gear = { mesh: m, at: gear.map(([o, x, z]) => new THREE.Matrix4().makeBasis(V(x, o), new THREE.Vector3(0, 1, 0), V(z, o)).setPosition(...o)) }; m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.userData = { kind: "lot-gear", k: `lot-${id}-gear` }; group.add(m); }
       const at = (d0, e, out) => { const f = F(d0, 0); return (x, y) => pointIn(f, -x, y, e + out); };   // on its long side, read from the road
       for (const d of [FROM + 2.5 * STEP, FROM + (COLS - 2.5) * STEP]) { const w = lettersWide("MONTE'S", 2.6); box(B, F(d, 0), 0, UNDER + 1.5, e0 + 0.2, w + 2.4, 3.8, 0.3, DARK); letters(B, at(d, e0, -0.05), "MONTE'S", 2.6, UNDER + 2.1, 0.42, GOLD); }
       { const f = F(FROM, 0), on = (x, y) => pointIn(f, -0.4, y, em + x); box(B, f, -0.1, UNDER + 1.5, em, 0.3, 4.4, 24, DARK); letters(B, on, "MONTE'S", 3, UNDER + 2.2, 0.5, GOLD); }   // and over the way in
@@ -110,7 +110,7 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
       /* the moose: the crates for the small-picture looks, and in the round for the deep one (folk.js); lotlife.js shows the one or the other */
       { const crates = new Pour(), stone = new Pour(), z = FRONT - 13.5; statue(crates, f, 0, z); box(stone, f, 0, 0, z, 6.8, 0.35, 3.8, 0xa79c8a, { skin: "concrete", roof: 0xa79c8a }); box(stone, f, 0, 0.35, z, 6.2, 0.95, 3.2, 0x8f867a, { skin: "concrete", roof: 0xb0a694 });
         const bronze = new THREE.Mesh(bronzeMoose(), BRONZED), o = pointIn(f, 0, 1.3, z), x = pointIn(f, 1, 1.3, z), zz = pointIn(f, 0, 1.3, z + 1), V = (p) => new THREE.Vector3(p[0] - o[0], p[1] - o[1], p[2] - o[2]); bronze.matrixAutoUpdate = false; bronze.matrix.makeBasis(V(x), new THREE.Vector3(0, 1, 0), V(zz)).setPosition(...o); bronze.matrixWorldNeedsUpdate = true;
-        const A = new THREE.Mesh(crates.geometry(), kit), S = new THREE.Mesh(stone.geometry(), kit); for (const [m, deep] of [[A, false], [S, true], [bronze, true]]) { m.castShadow = m.receiveShadow = true; m.userData.kind = "lot-statue"; group.add(m); swap.push([m, deep]); } }
+        const A = new THREE.Mesh(crates.geometry(), kit), S = new THREE.Mesh(stone.geometry(), kit); for (const [m, deep] of [[A, false], [S, true], [bronze, true]]) { m.castShadow = m.receiveShadow = true; m.userData = { kind: "lot-statue", k: `lot-${id}-moose` }; group.add(m); swap.push([m, deep]); } }
       lamp(DOOR, FRONT - 13.5, 5, 8); }
 
     /* ---- THE BAY: a workshop open to the road, its lights on, tires stacked and hung, a lift and a bench (lot.js BAY) ---- */
