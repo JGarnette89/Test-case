@@ -26,14 +26,17 @@ export const DEEP = {
 /* ---- pictures painted on the graphics chip ---- */
 const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 /* `frag`: GLSL with a main() that writes gl_FragColor from vUv; answers a texture w by h that repeats, with smaller copies of itself for far off; null where the chip would not have it. */
-export function bake(renderer, w, h, frag, { wrapT = THREE.RepeatWrapping, mips = true, sharp = 8, uniforms = {} } = {}) {
+export function bake(renderer, w, h, frag, { wrapT = THREE.RepeatWrapping, mips = true, sharp = 8, uniforms = {}, parts = 8 } = {}) {
   const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT });
   rt.texture.anisotropy = Math.min(sharp, renderer.capabilities?.getMaxAnisotropy?.() ?? 1);
   const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending }), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   quad.frustumCulled = false; sc.add(quad);
   const was = renderer.getRenderTarget(), dbg = renderer.debug, err = dbg?.onShaderError; let ok = true;
   if (dbg) dbg.onShaderError = (gl, p, v, f) => { ok = false; console.error("Deep look: a picture was not painted", gl.getProgramInfoLog?.(p), gl.getShaderInfoLog?.(f)); };
-  renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.setRenderTarget(was);
+  /* in strips, each handed to the chip by itself: a phone gives up on one piece of work that takes it seconds, and the clouds are a long one */
+  const step = Math.ceil(h / parts), many = rt.texture.generateMipmaps, gl = renderer.getContext?.(); rt.scissorTest = true;
+  for (let y = 0; y < h && ok; y += step) { rt.scissor.set(0, y, w, Math.min(step, h - y)); rt.texture.generateMipmaps = many && (y === 0 || y + step >= h); renderer.setRenderTarget(rt); renderer.render(sc, cam); gl?.flush?.(); }
+  rt.texture.generateMipmaps = many; rt.scissorTest = false; renderer.setRenderTarget(was);
   if (dbg) dbg.onShaderError = err ?? null;
   quad.geometry.dispose(); mat.dispose();
   if (!ok) { rt.dispose(); return null; }
