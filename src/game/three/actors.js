@@ -17,6 +17,7 @@ import { VEHICLES } from "../../sim/traffic.js";
 import { PERSON_COLOURS } from "../../iso/gamelook.js";
 import * as TX from "./textures.js";
 import { shine } from "./gloss.js";
+import { patrolOf, patrolLights, lightBar } from "./patrol.js";
 import { CARS, CAR_IDS, BODY_IDS, DEFAULT_CAR } from "../cars.js";
 
 /* The reference cars the sizes fall back to when a pose carries none (a car is 4.5 by 1.8). */
@@ -72,8 +73,8 @@ export const TRAFFIC_PALETTE = ["#8e1b22", "#1d3557", "#2d5a3d", "#c9b98a", "#8d
 export const PLAYER_PAINT = "#f4f4f2";
 const idHash = (a) => { const s = String(a.id ?? a.n ?? 0); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
 /* The player keeps theirs and a wreck keeps its hazard flash (both carry meaning); every other car is painted from the palette. A rival's own colour (sim/rivals.js; Brenda's is a pale pink) is not used: the game strips rivals' names, so the colour would be an anonymous pale car beside the player. */
-/* A reckless driver (game/hothead.js) is painted HOT_PAINT, so it can be told from the traffic it weaves through, and a challenger (game/race.js) their own colour (sim/rivals.js); a wreck still flashes first. */
-export const paintOf = (a) => (a.kind === "plow" && !a.crashed ? PLOW_PAINT : a.player || a.crashed ? a.colour ?? PLAYER_PAINT : a.hot ? a.colour ?? HOT_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
+/* A reckless driver (game/hothead.js) is painted HOT_PAINT, so it can be told from the traffic it weaves through, and a challenger (game/race.js) their own colour (sim/rivals.js); a wreck still flashes first. One of the traffic the police are about to be after (game/police.js; `a.plain`) looks like anybody else. */
+export const paintOf = (a) => (a.kind === "plow" && !a.crashed ? PLOW_PAINT : a.player || a.crashed ? a.colour ?? PLAYER_PAINT : a.hot && !a.plain ? a.colour ?? HOT_PAINT : TRAFFIC_PALETTE[idHash(a) % TRAFFIC_PALETTE.length]);
 
 /* THE BLENDER RIG (Jay, 14 December: "Model the truck"). The rig's tractor ("rigcab") and trailer can be drawn from a model made in Blender (tools/blender/build_rig.py ->
    src/game/three/models/rig.glb, loaded in the browser by rigmodel.js) in place of the boxes below. The model is built to rig.js RIG's own sizes, its origin at the centre on the
@@ -120,7 +121,7 @@ export function setCarModelsOn(on) { CAR_MODELS_ON = !!on; }
    named hero_<car id>) is drawn with it once it has loaded; any other car, and every car before then, with its body as before. */
 const playerModelId = (a) => { const id = CAR_IDS.includes(a.carId) ? a.carId : DEFAULT_CAR; return CAR_MODELS && CAR_MODELS[`hero_${id}`] ? `hero_${id}` : CARS[id].body; };
 export const carModelIdOf = (a) => ((a.kind ?? "car") !== "car" || a.ped ? null : a.player || a.runGhost ? playerModelId(a) : a.drives ? a.drives : TRAFFIC_MODEL_IDS[(idHash(a) >>> 8) % TRAFFIC_MODEL_IDS.length]);   // the hash shifted, so a body and its paint (TRAFFIC_PALETTE, also nine) do not always come together
-export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return null; const id = carModelIdOf(a); return id ? CAR_MODELS[id] ?? null : null; };
+export const carModelFor = (a) => { if (!CAR_MODELS_ON || !CAR_MODELS) return null; const id = carModelIdOf(a), tpl = id ? CAR_MODELS[id] ?? null : null; return tpl && a.police ? patrolOf(tpl)[a.police === 2 ? 1 : 0] : tpl; };   // the police car's markings and light bar (patrol.js)
 /* THE PARTS THAT COME OFF (Jay, 16 December: "some body damage/lost parts on impact"; he picked the parts built in Blender, a test on the Economy hatch first). A damage car's
    model (tools/blender/build_cars.py DAMAGE) comes with its core and its parts (bumpers, hood, boot, roof, doors, mirrors, wing, wheels) as well as the whole car, handed in by carmodels.js. A car is drawn
    whole until it crashes; then it is drawn as its core and the parts it keeps, and the parts on the side that was hit are thrown as debris. All of it is drawing: the sim's
@@ -456,6 +457,7 @@ function buildVehicle(a) {
       bp(GEO.box, GLASS, L * 0.5, cabH, W * 0.88, -L * 0.04, h0 + bodyH + cabH / 2, 0);
       paintParts.push(bp(GEO.box, paint, L * 0.46, 0.05, W * 0.8, -L * 0.04, h0 + bodyH + cabH + 0.02, 0));
     }
+    if (a.police) body.add(lightBar(-L * 0.04, H + 0.02, a.police === 2 ? 1 : 0));
     wheelsAt([L / 2 - 0.95, -L / 2 + 0.95]);
   }
   /* The lamps: white at the front, red at the back (bright when braking), amber at the four corners (lit while an indicator blinks). Low, as the 2D look sets them. */
@@ -515,7 +517,7 @@ export function newActors(parent) {
   const group = new THREE.Group();
   group.userData.kind = "actors";
   parent.add(group);
-  return { group, byId: new Map(), shown: 0, ids: [], time: "day", right: null, debris: [], debrisT: null };   // `time` (the stage's time of day) and `right` (the camera's right, in three's frame) are set by the stage each frame
+  return { group, byId: new Map(), shown: 0, ids: [], time: "day", right: null, eye: null, debris: [], debrisT: null };   // `time` (the stage's time of day) and `right` (the camera's right, in three's frame) are set by the stage each frame
 }
 
 /* THE FLEET (fleet.js): hand it to an actors' group and its vehicles are drawn fused, kind by kind, in a few calls; without it (the checks, the showroom) each is its own meshes. */
@@ -628,6 +630,7 @@ function poseOfVehicle(e, a, t, A) {
   for (const g of L.blinkGlow) { const lit1 = on && g.userData.side === side; g.visible = lit1; if (lit1) g.scale.set(pulse, pulse, 1); }
   if (e.fleet) e.show = { colour: e.paint ?? WHITE, tail: braking ? 2 : lit ? 1 : 0, blink: on ? side : 0, lit, braking, tailSize: ts, headSize: LAMP.head, pulse };
   cueOf(e, a, A);
+  if (a.police) patrolLights(e, a, t, A.eye, lit);
   e.root.userData.struck = false;
 }
 

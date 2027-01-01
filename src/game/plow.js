@@ -33,7 +33,7 @@ export const PLOW = Object.freeze({
 const roadIs = (i) => `lanes-${SIDE_BASE + i}-0`;
 
 /* The way on to the right lane of road `road`. */
-const rightWay = (course, road) => waysOnto(course, road).reduce((best, w) => { const pos = (q) => { const l = course.at[q.k].layout.legs[q.p.to]; return l.pos ?? l.lane ?? 0; }; return !best || pos(w) > pos(best) ? w : best; }, null);
+export const rightWay = (course, road) => waysOnto(course, road).reduce((best, w) => { const pos = (q) => { const l = course.at[q.k].layout.legs[q.p.to]; return l.pos ?? l.lane ?? 0; }; return !best || pos(w) > pos(best) ? w : best; }, null);
 
 /* WHERE A STRIP LIES, for whoever draws it (three/plowstrip.js): { x, y, z, rot } of the middle of road `road`'s right lane `u` m along it, or null. The road is two lanes of the course end to end: out of the node it leaves, then up to the one it
    ends at. */
@@ -44,7 +44,7 @@ export function stripAt(course, road, u) {
   return s2 != null && s2 >= 0 ? poseOnGraph(course, e.k, e.route, s2) : null;
 }
 const ends = new WeakMap();
-function endWay(course, road) {
+export function endWay(course, road) {
   let m = ends.get(course);
   if (!m) ends.set(course, (m = new Map()));
   if (!m.has(road)) {

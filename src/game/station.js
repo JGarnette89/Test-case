@@ -13,6 +13,7 @@
    slows }. `es.score` is what is at risk. Pure: no React, no three, no canvas. Every number [invented, for Jay].
    ===================================================================== */
 import { LANE } from "../map/format.js";
+import { callOff } from "./police.js";
 import { DT } from "../sim/crossing.js";
 import { exitAlong, approachAlong, limitAt } from "../sim/graph.js";
 import { yawRateFor, sliderFor } from "../sim/player.js";
@@ -47,7 +48,7 @@ export function withStations(lay, lap) {
   const can = lay.sides.flatMap((s, i) => (s.exits ? [{ i, s, from: (((s.fork - lay.startAt) % lap) + lap) % lap, pad: padFor((q) => heightAt(s.fork + (q * (s.join - s.fork)) / s.length, lay), s.length) }] : [])).sort((a, b) => a.from - b.from), pairs = [];
   can.forEach((a, k) => can.slice(k + 1).forEach((b) => pairs.push({ of: [a, b], bad: 10 * (RANK[a.s.kind] + RANK[b.s.kind]) + steepness(a) + steepness(b) + Math.abs(b.from - a.from - lap / 2) / 300 + (a.from - FIRST_FRAME < STATION.FIRST[0] || a.from - FIRST_FRAME > STATION.FIRST[1] ? 1000 : 0) + (Math.min(b.from - a.from, lap - b.from + a.from) < STATION.APART ? 200 : 0) })));
   const best = new Map((pairs.sort((a, b) => a.bad - b.bad)[0]?.of ?? []).map((q) => [q.i, q.pad.z]));
-  const sides = lay.sides.map((s, i) => { if (!best.has(i)) return s; const { extra, plow, ...rest } = s; return Object.freeze({ ...rest, drivers: "good", station: true, level: best.get(i), name: STATION.NAME }); });
+  const sides = lay.sides.map((s, i) => { if (!best.has(i)) return s; const { extra, plow, trap, ...rest } = s; return Object.freeze({ ...rest, drivers: "good", station: true, level: best.get(i), name: STATION.NAME }); });
   const out = Object.freeze({ ...lay, sides });
   made.set(lay, out);
   return out;
@@ -63,7 +64,8 @@ export const stationOn = (sec, lay) => isSide(sec) && !!sideOf(sec, lay)?.statio
 /* BANKED: what the run has made since the last stop is safe, and the car is the station's from here. Returns the run with its stop, its score and its chain so. */
 export function bankIt(es) {
   const v = es.me.v ?? 0, d = Math.max(60, YARD.STOP - alongRoad(es.world, es.me)), got = Math.round(es.score ?? 0), was = es.stop ?? newStop();
-  return { ...es, ...newChainState(), perks: null, mark: null, deal: (es.deal ?? 0) + 1, world: carsOf(es) === 1 ? es.world : { ...es.world, target: Math.round(es.world.target / carsOf(es)) }, stop: { ...was, banked: was.banked + got, got, n: was.n + 1, did: null, phase: "in", at: es.world.t, lat: acrossRoad(es.world, es.me), brake: Math.max(STATION.BRAKE, (v * v) / (2 * d)) }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, show: null, call: null } } : {}) };
+  const { world, st: police } = es.police ? callOff(es.police, es.world, es.me.id) : { world: es.world, st: null };   // whoever was after them from the police breaks off as they pull in (police.js)
+  return { ...es, ...newChainState(), perks: null, mark: null, deal: (es.deal ?? 0) + 1, world: carsOf(es) === 1 ? world : { ...world, target: Math.round(world.target / carsOf(es)) }, stop: { ...was, banked: was.banked + got, got, n: was.n + 1, did: null, phase: "in", at: es.world.t, lat: acrossRoad(es.world, es.me), brake: Math.max(STATION.BRAKE, (v * v) / (2 * d)) }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, show: null, call: null } } : {}), ...(police ? { police } : {}) };
 }
 
 const smooth = (x) => { const p = Math.max(0, Math.min(1, x)); return p * p * (3 - 2 * p); };

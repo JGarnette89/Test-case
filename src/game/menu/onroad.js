@@ -39,7 +39,7 @@ export function drawPaused(ctx, size, { menu, head, title, line, paint, toggles 
   words(ctx, title, head.x, head.y, { size: 46, weight: 800, wide: true });
   words(ctx, line, head.x + 1, head.y + 38, { size: 17, weight: 500, colour: "rgba(255,255,255,0.78)", max: size.w - 2 * head.x });
   for (const r of menu) if (r.kind === "resume") drawSlab(ctx, r, r.label, paint); else drawLine(ctx, r, r.label);
-  for (const [r, label] of toggles) drawLine(ctx, r, calmly(label), 14);
+  for (const [r, label] of toggles) drawLine(ctx, r, r.kind === "look" ? label : calmly(label), 14);
 }
 
 /* A NEW PLAYER'S FIRST RUN (Game.jsx `newcomer`) says its controls one at a time, each until it has been done, or COACH.most s: a line in the sky, clear of the car and of every button. `coachStep` keeps it: pure.

@@ -43,6 +43,7 @@ import { driveOff, settled, atOnce, stationRoads } from "./station.js";
 import { lotOf, lotPlace, carsAt, donutsOf, standAt, SIGHTS } from "./lot.js";
 import { ARRIVE, newArrival, arriveStep, shotAt, sightShot, eyeOf } from "./arrive.js";
 import { newLotSound } from "./lotsound.js";
+import { policeView, radarView, sirens, POLICE } from "./police.js";
 import { RIVALS } from "../sim/rivals.js";
 import { paceWord } from "./pace.js";
 import { TEST_MULT } from "./unlocks.js";
@@ -66,11 +67,11 @@ import { newStats, noteFrame, fullLines, drawStats, drawSheet, statsButton, stat
 import { BUILD } from "../iso/perf.js";
 import { pauseRect, pauseMenuRects, PAUSE_TITLE, PAUSE_KEYS, canPause, pauseHead } from "./pause.js";
 import { drawPaused, drawCrashed, wantFont, newCoach, coachStep, coachLine, coachSpot, drawCoach } from "./menu/onroad.js";
-import { throttleOf, soundRect, soundLabel } from "./sound.js";
+import { throttleOf, soundRect, soundLabel, sirenOf, radarBeep } from "./sound.js";
 import { carSound } from "./audio.js";
 import { joltOf } from "./potholes.js";
 import { DASH_SEES } from "./drivetrain.js";
-import { lookOf, LOOK_LABEL, dashLensFor, dashBand, insideBody, shakeAt, stampLines, recOn, cockpitFor, cockpitShown } from "./dashcam.js";
+import { lookOf, nextLook, LOOK_LABEL, lookPickRect, lookPickLabel, dashLensFor, dashBand, insideBody, shakeAt, stampLines, recOn, cockpitFor, cockpitShown } from "./dashcam.js";
 
 const DPR_CAP = 2;
 const AFTER_END = 600;                       // ms the drive keeps drawing after it ends [invented, the round's own]
@@ -112,8 +113,9 @@ export function exitSigns(world, ex) {
    handed to onEnd as `ghost` (packed), and Game.jsx keeps it when the run is the car's new best. */
 /* THE 16-BIT LOOK (sixteen/, Jay's pick of 24 December): with `sixteen` as well as the low camera, everything Night Raster does on the canvas is done the same way in the look's own skin (`skin`), and the stage is told (`low.sixteen`). */
 /* THE DASHCAM (dashcam.js): with `dash` as well as the low camera (and not Night Raster, which wins), the low camera is on the windshield, fixed to the car, the stage draws dashpost.js's picture, and the stamp is drawn at the top. */
-export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, coach = false, onStop = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, coach = false, onStop = null, onLook = null, carry = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def, hs0.def.endless ? hs0.world.course : null), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
+  /* `onLook(next, hs, carry)`: the pause menu's LOOK was pressed; this loop has stopped, and Game.jsx starts another on the same run, in the next look, with `carry` handed on: paused still, the ghost's tape so far. */
   if (sixteen) raster = true;   // it is drawn the raster's way: the small picture, the pixel HUD
   const small = !!(low && endless && car && (raster || dash));   // Night Raster and the dashcam draw the scene into a target of their own and lay it over the screen, so the screen itself needs no smoothed edges (they had none in the picture, and the phone paid for them)
   const stage = gl ? makeStage(gl, { smooth: !small }) : null, over = overlayContext(ctx);
@@ -123,11 +125,12 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   /* THE STATS (stats.js; Jay, 24 December), with the low camera: measured whether shown or not, so turning them on tells of the run so far; the end card is given them where they are shown. */
   let statsShown = !!statsOn; const stats = newStats();
   const flipStats = () => { statsShown = !statsShown; onStatsOn?.(statsShown); };
-  const sheet = (size = { w: canvas.clientWidth, h: canvas.clientHeight }) => fullLines(stats, { look: LOOK_LABEL[lookOf(nrOn && !sixOn, dashOn, sixOn)], time: cond?.time, weather: cond?.weather, car: car?.name, w: Math.round(size.w), h: Math.round(size.h), scale: Math.round(((gl?.width ?? canvas.width) / size.w) * 100) / 100, build: BUILD });
+  const sheet = (size = { w: canvas.clientWidth, h: canvas.clientHeight }) => fullLines(stats, { look: LOOK_LABEL[lookNow], time: cond?.time, weather: cond?.weather, car: car?.name, w: Math.round(size.w), h: Math.round(size.h), scale: Math.round(((gl?.width ?? canvas.width) / size.w) * 100) / 100, build: BUILD });
   if (lowOn) { const tell = onEnd; onEnd = (v, run) => tell(statsShown ? { ...v, stats: sheet() } : v, run); }
   const nrOn = lowOn && !!raster;
   const sixOn = nrOn && !!sixteen, skin = sixOn ? sixteenSkin(car) : NIGHT_SKIN, SH = skin.H;   // the raster looks' colours, boxes and letters; the 16-bit look has a dashboard for each region's cars
   const dashOn = lowOn && !!dash && !nrOn;
+  const lookNow = lookOf(nrOn && !sixOn, dashOn, sixOn);
   const bandOf = (size) => (dashOn ? dashBand(size.w, size.h) : null);   // upright, the dashcam's picture is a band across the middle (dashcam.js)
   const lensOf = (size) => (dashOn ? dashLensFor(hs0.car, size.w, bandOf(size)?.h ?? size.h) : lowCamFor(hs0.car));   // the dashcam's fov follows the picture's shape
   const hazeIn = (w, v) => (dashOn ? fogFor(hs0.car, lensOf({ w: 1, h: 1 }), w, car, v) : lowFog(hs0.car, w, car, v));   // the same haze on the road, measured through the lens that sees it (lowcam.js); `v`: past the car's top it starts farther out
@@ -150,9 +153,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   /* `watchAt`: when the watch after a crash began (watch.js), the frame clock; `leave`: the button that ends it, "again" or "score". */
   sc.world = hs.world; sc.me = hs.me;
   const body = newBody(), ctl = controls({ trackOf: throttleTrack }), held = new Set(), btnIds = new Set(), glance = newGlance(), free = newFree();   // `glance`: look left, right and back (glance.js), the low camera only; `free`: the finger's turn of the camera in the watch (freelook.js)
-  const taping = racesGhost(hs0), tape = taping ? newTape() : null, best = taping ? ghost : null, bestLay = best?.winds && best.road != null ? (best.road === hs0.lay?.seed ? hs0.lay : layoutNamed(best.road)) : CLASSIC;   // no ghost for the truck or a test drive (runghost.js)
+  const taping = racesGhost(hs0), tape = taping ? carry?.tape ?? newTape() : null, best = taping ? ghost : null, bestLay = best?.winds && best.road != null ? (best.road === hs0.lay?.seed ? hs0.lay : layoutNamed(best.road)) : CLASSIC;   // no ghost for the truck or a test drive (runghost.js)
   let ghostShown = !!ghostOn;
-  if (tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
+  if (tape && !carry?.tape) recordAt(tape, 0, driverPose(hs0.me, hs0.world.course), 0);
   const taped = () => (tape ? packTape(tape, hs0.car, hs.score ?? 0, hs0.lay?.seed ?? null, !!hs0.lay?.winds?.length, !!hs0.lay?.sides) : null);
   const flipGhost = () => { ghostShown = !ghostShown; onGhostOn?.(ghostShown); };
   wantFont(win?.document);
@@ -176,6 +179,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   };
   const paintNow = () => (hs.looks?.paint ? hexOf("paint", hs.looks.paint) : car.colour);   // the bay's paint, for the night
   const nightOver = () => { if (stopped) return; stop(); onEnd(endWith("night"), { tape: null, def, ghost: null }); };
+  if (carry?.paused) paused = true;   // the look was changed from the pause screen: still paused in the new one
   const pauseNow = () => { if (atPumps || paused || stopped || !canPause(endless, hs.end, watchAt != null)) return; paused = true; held.clear(); hornQ = false; };   // a key held at the pause is let go, so the car does not run on at the resume
 
   const fit = () => {
@@ -190,7 +194,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (stopped) return;
     const q = local(e), size = { w: canvas.clientWidth, h: canvas.clientHeight };
     /* PAUSED (pause.js): the menu takes the tap; nothing else does. */
-    if (paused) { btnIds.add(q.id); if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; } if (taping && inRect(ghostRect(size), q.x, q.y)) { flipGhost(); return; } if (lowOn && inRect(statsButton(size), q.x, q.y)) { flipStats(); return; } const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
+    if (paused) { btnIds.add(q.id); if (lowOn && onLook && inRect(lookPickRect(size), q.x, q.y)) { stop(); onLook(nextLook(lookNow), hs, { paused: true, tape }); return; } if (sound && inRect(soundRect(size), q.x, q.y)) { sound.toggleMute(); return; } if (taping && inRect(ghostRect(size), q.x, q.y)) { flipGhost(); return; } if (lowOn && inRect(statsButton(size), q.x, q.y)) { flipStats(); return; } const m = pauseMenuRects(size).find((r) => inRect(r, q.x, q.y)); if (m) { if (m.kind === "resume") paused = false; else pauseLeave = m.kind; } return; }
     /* THE WATCH (watch.js): AGAIN and SCORE take a tap once armed; anywhere else a finger turns the camera (freelook.js); the look buttons and their toggle are not there. */
     if (watchAt != null) {
       const w = watchRects(size).find((r) => inRect(r, q.x, q.y));
@@ -265,7 +269,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (pumps() && !atPumps) { atPumps = true; held.clear(); if (onStop) onStop({ banked: hs.stop.banked, got: hs.stop.got, n: hs.stop.n }, { go: goOn, end: nightOver, ...atMontes }); else goOn(); }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
     const inside = insideNow();
-    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused: paused || atPumps, ended: !!hs.end, dt: raw / 1000, inside });
+    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused: paused || atPumps, ended: !!hs.end, dt: raw / 1000, inside, siren: hs.police && !atPumps ? sirenOf(sirens(hs.world)[0]?.d) : null, radar: hs.police && !atPumps ? radarBeep(radarView(hs.police, hs.world)) : null });
     lotT += dt;
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? endWith(hs.end.why, leave === "again" ? { again: true } : {}) : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
@@ -456,10 +460,13 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
       ctx.globalAlpha = 1;
     }
     /* THE RIVAL RACE (race.js). On: a bar under the score, who leads and by how much, and the metres left. "A CHALLENGER APPEARS" as they come past, then the result, in the middle of the screen. */
-    if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, raceView(hs.race, world, hs.dist), world.t, sixOn ? skin : null);
-    if (endless && hs.climb && watchAt == null) drawRace(ctx, size, { show: climbShow(hs.climb) }, hs.climb.show ? null : climbView(hs.climb, world, hs.dist), world.t, sixOn ? skin : null);   // THE CLIMB (climb.js), the same places and boxes
+    const chased = hs.police && watchAt == null && !hs.end ? policeView(hs.police, world) : null, radar = hs.police && !chased && watchAt == null && !hs.end ? radarView(hs.police, world) : null;   // the police have the row while they are after the player: they can end the run, and a second row would stand under the side roads' card
+    if (endless && hs.race && watchAt == null) drawRace(ctx, size, hs.race, chased || radar ? null : raceView(hs.race, world, hs.dist), world.t, sixOn ? skin : null);
+    if (endless && hs.climb && watchAt == null) drawRace(ctx, size, { show: climbShow(hs.climb) }, hs.climb.show || chased || radar ? null : climbView(hs.climb, world, hs.dist), world.t, sixOn ? skin : null);   // THE CLIMB (climb.js), the same places and boxes
+    /* THE POLICE (police.js): once it is plain that the player is the one they are after, how far behind they are, in place of the race's line; and that they have lost them. */
+    if (hs.police && watchAt == null && !hs.end) drawPolice(ctx, size, chased, radar, hs.police.show, world.t, sixOn ? skin : null);
     /* THE SIDE ROADS' CARD (sideroads.js): not over a challenger's banner, which stands in the same place for three seconds. */
-    const sCard = endless && watchAt == null && !hs.race?.show && !hs.climb?.show ? sideCard(hs) : null;
+    const sCard = endless && watchAt == null && !hs.race?.show && !hs.climb?.show && !hs.police?.show ? sideCard(hs) : null;
     /* THE ROAD'S ICONS (roadicons.js): what the road under the car is doing to it. */
     if (endless && watchAt == null && !hs.end) { icons = settleIcons(icons, roadUnder(hs), world.t); drawRoadIcons(ctx, size, shownIcons(icons), nrOn, SH); }
     if (sCard) { const r = cardRect(size, sCard.rows.length); if (nrOn) drawRasterCard(ctx, r, sCard, skin); else drawSideCard(ctx, r, sCard); }
@@ -477,7 +484,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     const blink = Math.floor(now / 400) % 2 === 0;
     /* THE WATCH (watch.js): AGAIN and SCORE in the signals' row, faint until they take a tap; the signals, the horn, the pedal and the wheel are not drawn. */
     if (watchAt != null) {
-      drawCrashed(ctx, size, { buttons: watchRects(size), title: "Crashed.", line: lowOn ? "Drag to look around, or go again." : "Watch the traffic, or go again.", paint: car?.colour ?? AMBER, armed: now - watchAt >= WATCH.armMs });
+      drawCrashed(ctx, size, { buttons: watchRects(size), title: hs.end?.why === "pit" ? "Caught." : "Crashed.", line: lowOn ? "Drag to look around, or go again." : "Watch the traffic, or go again.", paint: car?.colour ?? AMBER, armed: now - watchAt >= WATCH.armMs });
     }
     if (watchAt == null) for (const r of signalRects(size)) {
       const on = ctl.state.signal === r.kind, lit = on && blink;
@@ -551,7 +558,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     if (paused) {
       /* in the menu's look in every look (menu/onroad.js); the switches at the right: the sound where PAUSE stood, the ghost's (runghost.js) and the stats' (stats.js) under it */
-      const menu = pauseMenuRects(size), toggles = [...(sound ? [[soundRect(size), soundLabel(sound.muted)]] : []), ...(taping ? [[ghostRect(size), ghostLabel(ghostShown)]] : []), ...(lowOn ? [[statsButton(size), statsLabel(statsShown)]] : [])];
+      const menu = pauseMenuRects(size), toggles = [...(lowOn && onLook ? [[lookPickRect(size), lookPickLabel(lookNow)]] : []), ...(sound ? [[soundRect(size), soundLabel(sound.muted)]] : []), ...(taping ? [[ghostRect(size), ghostLabel(ghostShown)]] : []), ...(lowOn ? [[statsButton(size), statsLabel(statsShown)]] : [])];
       drawPaused(ctx, size, { menu, head: pauseHead(size), title: PAUSE_TITLE, line: `${pointsText(hs.score ?? 0)} points, ${kmOf(hs.dist).toFixed(1)} km, wave ${hs.wave}`, paint: car?.colour ?? AMBER, toggles });
       if (statsShown) drawSheet(ctx, sheetRect(size, menu), sheet(size), FONT);
     }
@@ -615,6 +622,36 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
   ctx.beginPath(); ctx.arc(cx + s * half, cy, 7, 0, Math.PI * 2); ctx.fill();
 }
 
+/* THE POLICE ON SCREEN: `view` police.js policeView's answer, `radar` radarView's, `show` that they are lost. In the race's row (layout.js hudRows), upright 10 px lower and 4 px less tall, clear of the pace word's box in the pixel looks and still above the side roads' card (sideroads.js CARD.top). After the player: red and blue in turn, as their lights, and a bar that fills under
+   the words as they line up. On the approach to a trap, the speed its radar reads: quiet under the line; over it a bar fills to the lock, and slowing down empties it. */
+const POLICE_RED = "#ff4a4a", POLICE_BLUE = "#5a86ff";
+function policeSays(view, radar) {
+  if (view) return { say: view.side ? ((say) => (view.side < 0 ? `◀ ${say}` : `${say} ▶`))(view.hold > 0 ? "PIT MANEUVER" : "POLICE CLOSING IN") : view.ahead ? "POLICE PULLING OUT" : view.losing ? `LOSING THEM · ${Math.round(view.d)} m` : `POLICE · ${Math.round(view.d / 5) * 5} m`, hot: view.side !== 0 || view.d < 40, fill: view.hold, lamps: [POLICE_RED, POLICE_BLUE], hz: 5 };
+  const over = radar.locked || radar.read > 0;
+  return { say: `${radar.locked ? "RADAR LOCKED" : "RADAR"} · ${Math.round(radar.v)}`, hot: radar.locked, amber: over, fill: radar.locked ? 1 : radar.read, lamps: [radar.locked ? POLICE_RED : over ? AMBER : "#9aa3ad", null], hz: radar.locked ? 8 : over ? 4 : 1 };
+}
+function drawPolice(ctx, size, view, radar, show, t, skin = null) {
+  if (view || radar) {
+    const { say, hot, amber = false, fill, lamps, hz } = policeSays(view, radar), which = Math.floor(t * hz) % 2, side = hudSides(size), y = hudRows(size).race + (side ? 0 : 10), h = side ? 26 : 22, n = lamps[1] ? 2 : 1;
+    if (skin) {
+      const words = say.replace(/[◀▶]/g, "").trim().toUpperCase(), px = Math.min(1.5, (size.w - 60) / pixelWidth(words, 1)), w = pixelWidth(words, px) + 22 + 12 * n, x = side ? side.right - w : (size.w - w) / 2;
+      skin.box(ctx, x, y, w, h, skin.H.panel, skin.H.border);
+      lamps.slice(0, n).forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.fillRect(Math.round(x) + 8 + i * 12, y + h / 2 - 5, 10, 10); }); ctx.globalAlpha = 1;
+      skin.text(ctx, words, x + 13 + 12 * n, y + h / 2 - 5, { px, colour: hot ? skin.H.red : skin.H.amber });
+      if (fill > 0) { ctx.fillStyle = hot || view ? skin.H.red : skin.H.amber; ctx.fillRect(x + 4, y + h - 5, (w - 8) * fill, 2); }
+    } else {
+      ctx.font = `700 15px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      const w = ctx.measureText(say).width + 32 + 13 * n, x = side ? side.right - w : (size.w - w) / 2;
+      ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill();
+      lamps.slice(0, n).forEach((c, i) => { ctx.globalAlpha = which === i ? 1 : 0.3; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + 15 + i * 13, y + h / 2, 5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
+      ctx.fillStyle = hot ? "#ff8a7a" : amber ? AMBER : "#ffffff"; ctx.fillText(say, x + 16 + 13 * n, y + h / 2);
+      if (fill > 0) { ctx.fillStyle = hot || view ? POLICE_RED : AMBER; ctx.fillRect(x + 13, y + h - 3, (w - 26) * fill, 2); }
+    }
+    ctx.textBaseline = "top";
+  }
+  if (show) drawBanner(ctx, size, { top: "YOU LOST THE POLICE", sub: show.bonus ? `+${pointsText(show.bonus)}` : "", good: true, colour: POLICE_BLUE }, t - show.t, POLICE.SAY_S, skin);
+}
+
 function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit look's, null as it was
   const colourOf = (x) => x.colour ?? RIVALS.find((r) => r.name === x.name)?.colour ?? "#ff3b3b";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -644,25 +681,28 @@ function drawRace(ctx, size, rs, view, t, skin = null) {   // `skin`: the 16-bit
   }
   const show = rs.show;
   if (!show) { ctx.textBaseline = "top"; return; }
-  const age = t - show.t, hold = show.kind === "appear" ? RACE.APPEAR_S : RACE.END_S;
-  const a = Math.max(0, Math.min(1, age / 0.25, (hold - age) / 0.5));   // in quickly, out over the last half second
   const top = show.top ?? (show.kind === "appear" ? (show.names ? `${show.names.length} CHALLENGERS` : "A CHALLENGER APPEARS") : show.kind === "won" ? `YOU BEAT ${show.name.toUpperCase()}` : `${show.name.toUpperCase()} WINS`);
   const sub = show.sub ?? (show.kind === "appear" ? `${(show.names ?? [show.name]).join(", ").toUpperCase()} · RACE ${(RACE.RACE_M / 1000).toFixed(0)} km` : show.kind === "won" ? (show.bonus ? `+${pointsText(show.bonus)}` : "") : "No points lost");
-  const cy = Math.round(size.h * 0.3), scale = show.kind === "appear" ? 1 + 0.25 * Math.max(0, 1 - age / 0.3) : 1;
-  ctx.globalAlpha = a;
+  drawBanner(ctx, size, { top, sub, good: show.kind === "won", flat: show.kind === "lost", grows: show.kind === "appear", colour: show.kind === "lost" ? null : colourOf(show) }, t - show.t, show.kind === "appear" ? RACE.APPEAR_S : RACE.END_S, skin);
+}
+/* A BANNER in the middle of the screen for `hold` s, `age` s into it: `top` and `sub` its words, `colour` its line; `good` news in green, `flat` with no colour of its own, else in red; `grows`: it comes in large. */
+function drawBanner(ctx, size, { top, sub, good = false, flat = false, grows = false, colour = null }, age, hold, skin) {
+  const a = Math.max(0, Math.min(1, age / 0.25, (hold - age) / 0.5));   // in quickly, out over the last half second
+  const cy = Math.round(size.h * 0.3), scale = grows ? 1 + 0.25 * Math.max(0, 1 - age / 0.3) : 1;
+  ctx.globalAlpha = a; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   if (skin) {
     const w = Math.min(size.w - 24, 340), fit = (s, px) => Math.min(px, (w - 24) / pixelWidth(s, 1)), H = skin.H, under = sub.toUpperCase();
-    skin.box(ctx, size.w / 2 - w / 2, cy - 38, w, 76, H.panel, show.kind === "lost" ? H.border : colourOf(show));
-    skin.text(ctx, top, size.w / 2, cy - 22, { px: fit(top, 2.5), colour: show.kind === "won" ? H.green : show.kind === "lost" ? H.ink : H.red, align: "center" });
-    if (sub) skin.text(ctx, under, size.w / 2, cy + 10, { px: fit(under, 1.5), colour: show.kind === "won" ? H.amber : H.ink, align: "center" });
+    skin.box(ctx, size.w / 2 - w / 2, cy - 38, w, 76, H.panel, colour ?? H.border);
+    skin.text(ctx, top, size.w / 2, cy - 22, { px: fit(top, 2.5), colour: good ? H.green : flat ? H.ink : H.red, align: "center" });
+    if (sub) skin.text(ctx, under, size.w / 2, cy + 10, { px: fit(under, 1.5), colour: good ? H.amber : H.ink, align: "center" });
     ctx.globalAlpha = 1; ctx.textBaseline = "top"; return;
   }
   ctx.fillStyle = "rgba(20,22,26,0.78)"; ctx.beginPath(); ctx.roundRect(size.w / 2 - Math.min(size.w - 24, 340) / 2, cy - 38, Math.min(size.w - 24, 340), 76, 14); ctx.fill();
-  ctx.fillStyle = show.kind === "lost" ? "rgba(255,255,255,0.35)" : colourOf(show); ctx.fillRect(size.w / 2 - 60, cy + 34, 120, 4);
+  ctx.fillStyle = colour ?? "rgba(255,255,255,0.35)"; ctx.fillRect(size.w / 2 - 60, cy + 34, 120, 4);
   ctx.save(); ctx.translate(size.w / 2, cy - 12); ctx.scale(scale, scale);
   ctx.font = `800 ${size.w < 400 ? 20 : 24}px ${FONT}`; const wide = ctx.measureText(top).width, most = Math.min(size.w - 24, 340) - 24; if (wide > most) ctx.scale(most / wide, most / wide);   // long words fit the box
-  ctx.lineWidth = 4; ctx.strokeStyle = "#1a1c20"; ctx.fillStyle = show.kind === "won" ? "#8fd694" : show.kind === "lost" ? "#ffffff" : "#ff5a4a";
+  ctx.lineWidth = 4; ctx.strokeStyle = "#1a1c20"; ctx.fillStyle = good ? "#8fd694" : flat ? "#ffffff" : "#ff5a4a";
   ctx.strokeText(top, 0, 0); ctx.fillText(top, 0, 0); ctx.restore();
-  if (sub) { ctx.font = `700 15px ${FONT}`; ctx.fillStyle = show.kind === "won" ? AMBER : "rgba(230,232,236,0.9)"; ctx.fillText(sub, size.w / 2, cy + 18); }
+  if (sub) { ctx.font = `700 15px ${FONT}`; ctx.fillStyle = good ? AMBER : "rgba(230,232,236,0.9)"; ctx.fillText(sub, size.w / 2, cy + 18); }
   ctx.globalAlpha = 1; ctx.textBaseline = "top";
 }
