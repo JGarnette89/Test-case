@@ -12,22 +12,22 @@ import { WEAR, WEAR_GLSL } from "./wear.js";
 import { LEAF, ALPHA, T, TILES } from "./leaves.js";
 import { LEFT, OTHER } from "./site.js";
 
-export const CELL = 5, REACH = 74, SIDE = 30, MOST = 2600;   // m a side; m ahead of the eye, and to either side of the way it looks, they are drawn to; the most of them
-const TALL = { [T.grass]: [0.30, 0.62], [T.seed]: [0.55, 1.0], [T.bloom]: [0.55, 0.95], [T.dry]: [0.45, 0.9] };
+export const CELL = 5, REACH = 74, SIDE = 30, MOST = 3200;   // m a side; m ahead of the eye, and to either side of the way it looks, they are drawn to; the most of them
+const TALL = { [T.grass]: [0.24, 0.62], [T.seed]: [0.45, 0.95], [T.bloom]: [0.45, 0.85], [T.dry]: [0.40, 0.85] };
 /* each season's green and its dead color, linear shares; and how much of each kind grows */
-const SEASON = { spring: { leaf: 0x7f9f3c, dead: 0xb9a870, petal: 0xfff2c0, mix: [0.66, 0.10, 0.20] }, summer: { leaf: 0x6f8a36, dead: 0xc2a968, petal: 0xf0b820, mix: [0.50, 0.24, 0.13] }, fall: { leaf: 0x8a7a38, dead: 0xbf9350, petal: 0xc98a3a, mix: [0.34, 0.22, 0.06] }, winter: { leaf: 0xa08a60, dead: 0xb09468, petal: 0x8a6a48, mix: [0, 0.10, 0] } };
+const SEASON = { spring: { leaf: 0x7f9f3c, dead: 0xb9a870, petal: 0xfff2c0, mix: [0.66, 0.10, 0.20] }, summer: { leaf: 0x5f7d2c, dead: 0xa8935a, petal: 0xe8b020, mix: [0.62, 0.18, 0.10] }, fall: { leaf: 0x8a7a38, dead: 0xbf9350, petal: 0xc98a3a, mix: [0.34, 0.22, 0.06] }, winter: { leaf: 0xa08a60, dead: 0xb09468, petal: 0x8a6a48, mix: [0, 0.10, 0] } };
 const hash = (a, b, c) => { let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663) ^ Math.imul(c | 0, 83492791); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
 const soft = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g), h = (p, q) => hash(p, q, 7); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
 
 /* The tufts of a square: [x, y, z, height, turn, tile, tint, dark], flat; `W` the world (world.js), `bank` game/bank.js's or null. */
 export function tuftsIn(W, ci, cj, bank = null) {
   const S = W.places.site, out = [], stand = W.standAt;
-  for (let k = 0; k < 11; k++) {
+  for (let k = 0; k < 17; k++) {
     const x = (ci + hash(ci, cj, k * 5 + 1)) * CELL, y = (cj + hash(ci, cj, k * 5 + 2)) * CELL, p = S.unroll(x, y); if (Math.abs(p.off) > 120) continue;
     const right = p.off > 0, d = right ? p.off - S.edge(p.u) : -p.off - LEFT, city = S.share("city", p.u), metro = S.share("metro", p.u), wood = S.share("forest", p.u), farm = S.share("country", p.u), back = S.share("rural", p.u);
     if (d < 0.5 || city > 0.35 || S.bore(p.u).m > -6) continue;
     if (!right && S.beside(p.u) > 0.03) { const out0 = S.otherOut(p.u) - LEFT; if (d > OTHER.wall - 0.4 && d < out0 + 1.2) continue; }
-    const past = !right && S.beside(p.u) > 0.03 ? -p.off - S.otherOut(p.u) : d; if (farm > 0.5 && past > 10.4) continue; if (back > 0.5 && past > 4.6) continue; if (metro > 0.5 && past > 2.6 && hash(ci, cj, k + 90) < 0.7) continue;
+    const past = !right && S.beside(p.u) > 0.03 ? -p.off - S.otherOut(p.u) : d; if (farm > 0.5 && past > 10.4) continue; if (back > 0.5 && past > 4.6) continue; if (metro > 0.5 && past > 2.6 && hash(ci, cj, k + 190) < 0.7) continue;
     if (S.ramp(x, y) < 0.7) continue;
     const clump = soft(x / 7.3, y / 7.3) * 0.6 + soft(x / 2.1 + 40, y / 2.1) * 0.4, edge = Math.min(1, (past - 0.4) / 1.6), want = (0.20 + 1.25 * clump - 0.28) * (0.30 + 0.70 * edge) * (1 - 0.5 * metro) * (wood > 0.5 ? 1.15 : 1);
     if (hash(ci, cj, k * 5 + 3) > want) continue;
@@ -52,7 +52,7 @@ transformed.xz += vec2(0.16, 0.09) * (gust + 0.5) * aAt.w * position.y * positio
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vUvL; varying vec3 vSpot; varying vec4 vHow; varying float vUp; uniform sampler2D tSpray; uniform vec3 uLeaf, uDead, uPetal; float lAl;\n${WEAR_GLSL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 { vec4 s = texture2D(tSpray, vUvL); ${ALPHA("2048.0, 1024.0")} lAl = clamp((al - 0.40) / max(fwidth(al), 0.08) + 0.5, 0.0, 1.0); if (lAl < 0.28) discard;
-  float dry = smoothstep(0.34, 0.74, vHow.z); vec3 c = mix(uLeaf * mix(vec3(0.72, 0.95, 0.8), vec3(1.15, 1.05, 0.9), vHow.z), uDead, dry * 0.55); c = mix(c, abs(vHow.y - ${T.bloom}.0) < 0.5 ? uPetal * 1.25 : uDead, s.g); diffuseColor.rgb = c * (0.16 + 1.25 * s.r) * mix(0.42, 1.12, smoothstep(0.0, 0.55, vUp)) * (1.0 - 0.35 * vHow.w); }`)
+  float dry = smoothstep(0.34, 0.74, vHow.z); vec3 c = mix(uLeaf * mix(vec3(0.72, 0.95, 0.8), vec3(1.15, 1.05, 0.9), vHow.z), uDead, dry * 0.34); c = mix(c, abs(vHow.y - ${T.bloom}.0) < 0.5 ? uPetal * 1.05 : uDead, s.g); diffuseColor.rgb = c * (0.12 + 1.02 * s.r) * mix(0.26, 1.02, smoothstep(0.0, 0.7, vUp)) * (1.0 - 0.35 * vHow.w); }`)
       .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;")
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0

@@ -16,7 +16,7 @@ export const UP = 1.02, BEND = 1.35;   // the highest the picture reaches, radia
 export const SKY = {
   day: { hor: 0xc3d6e6, mid: 0x7fb0e0, zen: 0x2f6fbd, sun: 0xfff6e0, halo: 0xffe9c0, lit: 0xffffff, dim: 0x93a5bb, grey: 0x9fa8b2, lid: 0x7d8791, glow: 0.45, disc: 1, stars: 0 },
   dusk: { hor: 0xe79a6a, mid: 0xb0708a, zen: 0x3a3f74, sun: 0xffe0a8, halo: 0xff9a50, lit: 0xffb48a, dim: 0x6a5278, grey: 0x6a5c6c, lid: 0x4d4659, glow: 0.9, disc: 1, stars: 0.12 },
-  night: { hor: 0x141c30, mid: 0x0a1122, zen: 0x04070f, sun: 0xe8eefc, halo: 0x5a6c9a, lit: 0x36425e, dim: 0x0c1220, grey: 0x12161f, lid: 0x0c1017, glow: 0.35, disc: 1, stars: 1 },
+  night: { hor: 0x171d2b, mid: 0x0b111e, zen: 0x04070f, sun: 0xe8eefc, halo: 0x5a6c9a, lit: 0x36425e, dim: 0x0c1220, grey: 0x12161f, lid: 0x0c1017, glow: 0.35, disc: 1, stars: 1 },
 };
 
 export const CLOUDS = /* glsl */ `
@@ -73,7 +73,7 @@ void main() {
   vec3 c = mix(mix(uHor, uMid, smoothstep(0.0, 0.26, e)), uZen, smoothstep(0.14, 0.85, e));
   float side = 0.5 + 0.5 * dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), clear = 1.0 - uOver;
   float halo = (0.22 * pow(mu, 5.0) + 0.45 * pow(mu, 40.0) + 0.6 * pow(mu, 420.0)) * uGlow * clear * smoothstep(0.0, 0.05, e);
-  if (uStars > 0.0 && clear > 0.01) { vec2 g = vec2(atan(d.z, d.x) * 170.0, el * 170.0), i = floor(g); float k = h1(i), m = smoothstep(0.42, 0.0, length(g - i - 0.25 - 0.5 * vec2(h1(i + 3.0), h1(i + 9.0)))); c += vec3(0.85, 0.9, 1.0) * m * step(0.93, k) * (0.15 + 0.85 * fract(k * 91.0)) * uStars * clear * smoothstep(0.04, 0.25, e); }
+  if (uStars > 0.0 && clear > 0.01) { vec2 g = vec2(atan(d.z, d.x) * 300.0, el * 300.0), i = floor(g); float k = h1(i), m = smoothstep(0.34, 0.0, length(g - i - 0.25 - 0.5 * vec2(h1(i + 3.0), h1(i + 9.0)))); c += vec3(0.85, 0.9, 1.0) * m * step(0.955, k) * (0.12 + 0.88 * pow(fract(k * 91.0), 2.5)) * uStars * clear * smoothstep(0.04, 0.25, e); }
   c += uHalo * halo; c += uSunCol * smoothstep(0.99955, 0.99975, mu) * uDisc * clear;
   if (uHas > 0.5 && e > 0.0) {
     vec2 uv = vec2(atan(d.z, d.x) / 3.14159265 + uT * 0.00022, pow(min(el / ${UP.toFixed(3)}, 1.0), ${(1 / BEND).toFixed(4)})); vec4 k = textureLod(tSky, uv, 0.0);

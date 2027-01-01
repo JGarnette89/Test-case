@@ -193,7 +193,7 @@ export function kitMaterial() {
 #endif
   kCol = diffuseColor.rgb; wearWall(int(k), kCol, air, vColor, abs(vUp)); diffuseColor.rgb = kCol; }`)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + kRough, 0.2, 1.0);")
-        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nif (kHigh != 0.0) normal = bumped(normal, -vViewPosition, kHigh * uWear);\nif (int(vSkin.z + 0.5) == ${LAYER.turf} && uWear > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.55));\nif (uRich > 0.5 && (int(vSkin.z + 0.5) == ${LAYER.turf} || int(vSkin.z + 0.5) == ${LAYER.gravel})) normal = leaned(normal, gLean, 1.0);`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nif (kHigh != 0.0) normal = bumped(normal, -vViewPosition, kHigh * uWear);\nif (int(vSkin.z + 0.5) == ${LAYER.turf} && uWear > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.55));\nif (uRich > 0.5 && (int(vSkin.z + 0.5) == ${LAYER.turf} || int(vSkin.z + 0.5) == ${LAYER.gravel} || int(vSkin.z + 0.5) == ${LAYER.rows})) normal = leaned(normal, gLean, 1.0);`)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 { float k = floor(vSkin.z + 0.5);
   gl_FragColor.a = dot(totalEmissiveRadiance - kAdd, vec3(1.0)) > 0.3 ? 1.0 : ${MATTE.toFixed(5)};   // a lit window or a lamp glows, a sunlit wall does not (bloom.js)

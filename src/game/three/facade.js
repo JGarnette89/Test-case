@@ -84,6 +84,16 @@ void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
   kAdd = kGlow = vec3(0.0); kHigh = kRough = kOpen = 0.0; if (uWear <= 0.0) return;
   int S = S_STUFF[K]; float depth = vViewPosition.z, near = 1.0 - smoothstep(16.0, 60.0, depth); vec2 M = vSkin.xy * S_SIZE[K], pw = fwidth(M); bool flat_ = up > 0.7;
   if (S == ${STUFF.none}) { float a = wearAt(vSpot.xz / 9.0 + vSpot.y * 0.07, 0.0, 3.17).b, f = wearAt((flat_ ? vSpot.xz : vec2(vSpot.x + vSpot.z, vSpot.y)) / 1.9, 0.0, 0.93).r; kCol *= mix(1.0, (0.86 + 0.26 * a) * (1.0 + near * (f - 0.47) * 0.3) * (1.0 - 0.35 * exp(-vRub.x / 0.8)), uWear); return; }
+  if (S == ${STUFF.crop} && uRich > 0.5) {   // the deep look's: leaves over the rows, the dark between them, a tractor's tracks; and from its side the stalks
+    float a = wearAt(vSpot.xz / 47.0, 0.0, 5.55).b, near2 = 1.0 - smoothstep(50.0, 190.0, depth);
+    if (flat_) {
+      vec4 l = texture2D(tLand, vSpot.xz / 2.1), l2 = texture2D(tLand, vSpot.zx / 8.3 + 0.2); float q = M.y / 0.75, row = mix(0.5, 0.5 + 0.5 * cos(6.2832 * q), 1.0 - smoothstep(0.25, 0.6, pw.y / 0.75)), full = mix(0.62, row * 0.62 + l.a * 0.55, 0.35 + 0.65 * near2);
+      float track = seam((fract(M.y / 24.0) - 0.5) * 24.0 - 0.9, 0.24, pw.y) + seam((fract(M.y / 24.0) - 0.5) * 24.0 + 0.9, 0.24, pw.y);
+      vec3 c = vCol * mix(vec3(0.92, 0.98, 0.8), vec3(1.12, 1.06, 0.95), a) * (0.64 + 0.62 * a) * mix(0.30, 1.28, smoothstep(0.15, 0.95, full)) * (0.55 + 1.25 * l2.b) * mix(1.0, 0.5 + 1.15 * l.b, near2); c = mix(c, vCol * vec3(0.55, 0.42, 0.34), clamp(track, 0.0, 1.0) * 0.6);
+      kCol = mix(kCol, c, 1.0 - 0.94 * uSnow); gLean = mix(vec2(0.5), l.rg, near2);
+    } else { vec4 l = texture2D(tLand, vec2(M.x / 0.9, M.y / 3.1)), l2 = texture2D(tLand, M / 2.7); kCol *= (0.32 + 0.8 * smoothstep(0.0, 1.0, vRub.x / (vRub.x + vRub.y + 0.05))) * (0.35 + 1.5 * l.b) * (0.5 + 1.3 * l2.b); kHigh = near * l.a * 0.05; }
+    return;
+  }
   if (S == ${STUFF.crop}) { float a = wearAt(vSpot.xz / 47.0, 0.0, 5.55).b; kCol *= mix(1.0, 0.72 + 0.56 * a, uWear); return; }
   if (S == ${STUFF.turf}) return;
   if (S == ${STUFF.gravel}) {
@@ -125,6 +135,11 @@ void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
     vec2 q = flat_ ? vSpot.xz : vec2(M.x, vSpot.y + 0.05 * M.x + 1.8 * (slow - 0.5)); vec4 k = wearAt(q / vec2(11.0, 9.0), 3.0, 3.17), k2 = wearAt(q / 3.7 + 0.3, 3.0, 1.89), far = wearAt(q / vec2(31.0, 27.0), 3.0, 4.75);   // the beds dip and swell; and one crack's own drawing is not to be met again a car's length on, so each of the two shows only where the slow one lets it
     float jag = smoothstep(0.36, 0.56, far.g); t = (0.90 + 0.62 * mix(far.r, k.r, 0.6)) * (1.0 - 0.45 * k.b * jag) * (1.0 + near * ((k2.r - 0.5) * 0.55 - k2.b * 0.28 * (1.0 - jag))) * (1.0 - 0.26 * run * smoothstep(0.35, 0.6, slow)) * (1.0 - 0.38 * exp(-vRub.x / 0.8)); t = mix(t, 1.0 + 1.25 * uSoft, min(1.0, 1.3 * uSoft)); tint = mix(vec3(1.05, 0.99, 0.93), vec3(0.92, 0.97, 1.04), far.g);   // drawn in a few tones (the small-picture looks), grain is only noise, and the shape has to be read from the light alone
     kCol = mix(kCol, vec3(0.115, 0.14, 0.055), k.a * smoothstep(0.42, 0.62, slow) * (flat_ ? 0.85 : 0.5)); kHigh = (1.0 - smoothstep(40.0, 110.0, depth)) * (k.g * 0.42 + near * k2.g * 0.10) * (1.0 - min(1.0, 1.7 * uSoft));
+  }
+  if (uRich > 0.5 && depth < 90.0) {   // the deep look: the stuff itself close by, sand and pits in concrete and stone, a broken face on rock
+    float by = 1.0 - smoothstep(30.0, 90.0, depth);
+    if (S == ${STUFF.rock}) { vec4 r = texture2D(tGrit, M / 2.3), r2 = texture2D(tGrit, M.yx / 7.7 + 0.3); t *= mix(1.0, (0.62 + 0.78 * r.b) * (0.66 + 0.70 * r2.b), by); kHigh += by * (r.a * 0.03 + r2.a * 0.07); }
+    else if (S == ${STUFF.concrete} || S == ${STUFF.barrier} || S == ${STUFF.masonry} || S == ${STUFF.brick}) { vec4 r = texture2D(tAsph, M / 1.45), r2 = texture2D(tAsph, M.yx / 5.9 + 0.2); t *= mix(1.0, (0.62 + 0.86 * r.b) * (0.72 + 0.64 * r2.b), by); kHigh += by * (r.a * 0.0035 + r2.a * 0.006); }
   }
   kCol *= mix(vec3(1.0), t * tint, uWear); kHigh += near * g.g * 0.003;
   openings(K, M, pw, kCol, sky, vCol, depth);

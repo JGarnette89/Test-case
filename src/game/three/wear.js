@@ -174,7 +174,7 @@ void wearRoad(float depth) {
   rLean = vec2(0.5); rStone = 1.0;
   if (uRich > 0.5) {
     vec4 a = texture2D(tAsph, p / ${TILE.asph.toFixed(2)}), b = texture2D(tAsph, vec2(p.y, -p.x) / ${(TILE.asph*3.7).toFixed(2)} + 0.29); float loose = smoothstep(0.42, 0.66, mid * 0.6 + slow * 0.4);   // worn to its stones in one place, tight and dark in the next
-    rTone *= mix(1.0, 0.40 + 1.42 * a.b, 0.55 + 0.45 * loose) * (0.94 + 0.30 * b.b); rLean = mix(vec2(0.5), a.rg, 0.5 + 0.5 * loose); rHigh = near * mid * 0.004; rRough = -0.16 - 0.14 * a.a;
+    rTone *= mix(1.0, 0.40 + 1.42 * a.b, 0.55 + 0.45 * loose) * (1.10 + 0.36 * b.b); rLean = mix(vec2(0.5), a.rg, 0.5 + 0.5 * loose); rHigh = near * mid * 0.004; rRough = -0.16 - 0.14 * a.a;
   } else {
   rTone *= 1.0 + near * ((g.r - 0.47) * 0.62 + (g2.r - 0.47) * 0.3);
   rHigh = near * (g.g * 0.0045 + mid * 0.004); }

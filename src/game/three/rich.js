@@ -20,7 +20,7 @@ const at = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
 export const DEEP = {
   day: { hemiSky: 0xcfdef8, hemiGround: 0x6b6450, hemi: 1.75, sun: 0xffe8c6, sunI: 7.4, at: at(-0.62, 0.74, -0.42), exposure: 0.92, cloud: 0.55 },
   dusk: { hemiSky: 0x93a0cf, hemiGround: 0x4a3a38, hemi: 1.7, sun: 0xffa562, sunI: 6.2, at: at(-0.75, 0.3, -0.5), exposure: 1.0, cloud: 0.25 },
-  night: { hemiSky: 0x5a6a92, hemiGround: 0x1a1a20, hemi: 0.95, sun: 0xb4c6ee, sunI: 1.5, at: at(-0.55, 0.62, -0.42), exposure: 1.05, cloud: 0 },
+  night: { hemiSky: 0x666f86, hemiGround: 0x201e20, hemi: 0.95, sun: 0xc2cde2, sunI: 1.5, at: at(-0.55, 0.62, -0.42), exposure: 1.05, cloud: 0 },
 };
 
 /* ---- pictures painted on the graphics chip ---- */
