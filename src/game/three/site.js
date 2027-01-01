@@ -6,6 +6,7 @@
 import { lapAt, uOf, heightAt, LAP, BEND_R, STRAIGHT } from "../sections.js";
 import { placeAt, shareOf, KINDS, windAt, boreAt } from "../places.js";
 import { isSide, sideOf } from "../sideroads.js";
+import { padBeds } from "../lot.js";   // the travel center's pad (gas.js) is a road to the land and to whatever stands on it: they keep off
 import { danglingEnds, CONT_LEN } from "./surroundings.js";
 
 export const DU = 8;                 // m between the tables' entries [instrument]
@@ -40,7 +41,7 @@ export function newSite(lay, roads, junctions) {
   const paved = new Float32Array(N).fill(-Infinity), full = lay.sections, others = [];
   for (const r of roads) {
     const sec = Number(/^lanes-(\d+)-/.exec(String(r.id))?.[1] ?? -1);
-    if (sec < 0 || isSide(sec)) { if (r.pts?.length > 1) others.push({ r, own: isSide(sec) ? OWN[sideOf(sec, lay)?.kind] ?? 0 : 0 }); continue; }
+    if (sec < 0 || isSide(sec)) { if (r.pts?.length > 1) others.push({ r, own: isSide(sec) ? OWN[sideOf(sec, lay)?.kind] ?? 0 : 0 }); if (isSide(sec) && sideOf(sec, lay)?.station) for (const b of padBeds(r)) others.push({ r: b, own: 14 }); continue; }
     r.right.forEach((q) => { if (!q) return; const p = unroll(q.x, q.y), i = idx(p.u); if (p.off < 60) paved[i] = Math.max(paved[i], p.off); });
   }
   for (let i = 0; i < N; i++) {

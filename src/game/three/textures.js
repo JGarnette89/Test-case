@@ -92,11 +92,11 @@ export function bigSign(lines, pay) {
   return make(BIG_SIGN.w, BIG_SIGN.h, (g, w, h) => {
     g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h); g.fillStyle = "#0b6b3a"; g.fillRect(10, 10, w - 20, h - 20);
     g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = "#ffffff";
-    g.font = "bold 92px sans-serif"; const pw = g.measureText?.(`\u00d7${pay}`)?.width ?? 0;   // what it pays keeps its own room
+    g.font = "bold 92px sans-serif"; const pw = pay == null ? 0 : g.measureText?.(`\u00d7${pay}`)?.width ?? 0;   // what it pays keeps its own room
     g.font = "bold 62px sans-serif"; g.fillText(lines[0], 40, 74, w - 104 - pw);
     g.font = "bold 88px sans-serif"; g.fillText(lines[1], 40, 186, w - 80);
     g.font = "bold 46px sans-serif"; g.fillText(lines[2], 40, 306, w - 80);
-    g.textAlign = "right"; g.fillStyle = "#ffcf3f"; g.font = "bold 92px sans-serif"; g.fillText(`\u00d7${pay}`, w - 40, 76);
+    if (pay == null) return; g.textAlign = "right"; g.fillStyle = "#ffcf3f"; g.font = "bold 92px sans-serif"; g.fillText(`\u00d7${pay}`, w - 40, 76);
   }, { repeat: false });
 }
 

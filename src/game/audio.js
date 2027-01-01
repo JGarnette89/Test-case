@@ -68,7 +68,7 @@ export function playHorn(c, dest, horn, at = c.currentTime) {
 }
 
 /* A run's sound for `car` (cars.js). `frame(state)` once a drawn frame: { v (m/s), throttle (0 to 1), honkAt (the player's last honk, sim time, or null), paused, ended, dt (s, the frame's), inside (0 to 1, a tunnel), siren (sirenOf's answer, or null) }. */
-export function carSound(car, { neutral = false } = {}) {   // `neutral`: one gear, for the garage's revving (benchsound.js)
+export function carSound(car, { neutral = false, loud = 1 } = {}) {   // `neutral`: one gear, for the garage's revving (benchsound.js)
   const own = voiceOf(car), voice = own && neutral ? { ...own, gears: 1 } : own;
   const speeds = voice ? gearSpeeds(voice, car.top) : null;
   let eng = newEngine(), g = null, lastHonk, lastBump, dead = false, gone = false, pausedNow = false;
@@ -108,7 +108,8 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
     o.type = "square"; o.frequency.value = b.hz; v.gain.setValueAtTime(b.gain, now); v.gain.setTargetAtTime(0, now + BEEP.S * 0.6, BEEP.S * 0.25); o.connect(v); v.connect(g.master); o.start(now); o.stop(now + BEEP.S * 3); o.onended = () => v.disconnect();
   };
   const r = {
-    level() { if (g) g.master.gain.setTargetAtTime(muted || pausedNow ? 0 : 1, g.c.currentTime, 0.04); },
+    level() { if (g) g.master.gain.setTargetAtTime(muted || pausedNow ? 0 : loud, g.c.currentTime, 0.04); },
+    set loud(k) { if (Math.abs(k - loud) < 0.01) return; loud = k; r.level(); },   // how loud it is from here: another car's, some way off (lotsound.js)
     toggleMute() { return setMuted(!muted); },
     get muted() { return muted; },
     /* What the engine is doing, for a gauge (sixteen/gauges.js): the very revs that are heard, and the gear, so the needle and the sound are one engine's. Null for a vehicle with no voice, the truck. */
@@ -210,7 +211,7 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
   }
   function build(c) {
     const master = c.createGain();
-    master.gain.value = muted ? 0 : 1;
+    master.gain.value = muted ? 0 : loud;
     master.connect(c.destination);
     g = { c, master, loops: [] };
     live.add(r);

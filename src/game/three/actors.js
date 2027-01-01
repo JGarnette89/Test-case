@@ -618,7 +618,7 @@ function poseOfVehicle(e, a, t, A) {
     e.body.position.y = -pv;
   } else { e.tilt.position.set(0, 0, 0); e.tilt.rotation.set(0, 0, 0); e.body.position.y = 0; }
   /* lamps (slice 35): the tails lit as running lamps at night and dusk, braking brighter and bigger; the indicators a larger lamp and a pulsing glow, day and night */
-  const L = e.lamps, lit = A.time !== "day", braking = !!a.brakeLamp;
+  const L = e.lamps, lit = A.time !== "day" && !a.dark, braking = !!a.brakeLamp;
   const tm = braking ? TAIL_ON : lit ? TAIL_RUN : TAIL_OFF, tg = braking ? sprites().tailBrake : sprites().tailRun, ts = braking ? LAMP.tailBrake : LAMP.tailRun;
   for (const l of L.tail) l.material = tm;
   for (const g of L.tailGlow) { g.visible = lit; g.material = tg; g.scale.set(ts, ts, 1); }

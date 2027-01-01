@@ -64,7 +64,11 @@ export const newLowCamera = () => new PerspectiveCamera(LOW_CAM.fov, 1, 0.5, 100
 /* `lens` (slice 34): lowcam.js's own numbers for a car, RIG_CAM for the truck; LOW_CAM when absent. */
 /* `ground` (the hills, Jay 18 December; three/world.js world.groundAt): the land's height at (x, y). With it the camera looks at the ROAD'S height LOOK m ahead, so it tilts up a climb and down
    over a crest as a driver's eyes do, and it stands `up` m over whichever is higher, the car or the land under the camera, so a sag behind never puts it under the road. Absent, as before. */
-export function applyLowView(camera, { car, heading, size, far = 1000, lens = LOW_CAM, ground = null, lean = 0 }) {
+export function applyLowView(camera, { car, heading, size, far = 1000, lens = LOW_CAM, ground = null, lean = 0, eye = null }) {   // `eye` (game/arrive.js): the camera stands at { x, y, z } and looks at { tx, ty, tz } instead, both `up` m higher
+  if (eye) {
+    camera.fov = eye.fov ?? lens.fov; camera.aspect = size.w / size.h; camera.near = 0.5; camera.far = far; camera.up.set(0, 1, 0);
+    camera.position.set(eye.x, eye.z + (eye.up ?? 0), eye.y); camera.lookAt(eye.tx, eye.tz + (eye.up ?? 0), eye.ty); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); return camera;
+  }
   const a = (heading * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), z = car.z ?? 0;
   const bx = car.x - c * lens.back, by = car.y - s * lens.back, lx = car.x + c * lens.look, ly = car.y + s * lens.look;
   camera.fov = lens.fov; camera.aspect = size.w / size.h; camera.near = lens.near ?? 0.5; camera.far = far;   // `near`: the dashcam's cockpit (game/dashcam.js) is closer than half a metre

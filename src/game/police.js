@@ -131,6 +131,13 @@ export function clearRound(world, a, T, dir, cfg = POLICE, wide = cfg.WIDE) {
   }
   return true;
 }
+/* Every one of them after `id` breaks off, and is an ordinary driver again: the player has pulled in at a travel center (station.js). { world, st } */
+export function callOff(st, world, id, cfg = POLICE) {
+  const off = Object.keys(st.units).filter((k) => st.units[k].after === id && st.units[k].state === "chase"); if (!off.length) return { world, st };
+  return { st: { ...st, units: Object.fromEntries(Object.entries(st.units).map(([k, u]) => [k, off.includes(k) ? { ...u, state: "over", why: "called off" } : u])), log: [...st.log, { t: world.t, what: "called off", after: id }] },
+    world: { ...world, actors: world.actors.map((a) => { if (!off.includes(a.id)) return a; const v = postedOf(world, a) / KMH; return { ...a, v0: v, ...EASED(cfg), hot: { ...a.hot, v, base: v, lane: null, wide: false, skirt: false }, police: { ...a.police, on: false } }; }) } };
+}
+const EASED = (cfg) => ({ headway: 1.4, follows: false, plan: [], careful: cfg.CARE });
 /* ONE TICK, after the sim's and everybody else's: `st` as above, `sec` the section the player is in, `fastest` their car's top speed, m/s. Returns { world, st, result }: `result` "pit" on the tick the player is spun
    out ({ dir }), "away" on the one they are free of it, else null. */
 export function policeTick(st, world, { sec, fastest = 0, downhill = 0 }, cfg = POLICE) {
@@ -209,7 +216,7 @@ export function policeTick(st, world, { sec, fastest = 0, downhill = 0 }, cfg = 
 
     /* THE CHASE */
     const T = get(u0.after), stop = (why) => { unit(id, { state: "over", why }); log = [...log, { t, what: why, after: u0.after }];
-      const v = postedOf(world, a) / KMH; set(id, { v0: v, headway: 1.4, follows: false, plan: [], careful: cfg.CARE, hot: { ...a.hot, v, base: v, lane: null, wide: false, skirt: false }, police: { ...a.police, on: false } }); };
+      const v = postedOf(world, a) / KMH; set(id, { v0: v, ...EASED(cfg), hot: { ...a.hot, v, base: v, lane: null, wide: false, skirt: false }, police: { ...a.police, on: false } }); };
     if (!T) { stop("lost"); continue; }
     if (T.crash) {   // spun out, by the police or by themselves: it stops there
       unit(id, { state: "scene", t, dir: u0.spun }); log = [...log, { t, what: "scene", after: u0.after }]; if (bait?.id === T.id) bait = null;

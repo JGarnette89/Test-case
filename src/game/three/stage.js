@@ -14,6 +14,8 @@ import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.j
 import { buildWorld, setLights } from "./world.js";
 import { newActors, updateActors, useFleet, setGlow } from "./actors.js";
 import { buildLamps } from "./lamps.js";
+import { newLotLife } from "./lotlife.js";
+import { newUnderglow } from "./underglow.js";
 import { newSnowTracks } from "./snowtracks.js";
 import { newPlowStrip } from "./plowstrip.js";
 import { lightOnCars } from "./carlight.js";
@@ -131,7 +133,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 400 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
-  let world = null, actors = null, beams = null, lamps = null, scn = null, time = "day", key = "day", cond = null, w = 0, h = 0;
+  let world = null, actors = null, beams = null, lamps = null, scn = null, lotLife = null, underglow = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null, bright = 1;   // `bright`: LIT where the 16-bit look is drawn
   let sprites = null;   // THE 16-BIT LOOK's vehicles, trees and signs (sixteen/sprites.js)
   let sixteen = false;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
@@ -224,6 +226,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (lean) scenery = newScenery(world);
       meadow?.dispose(); meadow = lean && world.places && world.land ? newMeadow(scene, world) : null;
       life?.dispose(); life = world.places ? newPlaceLife(scene, Object.assign(world.places, { tintLand: world.tintLand })) : null;
+      lotLife?.dispose(); lotLife = world.places?.lots?.length ? newLotLife(scene, world.places.lots, world.bank?.lift ?? null) : null;   // THE TRAVEL CENTER'S people, smoke and lights (lotlife.js)
       actors = newActors(scene); actors.time = time;
       if (lean) useFleet(actors);
       beams = newBeams(scene);
@@ -252,7 +255,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       beams.lift = bank?.lift ?? null; if (snowTracks) snowTracks.lift = beams.lift; if (plowStrip) plowStrip.lift = beams.lift;
       if (p.size.w !== w || p.size.h !== h) { w = p.size.w; h = p.size.h; renderer.setSize(w, h, false); }
       size.w = w; size.h = h;
-      const low = p.low ?? null;
+      const low = p.low ?? null, c0 = p.cam;
       const nr = !!(low && low.raster), dc = !!(low && low.dash && !nr);
       if (dc && !dash) dash = newDashcam(renderer);
       const six = nr && !!low.sixteen;
@@ -268,7 +271,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       CAR_HAZE.uCar.value.set(...(seen ? [low.fogNear, low.fogFar] : [1e6, 1e6 + 1])); CAR_HAZE.uSolid.value = nr && raster?.ok ? 1 : 0;
       if (low) {
         lowCamera ??= newLowCamera();
-        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size: dc && low.band ? { w, h: low.band.h } : size, far: air + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}), ...(bank ? { lean: bank.slope(p.cam.x, p.cam.y, (low.heading * Math.PI) / 180) * (low.dash ? 1 : CAM_LEAN) } : {}) });
+        applyLowView(lowCamera, { car: p.cam, heading: low.heading, size: dc && low.band ? { w, h: low.band.h } : size, far: air + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}), ...(bank ? { lean: bank.slope(p.cam.x, p.cam.y, (low.heading * Math.PI) / 180) * (low.dash ? 1 : CAM_LEAN) } : {}), ...(low.eye ? { eye: bank ? { ...low.eye, up: bank.lift(low.eye.tx, low.eye.ty) } : low.eye } : {}) });
+        if (lotLife) lotLife.update(lowCamera, c0.x, c0.y, p.lotT ?? p.t, p.pit);
         lowCamera.userData.reach = low.fogFar + 100;   // how far the near world is drawn
         if (low.cockpit || cockpit) (cockpit ??= newCockpit(scene)).update(lowCamera, dc ? low.cockpit ?? null : null, time === "night");   // the cockpit rides on the camera, shown only when asked
         scene.fog.near = nr && raster.ok ? 1e6 : low.fogNear; scene.fog.far = nr && raster.ok ? 1e6 + 1 : air;
@@ -302,13 +306,14 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       meadow?.update(deep, eyes[0], cond?.season);
       if (farland) { if (low) farland.update(lowCamera, low.fogFar + 100, air, nr && raster.ok ? 240 : h * renderer.getPixelRatio(), nr && raster.ok); else farland.group.visible = false; }
       {   /* INSIDE A TUNNEL the cars are lit by its lamps, brighter under each: by day the hill's shadow has taken the sun already, and at dusk and by night, when nothing built casts one, the sun or the moon is put out */
-        const L = lookNow ?? LOOKS[time], k = place?.lit ?? 0;
+        const L = lookNow ?? LOOKS[time], k = place?.lit ?? 0; if (hemi.userData.unfilled != null) { hemi.intensity = hemi.userData.unfilled; hemi.userData.unfilled = null; }
         if (k > 0 || hemi.userData.in) { hemi.intensity = L.hemi + (0.75 + 1.1 * (place?.lamp ?? 0) - L.hemi) * k; hemi.color.set(L.hemiSky).lerp(LAMPLIGHT, k); hemi.groundColor.set(L.hemiGround).lerp(LAMPLIGHT, k * 0.5); sun.intensity = time === "day" ? sunI : sunI * (1 - k); hemi.userData.in = k > 0; }
         if (bright !== 1 || hemi.userData.lit) { if (!(k > 0)) hemi.intensity = L.hemi; hemi.intensity *= 1 + (bright - 1) * (1 - k); sun.intensity = sunI * bright * (time === "day" ? 1 : 1 - k); hemi.userData.lit = bright !== 1; }
         const kept = SHADE[time] * (place?.shade ?? 0) * (1 - k);   // under the trees of a mountain road the sky is half hidden, and the light dimmer (Jay, 26 December: "a dim mountain trail")
         if (kept > 0 || hemi.userData.woods) { if (!(k > 0) && bright === 1) { hemi.intensity = L.hemi; sun.intensity = sunI; } hemi.intensity *= 1 - kept; sun.intensity *= 1 - 0.5 * kept; hemi.userData.woods = kept > 0; }
         if (six) setGlow(PICTURE.glow[time] * (1 + (PICTURE.glowIn - 1) * k));
         if (six && k > 0) hemi.intensity *= 1 + (PICTURE.inTunnel * PICTURE.lit[time] - 1) * k;   // its lamps light a car as far as the hour would, whatever the hour is: the pass divides the hour out
+        if (p.fill && !six) { hemi.userData.unfilled = hemi.intensity; hemi.intensity *= p.fill; }   // `p.fill`: more light on everything, where a paint is being looked at (game/stopplay.js BAY_CAR)
       }
       {   /* what paint, glass and a wet road reflect now */
         const k = place?.inside ?? 0; setSky(time, { o: grey, grey: GREY_SKY[time], inside: k, on: lean && low && fx.gloss ? 1 : 0 }); GLOSS.uWet.value = low && fx.wet ? wetNow * (1 - k) : 0;
@@ -319,6 +324,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       actors.fleet?.begin(eyes, c.x, c.z ?? 0, c.y, SHADOW_REACH / Math.max(0.2, sunAt.y) + 10, redraw ? mirror.camera : null);
       /* The headlight beams on the road (slice 35, beams.js): `p.beams` = { world, poses (every vehicle), strength, only (the ids drawn, or null), reach }; absent, none is drawn (the plain 2D look draws its own, beam.js drawBeams). */
       if (p.beams) updateBeams(beams, p.beams.world, p.beams.poses, p.beams.strength * (six ? PICTURE.beam[time] : 1), p.cam, p.beams.reach ?? DRAW_M, p.beams.only ?? null, lean ? eyes : null); else updateBeams(beams, null, [], 0, p.cam);
+      if (p.glow || underglow) (underglow ??= newUnderglow(scene)).update(p.glow ?? null, world.land ? world.standAt : null, bank);   // the light under the player's car (underglow.js)
       actors.lit = lean ? lightOnCars(litCars, beams.list, p.beams?.poses ?? [], p.beams ? p.beams.strength : 0) : null;   // and on the vehicles in them (carlight.js)
       if (bank && actors.lit) for (const l of actors.lit.values()) l.z += bank.lift(l.x, l.y);
       actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.eye = camera.position; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null; actors.slopeAt = bank?.slope ?? null;
@@ -346,7 +352,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
       isReady?.();
     },
-    dispose() { sky?.dispose(); meadow?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { sky?.dispose(); meadow?.dispose(); underglow?.dispose(); lotLife?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
