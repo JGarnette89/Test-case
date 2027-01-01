@@ -17,7 +17,9 @@ import { inkOn } from "./menu/onroad.js";
 import { noUps } from "./upgrades.js";
 import { GROUPS, CLIMB, PICKS, metWords } from "./climb.js";
 import { SIGHTS } from "./lot.js";
-import { PLAY, SHOWN, SHELF, fillAt, startsAt, perkWords } from "./stopplay.js";
+import { PLAY, SHOWN, PAINTS, GLOWS, fillAt, startsAt, perkWords, hexOf } from "./stopplay.js";
+import { TIRES, TIRE_IDS } from "./tires.js";
+import { payText } from "./sideroads.js";
 import { shopSounds } from "./benchsound.js";
 import { lookOf, LOOK_LABEL } from "./dashcam.js";
 import { readJSON, writeJSON } from "../storage.js";
@@ -46,17 +48,17 @@ function Pump({ stop, view, set }) {
   return <div className="do"><div className="gauge" aria-hidden="true"><i ref={bar} style={{ transform: `scaleX(${had / 1.1})` }} /><em style={{ left: `${PLAY.FULL / 0.011}%`, width: `${(1 - PLAY.FULL) / 0.011}%` }} /><b ref={say}>{Math.round(had * PLAY.LITRES)} L</b></div>
     {done ? <p className="told" data-did={`fill-${done.kind}`}>{FILLED[done.kind]}{view.perks.links ? ` You start at x${startsAt(view.perks.links).toFixed(1)}.` : ""}</p> : <button className="act" data-do="fill" {...held(down, up)}>Hold to fill, let go on the line</button>}</div>;
 }
-/* THE PIT: the needle kept in the band by holding and letting go, while it wanders. */
+/* THE PIT: a thin needle and a wide band, moved by hand and not by React: hold for more revs, let go for less. */
 function Pit({ stop, view, set, busy, setBusy }) {
-  const band = useRef(null), pin = useRef(null), warm = useRef(null), left = useRef(null), was = view.did.pit;
+  const band = useRef(null), pin = useRef(null), warm = useRef(null), left = useRef(null), was = view.did.pit, W = PLAY.WIDE[0];
   const start = () => { setBusy(true); stop.turn((T, end) => {
-    if (pin.current) { pin.current.style.left = `${T.rev * 100}%`; if (T.band != null) { band.current.style.left = `${(T.band - PLAY.WIDE) * 100}%`; band.current.dataset.good = T.good ? "1" : ""; } warm.current.style.transform = `scaleX(${T.warm})`; left.current.textContent = Math.max(0, Math.ceil(PLAY.PIT_S - T.t)); }
+    if (pin.current) { pin.current.style.left = `${T.rev * 100}%`; if (T.band != null) { band.current.style.left = `${(T.band - T.wide) * 100}%`; band.current.style.width = `${T.wide * 200}%`; band.current.dataset.good = T.good ? "1" : ""; } warm.current.style.transform = `scaleX(${T.warm})`; left.current.textContent = Math.max(0, Math.ceil(PLAY.PIT_S - T.t)); }
     if (end) { setBusy(false); set(end); }
   }); };
   if (busy) return <div className="do"><div className="crowd"><span>The crowd</span><div className="gauge thin"><i ref={warm} /></div><span ref={left}>{PLAY.PIT_S}</span></div>
-    <div className="gauge revs" aria-hidden="true"><em ref={band} style={{ width: `${PLAY.WIDE * 200}%` }} /><u ref={pin} /></div>
-    <button className="act big" data-do="hold" {...held(() => stop.hold(true), () => stop.hold(false))}>Hold for revs, keep it in the band</button></div>;
-  return <div className="do">{was ? <p className="told" data-did={`pit-${was.how}`}>{was.how === "won" ? "They loved it." : was.how === "spun" ? "You hit the limiter and spun out." : "Time's up."} {was.points ? `+${pointsText(was.points)} banked.` : "Nobody clapped."}</p>
+    <div className="needle" aria-hidden="true"><div className="band" ref={band} style={{ left: `${(PLAY.BAND - W) * 100}%`, width: `${W * 200}%` }} /><div className="pin" ref={pin} style={{ left: `${PLAY.BAND * 100}%` }} /></div>
+    <button className="act big" data-do="hold" {...held(() => stop.hold(true), () => stop.hold(false))}>Hold for more revs, let go for less</button></div>;
+  return <div className="do">{was ? <p className="told" data-did={`pit-${was.how}`}>{was.how === "won" ? was.clean ? "Never out of the band. They loved it." : "You won them over." : was.how === "spun" ? "Too long on the limiter, and you spun out." : "Time's up."} {was.points ? `+${pointsText(was.points)} banked.` : "Nobody clapped."}</p>
     : <button className="act" data-do="pit" onClick={start}>Take your car in for a turn</button>}</div>;
 }
 /* THE SHOW ROW: one car at a time. */
@@ -66,26 +68,42 @@ function Row({ stop, view, set, i, setI }) {
     <div className="three"><button className="act" data-do="next" onClick={near(1)}>Next car</button><button className="act" data-do="rev" onClick={stop.rev}>Rev it</button>
       {c.race && <button className="act" data-do="call" aria-pressed={!!on} onClick={() => set(stop.call(on ? null : i))}>{on ? "Called out" : "Race them"}</button>}</div></div>;
 }
-/* THE STORE: paid for with what is banked. */
+/* THE STORE: three things, paid for with what is banked, other ones at every stop, and a fresh three for points. */
 function Shelf({ stop, view, set }) {
-  return <div className="do shelf">{SHELF.map((x) => { const got = view.did[x.id], can = got || view.banked >= x.costs;
-    return <button key={x.id} data-buy={x.id} aria-pressed={!!got} disabled={!can} onClick={() => { if (got) return; shopSounds.click(); set(stop.buy(x.id)); }}><b>{x.say}</b><span>{x.line}</span><em>{got ? "Got it" : pointsText(x.costs)}</em></button>; })}</div>;
+  return <div className="do goods">{view.shelf.map((x) => { const got = view.perks[x.id], can = got || view.banked >= x.costs;
+    return <button key={x.id} data-buy={x.id} aria-pressed={!!got} disabled={!can} onClick={() => { if (got) return; shopSounds.click(); set(stop.buy(x.id)); }}><b>{x.say}</b><span>{x.line}</span><em>{got ? "Got it" : pointsText(x.costs)}</em></button>; })}
+    <button className="roll" data-do="roll" disabled={view.banked < view.roll} onClick={() => { shopSounds.seat(); set(stop.roll()); }}><b>See three others</b><em>{pointsText(view.roll)}</em></button></div>;
+}
+/* THE BAY: tires, paint and the light under the car; nothing that makes it faster. */
+const BAY_TABS = [["tires", "Tires"], ["paint", "Paint"], ["glow", "Underglow"]];
+function Bay({ stop, view, set, tab, setTab, own }) {
+  const list = tab === "paint" ? PAINTS : GLOWS, on = list.find((x) => x.id === (view.looks[tab] ?? null)) ?? list[0], costs = (id) => (id == null || view.looks.had?.includes(`${tab}-${id}`) ? 0 : tab === "paint" ? PLAY.PAINT : PLAY.GLOW);
+  return <div className="do"><div className="three tabs" role="tablist">{BAY_TABS.map(([k, say]) => <button key={k} role="tab" data-tab={k} aria-selected={tab === k} onClick={() => setTab(k)}>{say}</button>)}</div>
+    {tab === "tires" ? <><div className="three">{TIRE_IDS.map((t) => <button key={t} className="act" data-tires={t} aria-pressed={view.tires === t} onClick={() => { shopSounds.seat("rubber"); set(stop.shoe(t)); }}>{TIRES[t].short}</button>)}</div><p className="told" data-told="">{TIRES[view.tires].say}</p></>
+      : <><div className="six">{list.map((x) => <button key={x.id ?? "own"} data-look-at={x.id ?? "own"} aria-label={x.say} aria-pressed={on === x} disabled={view.banked < costs(x.id)} style={{ background: x.hex ?? (tab === "paint" ? own : "transparent") }} onClick={() => { shopSounds.click(); set(stop.dress(tab, x.id)); }}>{x.hex || tab === "paint" ? "" : "Off"}</button>)}</div><p className="told" data-told="">{on.say}. {pointsText(tab === "paint" ? PLAY.PAINT : PLAY.GLOW)} for a new one, yours for the night.</p></>}</div>;
+}
+/* THE INFO DESK: every exit from here to the next travel center; one can be marked, and the screen counts down to it. */
+const FITS = { 1: "Right tires. ", "-1": "Wrong tires. ", 0: "" };
+function Desk({ stop, view, set }) {
+  const out = view.ahead.filter((x) => !x.station).length;
+  return <div className="do"><div className="roads" data-roads={out} tabIndex={0} aria-label="The road ahead">{view.ahead.map((x) => { const at = <><span className="far">{(x.d / 1000).toFixed(1)}<small>km</small></span><span className="what"><b>{x.name}</b><small>{x.fits ? <u data-fits={x.fits}>{FITS[x.fits]}</u> : null}{x.say}</small></span>{x.pay != null && <em>{payText(x.pay)}</em>}</>;
+    return x.station ? <div key={x.i} className="exitrow center" data-center="">{at}</div> : <button key={x.i} className="exitrow" data-road={x.i} aria-pressed={view.mark === x.i} onClick={() => { shopSounds.tick(); set(stop.mark(view.mark === x.i ? null : x.i)); }}>{at}</button>; })}</div>
+    <p className="told">{view.mark != null ? "Marked. Your screen counts down to it." : "Tap an exit to count down to it."}</p></div>;
 }
 
 function Pumps({ stop, paint, left }) {
-  const [at, setAt] = useState(0), [view, set] = useState(() => stop.till()), [busy, setBusy] = useState(false), [car, setCar] = useState(0), [pic, setPic] = useState(null);
-  const press = (f) => () => { if (performance.now() - stop.since < 600) return; left(); f(); }, S = SIGHTS[at], all = perkWords(view.perks);
+  const [at, setAt] = useState(0), [view, set] = useState(() => stop.till()), [busy, setBusy] = useState(false), [car, setCar] = useState(0), [tab, setTab] = useState("tires");
+  const press = (f) => () => { if (performance.now() - stop.since < 600) return; left(); f(); }, S = SIGHTS[at], all = perkWords(view.perks), now = hexOf("paint", view.looks.paint ?? null) ?? paint;
   const go = (by) => () => { const i = (at + by + SIGHTS.length) % SIGHTS.length; setAt(i); if (SIGHTS[i].id === "row") stop.show(car); else stop.look(i); };
-  const snap = () => { shopSounds.click(); stop.snap((src) => setPic(src ?? "none")); }, away = () => { setPic(null); setBusy(false); stop.look(at); };
   const back = <button className="home" data-go="night" onClick={press(stop.end)}>Call it a night</button>;
-  return <div className="mn climb pumps" data-pumps={stop.n} style={{ "--paint": paint, "--on": inkOn(paint) }}><div className="ui"><div className="low">
-    {pic && <div className="photo" data-photo=""><div className="flash" />{pic === "none" ? <p className="told">This browser won't give me the picture.</p> : <img src={pic} alt="Your car under the moose" />}<p className="told">Press and hold the picture to save it.</p><div className="two"><button className="act" data-do="again" onClick={() => setPic(null)}>Take another</button><button className="act" data-do="done" onClick={away}>Done</button></div></div>}
+  return <div className="mn climb pumps" data-pumps={stop.n} style={{ "--paint": now, "--on": inkOn(now) }}><div className="ui"><div className="low">
     {!busy && <div className="sights"><button data-look="back" aria-label="Look at the last one" onClick={go(-1)}>‹</button><p><b data-sight={S.id}>{S.say}</b><span>{S.line || "Drag to look around"}</span></p><button data-look="next" aria-label="Look at the next one" onClick={go(1)}>›</button></div>}
     {S.id === "car" && <Pump stop={stop} view={view} set={set} />}
     {S.id === "pit" && <Pit stop={stop} view={view} set={set} busy={busy} setBusy={setBusy} />}
     {S.id === "row" && <Row stop={stop} view={view} set={set} i={car} setI={setCar} />}
     {S.id === "store" && <Shelf stop={stop} view={view} set={set} />}
-    {S.id === "sign" && (busy ? <div className="do"><p className="told">Drag to frame it.</p><div className="two"><button className="act" onClick={away}>Back</button><button className="act" data-do="snap" onClick={snap}>Take it</button></div></div> : <div className="do"><button className="act" data-do="photo" onClick={() => { setBusy(true); stop.pose(); }}>Take a photo with your car</button></div>)}
+    {S.id === "bay" && <Bay stop={stop} view={view} set={set} tab={tab} setTab={setTab} own={paint} />}
+    {S.id === "desk" && <Desk stop={stop} view={view} set={set} />}
     {!busy && <><div className="till"><h1 data-banked="">{pointsText(view.banked)}</h1><p className="sub" data-got="">{stop.n > 1 ? `Banked tonight. +${pointsText(stop.got)} here.` : "Banked. Yours, even if you crash."}</p></div>
     <div className="leave">{back}<button className="slab" data-go="on" onClick={press(stop.go)}><b>Back on the road{all && <small data-perks="">{all}</small>}</b><i aria-hidden="true">→</i></button></div></>}
   </div></div></div>;

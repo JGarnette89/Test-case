@@ -28,17 +28,17 @@ import { STATION, withStations, settled, driveOff, atOnce, stationRoads } from "
 import { lotOf, lotPlace, carsAt, lotCars, CROWD, personAt, PUMPS, PUMP_COUNT, SHOW, STORE, SIGHTS } from "../src/game/lot.js";
 import { ARRIVE, shotAt, sightShot, eyeOf } from "../src/game/arrive.js";
 import { YARD } from "../src/game/yard.js";
-import { isSide, saysOf, roadLooks } from "../src/game/sideroads.js";
+import { isSide, saysOf, roadLooks, nameOf, sidePay } from "../src/game/sideroads.js";
 import { laneState } from "../src/game/highway.js";
 import { relOf } from "../src/game/hothead.js";
 import { conditionsFor } from "../src/game/conditions.js";
-import { CARS } from "../src/game/cars.js";
+import { CARS, carIn } from "../src/game/cars.js";
 import { PICKS, climbView } from "../src/game/climb.js";
 import { DT } from "../src/sim/crossing.js";
-import { PLAY, SHELF, SHOWN, PHOTO, fillAt, fillOf, newTurn, turnStep, bandAt, pitPays, newPitClock, clockStep, clockAt, blipAt, showAt, filled, turned, bought, called, chainOf, perkWords, cropOf } from "../src/game/stopplay.js";
-import { CHAIN, quietLeft } from "../src/game/chain.js";
+import { PLAY, GOODS, SLOTS, SHOWN, PAINTS, GLOWS, BAY_CAR, fillAt, fillOf, newTurn, turnStep, bandAt, wideAt, inBand, pitPays, newPitClock, clockStep, clockAt, blipAt, showAt, turnShot, filled, turned, bought, called, rolled, rollCosts, dressed, lookCosts, shod, marked, roadAhead, toMark, stockOf, shelfOf, carsOf, metresOf, winsOf, chainOf, perkWords } from "../src/game/stopplay.js";
+import { CHAIN, quietLeft, chainStep } from "../src/game/chain.js";
 import { bankIt } from "../src/game/station.js";
-import { donutAt, donutsOf, ROW } from "../src/game/lot.js";
+import { donutAt, donutsOf, ROW, BAY, DESK } from "../src/game/lot.js";
 import { threader } from "./lib/threader.mjs";
 import { atFork, toSide } from "./lib/side-start.mjs";
 
@@ -147,7 +147,6 @@ if (on(7)) {
     }
     check(ids.length === 2 && W.places.lots.length === 2 && W.places.stats.gas === 2, `seed ${seed}: one beside each of ${ids.join(" and ")}, ${Math.round(tris / 4)} triangles each`);
     check(level < 0.02 && low === 0, `its lot is level to ${(level * 100).toFixed(1)} cm, and the land stays under it`);
-    const dark = W.places.lamps.filter((l) => l.unseen).length; check(dark === 4 && [...Array(2)].every((_, k) => { const lot = lotOf(ld.roads.find((q) => String(q.id) === ids[k])), c = lot.spot(PHOTO.car.d, PHOTO.car.e); return W.places.lamps.some((l) => l.unseen && Math.hypot(l.x - c.x, l.y - c.y) < 4); }), "where a car stands for its photo there is light, and no lamp hanging in the air");
   check(own === 0 && path === 0, `nothing of the lap's stands on it, and nothing at all in the car's way in${own ? `: ${own}, ${bad.join("; ")}` : ""}${path ? `: ${path} in the way` : ""}`);
   }
   const page = readFileSync("src/game/ClimbTest.jsx", "utf8");
@@ -175,7 +174,7 @@ if (on(9)) {
   const s0 = shotAt(ARRIVE.FROM, 0, true), high = shotAt(390, lat(390), true), later = shotAt(390, lat(390), false);
   check(Math.hypot(s0[0] - (ARRIVE.FROM - 9), s0[2] - 3) < 0.01 && high[2] > 20 && later[2] < 4, `it starts from behind the car, climbs to ${high[2].toFixed(0)} m the first time, and stays behind the car after that`);
   let under = 0; SIGHTS.forEach((_, i) => { for (let a = 0; a < 6.3; a += 0.1) for (const up of [-12, 0, 30]) { const q = sightShot(i, a, up); if (!(q[2] >= 0.6)) under++; } }); let slab = 0, shop = 0; SIGHTS.forEach((_, i) => { for (let y = -6; y < 6; y += 0.1) for (const up of [-12, -3, 0, 3, 8, 30]) { const q = sightShot(i, y, up); if (inRoof(q) || (i === 0 && q[2] > PUMPS.UNDER)) slab++; if (q[0] > STORE.FROM && q[0] < STORE.TO && q[1] > STORE.FRONT - 5 && q[2] < STORE.TOWER) shop++; } });
-  check(under === 0 && slab === 0 && shop === 0 && SIGHTS.length === 5, "turned any way by a finger, it never goes under the ground, on to the canopy or into the store");
+  check(under === 0 && slab === 0 && shop === 0 && SIGHTS.length === 6, "turned any way by a finger, it never goes under the ground, on to the canopy or into the store");
   const flat = { spot: (d, e) => ({ x: d, y: e, z: 0, h: 0 }) }, aside = (up) => { const q = sightShot(0), y = eyeOf(flat, q, up, true), to = Math.atan2(y.ty - y.y, y.tx - y.x), at = Math.atan2(q[4] - q[1], q[3] - q[0]); return ((((to - at) % 6.2832) + 9.4248) % 6.2832) - 3.1416; };
   check(Math.abs(aside(true)) < 0.001 && aside(false) > 0.3, "held sideways, the car stands to the left of the page's words");
   /* a tap goes straight to the pumps */
@@ -192,11 +191,18 @@ if (on(10)) {
   check(f.perks.links === PLAY.FULL_LINKS && g.perks.links === PLAY.GOOD_LINKS && [0.3, 1.01].every((v) => filled(at, v).perks.links === 0) && filled(g, 0.97) === g && filled(go, 0.97) === go, "the pump: full, near and neither, once a stop, and only there");
   check(go.chain.mult === 1.5 && driveOff(g).chain.mult === 1.2 && driveOff(at).chain.mult === 1 && fillAt(PLAY.FILL_S) === 1 && fillOf(1).kind === "full", `a full tank drives off at x${go.chain.mult}`);
   const later = (e, secs) => { for (let k = 0; k < secs / DT && !e.end; k++) e = enTick(e, { steer: 0, slider: 0 }); return e; };
-  /* the pit */
-  const good = play(newTurn(), (T) => T.rev < bandAt(T.t)), idle = play(newTurn(), () => false), flat = play(newTurn(), () => true), slow = (() => { let T = newTurn(), q = []; while (!T.done) { q.push(T.rev < bandAt(T.t)); T = turnStep(T, q.length > 15 ? q[q.length - 16] : false, 1 / 60); } return T; })();
-  check(good.done === "won" && pitPays(good) === PLAY.PAYS && idle.done === "time" && pitPays(idle) < 100 && flat.done === "spun" && flat.t < 1.5, `the pit: won by a good hand in ${good.t.toFixed(1)} s, nothing for nobody at the wheel, and held flat out it spins in ${flat.t.toFixed(1)} s`);
-  check(slow.done !== "spun" && pitPays(slow) >= 300, `a hand a quarter of a second behind still earns ${pitPays(slow)}`);
-  const w = turned(at, good); check(w.stop.banked === B + PLAY.PAYS && turned(w, good) === w && turned(at, newTurn()) === at && settled(w).banked === B + PLAY.PAYS, "it is banked, and there is one turn a stop");
+  /* the pit: a thumb that sees the needle `lag` s late and presses a little late too, wanting it within `slack` of the middle */
+  const thumb = (lag, late, slack, k) => { let T = newTurn(), hist = [], hold = false, next = null, inn = 0, seed = k * 7919 + 1; const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
+    while (!T.done) { hist.push(T); const S = hist[Math.max(0, hist.length - 1 - Math.round(lag * 60))], off = S.rev - bandAt(S.t), want = off < -slack ? true : off > slack ? false : null; if (want !== null && want !== hold && !next) next = { at: T.t + rnd() * late, want }; if (next && T.t >= next.at) { hold = next.want; next = null; } T = turnStep(T, hold, 1 / 60); if (inBand(T)) inn++; } return { T, share: inn / (T.t * 60) }; };
+  const many = (lag, late, slack) => { const q = [...Array(60)].map((_, k) => thumb(lag, late, slack, k)); return { won: q.filter((x) => x.T.done === "won").length / 60, clean: q.filter((x) => x.T.clean).length / 60, share: Math.min(...q.map((x) => x.share)), spun: q.filter((x) => x.T.done === "spun").length }; };
+  const ord = many(0.3, 0.16, 0.05), slow = many(0.45, 0.24, 0.07), idle = play(newTurn(), () => false), flat = play(newTurn(), () => true), good = play(newTurn(), (T) => T.rev < bandAt(T.t));
+  check(ord.won === 1 && ord.clean > 0.9 && ord.share > 0.9, `the pit: an ordinary thumb, 0.3 s behind, keeps it in the band ${Math.round(ord.share * 100)}% of the time at the least, and wins`);
+  check(slow.won > 0.9 && slow.spun === 0, `a slow one, 0.45 s behind, still wins ${Math.round(slow.won * 100)} turns in 100`);
+  check(idle.done === "time" && pitPays(idle) < 250 && flat.done === "spun" && flat.t > 2 && good.done === "won" && pitPays(good) === PLAY.PAYS + PLAY.CLEAN, `nobody at the wheel earns ${pitPays(idle)}, held flat out it spins after ${flat.t.toFixed(1)} s, and never leaving the band pays ${pitPays(good)}`);
+  { const css = readFileSync("src/game/menu/menu.css", "utf8"), W = 320, pin = +css.match(/\.needle \.pin \{[^}]*width: (\d+)px/)[1], jsx = readFileSync("src/game/ClimbTest.jsx", "utf8"), classes = [...new Set([...jsx.slice(jsx.indexOf("function Pump("), jsx.indexOf("export default")).matchAll(/className="([^"{]+)"/g)].flatMap((m) => m[1].split(" ")))].filter((c) => !["mn", "climb", "pumps", "ui", "low", "slab", "home", "sub"].includes(c)), others = css.split("\n").filter((l) => !/\.pumps|lookrow|^\/\*/.test(l)).join("\n");
+    check(pin <= 0.1 * 2 * wideAt(1) * W, `the needle is ${pin} px wide in a band of ${Math.round(2 * wideAt(1) * W)} px at its narrowest`);
+    const clash = classes.filter((c) => new RegExp(`\\.mn(?:\\.climb)? \\.${c}\\b`).test(others)); check(!clash.length, `no style of another screen's reaches these${clash.length ? `: ${clash.join(", ")}` : ""}`); }
+  const w = turned(at, good); check(w.stop.banked === B + pitPays(good) && turned(w, good) === w && turned(at, newTurn()) === at && settled(w).banked === B + pitPays(good), "it is banked, and there is one turn a stop");
   const C = newPitClock(); let p = 0, leap = 0; for (let k = 0; k < 900; k++) { const T = 100 + k / 60, q = clockStep(C, T, 1 / 60, 0.55 + 0.75 * ((k % 60) / 60)); leap = Math.max(leap, q - p); p = q; } const D = { at: (q) => clockAt(C, q) + 1.5, off: null }, a = donutsOf(D, 113), b = donutsOf(D, 113 + 1 / 60);
   check(leap < 0.03 && Math.hypot(a.d - b.d, a.e - b.e) < 0.6 && Math.abs(clockAt(C, 113) - C.seen.find((q) => q.T >= 113 - 1e-9).p) < 0.02 && donutsOf(null, 5).d === donutAt(5).d && [...Array(200)].every((_, k) => donutsOf(D, 109 + k * 0.03).go > 0.9), "the car goes round smoothly at the needle's own rate, all the way through");
   const flatLot = { id: "flat", spot: (d, e) => ({ x: d, y: e, z: 0, h: 0 }) }, ids = (o) => carsAt(flatLot, 3, o).map((x) => x.id);
@@ -211,19 +217,41 @@ if (on(10)) {
       if (met && shown && (!says || says.catch > 30)) { races++; wait.push(es.world.t - t0); if (met.g === SHOWN[i].race.g && (!SHOWN[i].race.name || met.name === SHOWN[i].race.name) && !es.climb.call) first++; if (es.world.actors.find((x) => x.id === met.id)?.drives === SHOWN[i].race.drives) drives++; } }
     check(races >= n - 1 && first === races && drives === races, `${who} called out: racing in ${races} of ${n}, ${wait.map((x) => x.toFixed(0)).join(", ")} s after driving off, in the car from the row`);
   }
-  /* the store */
-  const poor = { ...at, stop: { ...at.stop, banked: 100 } }, all = SHELF.reduce((e, x) => bought(e, x.id), at), cost = SHELF.reduce((q, x) => q + x.costs, 0);
-  check(all.stop.banked === B - cost && SHELF.every((x) => all.perks[x.id] && bought(all, x.id) === all && bought(poor, x.id) === poor) && bought(go, "horn") === go && bought(at, "petrol") === at, `the store: all three for ${cost}, each once, and nothing on credit`);
-  const crash = (e) => ({ ...e, score: 1000, end: { why: "contact" } }), covered = settled(crash(driveOff(bought(at, "cover")))), bare = settled(crash(driveOff(at)));
-  check(covered.kept === 500 && covered.lost === 500 && covered.banked === B - SHELF[1].costs + 500 && bare.lost === 1000 && bare.kept === undefined && settled({ ...driveOff(bought(at, "cover")), score: 1000 }).lost === 1000, "crash cover keeps half of a crash, and only a crash");
-  const strong = driveOff(bought(f, "coffee")), T = CHAIN.QUIET, q = chainOf(strong).QUIET; check(q === T * 1.5 && chainOf(go) === CHAIN && quietLeft(strong.chain, strong.world.t + T + 1, chainOf(strong)) > 0 && quietLeft(go.chain, go.world.t + T + 1) === 0, `coffee: the chain waits ${q} s, not ${T}`);
-  const honk = (e) => { let n = 0; for (let k = 0; k < 4; k++) { const me = e.world.actors.find((x) => x.player), was = e.horn.n; e = enTick(e, { steer: 0, slider: 0.3, horn: true }); n = Math.max(n, was - e.horn.n); e = later(e, 0.5); } return { n, left: e.horn.n }; }, hn = honk(driveOff(bought(at, "horn"))); check(hn.n === 0 && hn.left === 3, "and the air horn never runs out");
+  /* the store: `has` puts a thing on the shelf to buy it */
+  const has = (e, id) => { for (let n = 1; n < 40; n++) { const q = { ...e, deal: n }; if (shelfOf(q).some((x) => x.id === id)) return q; } return null; }, buy = (e, id) => bought(has(e, id), id), X = Object.fromEntries(GOODS.map((x) => [x.id, x]));
+  const poor = { ...at, stop: { ...at.stop, banked: 100 } }, deals = [...Array(12)].map((_, k) => stockOf(7, k + 1).map((x) => x.id));
+  check(GOODS.length === 10 && deals.every((q, k) => q.length === SLOTS && new Set(q).size === SLOTS && !(k && q.some((x) => deals[k - 1].includes(x)))) && new Set(deals.flat()).size === 10 && JSON.stringify(stockOf(7, 3)) === JSON.stringify(stockOf(7, 3)) && [1, 2, 3, 4, 5, 6].some((q) => stockOf(q, 1)[0].id !== stockOf(7, 1)[0].id), "the store: ten things, three at a time, none of them twice running, all of them in time");
+  const r1 = rolled(at), r2 = rolled(r1); check(at.deal === 1 && r1.stop.banked === B - 150 && r2.stop.banked === B - 450 && rollCosts(r2) === 600 && !shelfOf(r1).some((x) => shelfOf(at).includes(x)) && rolled(poor) === poor && rolled(go) === go, "a fresh three costs 150, then 300, then 600");
+  const c1 = buy(at, "coffee"); check(c1.stop.banked === B - X.coffee.costs && bought(c1, "coffee") === c1 && bought({ ...poor, deal: c1.deal }, "coffee").stop.banked === 100 && bought(at, GOODS.find((x) => !shelfOf(at).includes(x)).id) === at && bought({ ...go, deal: c1.deal }, "coffee").stop.banked === go.stop.banked && bought(at, "petrol") === at && rolled(c1).perks.coffee, "each once, only what is on the shelf, nothing on credit, and kept when the shelf changes");
+  const crash = (e) => ({ ...e, score: 1000, end: { why: "contact" } }), covered = settled(crash(driveOff(buy(at, "cover")))), bare = settled(crash(driveOff(at)));
+  check(covered.kept === 500 && covered.lost === 500 && covered.banked === B - X.cover.costs + 500 && bare.lost === 1000 && bare.kept === undefined && settled({ ...driveOff(buy(at, "cover")), score: 1000 }).lost === 1000, "crash cover keeps half of a crash, and only a crash");
+  const strong = driveOff(buy(f, "coffee")), T = CHAIN.QUIET, q = chainOf(strong).QUIET; check(q === T * 1.5 && chainOf(go) === CHAIN && quietLeft(strong.chain, strong.world.t + T + 1, chainOf(strong)) > 0 && quietLeft(go.chain, go.world.t + T + 1) === 0, `coffee: the chain waits ${q} s, not ${T}`);
+  { const k = (id) => chainOf(buy(at, id)), th = driveOff(buy(at, "thermos")); let ch = th.chain; for (let t = 0; t < 60; t += 1) ch = chainStep(ch, 0, th.world.t + t, chainOf(th)); let plainCh = go.chain; for (let t = 0; t < 60; t += 1) plainCh = chainStep(plainCh, 0, go.world.t + t);
+    check(k("energy").LINK_NEAR === 2 && k("bulbs").LINK_GOOD === 4 && k("bulbs").LINK_OK === 2 && th.chain.mult === 1.5 && ch.mult === 1.5 && plainCh.mult === 1, "the energy drink and the bulbs double their links, and the thermos holds x1.5 through a quiet minute");
+    const ru = driveOff(buy(at, "rush")), ea = driveOff(buy(at, "easy")), D0 = driveOff(at).world.target, W2 = (e) => { let x = { ...e, wave: -1 }; x = enTick(x, { steer: 0, slider: 0.3 }); return x.world.target; }, back = bankIt({ ...ru, score: 1 });
+    check(Math.abs(ru.world.target / D0 - 1.35) < 0.05 && Math.abs(ea.world.target / D0 - 0.75) < 0.05 && Math.abs(W2(ru) / W2(driveOff(at)) - 1.35) < 0.05 && Math.abs(back.world.target - D0) <= 1 && metresOf(ru, 1, false) === 1.25 && metresOf(ea, 1, false) === 1, `rush hour: ${ru.world.target} cars and not ${D0}, points x1.25, into the next waves too, and over at the next stop; a night off: ${ea.world.target}`);
+    check(metresOf(buy(at, "toll"), 2, true) === 2.5 && metresOf(buy(at, "toll"), 1, false) === 1 && metresOf(at, 2, true) === 2 && winsOf(buy(at, "bounty")) === 2 && winsOf(at) === 1 && roadAhead(buy(at, "toll"))[0].pay === roadAhead(at)[0].pay + 0.5, "the toll pass adds to exit roads alone, and the bounty sheet doubles a race won"); }
+  const honk = (e) => { let n = 0; for (let k = 0; k < 4; k++) { const me = e.world.actors.find((x) => x.player), was = e.horn.n; e = enTick(e, { steer: 0, slider: 0.3, horn: true }); n = Math.max(n, was - e.horn.n); e = later(e, 0.5); } return { n, left: e.horn.n }; }, hn = honk(driveOff(buy(at, "horn"))); check(hn.n === 0 && hn.left === 3, "and the air horn never runs out");
   /* on, and over */
-  const next = bankIt({ ...driveOff(called(bought(f, "coffee"), 0)), score: 10 }); check(next.perks === null && next.stop.did === null && !next.climb.call && perkWords(called(bought(f, "coffee"), 8).perks) === "x1.5, coffee, racing Mason" && perkWords({ horn: true }) === "Air horn" && perkWords(null) === "", "all of it is over at the next stop, and the button says what is had");
+  const next = bankIt({ ...driveOff(called(buy(f, "coffee"), 0)), score: 10 }); check(next.perks === null && next.stop.did === null && !next.climb.call && perkWords(called(buy(f, "coffee"), 8).perks) === "x1.5, coffee, racing Mason" && perkWords({ horn: true }) === "Air horn" && perkWords(null) === "", "all of it is over at the next stop, and the button says what is had");
+  check(next.deal === at.deal + 1 || next.deal > 1, "and the store has others");
   const plain = newEndless(3, { sections: true, vary: true, sides: true, race: true }); check(!("perks" in plain) && !("perks" in enTick(plain, { steer: 0, slider: 0.5 })) && chainOf(plain) === CHAIN, "a run without a stop has none of it");
-  /* the photo */
-  const shot = sightShot(PHOTO.shot), signUp = (Math.atan2(44 - shot[2], Math.hypot(shot[0] - (YARD.FROM - 8), shot[1] - 11)) * 180) / Math.PI, carGap = Math.hypot(shot[0] - PHOTO.car.d, shot[1] - PHOTO.car.e), c1 = cropOf(390, 844), c2 = cropOf(844, 390);
-  check(signUp > 20 && signUp < 42 && carGap > 7 && carGap < 12 && c1.h < 844 * 0.75 && c1.w === 390 && c2.w <= 844 - 340 && c2.h === 390 && !lotCars.some((x) => Math.hypot(x.d - PHOTO.car.d, x.e - PHOTO.car.e) < 6) && !CROWD.some((x) => Math.hypot(x.d - PHOTO.car.d, x.e - PHOTO.car.e) < 3), `the photo: the car ${carGap.toFixed(0)} m off, the sign ${signUp.toFixed(0)} degrees up over it, and the page's panel cut away`);
+  /* the bay */
+  const pa = dressed(at, "paint", "cherry"), gl = dressed(pa, "glow", "ice"), off = dressed(gl, "paint", null);
+  check(pa.stop.banked === B - 300 && gl.stop.banked === B - 800 && gl.looks.glow === "ice" && off.looks.paint === null && off.stop.banked === B - 800 && dressed(off, "paint", "cherry").stop.banked === B - 800 && lookCosts(at, "paint", "cherry") === 300 && dressed(poor, "glow", "ice") === poor && dressed(go, "glow", "ice") === go && dressed(at, "paint", "plaid") === at, "the bay: a paint is 300 and a light 500, each paid once a night, the car's own free");
+  const ne2 = bankIt({ ...driveOff(gl), score: 10 }); check(ne2.looks.glow === "ice" && ne2.looks.paint === "cherry" && PAINTS.length === 6 && GLOWS.length === 6, "and a look lasts past the next stop");
+  const car0 = CARS[car], sm = shod(at, "summer"), wi = shod(sm, "winter"), al = shod(wi, "all"), same = ["top", "accel", "brake", "grip", "drag", "mass", "t100"].filter((k) => k in car0);
+  check(sm.spec.tires === "summer" && wi.spec.tires === "winter" && !al.spec.tires && al.stop.banked === B && shod(go, "summer") === go && [sm, wi, al, gl, buy(at, "energy")].every((e) => same.every((k) => (e.spec ?? car0)[k] === car0[k])), `tires go on and off for nothing, and nothing at the bay or the store changes the car's own ${same.join(", ")}`);
+  const hold = (e, wx) => carIn(e.spec ?? car0, wx).grip; check(hold(sm, "clear") > hold(at, "clear") && hold(sm, "snow") < hold(at, "snow") && hold(wi, "snow") > hold(at, "snow") && hold(wi, "clear") < hold(at, "clear"), "each set is a trade: summers hold on dry roads and not on snow, winters the other way round");
+  let es2 = driveOff(sm); for (let k = 0; k < 40; k++) es2 = enTick(es2, { steer: 0.2, slider: 0.5 }); check(!es2.end && es2.spec.tires === "summer", "and they go on driving on them");
+  /* the info desk */
+  for (const seed of [1, 2, 14]) { const e = drive(seed, car, { until: (x) => x.stop.phase === "at" }), rows = roadAhead(e), last = rows[rows.length - 1], gap = toGas(driveOff(e)), S = e.lay.sides;
+    check(rows.length >= 3 && last.station && rows.slice(0, -1).every((x) => !x.station && x.name === nameOf(S[x.i]) && x.pay === sidePay(S[x.i], e.taken)) && rows.every((x, k) => !k || x.d > rows[k - 1].d) && Math.abs(last.d - gap) < 400 && rows[0].d > 200, `road code ${seed}: ${rows.length - 1} exits in the ${(last.d / 1000).toFixed(1)} km to the next one, in order`);
+    if (seed === 2) { const sn = rows.find((x) => x.wx === "snow"), w2 = sn && roadAhead(shod(e, "winter")).find((x) => x.i === sn.i), s2 = sn && roadAhead(shod(e, "summer")).find((x) => x.i === sn.i); check(!sn || (w2.fits === 1 && s2.fits === -1), sn ? "and says which tires a snow road wants" : "no snow road on this one");
+      const m = marked(e, rows[1].i), bot = threader(CARS[car], { nerve: 1.3 }); let x = driveOff(m), first = toMark(x), seen = [], end = null; for (let k = 0; k < 90 / DT && !x.end; k++) { x = enTick(x, bot(x)); const d = toMark(x); if (d == null) { end = x; break; } seen.push(d); }
+      check(toMark(m) === null && Math.abs(first - rows[1].d) < 500 && seen.length > 100 && seen[seen.length - 1] < 60 && end && marked(e, last.i) === e && marked(m, null).mark === null && bankIt({ ...x, score: 1 }).mark === null, `an exit marked is counted down to, ${Math.round(first)} m to ${Math.round(seen[seen.length - 1])} m, and then it is over`); } }
+  /* the two new places */
+  check(!lotCars.some((x) => Math.hypot(x.d - BAY_CAR.d, x.e - BAY_CAR.e) < 6) && !CROWD.some((x) => Math.hypot(x.d - BAY_CAR.d, x.e - BAY_CAR.e) < 3) && BAY.FRONT - BAY_CAR.e > 3 && BAY.d + BAY.WIDE / 2 < YARD.TO - 8 && BAY.d - BAY.WIDE / 2 > STORE.TO + 8 && BAY.FRONT + BAY.DEEP < YARD.DEEP && !lotCars.some((x) => Math.abs(x.d - DESK.d) < DESK.WIDE / 2 + 2 && Math.abs(x.e - DESK.e) < 3), "the bay and the desk stand clear of the cars, the store and the lot's edge");
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall held");
 process.exit(failed ? 1 : 0);

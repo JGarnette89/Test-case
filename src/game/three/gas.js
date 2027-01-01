@@ -5,7 +5,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { YARD } from "../yard.js";
-import { lotOf, PUMPS, STORE, SHOW, PIT, PARKED } from "../lot.js";
+import { BAY, DESK, lotOf, PUMPS, STORE, SHOW, PIT, PARKED } from "../lot.js";
 import { Pour, box, drum, gable, frame, pointIn, LAYER } from "./kit.js";
 
 const WHITE = 0xeef0f0, RED = 0xe0322a, GOLD = 0xffc23a, STEEL = 0x8f979d, WARM = 0xffe2ae, COOL = 0xf4f8ff, DARK = 0x23262b, STONE = 0xb7a58c, BRONZE = 0x8a5a2c, GREEN = 0x2f5d3a;
@@ -43,14 +43,14 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
   for (const id of ids) {
     const road = roads.find((q) => String(q.id) === id); if (!road) continue;
     const lot = lotOf(road), N = new Pour(), B = new Pour(), F = (d, e = 0) => { const p = lot.spot(d, e); return frame(p.x, p.y, p.z, p.h); };   // N: what is near by; B: what is big, seen from far off
-    const lamp = (d, e, h, r, more = {}) => { const p = lot.spot(d, e); lamps.push({ x: p.x, y: p.y, z: p.z, h, r, px: { x: p.x, y: p.y }, pz: p.z, gx: 0, gy: 0, ...more }); };
+    const lamp = (d, e, h, r) => { const p = lot.spot(d, e); lamps.push({ x: p.x, y: p.y, z: p.z, h, r, px: { x: p.x, y: p.y }, pz: p.z, gx: 0, gy: 0 }); };
 
     /* ---- the pavement, its curb and its paint ---- */
     { const b = new Buf(S_ASPH), w = new Buf(), y = new Buf(), q = (d, e, up = 0) => { const p = lot.spot(d, e); return { x: p.x, y: p.y, z: p.z + up }; }, D = 10, R = 5;
       for (let d = YARD.FROM; d < YARD.TO; d += D) for (let k = 0; k < R; k++) { const e0 = -0.4 + (k * (YARD.DEEP + 0.4)) / R, e1 = -0.4 + ((k + 1) * (YARD.DEEP + 0.4)) / R; b.poly([q(d, e0, -0.035), q(d + D, e0, -0.035), q(d + D, e1, -0.035), q(d, e1, -0.035)]); }
       const line = (B1, d0, e0, d1, e1, t = 0.13) => B1.line(q(d0, e0), q(d1, e1), t, 0.012);
       for (let i = 0; i <= SHOW.N; i++) { const d = SHOW.FROM + (i - 0.5) * SHOW.STEP; line(w, d - 0.75, SHOW.E - 3, d + 1.05, SHOW.E + 3); }
-      for (let d = PARKED.FROM - PARKED.STEP / 2; d < 698; d += PARKED.STEP) line(w, d, PARKED.E - 2.7, d, PARKED.E + 2.7);
+      for (let d = PARKED.FROM - PARKED.STEP / 2; d < 698; d += PARKED.STEP) if (Math.abs(d - DESK.d) > DESK.WIDE / 2 + 1) line(w, d, PARKED.E - 2.7, d, PARKED.E + 2.7);
       for (let d = 400; d < 526; d += PARKED.STEP * 1.02) { line(w, d, 112, d, 117.5); }
       for (let d = YARD.FROM + 26; d < 528; d += 9) line(y, d, 9.2, d + 4, 9.2);   // the way in
       for (let d = 530; d < 700; d += 9) line(y, d, 48 + 4.4, d + 4, 52.4);
@@ -98,6 +98,24 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
       for (const x of [-38, -8, 24, 44]) { box(N, f, x, HIGH + 0.9, em + 4, 6, 2.2, 4.4, STEEL, { skin: "steel" }); }
       statue(N, f, 0, FRONT - 13.5); lamp(DOOR, FRONT - 13.5, 5, 8); }
 
+    /* ---- THE BAY: a workshop open to the road, its lights on, tires stacked and hung, a lift and a bench (lot.js BAY) ---- */
+    { const { d, FRONT, WIDE: w, DEEP, HIGH } = BAY, f = F(d, 0), e1 = FRONT + DEEP, on = (x, y) => pointIn(f, -x, y, FRONT - 0.42), W2 = w / 2;
+      for (const x of [-W2, W2]) box(N, f, x, -1, FRONT + DEEP / 2, 0.5, HIGH + 1, DEEP, 0xd9d2c2, { roof: null }); box(N, f, 0, -1, e1, w + 0.5, HIGH + 1, 0.5, 0xe9e2d0, { roof: null }); box(N, f, 0, HIGH, FRONT + DEEP / 2, w + 1.2, 0.8, DEEP + 1.2, RED, { roof: 0x6d6a66 });
+      box(N, f, 0, 0, FRONT, 0.7, HIGH, 0.7, 0xd9d2c2, { roof: null }); box(N, f, 0, HIGH - 1.9, FRONT, w + 0.5, 1.9, 0.5, DARK, { roof: null }); box(N, f, 0, HIGH + 0.2, FRONT - 0.66, w + 1.3, 0.4, 0.1, GOLD, { skin: "lamp", roof: null, sides: 1 });
+      letters(N, (x, y) => on(x - 5.6, y), "TIRES", 1.25, HIGH - 1.55, 0.22, GOLD); letters(N, (x, y) => on(x + 5.6, y), "LOOKS", 1.25, HIGH - 1.55, 0.22, 0xff5ab0);
+      box(N, f, 0, -0.03, FRONT + DEEP / 2 - 3, w, 0.1, DEEP + 6, 0xa9a69c, { skin: "apron", roofSkin: "apron" });
+      for (const x of [-W2 / 2, W2 / 2]) { for (const z of [3.5, 9]) { box(N, f, x, HIGH - 0.35, FRONT + z, 7.5, 0.16, 0.5, COOL, { skin: "lamp", roof: null }); } for (const s of [-1.9, 1.9]) { box(N, f, x + s, 0, FRONT + 7, 0.35, 3.4, 0.45, 0x2f6fb0); box(N, f, x + s * 0.6, 0.35, FRONT + 7, 1, 0.14, 0.3, 0xe0a030); } }   // the lifts
+      for (let i = 0; i < 9; i++) { const x = -W2 + 1.5 + i * 1.28; for (const y of [2.6, 4]) drum(N, { ...f }, x, y, e1 - 0.7, 0.55, 0.55, 0.32, DARK, { n: 10 }); box(N, f, x, 2.45, e1 - 0.6, 1.2, 0.1, 0.9, STEEL); box(N, f, x, 3.85, e1 - 0.6, 1.2, 0.1, 0.9, STEEL); }
+      for (const [x, z, n] of [[W2 - 1.2, 1, 4], [W2 - 2.5, 0.7, 3], [-W2 + 1.1, 0.8, 4]]) for (let k = 0; k < n; k++) drum(N, f, x, k * 0.34, FRONT + z, 0.52, 0.52, 0.3, k % 2 ? 0x24262b : DARK, { n: 10 });
+      box(N, f, W2 / 2 + 1.5, 0, e1 - 1.1, 6.5, 1, 1.3, 0xb23a2e); for (let k = 0; k < 5; k++) box(N, f, W2 / 2 - 1 + k * 1.2, 1, e1 - 1, 0.5, 0.45 + (k % 3) * 0.16, 0.4, [0x38e1ff, 0xff2e88, 0xffc83a, 0x8a4dff, 0xff3b2a][k], { skin: "lamp", roof: null });   // paint and lights to choose from
+      for (const x of [-6, 6]) lamp(d + x, FRONT - 5, 6, 10); lamp(d, FRONT + 5, 5, 11); }
+
+    /* ---- THE INFO DESK: a lit board of the road ahead beside the moose, and a counter under it (lot.js DESK) ---- */
+    { const { d, e, WIDE: w, HIGH } = DESK, f = F(d, 0), at = (x, y) => pointIn(f, -x, y, e - 0.34); for (const x of [-w / 2 + 0.5, w / 2 - 0.5]) box(N, f, x, 0, e, 0.4, HIGH + 0.4, 0.4, STEEL);
+      box(N, f, 0, 1.25, e, w, HIGH - 0.9, 0.5, 0x0d5a3a); box(N, f, 0, HIGH + 0.35, e, w + 0.5, 0.95, 0.7, 0x7e1712); letters(N, (x, y) => pointIn(f, -x, y, e - 0.42), "ROAD AHEAD", 0.62, HIGH + 0.52, 0.12, GOLD); for (const y of [1.2, HIGH + 0.28]) box(N, f, 0, y, e - 0.3, w + 0.1, 0.1, 0.12, COOL, { skin: "lamp", roof: null, sides: 1 });
+      strokes(N, at, [[-3.4, 1.9, -1.8, 2.1, -0.3, 2.9, 1.3, 3, 3.4, 3.9], [-1.8, 2.1, -1.1, 3.1, -0.2, 3.9], [-0.3, 2.9, 0.9, 2.2, 2, 1.9], [1.3, 3, 1.6, 3.8]], 1, 1, 0, 0, 0.13, 0xf4f1e4); for (const [x, y, c] of [[-3.4, 1.9, RED], [-0.2, 3.9, 0x9fe0ff], [2, 1.9, 0xffc83a], [1.6, 3.8, 0xff7a4a], [3.4, 3.9, RED]]) box(N, f, -x, y - 0.17, e - 0.38, 0.34, 0.34, 0.12, c, { skin: "lamp", roof: null, sides: 1 });
+      box(N, f, 0, 0, e - 1.5, w - 1.6, 1.05, 0.8, STONE, { skin: "brick", roof: 0xe7ddc6 }); lamp(d, e - 3.5, 5, 7); }
+
     /* ---- THE SHOW ROW: lights strung over it between poles, a banner at each end ---- */
     { const e0 = SHOW.E - 6, e1 = SHOW.E + 5.5, span = 21.6, sag = 1.5, top = 7.4;
       for (let k = 0, d = SHOW.FROM - 5; k <= 4; k++, d += span) { const f = F(d, 0); for (const e of [e0, e1]) { drum(N, f, 0, 0, e, 0.12, 0.09, top + 0.2, DARK, { n: 6 }); box(N, f, 0, 0, e, 0.8, 0.6, 0.8, 0x9c988e); }
@@ -108,8 +126,7 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
       box(N, f, -0.8, 1.5, z - 1.28, 4, 1.15, 0.1, WARM, { skin: "lamp", roof: null, sides: 1 }); box(N, f, -0.8, 2.75, z - 2, 4.4, 0.1, 1.6, RED); letters(N, (x, y) => pointIn(f, -x - 0.8, y, z - 1.35), "TACOS", 0.8, 3.45, 0.14, 0xff5ab0); box(N, f, -0.8, 3.3, z - 1.2, 4.6, 1.1, 0.1, DARK); lamp(SHOW.FROM + 71, z - 3.5, 4, 6); }
 
     /* ---- THE LOT'S LIGHT: masts with four heads; and tires round the pit ---- */
-    for (const [d, e] of [[434, 11], [441, 7]]) lamp(d, e, 7, 10, { unseen: true });   // where a car stands for its picture under the sign (stopplay.js PHOTO)
-    for (const [d, e] of [[404, 46], [404, 104], [PIT.d - 30, PIT.e + 27], [PIT.d + 28, PIT.e + 27], [520, 62], [716, 48], [736, 92], [716, 20]]) { const f = F(d, 0); drum(N, f, 0, 0, e, 0.2, 0.13, 13, STEEL, { n: 6 }); box(N, f, 0, 0, e, 1.1, 0.8, 1.1, 0xb9b6ae); for (const [x, z] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) box(N, f, x, 12.8, e + z, 0.9, 0.16, 0.9, COOL, { skin: "lamp", roof: STEEL }); lamp(d, e, 13, 20); }
+    for (const [d, e] of [[404, 46], [404, 104], [PIT.d - 30, PIT.e + 27], [PIT.d + 28, PIT.e + 27], [520, 62], [716, 48], [750, 92], [716, 20]]) { const f = F(d, 0); drum(N, f, 0, 0, e, 0.2, 0.13, 13, STEEL, { n: 6 }); box(N, f, 0, 0, e, 1.1, 0.8, 1.1, 0xb9b6ae); for (const [x, z] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) box(N, f, x, 12.8, e + z, 0.9, 0.16, 0.9, COOL, { skin: "lamp", roof: STEEL }); lamp(d, e, 13, 20); }
     for (let i = 0; i < 26; i++) { const a = (i / 26) * 2 * Math.PI; if (Math.abs(Math.atan2(Math.sin(a + 2.2), Math.cos(a + 2.2))) < 0.3) continue; const f = F(PIT.d + Math.cos(a) * 15.2, 0), z = PIT.e + Math.sin(a) * 15.2; drum(N, f, 0, 0, z, 0.36, 0.36, 0.5, DARK, { n: 8 }); drum(N, f, 0, 0.5, z, 0.33, 0.33, 0.24, i % 3 ? DARK : WHITE, { n: 8 }); }
 
     /* ---- THE SIGN: a round moose over the name, on two legs, both ways ---- */

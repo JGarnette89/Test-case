@@ -36,6 +36,9 @@ export const PUMPS = Object.freeze({ FROM: 536, STEP: 13.2, COLS: 12, ROWS: [14,
 export const PUMP_COUNT = PUMPS.COLS * PUMPS.ROWS.length * 2;
 export const pumpAt = (col, row) => ({ d: PUMPS.FROM + (col + 0.5) * PUMPS.STEP, e: PUMPS.ROWS[row] });
 export const STORE = Object.freeze({ FROM: 540, TO: 690, FRONT: 72, BACK: 116, HIGH: 9, DOOR: 615, TOWER: 19 });
+/* THE BAY: a workshop past the store's far end, two doors wide and open to the road, where tires and looks are changed; and THE INFO DESK's board, beside the bronze moose at the store's door */
+export const BAY = Object.freeze({ d: 722, FRONT: 80, WIDE: 24, DEEP: 15, HIGH: 6.6 });
+export const DESK = Object.freeze({ d: 605.5, e: 58.5, WIDE: 8.4, HIGH: 4.6 });
 export const SHOW = Object.freeze({ FROM: 442, STEP: 5.4, N: 16, E: 31 });      // the show row: nose to the road, a car every STEP m
 export const PIT = Object.freeze({ d: 478, e: 78, R: 9.5, CROWD: 18 });         // where somebody is doing donuts, and how far out the crowd stands
 export const AISLE = Object.freeze({ a: 48, b: 66, FROM: 528, TO: 700 });       // the lane two cars go round, between the canopy and the parked cars and in front of the store
@@ -64,7 +67,7 @@ const STILL = (() => {
     out.push({ id: `lot-fuel-${c}-${w}-${side}`, d: p.d + (r() - 0.5) * 1.6, e, turn: r() < 0.7 ? 0 : Math.PI, drives: SHAPES[Math.floor(r() * SHAPES.length)], colour: PLAIN[Math.floor(r() * PLAIN.length)], kind: "fuel", side, i: out.length });
   }
   for (let i = 0, d = PARKED.FROM; d < 696; i++, d += PARKED.STEP) if (r() < 0.42 && Math.abs(d - STORE.DOOR) > 9) out.push({ id: `lot-park-${i}`, d, e: PARKED.E, turn: r() < 0.75 ? Math.PI / 2 : -Math.PI / 2, drives: SHAPES[Math.floor(r() * SHAPES.length)], colour: PLAIN[Math.floor(r() * PLAIN.length)], kind: "park", i });
-  return Object.freeze(out.map(Object.freeze));
+  return Object.freeze(out.filter((x) => x.kind !== "park" || Math.abs(x.d - DESK.d) > DESK.WIDE / 2 + 2).map(Object.freeze));
 })();
 export const lotCars = STILL;
 
@@ -120,5 +123,6 @@ export const SIGHTS = Object.freeze([
   { id: "pit", say: "The pit", line: "Somebody is always showing off.", at: [PIT.d, PIT.e, 1], back: 25, up: 8.5, from: -2.2 },
   { id: "row", say: "The show row", line: "Crews park here between races.", at: [SHOW.FROM + 40, SHOW.E, 0.8], back: 17, up: 3.2, from: -0.75 },
   { id: "store", say: "The store", line: "Open all night. So is the grill.", at: [STORE.DOOR, STORE.FRONT, 7], back: 28.5, up: -0.5, from: -1.42, turn: 1 },
-  { id: "sign", say: "The moose", line: "You can see him from the highway.", at: [YARD.FROM - 8, 10, 30], back: 46, up: -14, from: 0.35 },
+  { id: "bay", say: "The bay", line: "Tires and looks. Engine work waits for daylight.", at: [BAY.d, BAY.FRONT - 8, 1], back: 13, up: 2, from: -1.48, turn: 1.1 },
+  { id: "desk", say: "The info desk", line: "The moose knows what's up ahead.", at: [STORE.DOOR - 6.6, STORE.FRONT - 12, 3], back: 20, up: 0.3, from: -1.62, turn: 0.7 },
 ]);
