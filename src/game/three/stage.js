@@ -280,7 +280,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       }
       const c = p.cam;
       /* THE DEEP LOOK: its own light and sky, in this look alone; what another look finds afterwards is as setTime left it */
-      { const now = lean && !!low && !nr && !dc && fx.deep; if (now || deep) {
+      { const now = lean && !!low && !nr && !dc && fx.deep; if (!now) RICH.uRich.value = RICH.uCloud.value = 0;   // every stage reads the one switch, and the last run may have left it on
+      if (now || deep) {
         if (now) { paintAll(renderer); paintLeaves(renderer); }
         if (typeof window !== "undefined" && renderer.setPixelRatio && (pace ??= newPace(renderer, KEPT_PACE)).step(now, performance.now())) renderer.setSize(w, h, false);   // fewer pixels where the phone cannot keep up (pace.js)
         const K = now ? DEEP[time] : LOOKS[time]; deep = now; RICH.uRich.value = now ? 1 : 0; RICH.uT.value = (p.t ?? 0) % 100000; RICH.uSun.value.copy(K.at); RICH.uCloud.value = now ? K.cloud * (1 - grey) : 0;
@@ -349,7 +350,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
       isReady?.();
     },
-    dispose() { sky?.dispose(); meadow?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { RICH.uRich.value = RICH.uCloud.value = 0; sky?.dispose(); meadow?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
