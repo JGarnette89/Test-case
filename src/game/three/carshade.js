@@ -33,7 +33,7 @@ export function shadeBox(tris, once = false) {
   return { slot, min: lo, inv };
 }
 /* in the vertex shader: `aoAt` the corner's place in its box, 0 to 1 each way, and the box's number; `aoIn` one over the box's size. A car without one (slot -1) is shaded by its height alone. */
-export const SHADE_VERT = { head: "attribute vec4 aoAt; attribute vec4 aoIn; varying vec3 vAo; flat varying vec4 vAoIn; flat varying float vCabin; varying vec3 vAoN; varying vec3 vAoE;", body: "vAo = aoAt.xyz; vAoIn = vec4(aoIn.xyz, aoAt.w); vCabin = aoIn.w; vAoN = normal;\nvAoE = vec3(0.0);\n#ifdef USE_INSTANCING\n{ mat4 w = modelMatrix * instanceMatrix; vec4 p = w * vec4(position, 1.0); vAoE = (p.xyz - cameraPosition) * mat3(w); }\n#endif" };
+export const SHADE_VERT = { head: "attribute vec4 aoAt; attribute vec4 aoIn; varying vec3 vAo; flat varying vec4 vAoIn; flat varying float vCabin; varying vec3 vAoN; varying vec3 vAoE;", body: "vAo = aoAt.xyz; vAoIn = vec4(aoIn.xyz, aoAt.w); vCabin = aoIn.w; vAoN = normal;\nvAoE = vec3(0.0);\n#ifdef USE_INSTANCING\n{ mat4 w = modelMatrix * instanceMatrix; vec4 p = w * vec4(aoAt.w < -2.5 ? aoIn.xyz : position, 1.0); vAoE = (p.xyz - cameraPosition) * mat3(w); }\n#endif" };
 export const SHADE_GLSL = /* glsl */ `
 precision highp sampler3D; uniform sampler3D tShade; varying vec3 vAo; flat varying vec4 vAoIn; flat varying float vCabin; varying vec3 vAoN, vAoE;
 vec2 boxAt(vec3 p) { p = clamp(p, vec3(0.5 / ${NX}.0, 0.5 / ${NY}.0, 0.5 / ${NZ}.0), 1.0 - vec3(0.5 / ${NX}.0, 0.5 / ${NY}.0, 0.5 / ${NZ}.0)); p.z = (p.z + vAoIn.w) / ${SLOTS}.0; return textureLod(tShade, p, 0.0).rg; }
