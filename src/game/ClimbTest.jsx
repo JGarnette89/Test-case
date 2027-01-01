@@ -122,7 +122,7 @@ const HOURS = [["day", "Day"], ["dusk", "Dusk"], ["night", "Night"]], SKIES = [[
 const DEEP_LOOKS = [["new", "New 3D"], ["old", "Old smooth 3D"], ["raster", "Night Raster"], ["sixteen", "16-bit"], ["dashcam", "Dashcam"]];
 const asBefore = (...a) => { const st = createStage(...a); st.fx.deep = false; return st; };
 export default function ClimbTest({ deep = false }) {
-  const [hour, setHour] = useState("day"), [skyIs, setSkyIs] = useState("clear"), [old, setOld] = useState(false), held = useRef(null);
+  const [hour, setHour] = useState("day"), [skyIs, setSkyIs] = useState("clear"), [old, setOld] = useState(false), [lookN, setLookN] = useState(0), held = useRef(null);
   const [car, setCar] = useState(PICKS[0][0]), [phase, setPhase] = useState("pick"), [run, setRun] = useState(0), [end, setEnd] = useState(null), [pics, setPics] = useState({}), [look, setLook] = useState(null), [able, setAble] = useState(null), [stop, setStop] = useState(null);
   const canvas = useRef(null), gl = useRef(null);
   useEffect(() => {
@@ -144,7 +144,7 @@ export default function ClimbTest({ deep = false }) {
       const seed = (Math.random() * 2 ** 31) >>> 0, sky = SKIES.find(([k]) => k === skyIs), cond = conditionsFor(seed, deep ? { time: hour, season: sky[2], weather: skyIs === "fall" ? "clear" : skyIs } : { time: "night", season: "summer", weather: "clear" }), was = held.current; held.current = null;
       const hs0 = was ? was.hs : withLowCam(newEndless(seed, { car, sections: true, vary: true, sides: true, cond, reckless: true, keep: true, pace: true, climb: true, stations: true, tonight: nightOf(new Date()) }));
       halt = runHighwayDrive({ canvas: canvas.current, gl: able ? gl.current : null, hs0, low: able, raster: able && look.raster, sixteen: able && look.sixteen && !look.raster, dash: able && look.dash && !look.raster,
-        ...(deep ? { statsOn: true, carry: was?.carry ?? null, onLook: (n, hs, carry) => { held.current = { hs, carry }; setLook(n); }, ...(old ? { makeStage: asBefore } : {}) } : {}),
+        ...(deep ? { statsOn: true, carry: was?.carry ?? null, onLook: (n, hs, carry) => { held.current = { hs, carry }; setLook(n); setLookN((k) => k + 1); }, ...(old ? { makeStage: asBefore } : {}) } : {}),
         onStop: (at, hand) => setStop({ ...at, ...hand, since: performance.now() }),
         onEnd: (v) => { if (v.again) setRun((n) => n + 1); else { setEnd({ ...v, car, at: performance.now() }); setPhase("pick"); } } });
     }, 60);
@@ -152,7 +152,7 @@ export default function ClimbTest({ deep = false }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, run, look]);
 
-  if (phase === "drive") return <div key={run} style={{ position: "fixed", inset: 0, background: "#08090b" }}>
+  if (phase === "drive") return <div key={`${run}-${lookN}`} style={{ position: "fixed", inset: 0, background: "#08090b" }}>
     <canvas ref={gl} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", pointerEvents: "none" }} />
     <canvas ref={canvas} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", touchAction: "none", opacity: stop && able ? 0 : 1, transition: "opacity 0.3s" }} />{/* the panel and the controls, out of the station's way */}
     {stop && <Pumps stop={stop} paint={CARS[car].colour} left={() => setStop(null)} />}
@@ -164,7 +164,7 @@ export default function ClimbTest({ deep = false }) {
       {end ? <><p className="sub" data-why="">{WORDS[end.why] ?? END_WORDS[end.why] ?? end.why} {CARS[end.car].name}, {kmOf(end.m).toFixed(1)} km.</p><h1 data-score="">{pointsText(end.stop.banked)}</h1>
         <p className="sub" data-bank="">{bankWords(end.stop)}</p>
         <div className="met">{met.length ? met.map(([g, w]) => <p key={g} data-met={g}><i style={{ background: GROUPS[g].paint ?? "#fff" }} /><b>{PLURAL[g]}</b> {w}</p>) : <p>No racer reached you this time.</p>}</div></>
-        : deep ? <><h1>The new 3D look</h1><p className="sub">The night climb's road, racers and Monte's, by any hour and weather. Monte's is the first exit, about 3 km in. Look around while you're there.</p><p className="sub">The numbers at the top tell how fast your phone draws it. Pause to change the look as you drive.</p></>
+        : deep ? <><h1>New 3D look</h1><p className="sub">The night climb's road, racers and Monte's, by any hour and weather. Monte's is the first exit, about 3 km in. Look around while you're there.</p><p className="sub">The numbers at the top tell how fast your phone draws it. Pause to change the look as you drive.</p></>
         : <><h1>Night climb</h1><p className="sub">Racers drive at their own speed tonight, whatever you drive. Stay close to one for {CLIMB.HOLD_S} seconds and it's a race, first to {CLIMB.RACE_M / 1000} km. Victor, Mason and Hannah each bring a crew. Your old car comes by too.</p><p className="sub">Your score only counts once you bank it. Take the exit to Monte's to bank it, and look around while you're there. If you crash, you lose what you haven't banked.</p></>}
       <div className="rungs" role="group" aria-label="Car">{PICKS.map(([id, what]) => <button key={id} data-car={id} aria-pressed={car === id} onClick={() => setCar(id)}>
         {pics[id] ? <img src={pics[id]} alt="" /> : <span className="shape" />}<b>{CARS[id].name}</b><span>{what}</span><span>{statsOf(CARS[id]).top} km/h</span></button>)}</div>
