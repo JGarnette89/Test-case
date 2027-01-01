@@ -41,7 +41,7 @@ vBeam = vec4((viewMatrix * vec4(iBeam.xyz, 1.0)).xyz - mvPosition.xyz, (modelMat
 `)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
 ${SHADE_VERT.body}
-if (aoAt.w < -2.5 && uRich < 0.5) transformed = vec3(0.0);
+if (aoAt.w < -2.5 && uRich > 0.5) transformed = aoIn.xyz;
 vFCol = fCol; vFEmi = fEmi; vFRM = fKind.xy;
 int slot = int(fKind.z + 0.5);
 vFCoat = slot == ${PAINT} ? ${COAT.paint.toFixed(2)} : fKind.x <= 0.2 ? ${COAT.glass.toFixed(2)} : 0.0;   // the clear coat (gloss.js coatOf): paint and glass
@@ -105,7 +105,7 @@ function pour(parts, box = null, to = null) {   // `box`: the shade in its folds
     v += n;
   }
   for (let i = 0; i < nv; i++) { if (!box) { ao[i * 4 + 3] = -1; continue; } P.fromArray(pos, i * 3); if (to) P.applyMatrix4(to); ao[i * 4] = (P.x - box.min[0]) * box.inv[0]; ao[i * 4 + 1] = (P.y - box.min[1]) * box.inv[1]; ao[i * 4 + 2] = (P.z - box.min[2]) * box.inv[2]; ao[i * 4 + 3] = box.slot; aoIn.set(box.inv, i * 4); aoIn[i * 4 + 3] = box.cabin ?? 0; }
-  if (box && parts[0].hung) for (let j = 0; j < 4; j++) { ao[j * 4] = j === 1 || j === 2 ? 1 : 0; ao[j * 4 + 1] = j > 1 ? 1 : 0; ao[j * 4 + 3] = -3; }
+  if (box && parts[0].hung) for (let j = 0; j < 4; j++) { ao[j * 4] = j === 1 || j === 2 ? 1 : 0; ao[j * 4 + 1] = j > 1 ? 1 : 0; ao[j * 4 + 3] = -3; for (let q = 0; q < 3; q++) { aoIn[j * 4 + q] = pos[j * 3 + q]; pos[j * 3 + q] = aoIn[q]; } }   // folded into one corner, so nothing else that reads these shapes (the small-picture looks' sprites) can see it; the vertex shader unfolds it
   if (box?.plate) { let i = 0; for (const p of parts) { const n = p.geo.attributes.position.count; if (p.slot === FIXED && p.rough > 0.2) for (let j = i; j < i + n; j++) { P.fromArray(pos, j * 3); if (to) P.applyMatrix4(to); const q = box.plate, u = (P.z - q[0]) / (q[1] - q[0]), w = (P.y - q[2]) / (q[3] - q[2]); if (nor[j * 3] < -0.7 && P.x < q[4] && u > -0.02 && u < 1.02 && w > -0.02 && w < 1.02) { ao[j * 4] = u; ao[j * 4 + 1] = w; ao[j * 4 + 3] = -2; } } i += n; } }
   const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(a, n);
   g.setAttribute("aoAt", F(ao, 4)); g.setAttribute("aoIn", F(aoIn, 4));

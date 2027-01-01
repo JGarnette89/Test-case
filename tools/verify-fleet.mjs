@@ -47,6 +47,7 @@ function fleetOf(A) {   // the fleet's: every instance's triangles
     for (let k = 0; k < o.count; k++) {
       o.getMatrixAt(k, M);
       for (let i = 0; i < ix.count; i += 3) {
+        if (g.attributes.aoAt?.getW(ix.getX(i)) < -2.5) continue;   // the deep look's own number plate (fleet.js hangPlate), which lies folded into one point until that look unfolds it
         let x = 0, y = 0, z = 0; for (let j = 0; j < 3; j++) { V.fromBufferAttribute(p, ix.getX(i + j)).applyMatrix4(M); x += V.x; y += V.y; z += V.z; }
         const v = ix.getX(i), slot = Math.round(g.attributes.fKind.getZ(v));
         if (slot === 1) C.setRGB(paint.getX(k), paint.getY(k), paint.getZ(k), THREE.LinearSRGBColorSpace);
