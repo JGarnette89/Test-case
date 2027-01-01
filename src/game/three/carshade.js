@@ -17,6 +17,9 @@ export const SHADE = { tShade: { value: null } };
 const texture = () => { if (!tex) { tex = new THREE.Data3DTexture(data, NX, NY, NZ * SLOTS); tex.format = THREE.RGFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping; tex.unpackAlignment = 1; SHADE.tShade.value = tex; } return tex; };
 function blur(a, r) { const b = new Float32Array(NN), w = 1 / (2 * r + 1); for (const [n, step, m1, s1, m2, s2] of [[NX, 1, NY, NX, NZ, NX * NY], [NY, NX, NX, 1, NZ, NX * NY], [NZ, NX * NY, NX, 1, NY, NX]]) { for (let q = 0; q < m2; q++) for (let p = 0; p < m1; p++) { const o = p * s1 + q * s2; let s = 0; for (let k = -r; k <= r; k++) s += a[o + Math.max(0, Math.min(n - 1, k)) * step]; for (let i = 0; i < n; i++) { b[o + i * step] = s * w; s += a[o + Math.min(n - 1, i + r + 1) * step] - a[o + Math.max(0, i - r) * step]; } } a.set(b); } return a; }
 
+/* A new run's fleet (fleet.js) starts from the first box again: the last one's is gone, and its cars with it. */
+export const freshShades = () => { next = turn = 0; };
+
 /* `tris`: a flat list of corners, x y z each, nine to a triangle, standing on y 0. Answers { slot, min, inv }: where its box is in the picture, or null where there is no room left. `once`: a wreck's, whose box another wreck may take later. */
 export function shadeBox(tris, once = false) {
   let slot; if (once) { slot = KEPT + (turn++ % (SLOTS - KEPT)); } else { if (next >= KEPT) return null; slot = next++; }

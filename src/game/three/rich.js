@@ -71,8 +71,10 @@ vec3 pile(vec2 u) { vec3 a = stones(u, 22.0, 1.0), b = stones(u + 0.21, 46.0, 1.
 float H(vec2 u) { return clamp(pile(u).x * 0.85 + 0.12 * vn(u * 128.0, 128.0), 0.0, 1.0); }
 float T(vec2 u) { vec3 p = pile(u); return clamp(0.20 + 0.55 * fract(p.y * 17.3) * smoothstep(0.0, 0.18, p.x) + 0.16 * p.x + 0.08 * (vn(u * 256.0, 256.0) - 0.5), 0.0, 1.0); }`);
 /* Painted the first time the look is drawn. */
+/* Once for each renderer: a run has its own, and what another one painted went with it. */
+let paintedBy = null;
 export function paintAll(renderer) {
-  if (RICH.tAsph.value || paintAll.done) return; paintAll.done = true;
+  if (paintedBy === renderer) return; paintedBy = renderer;
   RICH.tAsph.value = bake(renderer, 1024, 1024, ASPH); RICH.tLand.value = bake(renderer, 1024, 1024, LAND); RICH.tGrit.value = bake(renderer, 512, 512, GRIT);
 }
 
