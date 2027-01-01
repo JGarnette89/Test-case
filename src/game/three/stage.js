@@ -47,6 +47,7 @@ import { newSky } from "./sky.js";
 import { paintLeaves } from "./leaves.js";
 import { newMeadow } from "./meadow.js";
 
+const LOTLIGHT = new THREE.Color(0xffe3b8);
 export function hasWebGL() {
   try {
     if (typeof document === "undefined") return false;
@@ -313,6 +314,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
         if (kept > 0 || hemi.userData.woods) { if (!(k > 0) && bright === 1) { hemi.intensity = L.hemi; sun.intensity = sunI; } hemi.intensity *= 1 - kept; sun.intensity *= 1 - 0.5 * kept; hemi.userData.woods = kept > 0; }
         if (six) setGlow(PICTURE.glow[time] * (1 + (PICTURE.glowIn - 1) * k));
         if (six && k > 0) hemi.intensity *= 1 + (PICTURE.inTunnel * PICTURE.lit[time] - 1) * k;   // its lamps light a car as far as the hour would, whatever the hour is: the pass divides the hour out
+        if (deep && time !== "day" && lotLife) {   /* THE TRAVEL CENTER BY NIGHT, in the deep look: its lights reach what stands there and not only the ground, warm from the store and back off the pavement */
+          const on = lotLife.nearBy(eyes[0].position.x, eyes[0].position.z); if (on > 0) { hemi.userData.unfilled = hemi.intensity; hemi.intensity *= 1 + 1.5 * on; hemi.color.set(L.hemiSky).lerp(LOTLIGHT, 0.6 * on); hemi.groundColor.set(L.hemiGround).lerp(LOTLIGHT, 0.45 * on); hemi.userData.in = true; } }
         if (p.fill && !six) { hemi.userData.unfilled = hemi.intensity; hemi.intensity *= p.fill; }   // `p.fill`: more light on everything, where a paint is being looked at (game/stopplay.js BAY_CAR)
       }
       {   /* what paint, glass and a wet road reflect now */

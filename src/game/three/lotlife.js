@@ -58,8 +58,11 @@ export function newLotLife(scene, lots, lift = null) {
   group.visible = false;
   return {
     group,
+    /* how far under the lot's own lights (x, y) is: 1 among the pumps and before the store, 0 from the road */
+    nearBy(x, y) { let k = 0; for (const l of lots) { const c = l.mid ??= l.spot(590, 45), d = Math.hypot(c.x - x, c.y - y); k = Math.max(k, 1 - Math.min(1, Math.max(0, (d - 110) / 110))); } return k; },
     /* `camera`: the frame's; (x, y): what it is near; `t`: the lot's own clock, s */
     update(camera, x, y, t, pit = null, deep = null) {   // `deep`: the hour where the deep look is drawn, or null
+      for (const l of lots) if (l.gear) { const { mesh, at } = l.gear; let n = 0; if (deep) for (const M0 of at) { const e = M0.elements; if (n < 14 && Math.hypot(e[12] - camera.position.x, e[14] - camera.position.z) < 34) { if (lift && !l.gear.up) for (const Q0 of at) Q0.elements[13] += lift(Q0.elements[12], Q0.elements[14]); l.gear.up = true; mesh.setMatrixAt(n++, M0); } } mesh.count = n; mesh.instanceMatrix.needsUpdate = n > 0; }   // the pumps' gear, by those near the eye
       for (const l of lots) for (const [m, d] of l.swap ?? []) m.geometry.setDrawRange(0, d === !!deep ? Infinity : 0);
       let lot = null, best = 620; for (const l of lots) { const c = l.mid ??= l.spot(590, 45), d = Math.hypot(c.x - x, c.y - y); if (d < best) { best = d; lot = l; } }
       group.visible = !!lot; if (!lot) return;

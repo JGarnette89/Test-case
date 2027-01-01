@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { YARD } from "../yard.js";
 import { BAY, DESK, BOARD, lotOf, PUMPS, STORE, SHOW, PIT, PARKED } from "../lot.js";
-import { bronzeMoose } from "./folk.js";
+import { bronzeMoose, pumpGear } from "./folk.js";
 import { hazed } from "./farland.js";
 import { MATTE } from "./bloom.js";
 import { Pour, box, drum, gable, frame, pointIn, LAYER } from "./kit.js";
@@ -63,6 +63,7 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
 
     /* ---- THE CANOPY: in lengths of a pump's step, so it bends with the road; a red band of light along both sides and gold under it, a light over every car ---- */
     { const { FROM, STEP, COLS, ROWS, CANOPY: [e0, e1], UNDER } = PUMPS, em = (e0 + e1) / 2, deep = e1 - e0, long = STEP + 0.8;
+      const gear = [];
       for (let c = 0; c < COLS; c++) {
         const d = FROM + (c + 0.5) * STEP, f = F(d, 0), u = UNDER, ends = (c === 0 ? 8 : 0) + (c === COLS - 1 ? 2 : 0);
         box(B, f, 0, u, em, long, 1.5, deep, WHITE, { sides: 5 + ends, roof: 0xd4d7d8 });
@@ -72,11 +73,13 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
         for (const e of ROWS) {
           for (const z of [-PUMPS.SIDE, PUMPS.SIDE]) for (const x of [-3.2, 3.2]) downlight(N, f, x, u - 0.05, e + z, 1.9, 0.95);
           box(N, f, 0, 0, e, 6.6, 0.18, 1.3, 0xc9c5bb); box(N, f, 0, 0, e, 0.55, u, 0.55, WHITE, { roof: null });
-          for (const x of [-2, 2]) { box(N, f, x, 0.18, e, 1.05, 1.9, 0.62, x < 0 ? RED : DARK); box(N, f, x, 1.22, e, 0.84, 0.56, 0.68, COOL, { skin: "lamp", roof: null, sides: 5 }); box(N, f, x, 2.08, e, 1.2, 0.34, 0.74, GOLD, { skin: "lamp", roof: WHITE }); for (const s of [-1, 1]) box(N, f, x + 0.3, 0.62, e + s * 0.36, 0.1, 0.62, 0.1, DARK, { roof: null }); }
+          for (const x of [-2, 2]) { gear.push([pointIn(f, x, 0, e), pointIn(f, x + 1, 0, e), pointIn(f, x, 0, e + 1)]); box(N, f, x, 0.18, e, 1.05, 1.9, 0.62, x < 0 ? RED : DARK); box(N, f, x, 1.22, e, 0.84, 0.56, 0.68, COOL, { skin: "lamp", roof: null, sides: 5 }); box(N, f, x, 2.08, e, 1.2, 0.34, 0.74, GOLD, { skin: "lamp", roof: WHITE }); for (const s of [-1, 1]) box(N, f, x + 0.3, 0.62, e + s * 0.36, 0.1, 0.62, 0.1, DARK, { roof: null }); }
           for (const x of [-3.1, 3.1]) drum(N, f, x, 0, e, 0.11, 0.11, 1, GOLD, { n: 6 });
         }
         if (c % 2 === 0) for (const e of [ROWS[0], ROWS[2]]) lamp(d + STEP / 2, e, u, 13);
       }
+      {   /* the pumps' own gear (folk.js), for the deep look alone: one shape, set out at every pump */
+        const g = pumpGear(), m = new THREE.InstancedMesh(g, GEAR, 14), V = (p, o) => new THREE.Vector3(p[0] - o[0], p[1] - o[1], p[2] - o[2]); lot.gear = { mesh: m, at: gear.map(([o, x, z]) => new THREE.Matrix4().makeBasis(V(x, o), new THREE.Vector3(0, 1, 0), V(z, o)).setPosition(...o)) }; m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.userData.kind = "lot-gear"; group.add(m); }
       const at = (d0, e, out) => { const f = F(d0, 0); return (x, y) => pointIn(f, -x, y, e + out); };   // on its long side, read from the road
       for (const d of [FROM + 2.5 * STEP, FROM + (COLS - 2.5) * STEP]) { const w = lettersWide("MONTE'S", 2.6); box(B, F(d, 0), 0, UNDER + 1.5, e0 + 0.2, w + 2.4, 3.8, 0.3, DARK); letters(B, at(d, e0, -0.05), "MONTE'S", 2.6, UNDER + 2.1, 0.42, GOLD); }
       { const f = F(FROM, 0), on = (x, y) => pointIn(f, -0.4, y, em + x); box(B, f, -0.1, UNDER + 1.5, em, 0.3, 4.4, 24, DARK); letters(B, on, "MONTE'S", 3, UNDER + 2.2, 0.5, GOLD); }   // and over the way in
@@ -159,6 +162,7 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
   }
   return { lamps, lots, kids };
 }
+const GEAR = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2 }), "lot-gear", MATTE.toFixed(5));
 const BRONZED = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 }), "lot-bronze", MATTE.toFixed(5));
 /* What the billboards say, and how far before the exit each stands, m. */
 export const BOARDS = Object.freeze([[2000, ["MONTE'S", "2 KM"]], [1450, ["72 PUMPS", "NO WAITING"]], [950, ["TACOS", "AND A MOOSE"]]].map(Object.freeze));

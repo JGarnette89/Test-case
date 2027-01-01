@@ -18,7 +18,8 @@ function loft(out, rings, hex, N = 8) {
   for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k < N; k++) { const j = (k + 1) % N; face(rows[i][k], rows[i][j], rows[i + 1][j], NN[i][k], NN[i][j], NN[i + 1][j]); face(rows[i][k], rows[i + 1][j], rows[i + 1][k], NN[i][k], NN[i + 1][j], NN[i + 1][k]); }
   for (const [i, to] of [[0, 1], [rows.length - 1, rows.length - 2]]) { const n = V[i].clone().sub(V[to]).normalize(); for (let k = 0; k < N; k++) face(V[i], rows[i][k], rows[i][(k + 1) % N], n, NN[i][k].clone().add(n).normalize(), NN[i][(k + 1) % N].clone().add(n).normalize()); }
 }
-const build = (fn) => { const out = { pos: [], nor: [], col: [] }; fn((rings, hex = 0xffffff, n = 8) => loft(out, rings, hex, n)); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(out.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(out.nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(out.col, 3)); return g; };
+const brick = (out, x, y, z, sx, sy, sz, hex) => { const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed(), A = g.attributes, c = new THREE.Color(hex); for (let i = 0; i < A.position.count; i++) { out.pos.push(A.position.getX(i) + x, A.position.getY(i) + y, A.position.getZ(i) + z); out.nor.push(A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i)); out.col.push(c.r, c.g, c.b); } g.dispose(); };
+const build = (fn) => { const out = { pos: [], nor: [], col: [] }; fn((rings, hex = 0xffffff, n = 8) => loft(out, rings, hex, n), (...a) => brick(out, ...a)); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(out.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(out.nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(out.col, 3)); return g; };
 
 /* A PERSON, x forward and y up, 1.8 m: { cloth (tinted), skin (tinted), rest (trousers, shoes, hair) }, for each pose of lotlife.js POSES */
 const ARMS = { down: (s) => [[0, 1.37, s * 0.19], [-0.03, 1.12, s * 0.255], [0.04, 0.90, s * 0.245]], up: (s) => [[0, 1.38, s * 0.19], [0.08, 1.60, s * 0.30], [0.05, 1.86, s * 0.34]], film: (s) => [[0, 1.37, s * 0.19], [0.11, 1.17, s * 0.25], [0.44, 1.46, s * 0.21]] };
@@ -41,6 +42,19 @@ export function person(pose) {
     L([[0, 0.845, 0, 0.118, 0.168], [0, 0.875, 0, 0.119, 0.168]], 0x15161a);
   });
   return { cloth, skin, rest };
+}
+/* WHAT HANGS ON A PUMP (gas.js draws the pump as three boxes), both sides of it: the price and its buttons over the lit panel, a steel front, a card slot, the nozzle in its boot and the hose in a loop */
+export function pumpGear() {
+  return build((L, B) => {
+    for (const s of [-1, 1]) {
+      const z = s * 0.345; B(0, 1.34, z, 0.84, 0.24, 0.02, 0x17191d); B(0, 1.765, z, 0.84, 0.05, 0.02, 0x17191d); for (const x of [-0.41, 0.41]) B(x, 1.5, z, 0.04, 0.56, 0.02, 0x17191d);
+      for (const [x, y, w] of [[-0.14, 1.68, 0.34], [-0.20, 1.60, 0.22], [-0.16, 1.52, 0.30], [0.22, 1.60, 0.18]]) B(x, y, z, w, 0.035, 0.012, 0x202a33);
+      [0xe8e8e8, 0xf0c030, 0x3a7a4a].forEach((c, i) => B(-0.25 + i * 0.25, 1.345, s * 0.36, 0.17, 0.10, 0.02, c));
+      B(0, 0.78, s * 0.318, 0.86, 0.60, 0.014, 0xa9afb4); B(0, 1.13, s * 0.318, 0.96, 0.05, 0.016, 0xd8dadc); B(-0.30, 0.98, s * 0.33, 0.14, 0.05, 0.02, 0x17191d); B(0, 0.28, s * 0.318, 0.96, 0.12, 0.014, 0x2a2c30);
+      B(0.30, 0.88, s * 0.36, 0.17, 0.34, 0.09, 0x1b1d21); L([[0.30, 1.16, s * 0.44, 0.030, 0.026], [0.30, 1.04, s * 0.47, 0.034, 0.028], [0.30, 0.92, s * 0.44, 0.026, 0.022]], s > 0 ? 0xc8342a : 0x2f8a4a, 6); L([[0.30, 1.14, s * 0.45, 0.016, 0.016], [0.34, 1.20, s * 0.40, 0.014, 0.014], [0.36, 1.10, s * 0.38, 0.013, 0.013]], 0xb9bdc0, 5);
+      L([[0.50, 2.16, s * 0.37, 0.022, 0.022], [0.60, 2.06, s * 0.48, 0.022, 0.022], [0.63, 1.55, s * 0.56, 0.022, 0.022], [0.62, 0.95, s * 0.60, 0.022, 0.022], [0.55, 0.52, s * 0.60, 0.022, 0.022], [0.44, 0.44, s * 0.57, 0.022, 0.022], [0.34, 0.58, s * 0.52, 0.022, 0.022], [0.30, 0.92, s * 0.45, 0.020, 0.020]], 0x141519, 5);
+    }
+  });
 }
 /* THE BRONZE MOOSE, looking toward -x, its hooves on y 0, as tall as gas.js statue's */
 export function bronzeMoose() {
