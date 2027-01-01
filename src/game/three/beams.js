@@ -12,6 +12,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { ADD_LIGHT } from "./kit.js";
+import { RICH, TILE } from "./rich.js";
 import { beamsOf, footprints, litPolygon } from "../beam.js";
 import { inPolygon, insideOf } from "../highway.js";
 
@@ -29,6 +30,12 @@ export const LIFT = 0.05;          // m above the road surface, against z-fighti
 const WARM = [1, 0.925, 0.69];     // the 2D beam's own rgb (255, 236, 176)
 
 const MAT = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, ...ADD_LIGHT, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+/* in the deep look (rich.js) the light falls on the pavement's own stones, so they show in it */
+MAT.onBeforeCompile = (s) => {
+  Object.assign(s.uniforms, { uRich: RICH.uRich, tAsph: RICH.tAsph });
+  s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.0)).xz;");
+  s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vAt; uniform float uRich; uniform sampler2D tAsph;").replace("#include <color_fragment>", `#include <color_fragment>\nif (uRich > 0.5) { float a = texture2D(tAsph, vAt / ${TILE.asph.toFixed(2)}).b, b = texture2D(tAsph, vAt.yx / ${(TILE.asph * 5.3).toFixed(2)} + 0.3).b; diffuseColor.rgb *= (0.15 + 1.65 * a) * (0.5 + 1.05 * b); }`);
+};
 /* The light's own colour, times `c` (per channel; null for as it is): the 16-bit look divides the hour's colour out of the ground, and so out of what lies on it. */
 export const tintBeams = (c) => { if (c) MAT.color.setRGB(...c); else MAT.color.setRGB(1, 1, 1); };
 
