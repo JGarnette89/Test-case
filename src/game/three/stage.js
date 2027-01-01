@@ -8,6 +8,7 @@
    The light is a DRAW (slice 24, daynight.js timeOf): by day a high white sun with short shadows and a bright sky, by night a low cool moon, a dark sky, lit windows and street lamps. `stage.setTime`
    sets it once a round. Dusk is the third draw (slice 27).
    ===================================================================== */
+import { newPace } from "./pace.js";
 import { WEAR } from "./wear.js";
 import * as THREE from "three";
 import { newCamera, applyView, newLowCamera, applyLowView, BACK } from "./view.js";
@@ -150,7 +151,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
   let sunI = L0.sunI;
   /* THE DEEP LOOK (rich.js; Jay, 1 January 2027: the smooth look "to be... not smooth"): `deep` while this frame is drawn in it; its sky; `air0` the sky's colour as every other look has it, put back for them */
-  let sky = null, meadow = null, deep = false, lookNow = null; const air0 = new THREE.Color(L0.sky);
+  let pace = null, sky = null, meadow = null, deep = false, lookNow = null; const air0 = new THREE.Color(L0.sky);
   const size = { w: 0, h: 0 };
   /* m past the highway's pavement (x, y) is, by its right edge and by its left, for the light of a street lamp beside that one on the wet road */
   const pastRight = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return q.off - s.edge(q.u); }, pastLeft = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return -q.off - s.left(q.u); };
@@ -280,6 +281,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       /* THE DEEP LOOK: its own light and sky, in this look alone; what another look finds afterwards is as setTime left it */
       { const now = lean && !!low && !nr && !dc && fx.deep; if (now || deep) {
         if (now) { paintAll(renderer); paintLeaves(renderer); }
+        if (typeof window !== "undefined" && renderer.setPixelRatio && (pace ??= newPace(renderer)).step(now, performance.now())) renderer.setSize(w, h, false);   // fewer pixels where the phone cannot keep up (pace.js)
         const K = now ? DEEP[time] : LOOKS[time]; deep = now; RICH.uRich.value = now ? 1 : 0; RICH.uT.value = (p.t ?? 0) % 100000; RICH.uSun.value.copy(K.at); RICH.uCloud.value = now ? K.cloud * (1 - grey) : 0;
         hemi.color.set(K.hemiSky); hemi.groundColor.set(K.hemiGround); hemi.intensity = K.hemi * (now ? 1 + 0.3 * grey : 1); sun.color.set(K.sun); sunI = sun.intensity = K.sunI * (1 - DIM_SUN * (now ? 1.25 : 1) * grey); sunAt.copy(K.at); renderer.toneMappingExposure = K.exposure; lookNow = now ? { ...K, hemi: hemi.intensity } : null;
         scene.background.copy(now ? (sky ??= newSky(scene, renderer)).show(true, time, grey) : air0); scene.fog.color.copy(scene.background); if (!now) sky?.show(false);
