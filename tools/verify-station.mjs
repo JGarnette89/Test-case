@@ -15,6 +15,8 @@
    And on the travel center: the donuts let out to 15 m failed 8 (3.4 m from the crowd); a lot that keeps the road's own height failed 7 (18 m out of level, 48 things in the way); a camera let under the ground, and a tap that stops the car where it is, each
    failed 9.
    And on the things to do (31 December): a race that never starts on meeting the one called out failed 10 three times; the store giving credit failed 10; a call left standing at the next stop failed 10 (which found it so).
+   And on the second go at them (1 January): the needle as quick as it was, a needle drawn as wide as the first one was on a page (84 px; another screen's style had reached it), tires that added 5% to the top speed, stock that came back at once, and a mark
+   counted once round the lap, each failed 10.
    Usage: node tools/verify-station.mjs [sections, e.g. 1 4]
    ===================================================================== */
 import * as THREE from "three";
