@@ -6,6 +6,9 @@
 import * as THREE from "three";
 import { YARD } from "../yard.js";
 import { BAY, DESK, BOARD, lotOf, PUMPS, STORE, SHOW, PIT, PARKED } from "../lot.js";
+import { bronzeMoose } from "./folk.js";
+import { hazed } from "./farland.js";
+import { MATTE } from "./bloom.js";
 import { Pour, box, drum, gable, frame, pointIn, LAYER } from "./kit.js";
 
 const WHITE = 0xeef0f0, RED = 0xe0322a, GOLD = 0xffc23a, STEEL = 0x8f979d, WARM = 0xffe2ae, COOL = 0xf4f8ff, DARK = 0x23262b, STONE = 0xb7a58c, BRONZE = 0x8a5a2c, GREEN = 0x2f5d3a;
@@ -42,7 +45,7 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
   const lamps = [], lots = [], kids = [];
   for (const id of ids) {
     const road = roads.find((q) => String(q.id) === id); if (!road) continue;
-    const lot = lotOf(road), N = new Pour(), B = new Pour(), F = (d, e = 0) => { const p = lot.spot(d, e); return frame(p.x, p.y, p.z, p.h); };   // N: what is near by; B: what is big, seen from far off
+    const lot = lotOf(road), swap = [], N = new Pour(), B = new Pour(), F = (d, e = 0) => { const p = lot.spot(d, e); return frame(p.x, p.y, p.z, p.h); };   // N: what is near by; B: what is big, seen from far off
     const lamp = (d, e, h, r) => { const p = lot.spot(d, e); lamps.push({ x: p.x, y: p.y, z: p.z, h, r, px: { x: p.x, y: p.y }, pz: p.z, gx: 0, gy: 0 }); };
 
     /* ---- the pavement, its curb and its paint ---- */
@@ -101,7 +104,11 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
       for (const [text, x] of [["GRILL", 42], ["TRAVEL CENTER", -48]]) letters(B, (a1, y) => pointIn(f, x - a1, y, FRONT - 0.5), text, 1.5, HIGH - 1.75, 0.24, RED);
       box(N, f, mid, -0.02, FRONT - 3.2, L, 0.17, 6, 0xc4c0b6, { skin: "apron", roofSkin: "apron" }); for (let x = a - DOOR + 3; x < b - DOOR; x += 19.2) { lamp(DOOR + x, FRONT - 3.4, 6, 9); if (Math.abs(x) > 14) { box(N, f, x + 4.6, 0.1, FRONT - 1.5, 2.6, 0.9, 1, 0xb23a2e); box(N, f, x + 4.6, 1, FRONT - 1.4, 2.4, 0.5, 0.7, GREEN); } }   // planters along the walk
       for (const x of [-38, -8, 24, 44]) { box(N, f, x, HIGH + 0.9, em + 4, 6, 2.2, 4.4, STEEL, { skin: "steel" }); }
-      statue(N, f, 0, FRONT - 13.5); lamp(DOOR, FRONT - 13.5, 5, 8); }
+      /* the moose: the crates for the small-picture looks, and in the round for the deep one (folk.js); lotlife.js shows the one or the other */
+      { const crates = new Pour(), stone = new Pour(), z = FRONT - 13.5; statue(crates, f, 0, z); box(stone, f, 0, 0, z, 6.8, 0.35, 3.8, 0xa79c8a, { skin: "concrete", roof: 0xa79c8a }); box(stone, f, 0, 0.35, z, 6.2, 0.95, 3.2, 0x8f867a, { skin: "concrete", roof: 0xb0a694 });
+        const bronze = new THREE.Mesh(bronzeMoose(), BRONZED), o = pointIn(f, 0, 1.3, z), x = pointIn(f, 1, 1.3, z), zz = pointIn(f, 0, 1.3, z + 1), V = (p) => new THREE.Vector3(p[0] - o[0], p[1] - o[1], p[2] - o[2]); bronze.matrixAutoUpdate = false; bronze.matrix.makeBasis(V(x), new THREE.Vector3(0, 1, 0), V(zz)).setPosition(...o); bronze.matrixWorldNeedsUpdate = true;
+        const A = new THREE.Mesh(crates.geometry(), kit), S = new THREE.Mesh(stone.geometry(), kit); for (const [m, deep] of [[A, false], [S, true], [bronze, true]]) { m.castShadow = m.receiveShadow = true; m.userData.kind = "lot-statue"; group.add(m); swap.push([m, deep]); } }
+      lamp(DOOR, FRONT - 13.5, 5, 8); }
 
     /* ---- THE BAY: a workshop open to the road, its lights on, tires stacked and hung, a lift and a bench (lot.js BAY) ---- */
     { const { d, FRONT, WIDE: w, DEEP, HIGH } = BAY, f = F(d, 0), e1 = FRONT + DEEP, on = (x, y) => pointIn(f, -x, y, FRONT - 0.42), W2 = w / 2;
@@ -148,10 +155,11 @@ export function buildGas({ roads, ids, group, kit, mat, Buf, add, S_ASPH, before
       lines.forEach((t, i) => letters(N, (x, y) => pointIn(f, -0.12, y, x), t, i ? 1.7 : 2.3, i ? 5.6 : 8.1, i ? 0.27 : 0.36, i ? COOL : GOLD)); }
 
     for (const [P, far] of [[N, 0], [B, Infinity]]) { const o = new THREE.Mesh(P.geometry(), kit); o.castShadow = true; o.receiveShadow = true; o.userData = { kind: "place-chunk", k: `lot-${id}-${far ? "far" : "near"}`, ...(far ? { far } : {}) }; group.add(o); kids.push(o); }
-    lots.push(lot);
+    lot.swap = swap; lots.push(lot);
   }
   return { lamps, lots, kids };
 }
+const BRONZED = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 }), "lot-bronze", MATTE.toFixed(5));
 /* What the billboards say, and how far before the exit each stands, m. */
 export const BOARDS = Object.freeze([[2000, ["MONTE'S", "2 KM"]], [1450, ["72 PUMPS", "NO WAITING"]], [950, ["TACOS", "AND A MOOSE"]]].map(Object.freeze));
 

@@ -9,6 +9,8 @@ import { CROWD, personAt, lotCars, revAt, donutsOf, STORE } from "../lot.js";
 import { ADD_LIGHT } from "./kit.js";
 import { hazed, AFTER } from "./farland.js";
 import { MATTE } from "./bloom.js";
+import { RICH } from "./rich.js";
+import { person } from "./folk.js";
 import * as TX from "./textures.js";
 
 const CLOTHES = [0xb23a34, 0x2f5f9e, 0xe8e4d8, 0x2b2e34, 0x4b7a4a, 0xd9a02e, 0x7c4a9c, 0x5b636b], SKIN = [0xf0c8a0, 0xd9a176, 0xa8703f, 0x6d4526, 0x8a5a34];
@@ -34,6 +36,9 @@ export function newLotLife(scene, lots, lift = null) {
   const glow = TX.glow?.() ?? null, light = (o) => new THREE.MeshBasicMaterial({ transparent: true, ...ADD_LIGHT, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, ...o });
   const by = Object.fromEntries(Object.keys(POSES).map((k) => [k, CROWD.filter((p) => p.pose === k)])), people = Object.entries(POSES).map(([k, [cloth, skin]]) => ({ who: by[k], a: inst(shape(cloth), solid, by[k].length), b: inst(shape(skin), solid, by[k].length), c: inst(shape([...legs(), ...hair]), solid, by[k].length, false) }));
   for (const p of people) for (const o of [p.a, p.b, p.c]) { o.renderOrder = AFTER; o.userData.kind = "lot-people"; }
+  /* THE DEEP LOOK's people (folk.js): those within NEAR m of the eye, at most ROUND of each pose, in the round */
+  const NEAR = 70, ROUND = 22, smooth = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }), "lot-folk", MATTE.toFixed(5)); let folk = null;
+  const newFolk = () => Object.keys(POSES).map((k) => { const g = person(k), r = { a: inst(g.cloth, smooth, ROUND), b: inst(g.skin, smooth, ROUND), c: inst(g.rest, smooth, ROUND, false) }; for (const o of [r.a, r.b, r.c]) { o.renderOrder = AFTER; o.userData.kind = "lot-people"; all.push(o); } return r; });
   const col = new THREE.Color();
   for (const p of people) p.who.forEach((q, i) => { p.a.setColorAt(i, col.set(CLOTHES[Math.floor(q.c * 797) % CLOTHES.length])); p.b.setColorAt(i, col.set(SKIN[Math.floor(q.c * 379) % SKIN.length])); });
   const phones = inst(new THREE.PlaneGeometry(0.1, 0.17), new THREE.MeshBasicMaterial({ color: 0xcfe6ff, side: THREE.DoubleSide, toneMapped: false }), by.film.length, false);
@@ -54,18 +59,22 @@ export function newLotLife(scene, lots, lift = null) {
   return {
     group,
     /* `camera`: the frame's; (x, y): what it is near; `t`: the lot's own clock, s */
-    update(camera, x, y, t, pit = null) {
+    update(camera, x, y, t, pit = null, deep = null) {   // `deep`: the hour where the deep look is drawn, or null
+      for (const l of lots) for (const [m, d] of l.swap ?? []) m.geometry.setDrawRange(0, d === !!deep ? Infinity : 0);
       let lot = null, best = 620; for (const l of lots) { const c = l.mid ??= l.spot(590, 45), d = Math.hypot(c.x - x, c.y - y); if (d < best) { best = d; lot = l; } }
       group.visible = !!lot; if (!lot) return;
       const at = (d, e, up = 0) => { const p = lot.spot(d, e); return P.set(p.x, p.z + up + (lift ? lift(p.x, p.y) : 0), p.y), p.h; };
-      for (const { who, a, b, c } of people) {
-        who.forEach((q0, i) => {
+      let np = 0; if (deep) folk ??= newFolk(); beams.material.opacity = !deep ? 0.55 : deep === "day" ? 0 : deep === "dusk" ? 0.04 : 0.075;
+      people.forEach(({ who, a, b, c }, pose) => {
+        const near = deep ? folk[pose] : null; let nn = 0, nf = 0; if (folk) for (const o of [folk[pose].a, folk[pose].b, folk[pose].c]) o.count = 0;
+        who.forEach((q0) => {
           const q = personAt(q0, t), h = at(q.d, q.e), hop = q0.pose === "cheer" ? Math.max(0, Math.sin(t * 7 + q0.t * 5)) * 0.16 : q.going ? Math.abs(Math.sin(t * 6 + q0.t)) * 0.05 : 0;
-          P.y += hop; Q.setFromEuler(E.set(0, -(h + q.face + (q.going ? 0 : Math.sin(t * 0.7 + q0.t * 3) * 0.18)), Math.sin(t * 1.3 + q0.t * 7) * 0.025)); M.compose(P, Q, S.setScalar(q.k)); a.setMatrixAt(i, M); b.setMatrixAt(i, M); c.setMatrixAt(i, M);
-          if (q0.pose === "film") { D.set(0.6, 1.62, 0.2).multiplyScalar(q.k).applyQuaternion(Q).add(P); Q.multiply(TURN); M.compose(D, Q, S.setScalar(1)); phones.setMatrixAt(i, M); }
+          P.y += hop; Q.setFromEuler(E.set(0, -(h + q.face + (q.going ? 0 : Math.sin(t * 0.7 + q0.t * 3) * 0.18)), Math.sin(t * 1.3 + q0.t * 7) * 0.025)); M.compose(P, Q, S.setScalar(q.k)); const r = near && nn < ROUND && Math.hypot(P.x - camera.position.x, P.z - camera.position.z) < NEAR ? near : null, i = r ? nn++ : nf++, A = r?.a ?? a, B1 = r?.b ?? b, C = r?.c ?? c; A.setMatrixAt(i, M); B1.setMatrixAt(i, M); C.setMatrixAt(i, M);
+          A.setColorAt(i, col.set(CLOTHES[Math.floor(q0.c * 797) % CLOTHES.length])); B1.setColorAt(i, col.set(SKIN[Math.floor(q0.c * 379) % SKIN.length]));
+          if (q0.pose === "film") { D.set(0.6, 1.62, 0.2).multiplyScalar(q.k).applyQuaternion(Q).add(P); Q.multiply(TURN); M.compose(D, Q, S.setScalar(1)); phones.setMatrixAt(np++, M); }
         });
-        a.count = b.count = c.count = who.length;
-      }
+        a.count = b.count = c.count = nf; a.instanceColor.needsUpdate = b.instanceColor.needsUpdate = true; if (near) { near.a.count = near.b.count = near.c.count = nn; near.a.instanceColor.needsUpdate = near.b.instanceColor.needsUpdate = true; }
+      });
       phones.count = by.film.length;
       shows.forEach((c, i) => { const h = at(c.d, c.e, 0.03), k = 0.86 + 0.14 * Math.sin(t * 2.2 + c.i) + 0.4 * revAt(c.i, t); Q.setFromEuler(E.set(0, -(h + c.turn), 0)); M.compose(P, Q, S.set(7.4, 1, 4.6)); under.setMatrixAt(i, M); under.setColorAt(i, col.set(c.glow).multiplyScalar(k)); }); under.count = shows.length; under.instanceColor.needsUpdate = true;
       camera.matrixWorld.extractBasis(R, U, B);

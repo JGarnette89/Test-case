@@ -272,7 +272,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (low) {
         lowCamera ??= newLowCamera();
         applyLowView(lowCamera, { car: p.cam, heading: low.heading, size: dc && low.band ? { w, h: low.band.h } : size, far: air + 100, ...(low.lens ? { lens: low.lens } : {}), ...(world.land ? { ground: world.groundAt } : {}), ...(bank ? { lean: bank.slope(p.cam.x, p.cam.y, (low.heading * Math.PI) / 180) * (low.dash ? 1 : CAM_LEAN) } : {}), ...(low.eye ? { eye: bank ? { ...low.eye, up: bank.lift(low.eye.tx, low.eye.ty) } : low.eye } : {}) });
-        if (lotLife) lotLife.update(lowCamera, c0.x, c0.y, p.lotT ?? p.t, p.pit);
+        if (lotLife) lotLife.update(lowCamera, c0.x, c0.y, p.lotT ?? p.t, p.pit, deep ? time : null);
         lowCamera.userData.reach = low.fogFar + 100;   // how far the near world is drawn
         if (low.cockpit || cockpit) (cockpit ??= newCockpit(scene)).update(lowCamera, dc ? low.cockpit ?? null : null, time === "night");   // the cockpit rides on the camera, shown only when asked
         scene.fog.near = nr && raster.ok ? 1e6 : low.fogNear; scene.fog.far = nr && raster.ok ? 1e6 + 1 : air;
