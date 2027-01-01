@@ -332,7 +332,7 @@
 .mn.pumps .sights span { font-size: 14px; color: rgba(255, 255, 255, 0.74); }
 /* something to do at each of its sights (ClimbTest.jsx, stopplay.js) */
 .mn.pumps .do { display: grid; gap: 8px; }
-.mn.pumps .do .act, .mn.pumps .photo .act { min-height: 52px; padding: 0 12px; justify-content: center; text-align: center; background: #fff; color: #08090b; font-size: 17px; font-weight: 700; line-height: 1.15; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mn.pumps .do .act { min-height: 52px; padding: 0 12px; justify-content: center; text-align: center; background: #fff; color: #08090b; font-size: 17px; font-weight: 700; line-height: 1.15; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .mn.pumps .do .act.big { min-height: 96px; }
 .mn.pumps .do .act:active { background: var(--paint); color: var(--on); }
 .mn.pumps .do .act[aria-pressed="true"] { background: var(--paint); color: var(--on); }
@@ -363,7 +363,8 @@
 .mn.pumps .goods .roll { min-height: 44px; background: none; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4); } .mn.pumps .goods .roll em { grid-area: 1 / 2; }
 .mn.pumps .tabs button { min-height: 44px; text-align: center; font-size: 16px; font-weight: 650; color: rgba(255, 255, 255, 0.78); background: rgba(8, 9, 11, 0.62); } .mn.pumps .tabs [aria-selected="true"] { color: #fff; background: rgba(38, 41, 48, 0.96); box-shadow: inset 0 -3px 0 var(--paint); }
 .mn.pumps .six { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .mn.pumps .six button { min-height: 48px; text-align: center; font-size: 15px; font-weight: 650; color: #fff; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35); } .mn.pumps .six [aria-pressed="true"] { box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 6px #08090b; } .mn.pumps .six [disabled] { opacity: 0.35; }
-.mn.pumps .roads { display: grid; gap: 4px; max-height: 212px; overflow-y: auto; overscroll-behavior: contain; }
+.mn.pumps .do .three .act { padding: 0 4px; white-space: nowrap; font-size: 16px; }
+.mn.pumps .roads { display: grid; grid-auto-rows: max-content; gap: 4px; max-height: 212px; overflow-y: auto; overscroll-behavior: contain; }
 .mn.pumps .exitrow { min-height: 52px; box-sizing: border-box; width: 100%; padding: 6px 10px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; text-align: left; background: rgba(38, 41, 48, 0.94); color: #fff; }
 .mn.pumps .exitrow .far { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; } .mn.pumps .exitrow .far small { display: block; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.7); }
 .mn.pumps .exitrow .what { display: grid; gap: 1px; min-width: 0; } .mn.pumps .exitrow .what b { font-size: 15px; font-weight: 700; line-height: 1.15; } .mn.pumps .exitrow .what small { font-size: 14px; line-height: 1.2; color: rgba(255, 255, 255, 0.78); }

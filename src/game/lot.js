@@ -123,6 +123,6 @@ export const SIGHTS = Object.freeze([
   { id: "pit", say: "The pit", line: "Somebody is always showing off.", at: [PIT.d, PIT.e, 1], back: 25, up: 8.5, from: -2.2 },
   { id: "row", say: "The show row", line: "Crews park here between races.", at: [SHOW.FROM + 40, SHOW.E, 0.8], back: 17, up: 3.2, from: -0.75 },
   { id: "store", say: "The store", line: "Open all night. So is the grill.", at: [STORE.DOOR, STORE.FRONT, 7], back: 28.5, up: -0.5, from: -1.42, turn: 1 },
-  { id: "bay", say: "The bay", line: "Tires and looks. Engine work waits for daylight.", at: [BAY.d, BAY.FRONT - 8, 1], back: 13, up: 2, from: -1.48, turn: 1.1 },
+  { id: "bay", say: "The bay", line: "Tires and looks. Engine work waits for daylight.", at: [BAY.d, BAY.FRONT - 8, 1], back: 10.5, up: 1.7, from: -1.6, turn: 1.1 },
   { id: "desk", say: "The info desk", line: "The moose knows what's up ahead.", at: [STORE.DOOR - 6.6, STORE.FRONT - 12, 3], back: 20, up: 0.3, from: -1.62, turn: 0.7 },
 ]);

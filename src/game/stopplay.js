@@ -99,7 +99,7 @@ export const shelfOf = (es) => stockOf(es.lay?.seed ?? 1, Math.max(1, es.deal ??
 export const rollCosts = (es) => PLAY.ROLL * 2 ** (es.stop?.did?.rolls ?? 0);
 
 /* ------------------------------------------------------------------ the bay */
-export const BAY_CAR = Object.freeze({ d: 722, e: 71.5, turn: -Math.PI / 2 - 0.5 });
+export const BAY_CAR = Object.freeze({ d: 722, e: 71.5, turn: -Math.PI / 2 - 0.5, fill: 2.2 });
 const C = (id, say, hex) => Object.freeze({ id, say, hex });
 export const PAINTS = Object.freeze([C(null, "Your own paint", null), C("midnight", "Midnight blue", "#22318f"), C("bone", "Bone", "#ece6d6"), C("cherry", "Cherry", "#b3122a"), C("copper", "Copper", "#c06a2c"), C("graphite", "Graphite", "#33383f")]);
 export const GLOWS = Object.freeze([C(null, "No light", null), C("ice", "Ice", "#38e1ff"), C("violet", "Violet", "#8a4dff"), C("gold", "Gold", "#ffc83a"), C("red", "Red", "#ff3b2a"), C("white", "White", "#f2f6ff")]);
