@@ -40,7 +40,7 @@ export const STORE = Object.freeze({ FROM: 540, TO: 690, FRONT: 72, BACK: 116, H
 export const BAY = Object.freeze({ d: 722, FRONT: 80, WIDE: 24, DEEP: 15, HIGH: 6.6 });
 export const DESK = Object.freeze({ d: 605.5, e: 58.5, WIDE: 8.4, HIGH: 4.6 });
 /* THE BOARD of tonight's three (tonight.js): hung from the canopy ahead of the player's own pump, facing them */
-export const BOARD = Object.freeze({ d: 621, e: 20.5, WIDE: 7.4, LOW: 4.1, TOP: 5.9 });
+export const BOARD = Object.freeze({ d: 621, e: 25, WIDE: 7.4, LOW: 4.1, TOP: 5.9 });
 export const SHOW = Object.freeze({ FROM: 442, STEP: 5.4, N: 16, E: 31 });      // the show row: nose to the road, a car every STEP m
 export const PIT = Object.freeze({ d: 478, e: 78, R: 9.5, CROWD: 18 });         // where somebody is doing donuts, and how far out the crowd stands
 export const AISLE = Object.freeze({ a: 48, b: 66, FROM: 528, TO: 700 });       // the lane two cars go round, between the canopy and the parked cars and in front of the store

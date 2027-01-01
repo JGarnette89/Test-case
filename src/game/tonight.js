@@ -15,7 +15,6 @@ import { rng } from "../core/rng.js";
 import { DT } from "../sim/crossing.js";
 import { driverPose } from "../sim/drive.js";
 import { roadSky } from "./conditions.js";
-import { pointsText } from "./chain.js";
 import { NIGHTLY, tierOf } from "./nightly.js";
 
 export const NIGHT = Object.freeze({
@@ -33,10 +32,10 @@ export const NIGHT = Object.freeze({
 /* `tag`: the word on the driving screen. `cars`: times the traffic; `trucks`: their share of it; `tempo`: times its speed; `wx`: its weather; `police`: the speed traps are manned. */
 const road = (id, say, line, pays, tag, x) => Object.freeze({ kind: "road", id, say, line, pays, tag, perk: say.toLowerCase(), ...x });
 export const ROADS = Object.freeze([
-  road("double", "Double traffic", "Twice the cars, all the way", 1500, "x2 CARS", { cars: 2 }),
+  road("double", "Double traffic", "Twice the cars, all the way", 1500, "×2 CARS", { cars: 2 }),
   road("fog", "Fog bank", "You see a third as far", 1500, "FOG", { wx: "fog" }),
   road("trucks", "Truck night", "More than half of them are trucks", 1200, "TRUCKS", { trucks: 0.6 }),
-  road("super", "Supercar night", "Everybody is in one, and in a hurry", 1500, "SUPERCARS", { trucks: 0, tempo: 1.2, supers: true }),
+  road("super", "Supercar night", "Everybody is in one, and in a hurry", 1500, "SUPERS", { trucks: 0, tempo: 1.2, supers: true }),
   road("police", "Police night", "Somebody at every speed trap", 1800, "POLICE", { police: true }),
   road("rain", "Downpour", "Heavy rain. Check your tires", 1500, "RAIN", { wx: "heavy" }),
 ]);
@@ -120,11 +119,11 @@ export function settledTonight(es) {
 }
 /* The weather laid over the stretch goes as the car pulls in. */
 export const skyAfter = (es) => (es.perks?.take?.wx && es.cond && !es.snowed ? roadSky(es.cond.weather, es.tonight?.still ?? "clear", es.world.t - es.t0) : null);
-/* The word or the count on the driving screen, in the wave's place; null with nothing taken. */
+/* The word or the count on the driving screen, in the wave's place, eight letters at most: that is what fits beside the slider on a phone held upright. Null with nothing taken. */
 export function tonightTag(es) {
   const x = es.perks?.take; if (!x || es.stop?.phase) return null;
   const st = x.st ?? {}, N = x.say.toUpperCase();
-  return x.kind === "rival" ? (st.how === "won" ? `${N} BEATEN` : st.how === "lost" ? `${N} WON` : `VS ${N}`) : x.kind === "road" ? x.tag : x.id === "gearbox" ? `LOAD ${Math.round(st.load * 100)}%` : x.id === "late" ? (st.left > 0 ? `${minutes(st.left)} LEFT` : "LATE") : `${x.id === "show" ? "BO" : "WALT"} ${pointsText(worth(x))}`;
+  return x.kind === "rival" ? (st.how === "won" ? "BEATEN" : st.how === "lost" ? "LOST" : N.length < 6 ? `VS ${N}` : N) : x.kind === "road" ? x.tag : x.id === "gearbox" ? `BOX ${Math.round(st.load * 100)}%` : x.id === "late" ? (st.left > 0 ? minutes(st.left) : "LATE") : `${x.id === "show" ? "BO" : "WALT"} ×${st.n ?? 0}`;
 }
 /* What night it is, by the clock where the phone is: it turns over at six in the morning. */
 export const nightOf = (date) => Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes()) - 6 * 3600e3) / 864e5);
