@@ -2,7 +2,9 @@
    1. only the smooth look has it: the stage's one switch names the other looks; 2. the shade in a car's folds; 3. the picture is made smaller only where a phone is slow, and given back. */
 import { readFileSync } from "node:fs";
 import { PACE, newPace } from "../src/game/three/pace.js";
-import { shadeBox, NX, NY, NZ, SHADE, pack } from "../src/game/three/carshade.js";
+import { paintAll, RICH } from "../src/game/three/rich.js";
+import { paintLeaves, LEAF } from "../src/game/three/leaves.js";
+import { shadeBox, freshShades, NX, NY, NZ, SHADE, pack } from "../src/game/three/carshade.js";
 let bad = 0; const ok = (c, t) => { console.log(`  ${c ? "ok  " : "FAIL"} ${t}`); if (!c) bad++; }, text = (f) => readFileSync(new URL(`../src/game/three/${f}`, import.meta.url), "utf8");
 
 console.log("1. the smooth look's alone");
@@ -23,5 +25,12 @@ console.log("3. as quick as the phone allows");
   const fast = run(10, 30), fair = run(1000 / 60, 30), slow = run(40, 30), low = run(40, 30, 1);
   ok(fast.on === 2 && fair.on === 2 && fair.sets === 0, "a phone that keeps up (100 or 60 pictures a second) keeps every pixel");
   ok(Math.abs(slow.on - PACE.LEAST) < 1e-9, `one that does not (25 a second) comes down to ${PACE.LEAST} a point and no lower`); ok(slow.off === 2, "another look has them all back"); ok(slow.back === slow.on, "and coming back to this one goes on from there"); ok(low.on === 1, "a screen with fewer than that is left alone"); }
+
+{ const keep = {}, go = () => { let r = 2; const P = newPace({ getPixelRatio: () => r, setPixelRatio: (v) => { r = v; } }, keep); for (let t = 0; t < 4500; t += 40) P.step(true, t); return r; }, one = go(), two = go(); ok(one < 2 && two <= one, `the next run starts from what the last one came down to (${one.toFixed(2)}, then ${two.toFixed(2)})`); }
+
+console.log("4. the next run");
+{ let n = 0; const fake = () => ({ getRenderTarget: () => null, setRenderTarget() {}, render() { n++; }, clear() {}, getClearAlpha: () => 1, getClearColor() {}, setClearColor() {}, shadowMap: {}, autoClear: true }), A = fake(), B = fake(), all = (r) => { paintAll(r); paintLeaves(r); return [RICH.tAsph.value, RICH.tLand.value, RICH.tGrit.value, LEAF.tSpray.value, LEAF.tTree.value]; };
+  const a = all(A), drawn = n, again = all(A); ok(a.every(Boolean) && again.every((t, i) => t === a[i]) && n === drawn, "its pictures are painted once a run"); const b = all(B); ok(b.every((t, i) => t && t !== a[i]), "and all of them again for the next, whose renderer knows nothing of the last one's");
+  const tri = [-1, 0.3, -1, 1, 0.3, -1, 1, 1, 1]; for (let i = 0; i < 60; i++) shadeBox(tri); ok(shadeBox(tri) === null, "the boxes for cars' shade can run out"); freshShades(); ok(shadeBox(tri).slot === 0, "and the next run has them all again"); }
 
 console.log(bad ? `${bad} FAILED` : "ALL PASSED"); process.exit(bad ? 1 : 0);

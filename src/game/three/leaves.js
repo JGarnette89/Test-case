@@ -162,5 +162,6 @@ function takeTrees(renderer) {
   rt.viewport.set(0, 0, 1024, 512); renderer.setRenderTarget(was); renderer.setClearColor(col, al); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = sh; m.dispose(); geos.slice(0, 3).forEach((g) => g.dispose());
   return rt.texture;
 }
-export function paintLeaves(renderer) { if (LEAF.tSpray.value) return true; const t = bake(renderer, 2048, 1024, SPRAYS, { sharp: 4 }); if (!t) return false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; LEAF.tSpray.value = t; LEAF.tTree.value = takeTrees(renderer); return true; }
+let paintedBy = null;   // as rich.js paintAll
+export function paintLeaves(renderer) { if (paintedBy === renderer) return !!LEAF.tSpray.value; paintedBy = renderer; LEAF.tSpray.value = LEAF.tTree.value = null; const t = bake(renderer, 2048, 1024, SPRAYS, { sharp: 4 }); if (!t) return false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; LEAF.tSpray.value = t; LEAF.tTree.value = takeTrees(renderer); return true; }
 export { LEAF, ALPHA };

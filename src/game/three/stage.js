@@ -48,7 +48,11 @@ import { newSky } from "./sky.js";
 import { paintLeaves } from "./leaves.js";
 import { newMeadow } from "./meadow.js";
 
+<<<<<<< HEAD
 const LOTLIGHT = new THREE.Color(0xffe3b8);
+=======
+const KEPT_PACE = {};
+>>>>>>> deep-look
 export function hasWebGL() {
   try {
     if (typeof document === "undefined") return false;
@@ -286,7 +290,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       /* THE DEEP LOOK: its own light and sky, in this look alone; what another look finds afterwards is as setTime left it */
       { const now = lean && !!low && !nr && !dc && fx.deep; if (now || deep) {
         if (now) { paintAll(renderer); paintLeaves(renderer); }
-        if (typeof window !== "undefined" && renderer.setPixelRatio && (pace ??= newPace(renderer)).step(now, performance.now())) renderer.setSize(w, h, false);   // fewer pixels where the phone cannot keep up (pace.js)
+        if (typeof window !== "undefined" && renderer.setPixelRatio && (pace ??= newPace(renderer, KEPT_PACE)).step(now, performance.now())) renderer.setSize(w, h, false);   // fewer pixels where the phone cannot keep up (pace.js)
         const K = now ? DEEP[time] : LOOKS[time]; deep = now; RICH.uRich.value = now ? 1 : 0; RICH.uT.value = (p.t ?? 0) % 100000; RICH.uSun.value.copy(K.at); RICH.uCloud.value = now ? K.cloud * (1 - grey) : 0;
         hemi.color.set(K.hemiSky); hemi.groundColor.set(K.hemiGround); hemi.intensity = K.hemi * (now ? 1 + 0.3 * grey : 1); sun.color.set(K.sun); sunI = sun.intensity = K.sunI * (1 - DIM_SUN * (now ? 1.25 : 1) * grey); sunAt.copy(K.at); renderer.toneMappingExposure = K.exposure; lookNow = now ? { ...K, hemi: hemi.intensity } : null;
         scene.background.copy(now ? (sky ??= newSky(scene, renderer)).show(true, time, grey) : air0); scene.fog.color.copy(scene.background); if (!now) sky?.show(false);
