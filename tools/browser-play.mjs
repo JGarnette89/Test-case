@@ -437,7 +437,7 @@ const climb = (carId, secs, pick) => async ({ page, bad, res, shoot }, keys) => 
   await done.waitFor({ timeout: 60000 }); await pause(1500); await shoot("8-end", "the end card");
   const kept = await page.evaluate(() => Object.keys(localStorage)); if (kept.length !== (pick ? 3 : Object.keys(keys).length)) bad.push(`something was kept: ${kept.join(" ")}`);
 };
-if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-raster-bernina", { width: 360, height: 740 }, "mclarenf1", 55, NIGHT]]) visits.push([n, size, (v) => climb(car, secs, n.split("-")[1].replace("raster", ""))(v, keys)]);
+if (!OUT.endsWith("main-shots")) for (const [n, size, car, secs, keys] of [["climb-sixteen-gale", { width: 740, height: 360 }, "mclarenf1", 55, NIGHT]]) visits.push([n, size, (v) => climb(car, secs, n.split("-")[1].replace("raster", ""))(v, keys)]);
 const wanted = visits.filter(([n]) => !only || only.includes(n)), queue = wanted.slice(), ORDER = wanted.map(([n]) => n);
 await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) await visit(...queue.shift()); }));   // two at once: the clock is the frame count, so neither changes the other's run
 results.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
