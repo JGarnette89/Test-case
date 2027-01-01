@@ -159,7 +159,7 @@ How they look is `three/surroundings.js` section 3, by `roadLooks` ({ kind, snow
 - **Drivers who swim** (`swim.js`): one to three cars of the traffic, by the wave, in lime green sports cars, want the player's speed and weave for it, trade places with the player for half a minute or so, then leave. Most of them overdo it as they go and hit somebody, far enough ahead to stop or steer, never on a road of two lanes. They judge the player's own car truly, and never slow down in front of the player in the player's lane. On every road, two lanes and snow included. A road can ask for more of them (`swimmers` on its extra).
 - Checked by `tools/verify-swim.mjs` and `verify-race.mjs` section 6; `tools/measure/swim-met.mjs` says how often they are met. Every number is [invented, for Jay].
 
-## Police and speed traps (Jay, 29 December; a TEST BUILD, not on main)
+## Police and speed traps (Jay, 29 December; live since 1 January 2027: "let's put this into the live game and test further there")
 
 Jay: "add police/speed traps, who would chase both the player and NPC cars. Seeing them take off from the rear view or ahead of you at a car speeding off would be an experience ... traffic NOT to effectively move over for the police and instead the police car driver is also swimming through the traffic, but very intolerant of causing an accident (aside from the chased car which gets a PIT maneuver). This could be a modifier on an exit or along the main highway."
 
