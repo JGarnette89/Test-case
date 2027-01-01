@@ -3,13 +3,13 @@
    and lean. One small mesh, and none until a light is bought. Every number [invented, for the look].
    ===================================================================== */
 import * as THREE from "three";
-import { ADD_LIGHT } from "./kit.js";
 import * as TX from "./textures.js";
 
 const LONG = 6.8, WIDE = 4, UP = 0.07, N = 4;   // m; and squares along it
+const OVER = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };   // laid over the road and not added to it, so that it shows on a lit forecourt too; the picture's alpha is left as it was, as every light leaves it (kit.js ADD_LIGHT)
 export function newUnderglow(scene) {
   const g = new THREE.PlaneGeometry(1, 1, N, 2), P = g.attributes.position, flat = P.array.slice();
-  const m = new THREE.MeshBasicMaterial({ map: TX.glow?.() ?? null, transparent: true, ...ADD_LIGHT, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const m = new THREE.MeshBasicMaterial({ map: TX.glow?.() ?? null, transparent: true, ...OVER, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; mesh.userData.kind = "underglow"; scene.add(mesh);
   return {
     mesh,
