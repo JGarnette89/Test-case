@@ -91,7 +91,7 @@ console.log("SABOTAGE");
 console.log("5. THE SCREEN (source text)");
 {
   const src = fs.readFileSync(new URL("../src/game/HighwayRun.js", import.meta.url), "utf8");
-  check(/heading: UP_HEADING - chase\.rot \+ gl8\.yaw/.test(src) && /lens: glanceLens\(lens0, gl8\.back\)/.test(src), "the glance turns the low camera only: the heading and the lens the low frame is given");
+  check(/heading: (?:eye \? [^:]+ : )?UP_HEADING - chase\.rot \+ gl8\.yaw/.test(src) && /lens: glanceLens\(lens0, gl8\.back\)/.test(src), "the glance turns the low camera only: the heading and the lens the low frame is given");
   /* REVISED 16 December (reckless drivers; Jay: back on the default screen, the sides behind the toggle): the buttons shown are shownLooks's. */
   check(/const lk = lowOn \? shownLooks\(size, looksOn\)/.test(src) && /if \(lk\) \{ btnIds\.add\(q\.id\); lookPress\(glance, q\.id, lk\.kind, performance\.now\(\)\); return; \}/.test(src), "a look button's press is taken before the steering, and only with the low camera");
   check(/if \(lowOn && LOOK_KEYS\[e\.key\]\)/.test(src) && /if \(lowOn && watchAt == null\) \{\s*for \(const r of shownLooks\(size, looksOn\)\)/.test(src), "the keys Z, X and C and the drawn buttons are the low camera's only (the sides also only while their toggle is on, and none in the watch: verify-freelook)");
