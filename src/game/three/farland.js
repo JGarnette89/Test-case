@@ -22,6 +22,8 @@ import { TINT } from "./places.js";
 import { palette } from "./woods.js";
 import { RASTER } from "../nightraster/palette.js";
 import { U as GLOSS, WET_GLSL } from "./gloss.js";
+import { RICH } from "./rich.js";
+import { LEAF, leafMaterial, treeCards } from "./leaves.js";
 
 /* m of air until the far land is wholly the sky's colour, by weather. 0: no far view, the traffic's haze hides everything as it always did. */
 export const SIGHT = Object.freeze({ clear: 5200, rain: 1500, heavy: 850, snow: 1100, fog: 0 });
@@ -215,6 +217,8 @@ export function newFarLand(scene, world) {
   tm.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = ${MARK};`); }; tm.customProgramCacheKey = () => "far-tree";
   for (const t of trees) { const i = Math.floor(t.x / CELL), j = Math.floor(t.y / CELL), k = i * 10007 + j; let c = cells.get(k); if (!c) cells.set(k, c = { x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, list: [] }); c.list.push(t); }
   const all = [...cells.values()], shapes = [spruceFar(), mapleFar()], sets = shapes.map((q) => { const m = new THREE.InstancedMesh(q, tm, MOST); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 3), 3).setUsage(THREE.DynamicDrawUsage); m.count = 0; m.visible = false; m.frustumCulled = false; m.userData.kind = "far-trees"; group.add(m); return m; });
+  let deep = null;   // the deep look's far trees (leaves.js): the same lists on two cards each
+  const deepen = () => { const m = leafMaterial(true), g = { spruce: treeCards("spruce", 2), maple: treeCards("maple", 2), bare: treeCards("bare", 2) }; return { m, g, sets: sets.map((q, k) => { const o = new THREE.InstancedMesh(k ? g.maple : g.spruce, m, 1); o.instanceMatrix = q.instanceMatrix; o.instanceColor = q.instanceColor; o.count = 0; o.frustumCulled = false; o.userData.kind = "far-trees"; group.add(o); return o; }) }; };
   let pals = [palette("spruce", "summer"), palette("maple", "summer")], packed = null, dark = false, bare = false;
   /* only the rows of the strip that the camera can see */
   function layRows(e, from) {
@@ -264,9 +268,10 @@ export function newFarLand(scene, world) {
       const e = camera.matrixWorld.elements, x = e[12], y = e[14]; FWD.set(-e[8], 0, -e[10]).normalize();
       const p = camera.projectionMatrix.elements, a = Math.atan2(FWD.z, FWD.x), from = reach - 90, to = Math.min(TREES, air * 0.8);
       if (!packed || Math.hypot(packed.x - x, packed.y - y) > TREE_STEP || Math.abs(Math.atan2(Math.sin(a - packed.a), Math.cos(a - packed.a))) > TREE_TURN || Math.abs(packed.from - from) > 15 || Math.abs(packed.to - to) > 100) { packed = { x, y, a, from, to }; pack({ x, y, dx: FWD.x, dy: FWD.z, air, spread: Math.cos(Math.min(1.5, Math.atan(1 / p[0]) + TREE_TURN + 0.05)) }, from - TREE_STEP, to); }
+      { const rich = RICH.uRich.value > 0 && !!LEAF.tTree.value; if (rich) deep ??= deepen(); sets.forEach((m, k) => { m.visible = m.count > 0 && !rich; if (!deep) return; const o = deep.sets[k]; o.visible = m.count > 0 && rich; o.count = m.count; if (k) o.geometry = bare ? deep.g.bare : deep.g.maple; }); }
       dots.visible = dark; lu.from.value = reach; lu.air.value = air; lu.resY.value = resY; lu.px.value = raster ? 1 : 0; lu.mark.value = raster ? RASTER.markAlpha : 1; lm.blending = raster ? THREE.NoBlending : THREE.AdditiveBlending;
     },
-    dispose() { scene.remove(group); g.dispose(); mat.dispose(); tm.dispose(); shapes.forEach((q) => q.dispose()); sets.forEach((m) => m.dispose()); lg.dispose(); lm.dispose(); },
+    dispose() { scene.remove(group); g.dispose(); mat.dispose(); tm.dispose(); if (deep) { deep.m.dispose(); for (const q of Object.values(deep.g)) q.dispose(); } shapes.forEach((q) => q.dispose()); sets.forEach((m) => m.dispose()); lg.dispose(); lm.dispose(); },
   };
   return api;
 }

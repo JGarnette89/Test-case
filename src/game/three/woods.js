@@ -6,6 +6,8 @@
 import * as THREE from "three";
 import { RASTER } from "../nightraster/palette.js";
 import { WEAR, WEAR_GLSL, wearSheet } from "./wear.js";
+import { RICH } from "./rich.js";
+import { LEAF, leafMaterial, leafShadow, spruceNear, mapleNear, bareNear, treeCards } from "./leaves.js";
 
 export const NEAR = 85, STEP = 14, TURN = 0.12;   // m drawn in full; m the camera moves, and radians it turns, before the lists are packed again [instrument]
 const C = new THREE.Color();
@@ -84,7 +86,7 @@ export function newWoods(trees) {
   mat.onBeforeCompile = (s) => {
     /* LEAVES AND BARK, not painted card (Jay, 26 December): every face is a mass of leaves, light on the ones that stand out and dark between, with gaps the light and the next bough show through; close by, the boughs' edges are leaves too.
        Its picture is the wear sheet's (wear.js), laid on each face by the way it looks; far off it is one color, as it was. */
-    WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR);
+    WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR, RICH);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLeaf; varying float vBark;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLeaf = (instanceMatrix * vec4(position, 1.0)).xyz;").replace("#include <color_vertex>", `#include <color_vertex>\nvBark = 0.0; if (color.r < 0.0) { vColor.rgb = ${BARK_GL}; vBark = 1.0; }`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vLeaf; varying float vBark; float lHigh;\n${WEAR_GLSL}`).replace("#include <color_fragment>", `#include <color_fragment>
 lHigh = 0.0;
@@ -104,6 +106,13 @@ if (uWear > 0.0) {
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });   // its own, as the fleet has (fleet.js SHADE_DEPTH)
   const mk = (geo, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 256); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(256 * 3), 3); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = shadow; if (shadow) m.customDepthMaterial = depth; m.receiveShadow = shadow; m.userData.kind = "trees"; group.add(m); return m; };
   const sets = kinds.map((k) => [mk(G[k][0], true), mk(G[k][1], false)]);
+  /* THE DEEP LOOK's trees (leaves.js), made the first time it is drawn: the same lists, drawn with its own shapes; `first` and `all` are the plain ones' */
+  let deep = null;
+  const deepen = () => {
+    const near = leafMaterial(false), far = leafMaterial(true), shade = leafShadow(), g = { spruce: [spruceNear(), treeCards("spruce", 3)], maple: [mapleNear(), treeCards("maple", 3)], bare: [bareNear(), treeCards("bare", 3)] };
+    const mk = (geo, m, shadow) => { const o = new THREE.InstancedMesh(geo, m, 1); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = o.receiveShadow = shadow; if (shadow) o.customDepthMaterial = shade; o.userData.kind = "trees"; group.add(o); return o; };
+    return { near, far, shade, g, sets: kinds.map((k) => [mk(g[k][0], near, true), mk(g[k][1], far, false)]) };
+  };
   let season = "summer", pals = kinds.map((k) => palette(k, season)), last = null;
   const grow = (m, n) => { if (m.instanceMatrix.count >= n) return; const c = Math.ceil(n * 1.4); m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(c * 16), 16).setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c * 3), 3).setUsage(THREE.DynamicDrawUsage); };
   /* Pack what the eyes see: [{ x, y, dx, dy (the way it looks on the ground), reach, spread (cos of half its view, with room) }]. */
@@ -142,8 +151,10 @@ if (uWear > 0.0) {
       const e = eyes[0], a = Math.atan2(e.dy, e.dx);
       /* the mirror's picture is drawn every other frame (three/mirror.js), so its eye comes and goes: a list packed for both serves the frames without it, or the whole wood was packed again and sent to the graphics chip with every picture */
       if (!(last && last.n >= eyes.length && Math.hypot(e.x - last.x, e.y - last.y) < STEP && Math.abs(Math.atan2(Math.sin(a - last.a), Math.cos(a - last.a))) < TURN && Math.abs(e.reach - last.reach) < 20)) { last = { x: e.x, y: e.y, a, n: eyes.length, reach: e.reach }; pack(eyes); }
-      for (const m of sets.flat()) { m.count = eyes.length < last.n ? m.userData.first ?? 0 : m.userData.all ?? 0; m.visible = m.count > 0; }
+      const rich = RICH.uRich.value > 0 && !!LEAF.tSpray.value; if (rich) deep ??= deepen();
+      for (const m of sets.flat()) { m.count = eyes.length < last.n ? m.userData.first ?? 0 : m.userData.all ?? 0; m.visible = m.count > 0 && !rich; }
+      if (deep) sets.forEach((two, k) => two.forEach((m, f) => { const o = deep.sets[k][f]; o.visible = rich && m.count > 0; if (!o.visible) return; o.geometry = deep.g[k && season === "winter" ? "bare" : kinds[k]][f]; o.count = m.count; o.instanceMatrix = m.instanceMatrix; o.instanceColor = m.instanceColor; }));
     },
-    dispose() { for (const g of Object.values(G).flat()) g.dispose(); mat.dispose(); depth.dispose(); },
+    dispose() { for (const g of Object.values(G).flat()) g.dispose(); mat.dispose(); depth.dispose(); if (deep) { for (const g of Object.values(deep.g).flat()) g.dispose(); deep.near.dispose(); deep.far.dispose(); deep.shade.dispose(); } },
   };
 }

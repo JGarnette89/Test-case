@@ -17,6 +17,7 @@
 import * as THREE from "three";
 import { MATTE } from "./bloom.js";
 import { keyOf } from "./gloss.js";
+import { RICH, RICH_GLSL, TILE, clouded } from "./rich.js";
 
 export const SHEET = 512, GRAIN = 0, CRACK = 1, SCUFF = 2, ROCK = 3;
 export const PATCH_DARK = 0.6;   // the darkest a patch is, beside the pavement it was cut into (a pothole's hole is under 0.1)
@@ -140,13 +141,13 @@ vec3 faceOf(vec3 at) { vec3 c = cross(dFdx(at), dFdy(at)); return abs((c / max(l
 float inside(float d, float w) { return clamp(0.5 - d / max(w, 1e-4), 0.0, 1.0); }
 /* a line of half width t round d = 0, thinner than a pixel fading out instead of breaking into dots */
 float seam(float d, float t, float w) { return clamp((t + w * 0.5 - abs(d)) / max(w, 1e-4), 0.0, 1.0) * min(1.0, 2.0 * t / max(w, 1e-4)); }
-`;
+${RICH_GLSL}`;
 /* Worn, on top of whatever a material's shader already does. `edit(s)` changes the shader; `tag` tells its program from the plain one's. */
 export function wearing(m, tag, edit) {
   if (m.userData.worn) return m;
   m.userData.worn = true;
   const was = m.onBeforeCompile, key = keyOf(m);
-  m.onBeforeCompile = (s, r) => { was?.call(m, s, r); WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR); edit(s); };
+  m.onBeforeCompile = (s, r) => { was?.call(m, s, r); WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR, RICH); edit(s); };
   m.customProgramCacheKey = () => `${key()}|${tag}`; m.needsUpdate = true;
   return m;
 }
@@ -154,7 +155,7 @@ export function wearing(m, tag, edit) {
 /* ---- THE ROAD ---- */
 const ROAD_GLSL = /* glsl */ `
 varying vec4 vWay; varying float vRim; varying vec3 vSpot;
-float rTone, rRough, rHigh; vec3 rTint;
+float rTone, rRough, rHigh, rStone; vec3 rTint; vec2 rLean;   // rLean, rStone: the deep look's own stones (rich.js ASPH): which way the surface leans there, and how much of it is stone and not tar
 /* A PATCH, at most one a cell of \`len\` m in a lane: x how far inside (signed, m), y its tone, z its own number (0: no patch here) */
 vec3 patchIn(float s, float lane, float x, float len, float odds, float seed, float wob) {
   float c = floor(s / len); vec4 h = hash4(vec2(c + seed, lane * 7.0 + seed)), k = hash4(vec2(c * 3.0 + seed, lane + 41.0));
@@ -170,8 +171,13 @@ void wearRoad(float depth) {
   /* THE LOTS: the pavement was laid, and laid again, in lengths; each has its own age, so its own grey and its own cracks */
   float lot = s / 150.0 + 0.35 * hash1(vec2(floor(lane * 0.5), 3.0)), lotAt = floor(lot), L = hash1(vec2(lotAt, floor(lane * 0.5) + 11.0)), age = clamp(L * 0.75 + (slower - 0.5) * 1.3 + 0.12, 0.0, 1.0);
   rTone = mix(0.86, 1.30, age) * (0.80 + 0.40 * slow) * (0.93 + 0.14 * mid); rRough = 0.0; rTint = mix(vec3(0.985, 1.0, 1.02), vec3(1.035, 1.0, 0.95), age);
+  rLean = vec2(0.5); rStone = 1.0;
+  if (uRich > 0.5) {
+    vec4 a = texture2D(tAsph, p / ${TILE.asph.toFixed(2)}), b = texture2D(tAsph, vec2(p.y, -p.x) / ${(TILE.asph*3.7).toFixed(2)} + 0.29); float loose = smoothstep(0.42, 0.66, mid * 0.6 + slow * 0.4);   // worn to its stones in one place, tight and dark in the next
+    rTone *= mix(1.0, 0.40 + 1.42 * a.b, 0.55 + 0.45 * loose) * (0.94 + 0.30 * b.b); rLean = mix(vec2(0.5), a.rg, 0.5 + 0.5 * loose); rHigh = near * mid * 0.004; rRough = -0.16 - 0.14 * a.a;
+  } else {
   rTone *= 1.0 + near * ((g.r - 0.47) * 0.62 + (g2.r - 0.47) * 0.3);
-  rHigh = near * (g.g * 0.0045 + mid * 0.004);
+  rHigh = near * (g.g * 0.0045 + mid * 0.004); }
   float fresh = 1.0;
   if (own) {
     /* WHERE THE WHEELS RUN: two darker, smoother tracks a lane, and the drip line between them */
@@ -204,6 +210,7 @@ void wearRoad(float depth) {
     /* a line that was ground off when the lanes were moved */
     float gl = seam(dj - (L < 0.5 ? 0.42 : -0.38), 0.07, w) * step(0.62, hash1(vec2(lotAt, 29.0))) * step(fract(s / 9.0 + 0.3), 0.5); rTone *= 1.0 + 0.13 * gl * (0.5 + mid);
   }
+  rStone = (1.0 - tar) * mix(0.55, 1.0, fresh);
   rTone = mix(rTone, 0.50, tar * 0.82); rRough -= tar * 0.42; rHigh += near * tar * 0.004;
   rTone *= 1.0 - open * 0.55; rHigh -= near * open * 0.012;
   if (own) {
@@ -230,7 +237,8 @@ if (uWear > 0.0) {
   wearRoad(vViewPosition.z); diffuseColor.rgb *= mix(vec3(1.0), rTone * rTint, uWear);
 }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + rRough * uWear, 0.22, 1.0);")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) normal = bumped(normal, -vViewPosition, rHigh * uWear);");
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) normal = bumped(normal, -vViewPosition, rHigh * uWear);\nif (uRich > 0.5) normal = leaned(normal, mix(vec2(0.5), rLean, rStone), 1.15);");
+    s.fragmentShader = clouded(s.fragmentShader, "vSpot.xz");
     if (s.fragmentShader.includes("uTunRoad * tunLight")) s.fragmentShader = s.fragmentShader.replace("uTunRoad * tunLight", "uTunRoad * mix(1.0, rTone, uWear) * tunLight");   // inside a tunnel the lamps' own light is painted on (kit.js quiet): the wear in it too
   });
 }
@@ -246,18 +254,33 @@ export function layWay(g, of) {
 export function wornPaint(m) {
   return wearing(m, "paint", (s) => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSpot;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vSpot; uniform vec3 uPave, uPaveBy;\n${WEAR_GLSL}`)
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vSpot; uniform vec3 uPave, uPaveBy; vec2 pLean = vec2(0.5);\n${WEAR_GLSL}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
 { wB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); vec2 p = vSpot.xz; float slow = wearAt(p / 71.0, 0.0, 6.15).b, mid = wearAt(p / 6.1, 1.0, 2.61).a, g = wearAt(p / 1.3, 0.0, 0.38).r, c = wearAt(p / 7.7, 1.0, 2.94).r, w = fwidth(p.x) + fwidth(p.y);
   float gone = clamp((slow * 0.62 + mid * 0.38 - 0.42) * 2.6, 0.0, 0.92), k = smoothstep(gone - 0.16, gone + 0.16, mix(g * 0.9 + 0.1, 0.5 + 0.18 * (g - 0.5), smoothstep(0.03, 0.14, w))) * (1.0 - 0.7 * c);
-  k = mix(1.0, min(1.0, 0.38 + 0.74 * k), uWear); diffuseColor.rgb = mix(uPave * uPaveBy, diffuseColor.rgb * mix(1.0, 0.86 + 0.16 * slow, uWear), k); }`);
+  k = mix(1.0, min(1.0, 0.38 + 0.74 * k), uWear); if (uRich > 0.5) { vec4 a = texture2D(tAsph, p / ${TILE.asph.toFixed(2)}); pLean = a.rg; float chip = smoothstep(0.50, 0.72, a.a + (gone - 0.45) * 0.9); k = mix(k, k * (1.0 - 0.8 * chip), smoothstep(0.03, 0.0, w * 0.25)); diffuseColor.rgb *= 0.74 + 0.36 * a.b + 0.12 * (slow - 0.5); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.75, 0.70), smoothstep(0.45, 0.7, mid) * 0.6); }
+  diffuseColor.rgb = mix(uPave * uPaveBy, diffuseColor.rgb * mix(1.0, 0.86 + 0.16 * slow, uWear), k); }`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uRich > 0.5) normal = leaned(normal, pLean, 0.6);");
+    s.fragmentShader = clouded(s.fragmentShader, "vSpot.xz");
   });
 }
 
 /* ---- THE GROUND: grass that is not one green: dry in one place, rank in the next, trodden and bare in a third ---- */
 export const LAND_GLSL = /* glsl */ `
+/* THE DEEP LOOK's (rich.js): the blades themselves near by, and over them the land's own patches: cut and uncut, dry, clover, bare earth; gLean is for the light on it */
+vec2 gLean = vec2(0.5);
+vec3 deepLand(vec2 p, vec3 c, float depth) {
+  float a = wearAt(p / 83.0, 0.0, 6.38).b, b = wearAt(p.yx / 27.0 + 0.4, 0.0, 4.75).b, d = wearAt(p / 11.0, 1.0, 3.46).a, lum = dot(c, vec3(0.3, 0.6, 0.1)), near = 1.0 - smoothstep(40.0, 150.0, depth), e = wearAt(p / 4.3, 1.0, 2.1).a;
+  vec4 t = texture2D(tLand, p / ${TILE.land.toFixed(2)}), t2 = texture2D(tLand, vec2(-p.y, p.x) / ${(TILE.land * 4.3).toFixed(2)} + 0.4), s = texture2D(tGrit, p / 2.9);
+  float bare = smoothstep(0.57, 0.70, b * 0.55 + d * 0.3 + e * 0.15), dry = smoothstep(0.40, 0.68, a * 0.7 + e * 0.3), rank = smoothstep(0.55, 0.40, b * 0.6 + d * 0.4);
+  vec3 green = lum * mix(vec3(0.92, 1.18, 0.40), vec3(0.58, 0.95, 0.34), rank), straw = lum * vec3(1.55, 1.28, 0.62), q = mix(green, straw, dry * 0.50);
+  q = mix(q, straw * 1.15, smoothstep(0.62, 0.9, fract(t.b * 7.7)) * (0.18 + 0.5 * dry) * near);   // a dead blade among the green
+  float shade = mix(1.0, (0.20 + 2.25 * t.b) * mix(1.0, 0.45 + 0.9 * t.a, near), 0.35 + 0.65 * near) * (0.62 + 1.05 * t2.b) * (0.70 + 0.34 * d + 0.26 * e); q *= shade;
+  vec3 soil = lum * vec3(1.18, 0.88, 0.60) * (0.45 + 1.15 * s.b); bare *= 0.35 + 0.65 * smoothstep(0.62, 0.30, t.a); q = mix(q, soil, bare * 0.85);
+  gLean = mix(mix(vec2(0.5), t.rg, near), s.rg, bare); return q;
+}
 vec3 landWear(vec2 p, vec3 c, float depth) {
   if (min(c.r, c.b) > 0.70 * c.g) return c * (0.93 + 0.10 * wearAt(p / 41.0, 0.0, 5.36).b + 0.04 * wearAt(p / 7.0, 1.0, 2.81).a);   // new snow: drifts, and none of what lies under it
+  if (uRich > 0.5) return deepLand(p, c, depth);
   float a = wearAt(p / 83.0, 0.0, 6.38).b, b = wearAt(p.yx / 27.0 + 0.4, 0.0, 4.75).b, d = wearAt(p / 11.0, 1.0, 3.46).a, f = wearAt(p / 2.3, 0.0, 1.20).r, near = 1.0 - smoothstep(25.0, 90.0, depth);
   float lum = dot(c, vec3(0.3, 0.6, 0.1)), bare = smoothstep(0.60, 0.74, b * 0.6 + d * 0.4), dry = smoothstep(0.42, 0.72, a);
   c = mix(c, vec3(1.02, 1.0, 0.62) * lum, 0.30); float e = wearAt(p / vec2(5.3, 1.7) + 0.2, 2.0, 0.77).b; vec3 q = c * (0.62 + 0.70 * (0.55 * b + 0.45 * d)) * (1.0 + near * ((f - 0.47) * 0.9 + (e - 0.42) * 0.5));
@@ -269,7 +292,8 @@ export function wornLand(m) {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSpot;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vSpot;\n${WEAR_GLSL}${LAND_GLSL}`)
       .replace("#include <color_fragment>", "#include <color_fragment>\nwB = footLod(dFdx(vViewPosition), dFdy(vViewPosition)); diffuseColor.rgb = mix(diffuseColor.rgb, landWear(vSpot.xz, diffuseColor.rgb, vViewPosition.z), uWear);")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) { float near = 1.0 - smoothstep(12.0, 45.0, vViewPosition.z); if (near > 0.0) normal = bumped(normal, -vViewPosition, near * uWear * (wearAt(vSpot.xz / 11.0, 1.0, 3.46).a * 0.10 + wearAt(vSpot.xz / 1.9, 0.0, 0.93).g * 0.03)); }");
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) { float near = 1.0 - smoothstep(12.0, 45.0, vViewPosition.z); if (near > 0.0) normal = bumped(normal, -vViewPosition, near * uWear * (wearAt(vSpot.xz / 11.0, 1.0, 3.46).a * 0.10 + wearAt(vSpot.xz / 1.9, 0.0, 0.93).g * 0.03)); if (uRich > 0.5) normal = leaned(normal, gLean, 1.0); }");
+    s.fragmentShader = clouded(s.fragmentShader, "vSpot.xz");
   });
 }
 
@@ -288,6 +312,7 @@ ${rock ? `  vec4 k = wearAt(q / vec2(11.0, 9.0), 3.0, 3.17), k2 = wearAt(q / 3.7
   if (up > 0.6) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.14, 0.055), k.a * 0.6 * uWear * (1.0 - smoothstep(0.35, 0.6, dot(diffuseColor.rgb, vec3(0.33)))));` : `  vec4 c = wearAt(q / 8.3, 1.0, 3.05), s = wearAt(q / vec2(5.7, 2.3), 2.0, 1.20); t = (0.78 + 0.44 * slow) * (1.0 + near * (f - 0.47) * 0.35) * (1.0 - 0.32 * run * smoothstep(0.35, 0.65, slow)) * (1.0 - 0.35 * c.r * smoothstep(0.42, 0.6, slow)) * (1.0 - 0.25 * s.a * smoothstep(0.5, 0.66, mid)); tHigh = near * mid * 0.012;`}
   diffuseColor.rgb *= mix(1.0, t, uWear);
 }`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (uWear > 0.0) normal = bumped(normal, -vViewPosition, tHigh * uWear);");
+    s.fragmentShader = clouded(s.fragmentShader, "vSpot.xz");
     if (marks && !s.fragmentShader.includes("gl_FragColor.a =")) s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>\ngl_FragColor.a = dot(totalEmissiveRadiance, vec3(1.0)) > 0.3 ? 1.0 : ${MATTE.toFixed(5)};`);   // as the kit's walls (kit.js)
   });
 }

@@ -87,6 +87,11 @@ void wearWall(int K, vec3 plainCol, vec3 sky, vec3 vCol, float up) {
   if (S == ${STUFF.crop}) { float a = wearAt(vSpot.xz / 47.0, 0.0, 5.55).b; kCol *= mix(1.0, 0.72 + 0.56 * a, uWear); return; }
   if (S == ${STUFF.turf}) return;
   if (S == ${STUFF.gravel}) {
+    if (uRich > 0.5) {   // the deep look's: loose stones, sand blown in between, and what has seeded in them where nobody drives
+      float a = wearAt(vSpot.xz / 31.0, 0.0, 4.95).b, m = wearAt(vSpot.xz / 5.3, 1.0, 2.41).a; vec4 g = texture2D(tGrit, vSpot.xz / 1.7), g2 = texture2D(tGrit, vSpot.zx / 6.1 + 0.3), b = texture2D(tLand, vSpot.xz / 3.4); float sand = smoothstep(0.46, 0.66, a * 0.5 + m * 0.5), grown = smoothstep(0.54, 0.66, m * 0.6 + a * 0.4 - 0.06 * g.a);
+      vec3 c = kCol * (0.30 + 1.45 * g.b) * (0.55 + 0.95 * g2.b); c = mix(c, kCol * vec3(1.32, 1.14, 0.84) * (0.8 + 0.3 * g.b), sand * (1.0 - 0.7 * g.a)); vec3 w = mix(uGround, vec3(dot(uGround, vec3(0.34))) * vec3(1.15, 1.0, 0.5), 0.5) * (0.25 + 2.2 * b.b); c = mix(c, w, grown * 0.85);
+      kCol = mix(kCol, c, 1.0 - 0.94 * uSnow); gLean = mix(mix(vec2(0.5), g.rg, 1.0 - 0.6 * sand), b.rg, grown); kRough = -0.06; return;
+    }
     float a = wearAt(vSpot.xz / 31.0, 0.0, 4.95).b, m = wearAt(vSpot.xz / 5.3, 1.0, 2.41).a; vec4 g = wearAt(vSpot.xz / 1.5, 0.0, 0.58), g2 = wearAt(vSpot.zx / 4.1, 0.0, 2.04);
     float t = (0.74 + 0.52 * (0.5 * a + 0.5 * m)) * (1.0 + near * ((g.r - 0.45) * 1.5 + (g2.r - 0.45) * 0.7)); vec3 c = kCol * t; c = mix(c, c * vec3(1.18, 1.0, 0.76), smoothstep(0.45, 0.7, a) * 0.6);
     c = mix(c, mix(uGround, vec3(dot(uGround, vec3(0.34))) * vec3(1.05, 1.0, 0.6), 0.45) * (0.45 + 0.7 * g.r), smoothstep(0.56, 0.70, m * 0.55 + a * 0.45) * 0.7); kCol = mix(kCol, c, uWear * (1.0 - 0.94 * uSnow)); kHigh = near * (g.g * 0.02 + m * 0.05); return;

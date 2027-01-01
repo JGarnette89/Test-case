@@ -10,6 +10,7 @@ import { RASTER } from "../nightraster/palette.js";
 import { WEAR, WEAR_GLSL, LAND_GLSL, wearSheet } from "./wear.js";
 import { facadeGLSL } from "./facade.js";
 import { MATTE } from "./bloom.js";
+import { RICH, clouded } from "./rich.js";
 
 const PX = 256;
 const stream = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -173,7 +174,7 @@ export function kitMaterial() {
   Object.assign(m.userData, { lit, ground, snow, crop, ripe });
   if (tex) {
     m.onBeforeCompile = (s) => {
-      WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR); s.uniforms.tSkins = { value: tex }; s.uniforms.uLit = lit; s.uniforms.uGround = ground; s.uniforms.uSnow = snow; s.uniforms.uCrop = crop; s.uniforms.uRipe = ripe;
+      WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR, RICH); s.uniforms.tSkins = { value: tex }; s.uniforms.uLit = lit; s.uniforms.uGround = ground; s.uniforms.uSnow = snow; s.uniforms.uCrop = crop; s.uniforms.uRipe = ripe;
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 skin; attribute vec2 rub;\nuniform vec2 uCrop;\nvarying vec3 vSkin, vSpot; varying vec2 vRub;\nvarying float vUp;")
         .replace("#include <begin_vertex>", `#include <begin_vertex>\nvSkin = vec3(skin.xy, floor(skin.z + 0.001)); vUp = normal.y; vRub = rub; vSpot = position; transformed.y -= (skin.z - vSkin.z) * ${(1 / LIFT).toFixed(1)} * uCrop.x;`)
         .replace("#include <project_vertex>", `#include <project_vertex>\nif (vSkin.z == ${LAYER.thin}.0 && distance(cameraPosition.xz, skin.xy) > ${THIN_FAR}.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
@@ -192,7 +193,7 @@ export function kitMaterial() {
 #endif
   kCol = diffuseColor.rgb; wearWall(int(k), kCol, air, vColor, abs(vUp)); diffuseColor.rgb = kCol; }`)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + kRough, 0.2, 1.0);")
-        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nif (kHigh != 0.0) normal = bumped(normal, -vViewPosition, kHigh * uWear);\nif (int(vSkin.z + 0.5) == ${LAYER.turf} && uWear > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.55));`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nif (kHigh != 0.0) normal = bumped(normal, -vViewPosition, kHigh * uWear);\nif (int(vSkin.z + 0.5) == ${LAYER.turf} && uWear > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.55));\nif (uRich > 0.5 && (int(vSkin.z + 0.5) == ${LAYER.turf} || int(vSkin.z + 0.5) == ${LAYER.gravel})) normal = leaned(normal, gLean, 1.0);`)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 { float k = floor(vSkin.z + 0.5);
   gl_FragColor.a = dot(totalEmissiveRadiance - kAdd, vec3(1.0)) > 0.3 ? 1.0 : ${MATTE.toFixed(5)};   // a lit window or a lamp glows, a sunlit wall does not (bloom.js)
@@ -200,6 +201,7 @@ export function kitMaterial() {
   else if (k == ${LAYER.turf}.0) gl_FragColor.a = ${LAND};
   else if (k == ${LAYER.gravel}.0 || k == ${LAYER.apron}.0 || k == ${LAYER.ring}.0 || k == ${LAYER.rows}.0) gl_FragColor.a = ${QUIET}; }`)
         .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vec3(1.0, 0.72, 0.40) * vColor * (uLit * skinT.a * skinT.a * 1.5) * (floor(vSkin.z + 0.5) == %P%.0 ? pow(skinT.rgb, vec3(2.2)) * vec3(0.9, 1.2, 2.1) : vec3(1.0)) * (1.0 - kOpen) + kAdd + kGlow;".replace("%P%", LAYER.poster));
+      s.fragmentShader = clouded(s.fragmentShader, "vSpot.xz");
     };
     m.customProgramCacheKey = () => "kit-skins";
   }

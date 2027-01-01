@@ -40,6 +40,9 @@ import { U as GLOSS, LAMPS_AHEAD, SKIES, setSky, setLamps, wetPavement } from ".
 import { newWetLights } from "./wetlights.js";
 import { newBloom, BLOOM } from "./bloom.js";
 import { warm } from "./warm.js";
+import { RICH, DEEP, paintAll } from "./rich.js";
+import { newSky } from "./sky.js";
+import { paintLeaves } from "./leaves.js";
 
 export function hasWebGL() {
   try {
@@ -89,6 +92,11 @@ export const CAM_LEAN = 0.5;
 /* A frame's camera and vehicles raised onto the banked road: copies, and only of those where it is not level. `beams.poses` and `tracks.poses` stay the sim's: those modules raise each corner of what they lay. */
 const onBank = (p, bank) => { const { lift } = bank, up = (q) => { const z = q ? lift(q.x, q.y) : 0; return z ? { ...q, z: (q.z ?? 0) + z } : q; }; return { ...p, cam: up(p.cam), actors: p.actors.map(up), ghost: up(p.ghost), ...(p.mirror ? { mirror: { ...p.mirror, lean: bank.slope(p.cam.x, p.cam.y, Math.atan2(p.mirror.from.y - p.mirror.to.y, p.mirror.from.x - p.mirror.to.x)) * CAM_LEAN } } : {}) }; };
 
+const DEEP_AHEAD = 42;   // m ahead of the car the deep look's shadows are centred
+/* A point moved to the nearest whole step of the shadow's own picture, so that a shadow's edge stands still on the road instead of crawling as the car moves. */
+const SX = new THREE.Vector3(), SY = new THREE.Vector3(), UP3 = new THREE.Vector3(0, 1, 0), STEP_M = (2 * SHADOW_REACH) / 2048;
+function snap(p, to) { SX.crossVectors(UP3, to).normalize(); SY.crossVectors(to, SX).normalize(); const a = p.dot(SX), b = p.dot(SY); p.addScaledVector(SX, Math.round(a / STEP_M) * STEP_M - a).addScaledVector(SY, Math.round(b / STEP_M) * STEP_M - b); }
+
 /* The points in the scene (the road's reflectors, the land's lights, the far cars' stand-ins), found once and again after the world is dressed. */
 const pointsIn = (scene) => { const out = []; scene.traverse((o) => { if (o.isPoints) out.push(o); }); return out; };
 
@@ -135,11 +143,13 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let snowTracks = null;   // THE TRACKS IN THE SNOW, and through the water of heavy rain (snowtracks.js)
   /* LIGHT ON THINGS (Jay, 26 December 2026: "Build the first three"): lamps on a wet road (wetlights.js), the glow round bright lights (bloom.js), the sky in paint and glass (gloss.js); `fx` turns each off, and with all three off a
      frame is the one it was, to a shade no eye can tell. Endless's low camera alone, and with a real WebGL2 renderer. */
-  const fx = { wet: true, glow: true, gloss: true };
+  const fx = { wet: true, glow: true, gloss: true, deep: true };
   let wetLights = null, bloom = null, wetNow = 0, grey = 0;
   let veil = 0;   // how much of the far horizon the weather hides
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
   let sunI = L0.sunI;
+  /* THE DEEP LOOK (rich.js; Jay, 1 January 2027: the smooth look "to be... not smooth"): `deep` while this frame is drawn in it; its sky; `air0` the sky's colour as every other look has it, put back for them */
+  let sky = null, deep = false, lookNow = null; const air0 = new THREE.Color(L0.sky);
   const size = { w: 0, h: 0 };
   /* m past the highway's pavement (x, y) is, by its right edge and by its left, for the light of a street lamp beside that one on the wet road */
   const pastRight = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return q.off - s.edge(q.u); }, pastLeft = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return -q.off - s.left(q.u); };
@@ -180,7 +190,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (actors) actors.time = time;
       snowTracks?.setTime(time);
       const L = LOOKS[time], o = cond ? OVERCAST[cond.weather] ?? 0 : 0;
-      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o); grey = o; wetNow = cond && isWet(cond.weather) ? 1 : 0;
+      air0.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.background.copy(air0); scene.fog.color.copy(air0); veil = veilOf(o); grey = o; wetNow = cond && isWet(cond.weather) ? 1 : 0;
       hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGround); hemi.intensity = L.hemi;
       sun.color.set(L.sun); sunI = sun.intensity = L.sunI * (1 - DIM_SUN * o); sunAt.copy(L.at);
       renderer.toneMappingExposure = L.exposure;
@@ -223,7 +233,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
     setWeather(k) {
       if (!k || !cond) return;
       const L = LOOKS[time], mix = (a, b) => a + (b - a) * k.f, o = mix(OVERCAST[k.from] ?? 0, OVERCAST[k.to] ?? 0), wet = mix(isWet(k.from) ? 1 : 0, isWet(k.to) ? 1 : 0);
-      scene.background.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.fog.color.copy(scene.background); veil = veilOf(o); grey = o; wetNow = wet;
+      air0.set(L.sky).lerp(new THREE.Color(GREY_SKY[time]), o); scene.background.copy(air0); scene.fog.color.copy(air0); veil = veilOf(o); grey = o; wetNow = wet;
       sunI = sun.intensity = L.sunI * (1 - DIM_SUN * o);
       sight = sightIn(k);
       const A = world?.materials?.asphalt;
@@ -265,7 +275,15 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
         scene.fog.near = FOG0.near; scene.fog.far = FOG0.far;
       }
       const c = p.cam;
+      /* THE DEEP LOOK: its own light and sky, in this look alone; what another look finds afterwards is as setTime left it */
+      { const now = lean && !!low && !nr && !dc && fx.deep; if (now || deep) {
+        if (now) { paintAll(renderer); paintLeaves(renderer); }
+        const K = now ? DEEP[time] : LOOKS[time]; deep = now; RICH.uRich.value = now ? 1 : 0; RICH.uT.value = (p.t ?? 0) % 100000; RICH.uSun.value.copy(K.at); RICH.uCloud.value = now ? K.cloud * (1 - grey) : 0;
+        hemi.color.set(K.hemiSky); hemi.groundColor.set(K.hemiGround); hemi.intensity = K.hemi * (now ? 1 + 0.3 * grey : 1); sun.color.set(K.sun); sunI = sun.intensity = K.sunI * (1 - DIM_SUN * (now ? 1.25 : 1) * grey); sunAt.copy(K.at); renderer.toneMappingExposure = K.exposure; lookNow = now ? { ...K, hemi: hemi.intensity } : null;
+        scene.background.copy(now ? (sky ??= newSky(scene, renderer)).show(true, time, grey) : air0); scene.fog.color.copy(scene.background); if (!now) sky?.show(false);
+      } }
       sun.target.position.set(c.x, c.z ?? 0, c.y);
+      if (deep) { const a = (low.heading * Math.PI) / 180; sun.target.position.x += Math.cos(a) * DEEP_AHEAD; sun.target.position.z += Math.sin(a) * DEEP_AHEAD; snap(sun.target.position, sunAt); }   // the shadows are where the eye looks, most of them ahead of the car
       sun.position.copy(sun.target.position).addScaledVector(sunAt, 160);
       sun.target.updateMatrixWorld();
       /* SLICE 35: the cues turn with the camera (its right, in three's frame) and the lamps read the time of day */
@@ -281,7 +299,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const place = low && life ? life.update(eyes, low.fogFar, p.t, scene.background, veil, !(nr && raster.ok), air, wetLights) : null;   // the woods, the other carriageway's cars, the turbines, the horizon
       if (farland) { if (low) farland.update(lowCamera, low.fogFar + 100, air, nr && raster.ok ? 240 : h * renderer.getPixelRatio(), nr && raster.ok); else farland.group.visible = false; }
       {   /* INSIDE A TUNNEL the cars are lit by its lamps, brighter under each: by day the hill's shadow has taken the sun already, and at dusk and by night, when nothing built casts one, the sun or the moon is put out */
-        const L = LOOKS[time], k = place?.lit ?? 0;
+        const L = lookNow ?? LOOKS[time], k = place?.lit ?? 0;
         if (k > 0 || hemi.userData.in) { hemi.intensity = L.hemi + (0.75 + 1.1 * (place?.lamp ?? 0) - L.hemi) * k; hemi.color.set(L.hemiSky).lerp(LAMPLIGHT, k); hemi.groundColor.set(L.hemiGround).lerp(LAMPLIGHT, k * 0.5); sun.intensity = time === "day" ? sunI : sunI * (1 - k); hemi.userData.in = k > 0; }
         if (bright !== 1 || hemi.userData.lit) { if (!(k > 0)) hemi.intensity = L.hemi; hemi.intensity *= 1 + (bright - 1) * (1 - k); sun.intensity = sunI * bright * (time === "day" ? 1 : 1 - k); hemi.userData.lit = bright !== 1; }
         const kept = SHADE[time] * (place?.shade ?? 0) * (1 - k);   // under the trees of a mountain road the sky is half hidden, and the light dimmer (Jay, 26 December: "a dim mountain trail")
@@ -325,7 +343,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
       isReady?.();
     },
-    dispose() { mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { sky?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
