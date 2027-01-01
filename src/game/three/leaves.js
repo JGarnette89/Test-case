@@ -50,7 +50,7 @@ void main() {
   vec2 g = vUv * vec2(${TILES[0]}.0, ${TILES[1]}.0), i = floor(g), p = g - i; int k = int(i.x + 0.5) + int(i.y + 0.5) * ${TILES[0]}; C = vec4(0.45, 0.0, 0.5, 0.0);
   if (k == ${T.broad}) broad(p, 2.0); else if (k == ${T.broad2}) broad(p, 5.0); else if (k == ${T.bough}) bough(p); else if (k == ${T.twigs}) twigs(p);
   else if (k == ${T.grass}) grass(p, 74.0, 0.80, 0.0085, 3.0, 0.0); else if (k == ${T.seed}) { grass(p, 46.0, 0.72, 0.0075, 11.0, 0.3); heads(p, 1.0, 0.0); } else if (k == ${T.bloom}) { grass(p, 40.0, 0.52, 0.0095, 19.0, 0.0); heads(p, 6.0, 1.0); } else { grass(p, 52.0, 0.86, 0.0060, 29.0, 1.0); heads(p, 9.0, 0.0); }
-  float e = min(min(p.x, 1.0 - p.x), 1.0 - p.y); C.a *= smoothstep(0.0, 0.012, k < 4 && k != ${T.bough} && k != ${T.twigs} ? min(e, p.y) : min(min(1.0 - p.x, 1.0 - p.y), k < 4 ? p.y : min(p.x, 1.0))); gl_FragColor = C;
+  float e = min(min(p.x, 1.0 - p.x), 1.0 - p.y); C.a *= smoothstep(0.008, 0.030, k < 4 && k != ${T.bough} && k != ${T.twigs} ? min(e, p.y) : min(min(1.0 - p.x, 1.0 - p.y), k < 4 ? p.y : min(p.x, p.y + 0.008))); gl_FragColor = C;
 }`;
 
 /* ---- the shapes: 1 tall, standing on the ground, as woods.js has its own ---- */
@@ -60,9 +60,10 @@ const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
 class Spray {
   constructor() { this.p = []; this.n = []; this.u = []; this.k = []; this.i = []; }
   at(p, n, u, v, lit, bark = 0) { this.p.push(...p); this.n.push(...n); this.u.push(u, v); this.k.push(lit, bark); return this.p.length / 3 - 1; }
+  /* `g` below: clear of the tile beside it on the picture, which a far or slanted card would show a line of */
   /* a card: its foot's middle `o`, `U` along it and `V` across it; `tile` of the picture (null: the whole of one); `way`(p) its normal; `lit`(p) how light */
   card(o, U, V, tile, way, lit, cols = TILES[0], rows = TILES[1], from = 0.5) {
-    const tx = tile % cols, ty = Math.floor(tile / cols), c = [[0, -from], [1, -from], [1, 1 - from], [0, 1 - from]].map(([a, b]) => { const p = add(add(o, U, a), V, b); return this.at(p, way(p), (tx + 0.004 + a * 0.992) / cols, (ty + 0.004 + (b + from) * 0.992) / rows, lit(p)); });
+    const tx = tile % cols, ty = Math.floor(tile / cols), c = [[0, -from], [1, -from], [1, 1 - from], [0, 1 - from]].map(([a, b]) => { const p = add(add(o, U, a), V, b); const g = cols === TILES[0] ? 0.022 : 0.004; return this.at(p, way(p), (tx + g + a * (1 - 2 * g)) / cols, (ty + g + (b + from) * (1 - 2 * g)) / rows, lit(p)); });
     this.i.push(c[0], c[1], c[2], c[0], c[2], c[3]);
   }
   limb(a, b, r0, r1, n = 5) { const d = unit(add(b, a, -1)), s = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), t = cross(d, s), L = Math.hypot(...add(b, a, -1)), ring = (o, r, v) => Array.from({ length: n + 1 }, (_, i) => { const q = (i / n) * 6.2832, w = add(s.map((x) => x * Math.cos(q)), t, Math.sin(q)); return this.at(add(o, w, r), w, i / n, v, 1, 1); }), A = ring(a, r0, a[1]), B = ring(b, r1, a[1] + L); for (let i = 0; i < n; i++) this.i.push(A[i], B[i], B[i + 1], A[i], B[i + 1], A[i + 1]); }
