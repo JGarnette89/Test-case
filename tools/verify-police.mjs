@@ -24,7 +24,7 @@ import * as THREE from "three";
 import { POLICE, POLICE_PAINT, tripAt, policeTick, policeView, radarView, newPolice, spotOf, patrolAt, inHurry } from "../src/game/police.js";
 import { flatOut } from "./lib/flat-out.mjs";
 import { CLIMB } from "../src/game/sections.js";
-import { flowStep, placeOn } from "../src/game/flow.js";
+import { HURRY, flowStep, placeOn } from "../src/game/flow.js";
 import { TRAPS } from "../src/game/traps.js";
 import { TRAPPED, WORDS, sidePay, isSide } from "../src/game/sideroads.js";
 import { anyPlace } from "../src/sim/bare.js";
@@ -106,9 +106,9 @@ console.log("4. SWIMMING, AND CAREFUL");
 let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll = [];   // what policeView says of each chase
 
 {
-  let own = 0, chases = 0, secs = 0, astride = 0, moves = 0, hard = 0, seen = 0, asked = 0, cleared = 0, panics = 0, cutIn = 0, overIt = 0, both = 0, tight = Infinity, spunHit = 0, spins = 0, eased = 0; const spunSeen = new Set(); const bad = [];
-  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [1007, 3, 700], [47, 0, 700], [47, 2, 700], [1015, 2, 700], [64, 1, 700, 0.8], [1009, 1, 700], [601, 2, 700], [614, 1, 700], [955, 0, 700, 0.8], [1301, 2, 700, 0.5], [1302, 1, 700, 0.5], [1221, 0, 700, 0.8], [2204, 0, 700, "flat"], [2201, 2, 700, "flat"]]) {
-    let es = atTrap(seed, i, { car: CAR }, back); const pol = aim === "flat" ? flatOut(CARS[CAR], { dodge: 1 }) : hand(aim), lc = new Map(), heard = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
+  const gaps = []; let own = 0, chases = 0, secs = 0, astride = 0, moves = 0, hard = 0, seen = 0, asked = 0, cleared = 0, panics = 0, cutIn = 0, overIt = 0, both = 0, tight = Infinity, spunHit = 0, spins = 0, eased = 0; const spunSeen = new Set(); const bad = [];
+  for (const [seed, i, back = 420, aim = 0.7] of [[14, 1], [14, 3, 700], [1007, 3, 700], [47, 0, 700], [47, 2, 700], [1015, 2, 700], [64, 1, 700, 0.8], [1009, 1, 700], [601, 2, 700], [614, 1, 700], [955, 0, 700, 0.8], [1301, 2, 700, 0.5], [1302, 1, 700, 0.5], [1221, 0, 700, 0.8], [2204, 0, 700, "flat"], [3212, 1, 700, "bold"], [3201, 2, 700, "bold"], [3211, 0, 700, "bold"]]) {
+    let es = atTrap(seed, i, { car: CAR }, back); const pol = typeof aim === "string" ? flatOut(CARS[CAR], { dodge: 1, bold: aim === "bold" }) : hand(aim), lc = new Map(), heard = new Map(), ids = new Set(), t0 = es.world.t, n0 = es.police.n;
     while (!es.end && es.world.t - t0 < 105 && !(es.world.t - t0 > 28 && !Object.values(es.police.units).some((u) => /seen|chase|scene/.test(u.state)) && !es.police.show)) {
       const was = es; es = enTick(es, pol(es)); const w = es.world, st = es.police;
       if (es.police.show && !was.police.show) lost ??= { was, es };
@@ -123,6 +123,7 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
         if (!a.police) continue;
         if (!ids.has(a.id)) { ids.add(a.id); const r = relOf(w, me(w), a); if (Math.hypot(r.along, r.across) < (w.shapeSight ?? 200)) seen++; }
         const u = st.units[a.id]; if (u?.state !== "chase") continue;
+        if (aim === "bold" && u.after === me(w).id && w.t - u.t > 20) { const q = placeOn(w, a, me(w)); gaps.push(q ? q.along : 400); }
         secs += DT; both |= u.after === me(w).id ? 1 : 2;
         /* it has come in front of somebody: what that asks of them */
         const pos = anyPlace(w, a)?.pos, prev = lc.get(a.id) ?? { pos, front: null, near: new Set() }, near = new Set(); if (pos != null && prev.pos != null && pos !== prev.pos) moves++; if (Math.abs(a.off ?? 0) > 0.6) astride += DT;
@@ -139,6 +140,8 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
     chases += es.police.n.onYou + es.police.n.onThem - n0.onYou - n0.onThem;
   }
   check(chases >= 6 && both === 3, `${chases} chases, ${(secs / 60).toFixed(1)} min of them, of the player and of others`);
+  const back = gaps.sort((x, y) => x - y)[gaps.length >> 1];
+  check(gaps.length * DT > 30 && back < 25, `behind a driver as bold as Jay (tools/lib/flat-out.mjs), from 20 s into the chase on: ${back?.toFixed(0)} m back half the time, over ${(gaps.length * DT).toFixed(0)} s`);
   check(own === 0, `crashes a police car was in, not with the one it was after: ${own} ${bad.join("; ")}`);
   check(moves >= 20 && hard === 0, `${moves} times into another lane, ${hard} that asked the car behind for more than ${POLICE.CARE} m/s^2 ${bad.join("; ")}`);
   check(tight > 0.8, `the least room left in front of the car behind: ${tight.toFixed(1)} m, over 0.8`);
@@ -184,12 +187,12 @@ let pit = null, lost = null; const told = { late: 0, yours: 0, other: 0 }, roll 
 }
 
 {   // what the drives above can not be sure to meet: flow.js by itself, among cars that keep on as they are
-  const among = (kmh, off, cars, secs, want = 250) => {
+  const among = (kmh, off, cars, secs, want = 250, eyes = HURRY) => {
     let w = long((es, at) => { const L = es.world.course.at[at.k].layout, p = L.paths[at.route], pos = (id) => L.legs[id].pos ?? L.legs[id].lane, over = (n) => Object.keys(L.paths).find((r) => { const q = L.legs[L.paths[r].from]; return q.base === L.legs[p.from].base && pos(L.paths[r].from) === pos(p.from) - n && L.paths[r].intent === p.intent; });
       return [{ ...me(es.world), k: at.k, route: at.route, off: 0, psi: 0, s: at.s - 900, v: 20 }, { ...patrolAt(es.world, es.police.traps[2], 2), id: "cop", skirt: undefined, dual: undefined, steered: true, off, psi: 0, s: at.s - (off ? 0 : 500), v: kmh / 3.6 }, ...cars.map(([lane, d, v, y], i) => ({ ...carFor(es.world, 9100 + i, at.k, over(lane), null, "car"), ...(y ? { bare: { y } } : {}), id: `c${i}`, s: at.s - (off ? 0 : 500) + d, v: v / 3.6 }))]; });
     const cop = () => w.actors.find((a) => a.id === "cop"); let near = Infinity, least = Infinity, ask = 0, front = null, first = null; const v0 = cop().v;
     for (let t = 0; t < secs; t += DT) {
-      w = { ...w, t: w.t + DT, actors: w.actors.map((a) => (a.steered || a.player ? a : { ...a, s: a.s + a.v * DT })) }; const m = flowStep(w, cop(), { want: want / 3.6, care: POLICE.CARE }); w = { ...w, actors: w.actors.map((a) => (a.id === "cop" ? m : a)) };
+      w = { ...w, t: w.t + DT, actors: w.actors.map((a) => (a.steered || a.player ? a : { ...a, s: a.s + a.v * DT })) }; const m = flowStep(w, cop(), { want: want / 3.6, care: POLICE.CARE }, eyes); w = { ...w, actors: w.actors.map((a) => (a.id === "cop" ? m : a)) };
       const now = new Set(); for (const o of w.actors) { if (o.id === "cop" || o.player) continue; const q = placeOn(w, cop(), o); if (!q) continue; const x = Math.abs(q.across) - 1.8, y = Math.abs(q.along) - 4.5; near = Math.min(near, Math.max(x, y)); if (x < 0.1 && q.along < 0) { now.add(o.id); if (front && !front.has(o.id) && o.v > cop().v) ask = Math.max(ask, (o.v - cop().v) ** 2 / (2 * Math.max(0.1, y))); } }
       if (front && now.size && first == null) first = t; front = now; least = Math.min(least, cop().v / v0);
     }

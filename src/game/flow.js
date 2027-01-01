@@ -24,11 +24,17 @@ export const FLOW = Object.freeze({
   H: 3.2, DS: 0.16, STEP: 0.9, REACH: 9, LOOK_EVERY: 4, AHEAD: 400, BEHIND: 120,
   /* The car: m/s it goes sideways at most and m/s^2 it gets there with, tyres' grip, m/s^2, its brakes and how hard it plans on using them, and what its engine gives from speed (POWER / v). TURN: radians it points across the road at most, and TAIL m from its middle to a corner, which that swings out. */
   TAIL: 2.2, TURN: 0.25, SIDE: 4.2, SIDE_A: 6, GRIP: 8.5, BRAKE: 7.5, PLAN: 6, POWER: 330, PULL: 1.5,
-  /* WRECK: m more for one lying in the road, FOOT: m/s^3 it puts its foot down at. THEIRS: m/s^2 that somebody behind in its lane can be left to brake with. SPARE: m/s^2 it always has left in a bend to go sideways with, up to BEND_TOP in all. CROSS: m it leaves to the bumper it cuts in behind, SLOWS: s that somebody braking now is taken to go on braking for. m kept beside anybody and ahead of the bumper in front, and s of its own speed more. */
-  SPARE: 2.5, BEND_TOP: 12, CROSS: 1.2, SLOWS: 1.2, WRECK: 0.6, FOOT: 14, THEIRS: 4, BESIDE: 0.5, NOSE: 2, TIME: 0.12,
+  /* WRECK: m more for one lying in the road, FOOT: m/s^3 it puts its foot down at. THEIRS: m/s^2 that somebody behind in its lane can be left to brake with. SPARE: m/s^2 it always has left in a bend to go sideways with, up to BEND_TOP in all. CROSS: m it leaves to the bumper it cuts in behind, PAST: and to that of somebody it has just gone by, SLACK: and s of what it gains on them more to both, SLOWS: s that somebody braking now is taken to go on braking for. m kept beside anybody and ahead of the bumper in front, and s of its own speed more. */
+  PAST: 0.3, SLACK: 0, SPARE: 2.5, BEND_TOP: 12, CROSS: 1.2, SLOWS: 1.2, WRECK: 0.6, FOOT: 14, THEIRS: 4, BESIDE: 0.5, NOSE: 2, TIME: 0.12,
   /* What a m to the side of where it is wanted costs, in m of road gained, a m from the way it has already chosen, and a m of shoulder. */
   OFF_LINE: 0.35, CHANGE: 0.5, SHOULDER: 4,
+  /* How many times its BRAKE and PLAN are worth at speed: V_REF and up, as the player's own brakes are (cars.js brakeAt), to STOPS at most. 1: no more than at a crawl. */
+  STOPS: 1,
 });
+/* THE SAME DRIVER IN A HURRY, as a good player is in one [Jay, 1 January 2027, of why the police never pressed him: "They fall behind"]: the player's brakes, so it can leave them as late; across the road as quick as the player's car goes
+   there; and closer to everybody, though never touching. */
+export const HURRY = Object.freeze({ ...FLOW, STOPS: 3, SIDE: 7, SIDE_A: 10, PULL: 1.9, GRIP: 9, NOSE: 1.2, TIME: 0.05, BESIDE: 0.5, CROSS: 1, PAST: 1.2, SLACK: 0.08, REACH: 10.8 });
+const V_REF = 11.8, stops = (v, cfg) => Math.max(1, Math.min(cfg.STOPS, v / V_REF));
 
 /* THE ROAD IT IS ON, from BEHIND m back to AHEAD m on, along the way it goes, over the seams from one path to the next: points EVERY m apart, { x, y, h: heading, d: m ahead }, down the middle of its lane. Everybody is placed by
    it, so a bend moves nobody. */
@@ -89,7 +95,7 @@ function roadOf(world, me) {
   const L = world.course.at[me.k ?? 0].layout, p = L.paths[me.route], leg = L.legs[me.s > p.clearAt ? p.to : p.from], e = roadEdges(leg), half = 0.95, off = me.off ?? 0, sh = [];
   for (let d = 0; d <= 160; d += 20) sh.push(me.s + d <= p.length ? shoulderOn(L, p, me.s + d) : { left: 0, right: 0 });
   const oneWay = leg?.oneWay !== false, left = oneWay ? -(0.5 + (leg?.pos ?? leg?.lane ?? 0)) * LANE : e.laneLeft;
-  return { bend: Math.abs(bendAt(world.course, me, 0, 30)), left: left + half - off, right: e.laneRight - half - off, at: (y) => sh[Math.max(0, Math.min(sh.length - 1, Math.ceil(y / 20)))] };
+  return { bend: bendAt(world.course, me, 0, 30), left: left + half - off, right: e.laneRight - half - off, at: (y) => sh[Math.max(0, Math.min(sh.length - 1, Math.ceil(y / 20)))] };
 }
 /* The most it can pull at `v`. */
 export const pullAt = (v, cfg = FLOW) => Math.min(8, cfg.POWER / Math.max(1, v));
@@ -100,7 +106,7 @@ const went = (c, t) => { if (!c.a) return c.v * t; const s = Math.min(t, FLOW.SL
 /* `hit` is by whoever it would come within BESIDE of; somebody it is that near to already, only if it would go nearer still, so there is always a way apart. `how`: 1 where they are in front of it, who braking would keep it off. */
 /* ONE WAY THERE, driven in its head: to `to` m to the right, wanting `want` m/s. { gain: m, hit: s until it touches somebody or runs out of road, or null, a: what it does with its foot now }. */
 function tryWay(me, list, road, to, want, care, now, cfg) {
-  const v0 = me.v ?? 0; let x = 0, y = 0, v = v0, sx = v0 * Math.sin(me.psi ?? 0) + (me.strafe ?? 0), a0 = null, hit = null, how = 0, shoulder = 0; const push = Math.max(cfg.SPARE, Math.min(cfg.SIDE_A, cfg.GRIP - road.bend * v0 * v0 - 1));   // what the bend leaves of its tyres to go sideways with
+  const v0 = me.v ?? 0, hard = stops(v0, cfg); let x = 0, y = 0, v = v0, sx = v0 * Math.sin(me.psi ?? 0) + (me.strafe ?? 0), a0 = null, hit = null, how = 0, shoulder = 0; const pushTo = (d) => Math.max(cfg.SPARE, Math.min(cfg.SIDE_A, cfg.GRIP - d * road.bend * v0 * v0 - 1)), right = pushTo(1) * cfg.DS, left = pushTo(-1) * cfg.DS;   // what the bend leaves of its tyres to go sideways with
   const n = Math.round(cfg.H / cfg.DS), dt = cfg.DS, cut = new Set();
   const theirs = new Set(); for (const c of list) if (Math.abs(c.x) < c.wide + 0.2) { cut.add(c.id); const dv = c.v - v0, g = -c.y - c.half; if (g > 0.5 && (dv <= 0 || (dv * dv) / (2 * g) < cfg.THEIRS)) theirs.add(c.id); }   // whoever is behind in the lane it is in already has it in front of them, and to keep off is up to them
   for (let i = 0; i < n; i++) {
@@ -108,14 +114,14 @@ function tryWay(me, list, road, to, want, care, now, cfg) {
     for (const c of list) {
       if (theirs.has(c.id)) continue;
       const cy = c.y + went(c, t) - y, cx = c.x + (c.lc ? lateralOf(c.lc, now + t) - c.lat : c.sx * Math.min(t, 0.5)) - x, over = Math.abs(cx) - c.wide - yaw;
-      if (Math.abs(cy) < c.half + (cy > 0 ? Math.max(0.3, Math.min(cfg.CROSS, c.y - c.half - 0.1)) : 0.3) && over < (Math.abs(c.y) < c.half + 0.5 ? Math.min(cfg.BESIDE, Math.abs(c.x) - c.wide - 0.03) : cfg.BESIDE)) { hit = t; how = c.y > c.half ? 1 : 0; break; }
+      if (Math.abs(cy) < c.half + (cy > 0 ? Math.max(0.3, Math.min(cfg.CROSS + cfg.SLACK * Math.abs(v0 - c.v), c.y - c.half - 0.1)) : c.y > 0 ? cfg.PAST + cfg.SLACK * Math.abs(v0 - c.v) : 0.3) && over < (Math.abs(c.y) < c.half + 0.5 ? Math.min(cfg.BESIDE, Math.abs(c.x) - c.wide - 0.03) : cfg.BESIDE)) { hit = t; how = c.y > c.half ? 1 : 0; break; }
       /* in the way ahead, or in the place it is going to */
-      if (cy > 0 && (over < cfg.BESIDE || Math.abs(cx + x - to) < c.wide + cfg.BESIDE)) { const g = Math.max(0, cy - c.half - cfg.NOSE - cfg.TIME * v), s = Math.sqrt(c.v * c.v + 2 * cfg.PLAN * g); if (s < most) most = s; }
+      if (cy > 0 && (over < cfg.BESIDE || Math.abs(cx + x - to) < c.wide + cfg.BESIDE)) { const g = Math.max(0, cy - c.half - cfg.NOSE - cfg.TIME * v), s = Math.sqrt(c.v * c.v + 2 * cfg.PLAN * hard * g); if (s < most) most = s; }
       else if (cy <= 0 && over < cfg.BESIDE && !cut.has(c.id)) { const g = -cy - c.half - 1, dv = c.v - v; cut.add(c.id); if (g < 0.5 || dv > 0 && (dv * dv) / (2 * g) > care) { hit = t; break; } }
     }
     if (hit != null) break;
-    const a = Math.max(-cfg.BRAKE, Math.min(pullAt(v, cfg), (most - v) * (most < v ? 3.5 : 2.5))); if (a0 == null) a0 = a;
-    let vx = Math.max(-cfg.SIDE, Math.min(cfg.SIDE, (to - x) * cfg.PULL)); { const m = Math.max(2, v) * cfg.TURN; vx = Math.max(-m, Math.min(m, vx)); } sx += Math.max(-push * dt, Math.min(push * dt, vx - sx));
+    const a = Math.max(-cfg.BRAKE * hard, Math.min(pullAt(v, cfg), (most - v) * (most < v ? 3.5 : 2.5))); if (a0 == null) a0 = a;
+    let vx = Math.max(-cfg.SIDE, Math.min(cfg.SIDE, (to - x) * cfg.PULL)); { const m = Math.max(2, v) * cfg.TURN; vx = Math.max(-m, Math.min(m, vx)); } sx += Math.max(-left, Math.min(right, vx - sx));
     v = Math.max(0, v + a * dt); y += v * dt; x += sx * dt;
     if (x > road.right || x < road.left) { const s = road.at(y + 8), out = x > road.right ? x - road.right - s.right : road.left - x - s.left; if (out > 0.1 && (x > road.right ? to >= x - 0.2 : to <= x + 0.2 || i > 8)) { hit = t; break; } shoulder += dt; }
   }
@@ -141,7 +147,7 @@ export function flowStep(world, me, { want, line = null, care = 2.5, hold = fals
       if (w.hit == null) { if (!best || score > best.score) best = { to, score, a: w.a }; }
       else if (!clear || w.hit > clear.hit || w.hit === clear.hit && score > clear.score) clear = { to, score, hit: w.hit, how: w.how, a: w.a };
     }
-    const pick = best ?? { ...clear, a: Math.min(clear?.a ?? 0, clear?.how ? (clear.hit < 1.6 ? -cfg.BRAKE : -3) : 0), to: clear?.hit > 0.5 ? clear.to : 0 };
+    const pick = best ?? { ...clear, a: Math.min(clear?.a ?? 0, clear?.how ? (clear.hit < 1.6 ? -cfg.BRAKE * stops(v, cfg) : -3) : 0), to: clear?.hit > 0.5 ? clear.to : 0 };
     aim = off + (pick.to ?? 0); a = Math.min(pick.a, Math.max(a, 0) + cfg.FOOT * cfg.LOOK_EVERY * DT);   // off the pedal at once, on to it by and by
   }
   /* the hands: toward the place, by the way the car points, as the bend asks */
@@ -149,7 +155,7 @@ export function flowStep(world, me, { want, line = null, care = 2.5, hold = fals
   const grip = Math.max(cfg.GRIP, Math.min(cfg.BEND_TOP, Math.abs(bend) * v * v + cfg.SPARE)), w = Math.max(0.02, yawRateFor(1, Math.max(v, 4), grip));   // something is always left to go sideways with, as the player's own sidestep at speed leaves them (endless.js strafeTarget)
   const side = Math.max(-cfg.SIDE, Math.min(cfg.SIDE, (aim - off) * cfg.PULL)), psi = Math.asin(Math.max(-cfg.TURN, Math.min(cfg.TURN, side / Math.max(v, 6))));
   const steer = Math.max(-1, Math.min(1, (bend * v + 7 * (psi - (me.psi ?? 0))) / w));
-  const B = Math.max(cfg.BRAKE, stop); if (stop > cfg.BRAKE && want < v) a = Math.min(a, (want - v) * 6);
+  const B = Math.max(cfg.BRAKE * stops(v, cfg), stop); if (stop > cfg.BRAKE && want < v) a = Math.min(a, (want - v) * 6);
   const grade = me.grade ?? 0, drag = 1e-6, go = Math.max(-B, Math.min(pullAt(v, cfg), a)), input = go >= 0
     ? { slider: 1, power: Math.max(0.01, (go + resistance(v, grade, drag)) / T_MAX), brake: B } : { slider: -(0.12 + 0.88 * Math.max(0, Math.min(1, (-go - resistance(v, grade, drag)) / B))), power: 1, brake: B };
   const next = stepDriver({ ...me, signal: null }, { ...input, steer, assist: 0, grip, drag, vmax: 150, over: 0 }, world, DT);
