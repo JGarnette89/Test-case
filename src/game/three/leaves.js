@@ -32,9 +32,9 @@ void broad(vec2 p, float seed) {
 }
 void bough(vec2 p) {   // it grows from the left edge to the right
   float droop = 0.10 * p.x * p.x; p.y += droop - 0.02;
-  for (int k = 0; k < 24; k++) { float f = float(k / 2) / 12.0, sd = mod(float(k), 2.0) < 0.5 ? 1.0 : -1.0, j = h1(vec2(float(k), 3.0)); vec2 a = vec2(0.03 + f * 0.86, 0.5), dir = normalize(vec2(0.80 + 0.2 * j, sd * (0.62 + 0.3 * j))); float l = (0.36 * (1.0 - f) + 0.075) * (0.8 + 0.35 * j);
+  for (int k = 0; k < 18; k++) { float f = float(k / 2) / 9.0, sd = mod(float(k), 2.0) < 0.5 ? 1.0 : -1.0, j = h1(vec2(float(k), 3.0)); vec2 a = vec2(0.03 + f * 0.86, 0.5), dir = normalize(vec2(0.80 + 0.2 * j, sd * (0.62 + 0.3 * j))); float l = (0.36 * (1.0 - f) + 0.075) * (0.62 + 0.55 * j);
     vec2 q = p - a; float s = dot(q, dir), t = dot(q, vec2(-dir.y, dir.x)); if (s < -0.02 || s > l + 0.03) continue;
-    float len = 0.030 * (1.0 - 0.45 * clamp(s / l, 0.0, 1.0)), comb = abs(fract((s - abs(t) * 0.75) * 74.0 + j) - 0.5); float a1 = smoothstep(0.44, 0.30, comb) * smoothstep(len, len * 0.72, abs(t)) * step(0.0, s + 0.01) * smoothstep(l + 0.025, l + 0.01, s + abs(t) * 0.5);
+    float len = 0.026 * (1.0 - 0.45 * clamp(s / l, 0.0, 1.0)), comb = abs(fract((s - abs(t) * 0.75) * 74.0 + j) - 0.5); float a1 = smoothstep(0.44, 0.30, comb) * smoothstep(len, len * 0.72, abs(t)) * step(0.0, s + 0.01) * smoothstep(l + 0.025, l + 0.01, s + abs(t) * 0.5);
     lay(smoothstep(0.0055, 0.003, abs(t)) * step(0.0, s) * step(s, l), vec3(0.20, 0.8, 0.5)); lay(a1, vec3(0.28 + 0.42 * s / l + 0.22 * (j - 0.5) + 0.16 * (1.0 - abs(t) / len), 0.0, 1.0 - s / l)); }
   float c = abs(fract((p.x - abs(p.y - 0.5) * 0.7) * 70.0) - 0.5), w = 0.032 * (1.0 - 0.6 * p.x); lay(smoothstep(0.44, 0.30, c) * smoothstep(w, w * 0.7, abs(p.y - 0.5)) * step(p.x, 0.965), vec3(0.50 + 0.25 * p.x, 0.0, 0.3)); lay(on(abs(p.y - 0.5) - 0.006 * (1.3 - p.x)) * step(p.x, 0.93), vec3(0.22, 1.0, 0.4));
 }
@@ -156,7 +156,7 @@ function takeTrees(renderer) {
   const m = new THREE.ShaderMaterial({ uniforms: LEAF, side: THREE.DoubleSide, toneMapped: false, blending: THREE.NoBlending, vertexShader: "attribute vec2 lk; varying vec2 v, k; varying float d; void main() { v = uv; k = lk; d = normalize(normal).z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: "uniform sampler2D tSpray; varying vec2 v, k; varying float d; void main() { vec4 s = texture2D(tSpray, v); if (k.y > 0.5) s = vec4(0.5, 1.0, 0.0, 1.0); if (s.a < 0.42) discard; gl_FragColor = vec4(clamp(s.r * k.x * (0.70 + 0.30 * d), 0.0, 1.0), s.g, 0.0, 1.0); }" });
   const geos = [spruceNear(10, 7), mapleNear(10), bareNear(), null], sc = new THREE.Scene(), was = renderer.getRenderTarget(), auto = renderer.autoClear, col = new THREE.Color(), al = renderer.getClearAlpha(), sh = renderer.shadowMap.autoUpdate; renderer.getClearColor(col);
-  geos[3] = geos[1]; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0x000000, 0); renderer.autoClear = false; renderer.setRenderTarget(rt); renderer.clear(true, true, false);
+  geos[3] = geos[1]; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(new THREE.Color(0.42, 0, 0), 0); renderer.autoClear = false; renderer.setRenderTarget(rt); renderer.clear(true, true, false);
   geos.forEach((g, i) => { const h = i === 0 ? HALF.spruce : HALF.maple, o = new THREE.Mesh(g, m), cam = new THREE.OrthographicCamera(-h, h, 1.03, -0.03, 0, 4); o.frustumCulled = false; o.rotation.y = i === 3 ? 1.9 : 0.3; cam.position.set(0, 0, 2); cam.updateMatrixWorld(); sc.clear(); sc.add(o); rt.viewport.set(i * 256, 0, 256, 512); renderer.setRenderTarget(rt); renderer.render(sc, cam); });
   rt.viewport.set(0, 0, 1024, 512); renderer.setRenderTarget(was); renderer.setClearColor(col, al); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = sh; m.dispose(); geos.slice(0, 3).forEach((g) => g.dispose());
   return rt.texture;

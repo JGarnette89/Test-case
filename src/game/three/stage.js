@@ -43,6 +43,7 @@ import { warm } from "./warm.js";
 import { RICH, DEEP, paintAll } from "./rich.js";
 import { newSky } from "./sky.js";
 import { paintLeaves } from "./leaves.js";
+import { newMeadow } from "./meadow.js";
 
 export function hasWebGL() {
   try {
@@ -149,7 +150,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
   let sunI = L0.sunI;
   /* THE DEEP LOOK (rich.js; Jay, 1 January 2027: the smooth look "to be... not smooth"): `deep` while this frame is drawn in it; its sky; `air0` the sky's colour as every other look has it, put back for them */
-  let sky = null, deep = false, lookNow = null; const air0 = new THREE.Color(L0.sky);
+  let sky = null, meadow = null, deep = false, lookNow = null; const air0 = new THREE.Color(L0.sky);
   const size = { w: 0, h: 0 };
   /* m past the highway's pavement (x, y) is, by its right edge and by its left, for the light of a street lamp beside that one on the wet road */
   const pastRight = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return q.off - s.edge(q.u); }, pastLeft = (x, y) => { const s = world.places.site, q = s.unroll(x, y); return -q.off - s.left(q.u); };
@@ -221,6 +222,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       farland?.dispose(); farland = lean && world.places ? newFarLand(scene, world) : null;
       { const bank = sc.lay ? bankOf(sc.lay) : null; if (bank && world.places) bankWorld(world, farland, bank); }   // BANKED CURVES (game/bank.js): the finished world tilted into its bends, once the far land has been laid from it and before the scenery is cut up
       if (lean) scenery = newScenery(world);
+      meadow?.dispose(); meadow = lean && world.places && world.land ? newMeadow(scene, world) : null;
       life?.dispose(); life = world.places ? newPlaceLife(scene, Object.assign(world.places, { tintLand: world.tintLand })) : null;
       actors = newActors(scene); actors.time = time;
       if (lean) useFleet(actors);
@@ -297,6 +299,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (wetLights) { wetLights.begin(low && fx.wet ? wetNow : 0, eyes[0].position, world.groundAt, { near: low?.fogNear ?? 100, far: low?.fogFar ?? 300, of: six ? PICTURE.shineOf : 1, most: six ? PICTURE.shine[time] : 0 }, p.t); if (actors.fleet) actors.fleet.lights = wetLights; }
       const glowK = lean && low && !low.dash && fx.glow ? BLOOM.strength[time] : 0; if (actors.fleet) actors.fleet.soft = glowK > 0;
       const place = low && life ? life.update(eyes, low.fogFar, p.t, scene.background, veil, !(nr && raster.ok), air, wetLights) : null;   // the woods, the other carriageway's cars, the turbines, the horizon
+      meadow?.update(deep, eyes[0], cond?.season);
       if (farland) { if (low) farland.update(lowCamera, low.fogFar + 100, air, nr && raster.ok ? 240 : h * renderer.getPixelRatio(), nr && raster.ok); else farland.group.visible = false; }
       {   /* INSIDE A TUNNEL the cars are lit by its lamps, brighter under each: by day the hill's shadow has taken the sun already, and at dusk and by night, when nothing built casts one, the sun or the moon is put out */
         const L = lookNow ?? LOOKS[time], k = place?.lit ?? 0;
@@ -343,7 +346,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
       isReady?.();
     },
-    dispose() { sky?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { sky?.dispose(); meadow?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
