@@ -29,7 +29,7 @@ const play = (es0, id, honk, bot, watch) => {
 export function hornForks({ seeds, wave = 1, kmh = 140, reach = 80, run = 90, watch = WATCH, opts = {} }) {
   const bot = (dir) => swimmer({ car: { ...CARS[CAR], top: kmh / 3.6 }, aimOfTop: 1, ...(dir ? { dir } : {}) }), forks = [];
   for (const seed of seeds) {
-    let es = withLowCam(newEndless(seed, { ...OPTS, car: CAR, race: false, wave, ...opts })), next = 8;
+    let es = withLowCam(newEndless(seed, { ...OPTS, car: CAR, race: false, police: false, wave, ...opts })), next = 8;
     const pol = bot();
     for (let i = 0; i < run / DT && !es.end; i++) {
       const t = es.world.t - es.t0, tg = t >= next ? hornTargetOf(es.world, es.me) : null, a = tg && tg.clear <= reach ? es.world.actors.find((x) => x.id === tg.id) : null;

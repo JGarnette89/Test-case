@@ -13,7 +13,7 @@ import { SIGNAL_BUTTON, signalRowY, bottomRowY } from "./signalbuttons.js";
 import { sideways, clusterRight } from "./layout.js";
 
 /* Which ends are watched: a crash. Leaving the highway by a ramp or off the pavement ends as before. */
-export const watched = (end) => end?.why === "contact";
+export const watched = (end) => end?.why === "contact" || end?.why === "pit";
 
 /* The player's hands after the crash: the brake held [invented, for Jay: the car stops where it is, as a driver who has just crashed does], nothing else. */
 export const HANDS_OFF = Object.freeze({ steer: 0, slider: -1, signal: null });

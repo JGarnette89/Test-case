@@ -331,3 +331,15 @@ export function engineStep(e, voice, speeds, v, throttle, dt) {
   if (voice.cam) e.cam = e.cam ? u > voice.cam.at - 0.05 : u > voice.cam.at;
   return { rpm: e.aud, load: e.load, gear: e.box.gear, boost: e.boost, cam: e.cam, u, events: ev };
 }
+
+/* A POLICE CAR'S SIREN (game/police.js sirens; audio.js plays it): from its lights coming on until it stops. `d` m off: GAIN close by, falling with distance from NEAR and gone by FAR; dulled from CLEAR Hz to DULL the farther it is; a wail
+   of WAIL s, and a YELP of so many a second within YELP_M m. Null where none can be heard. [invented, for Jay] */
+export const SIREN = Object.freeze({ LO: 620, HI: 1480, GAIN: 0.085, NEAR: 40, FAR: 420, CLEAR: 3800, DULL: 700, WAIL: 4.2, YELP: 2.9, YELP_M: 45 });
+export function sirenOf(d) {
+  if (d == null || !(d < SIREN.FAR)) return null;
+  const k = 1 - d / SIREN.FAR;
+  return { gain: SIREN.GAIN * Math.min(1, SIREN.NEAR / Math.max(SIREN.NEAR, d)) * Math.min(1, k * 4), lp: SIREN.DULL + (SIREN.CLEAR - SIREN.DULL) * k * k, rate: d < SIREN.YELP_M ? SIREN.YELP : 1 / SIREN.WAIL };
+}
+/* THE RADAR'S BEEP [invented, for Jay]: `view` police.js radarView's answer; { every: s between beeps, hz, gain } while it has something on the player, quicker the nearer it is to a lock, and higher and quicker still once it has one. */
+export const BEEP = Object.freeze({ SLOW: 0.42, QUICK: 0.16, LOCKED: 0.1, HZ: 1240, LOCK_HZ: 1760, GAIN: 0.05, S: 0.05 });
+export const radarBeep = (view) => (!view || !(view.locked || view.read > 0) ? null : view.locked ? { every: BEEP.LOCKED, hz: BEEP.LOCK_HZ, gain: BEEP.GAIN } : { every: BEEP.SLOW + (BEEP.QUICK - BEEP.SLOW) * view.read, hz: BEEP.HZ, gain: BEEP.GAIN });

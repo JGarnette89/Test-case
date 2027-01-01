@@ -13,6 +13,10 @@
    slows }. `es.score` is what is at risk. Pure: no React, no three, no canvas. Every number [invented, for Jay].
    ===================================================================== */
 import { LANE } from "../map/format.js";
+import { callOff, newPolice } from "./police.js";
+import { trapsOn } from "./traps.js";
+import { sectionsLoop } from "./sections.js";
+import { begun, settledTonight, skyAfter } from "./tonight.js";
 import { DT } from "../sim/crossing.js";
 import { exitAlong, approachAlong, limitAt } from "../sim/graph.js";
 import { yawRateFor, sliderFor } from "../sim/player.js";
@@ -47,7 +51,7 @@ export function withStations(lay, lap) {
   const can = lay.sides.flatMap((s, i) => (s.exits ? [{ i, s, from: (((s.fork - lay.startAt) % lap) + lap) % lap, pad: padFor((q) => heightAt(s.fork + (q * (s.join - s.fork)) / s.length, lay), s.length) }] : [])).sort((a, b) => a.from - b.from), pairs = [];
   can.forEach((a, k) => can.slice(k + 1).forEach((b) => pairs.push({ of: [a, b], bad: 10 * (RANK[a.s.kind] + RANK[b.s.kind]) + steepness(a) + steepness(b) + Math.abs(b.from - a.from - lap / 2) / 300 + (a.from - FIRST_FRAME < STATION.FIRST[0] || a.from - FIRST_FRAME > STATION.FIRST[1] ? 1000 : 0) + (Math.min(b.from - a.from, lap - b.from + a.from) < STATION.APART ? 200 : 0) })));
   const best = new Map((pairs.sort((a, b) => a.bad - b.bad)[0]?.of ?? []).map((q) => [q.i, q.pad.z]));
-  const sides = lay.sides.map((s, i) => { if (!best.has(i)) return s; const { extra, plow, ...rest } = s; return Object.freeze({ ...rest, drivers: "good", station: true, level: best.get(i), name: STATION.NAME }); });
+  const sides = lay.sides.map((s, i) => { if (!best.has(i)) return s; const { extra, plow, trap, ...rest } = s; return Object.freeze({ ...rest, drivers: "good", station: true, level: best.get(i), name: STATION.NAME }); });
   const out = Object.freeze({ ...lay, sides });
   made.set(lay, out);
   return out;
@@ -63,7 +67,9 @@ export const stationOn = (sec, lay) => isSide(sec) && !!sideOf(sec, lay)?.statio
 /* BANKED: what the run has made since the last stop is safe, and the car is the station's from here. Returns the run with its stop, its score and its chain so. */
 export function bankIt(es) {
   const v = es.me.v ?? 0, d = Math.max(60, YARD.STOP - alongRoad(es.world, es.me)), got = Math.round(es.score ?? 0), was = es.stop ?? newStop();
-  return { ...es, ...newChainState(), perks: null, mark: null, deal: (es.deal ?? 0) + 1, world: carsOf(es) === 1 ? es.world : { ...es.world, target: Math.round(es.world.target / carsOf(es)) }, stop: { ...was, banked: was.banked + got, got, n: was.n + 1, did: null, phase: "in", at: es.world.t, lat: acrossRoad(es.world, es.me), brake: Math.max(STATION.BRAKE, (v * v) / (2 * d)) }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, show: null, call: null } } : {}) };
+  const { world, st: police } = es.police ? callOff(es.police, es.world, es.me.id) : { world: es.world, st: null };   // whoever was after them from the police breaks off as they pull in (police.js)
+  const { paid, tonight } = settledTonight(es), sky = skyAfter(es);   // tonight's rival, road or job pays here (tonight.js)
+  return { ...es, ...newChainState(), ...(tonight ? { tonight } : {}), ...(sky ? { sky } : {}), perks: null, mark: null, deal: (es.deal ?? 0) + 1, world: carsOf(es) === 1 ? world : { ...world, target: Math.round(world.target / carsOf(es)) }, stop: { ...was, banked: was.banked + got + (paid?.points ?? 0), paid, got, n: was.n + 1, did: null, phase: "in", at: es.world.t, lat: acrossRoad(es.world, es.me), brake: Math.max(STATION.BRAKE, (v * v) / (2 * d)) }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, show: null, call: null } } : {}), ...(police ? { police: es.perks?.take?.police ? { ...police, traps: [] } : police } : {}) };
 }
 
 const smooth = (x) => { const p = Math.max(0, Math.min(1, x)); return p * p * (3 - 2 * p); };
@@ -100,8 +106,8 @@ export function driveOff(es) {
   const me = { ...es.me, s: Math.min(es.me.s + C.ON, p.length - 5), off: 0, psi: 0, slip: 0, slipDot: 0, signal: null, v: Math.min(C.ON_V, limitAt(world.course, es.me) ?? C.ON_V) };
   const at = { ...world.actors.find((a) => a.player), s: me.s, off: 0, psi: 0, v: me.v }, w = { ...world, actors: world.actors.map((a) => (a.player ? at : a)) };
   const actors = w.actors.filter((a) => a.player || (!a.climb && Math.hypot(...((r) => [r.along, r.across])(relOf(w, at, a))) > C.CLEAR));
-  const { perks } = es, fresh = newChainState();   // what was got at the stop, for this stretch (stopplay.js)
-  return { ...es, ...fresh, ...(perks?.links || chainOf(es).FLOOR ? { chain: chainStep(fresh.chain, Math.max(perks.links ?? 0, chainOf(es).FLOOR ?? 0), world.t, chainOf(es)) } : {}), me, world: { ...w, actors, ...(carsOf(es) === 1 ? {} : { target: Math.round(w.target * carsOf(es)) }) }, strafe: 0, slip: 0, hand: undefined, stop: { ...es.stop, phase: null }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, ahead: {}, show: null, crew: null, next: Math.max(es.climb.next, world.t + 6), call: perks?.call ? { ...perks.call, at: world.t, id: null } : null } } : {}) };
+  const laid = begun(es, { ...w, actors, ...(carsOf(es) === 1 ? {} : { target: Math.round(w.target * carsOf(es)) }) }), { perks } = es, fresh = newChainState();   // what was got at the stop, for this stretch (stopplay.js)
+  return { ...es, ...fresh, ...(perks?.links || chainOf(es).FLOOR ? { chain: chainStep(fresh.chain, Math.max(perks.links ?? 0, chainOf(es).FLOOR ?? 0), world.t, chainOf(es)) } : {}), me, ...laid, ...(perks?.take?.police && es.lay?.sides && !(es.police?.traps.length) ? { police: { ...(es.police ?? newPolice([])), traps: trapsOn(sectionsLoop(es.lay), es.lay), near: {} } } : {}), strafe: 0, slip: 0, hand: undefined, stop: { ...es.stop, phase: null }, ...(es.climb ? { climb: { ...es.climb, now: null, near: {}, ahead: {}, show: null, crew: null, next: Math.max(es.climb.next, world.t + 6), call: perks?.call ? { ...perks.call, at: world.t, id: null } : null } } : {}) };
 }
 /* m to the next station's exit from `u` m round the loop, or null on a lap with none. */
 export function gasAhead(lay, u, lap) { const d = (lay?.sides ?? []).filter((s) => s.station).map((s) => (((s.fork - u) % lap) + lap) % lap); return d.length ? Math.min(...d) : null; }

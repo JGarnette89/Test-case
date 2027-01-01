@@ -15,6 +15,8 @@
      THE OVERREACTION: a poor driver (`nervesOf`: nobody sound) sometimes swerves without looking, whoever is there, in as little as JERK[0] s, and runs wide. Whether that ends in a wreck is the
      sim's: they hit whoever is beside them, or the swerve asks more sideways of the car than this driver can hold (corner.js lateralCapability, the measure of every bend) and they spin (`loses`, crossing.js, wreck.js), or neither. Never a truck, never
      into the player's own car, and never on a road of two lanes, where a wreck leaves no way past [Jay, 16 December, of the reckless drivers' wrecks: "keep them out of 2-lane sections"].
+   A SIREN (game/police.js) asks the same of everybody in its lane [Jay, 30 December: "Let's try making traffic actually move out of the polices way instead"]: `hornAt` with `siren` the same time. They hear it, move over by the same rules
+   and push in where there is no gap; but nobody speeds up for it (SIREN of their own speed, while they make way) and nobody panics, so the police clear a lane and do not strew it with wrecks.
    Every number is in MAKE_WAY, [invented, for Jay] unless marked. Pure; it draws from the driver's own seed and the honk's time, so a run replays exactly.
    ===================================================================== */
 import { deficitOf } from "../core/driver.js";
@@ -24,6 +26,7 @@ import { vehicleOf } from "./traffic.js";
 import { lateralCapability } from "./corner.js";
 
 export const MAKE_WAY = Object.freeze({
+  SIREN: 0.95,
   HEAR: REACTION_FLOOR, HEAR_POOR: 0.3,
   FOR: 6, FADE: 4,
   PUSH: 1.3, PUSH_HEAVY: 1.1, OVER: 4, ACCEL: 2, HEADWAY: 0.5,
@@ -39,6 +42,8 @@ export const MAKE_WAY = Object.freeze({
 /* When a honked driver has heard it. */
 export const heardAt = (me, cfg = MAKE_WAY) => me.hornAt + cfg.HEAR + cfg.HEAR_POOR * (deficitOf(me.ratings ?? {}, "observation").deficit ?? 0);
 
+/* Whether it is a siren they heard last, not the player's horn. */
+export const bySiren = (a) => a.siren != null && a.siren === a.hornAt;
 /* HOW HARD THEY ARE PUSHING NOW: 0 (nobody honked at them, or it has worn off) to 1. */
 export function pushOf(world, me, cfg = MAKE_WAY) {
   if (!world.hornYield || me.hornAt == null || me.player || me.crash) return 0;
@@ -49,6 +54,7 @@ export function pushOf(world, me, cfg = MAKE_WAY) {
 export function pushed(world, me, cfg = MAKE_WAY) {
   const p = pushOf(world, me, cfg);
   if (!p) return me;
+  if (bySiren(me)) { const out = me.hornDone === me.hornAt, v = cfg.SIREN * me.v0, after = nosing(world, me) ? me.nose.after : null; return out ? me : { ...me, v0: after != null ? Math.min(v, Math.max(after, 0.6 * me.v0)) : v, headway: me.headway * cfg.HEADWAY }; }
   const body = vehicleOf(me), heavy = body.accel < 2, most = Math.max(me.v0 * (heavy ? cfg.PUSH_HEAVY : cfg.PUSH), heavy ? 0 : (me.hornV ?? 0) + cfg.OVER), want = nosing(world, me) && me.nose.after != null ? Math.min(most, me.nose.after) : most;
   return { ...me, v0: me.v0 + p * (want - me.v0), headway: me.headway * (1 - p * (1 - cfg.HEADWAY)), dims: { ...body, accel: body.accel * (1 + p * (cfg.ACCEL - 1)) } };
 }
@@ -70,7 +76,7 @@ export const nervesOf = (ratings) => ["observation", "confidence", "steering", "
 export const panicChance = (ratings, cfg = MAKE_WAY) => cfg.PANIC * Math.max(0, Math.min(1, (nervesOf(ratings) - cfg.NERVES_FROM) / (cfg.NERVES_TO - cfg.NERVES_FROM)));
 /* Whether this honk is one they overreact to: { dir, T }, the side they swerve to (-1 or 1) and how long they take over it (s), or null. One draw a honk, so asked again it is the same answer. */
 export function panicOf(world, me, cfg = MAKE_WAY) {
-  if ((me.kind ?? "car") !== "car" || me.hot || me.flashed === me.hornAt) return null;   // `flashed`: asked by a racer's lights and not by the player's horn (game/climb.js)
+  if ((me.kind ?? "car") !== "car" || me.hot || bySiren(me) || me.flashed === me.hornAt) return null;   // `flashed`: asked by a racer's lights and not by the player's horn (game/climb.js)
   const r = rng((world.seed ?? 1) * 6151 + (me.n ?? 0) * 104729 + Math.round(me.hornAt * 20) * 31 + 11);
   return r() < panicChance(me.ratings, cfg) ? { dir: r() < 0.5 ? -1 : 1, T: cfg.JERK[0] + (cfg.JERK[1] - cfg.JERK[0]) * r() } : null;
 }
