@@ -110,10 +110,10 @@ console.log("5. the display");
 console.log("6. the wiring");
 {
   const stage = src("../src/game/three/stage.js"), run = src("../src/game/HighwayRun.js"), game = src("../src/game/Game.jsx"), pass = src("../src/game/sixteen/pass.js"), mirror = src("../src/game/three/mirror.js");
-  check(/if \(nr && raster && six !== sixteen\) \{ raster\.dispose\(\); raster = null; sprites\?\.dispose\(\); sprites = null;/.test(stage) && /raster = six \? newSixteen\(renderer\) : newRaster\(renderer\)/.test(stage), "the stage holds one of the two looks and lets the other go");
+  check(/if \(nr && raster && \(six !== sixteen \|\| pap !== paperOn\)\) \{ raster\.dispose\(\); raster = null; sprites\?\.dispose\(\); sprites = null;/.test(stage) && /raster = pap \? newPaper\(renderer\) : six \? newSixteen\(renderer\) : newRaster\(renderer\)/.test(stage), "the stage holds one of the three small-picture looks and lets the others go");
   check(/trails\.mesh\.visible = nr && raster\.ok && !six/.test(stage), "with no light trails");
-  check(/if \(sixteen\) raster = true;/.test(run) && /sixteen: sixOn/.test(run), "the run draws it as a small-picture look and tells the stage which");
-  check(/six && raster\.ok \? \{ glass: raster\.glass \}/.test(stage) && /m\.glass/.test(mirror), "the rear-view mirror is drawn by the look");
+  check(/if \((sixteen \|\| paper|paper \|\| sixteen|sixteen)\) raster = true;/.test(run) && /sixteen: sixOn/.test(run), "the run draws it as a small-picture look and tells the stage which");
+  check(/\(six \|\| pap\) && raster\.ok \? \{ glass: raster\.glass \}/.test(stage) && /m\.glass/.test(mirror), "the rear-view mirror is drawn by the look");
   check(/const SIXTEEN_KEY = "yourturn\.sixteen"/.test(game) && /sixteen: useLow && sixteen && !raster/.test(game) && /writeJSON\(SIXTEEN_KEY, v\)/.test(game), "the choice is remembered, and Night Raster wins over it");
   check(/onShaderError = \(gl, program, vs, fs\) => \{ ok = false;/.test(pass) && /get ok\(\) \{ return ok; \}/.test(pass), "a device that cannot compile the pass draws the smooth look");
   check(!/ACES|dither\(/.test(pass), "no film curve and no dither in the pass");
