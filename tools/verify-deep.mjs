@@ -33,7 +33,7 @@ console.log("4. the next run");
   const a = all(A), drawn = n, again = all(A); ok(a.every(Boolean) && again.every((t, i) => t === a[i]) && n === drawn, "its pictures are painted once a run"); const b = all(B); ok(b.every((t, i) => t && t !== a[i]), "and all of them again for the next, whose renderer knows nothing of the last one's");
   const tri = [-1, 0.3, -1, 1, 0.3, -1, 1, 1, 1]; for (let i = 0; i < 60; i++) shadeBox(tri); ok(shadeBox(tri) === null, "the boxes for cars' shade can run out"); freshShades(); ok(shadeBox(tri).slot === 0, "and the next run has them all again"); }
 
-{ const src = readFileSync(new URL("../src/game/three/stage.js", import.meta.url), "utf8"); ok(/if \(!now\) RICH\.uRich\.value = RICH\.uCloud\.value = 0/.test(src) && /dispose\(\) \{ RICH\.uRich\.value = RICH\.uCloud\.value = 0/.test(src), "a run in another look turns the deep look's switch off, whatever the last run left it at"); }
+{ const src = readFileSync(new URL("../src/game/three/stage.js", import.meta.url), "utf8"); ok(/if \(!now\) RICH\.uRich\.value = RICH\.uCloud\.value = 0/.test(src) && /dispose\(\) \{ RICH\.uRich\.value = RICH\.uCloud\.value = (PAPER\.uPaper\.value = )?0/.test(src), "a run in another look turns the deep look's switch off, whatever the last run left it at"); }
 
 console.log("5. the weight of the traffic");
 { const { newHeft, airOff, SPRINGS, BIG_M } = await import("../src/game/three/heft.js"), { bigRig, LIVERIES } = await import("../src/game/three/bigrig.js"), THREE = await import("three");
