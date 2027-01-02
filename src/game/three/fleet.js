@@ -18,6 +18,8 @@ import { U as GLOSS, COAT, glossed } from "./gloss.js";
 import { MATTE } from "./bloom.js";
 import { wornCars } from "./wear.js";
 import { RICH } from "./rich.js";
+import { PAPER, CARD } from "../paper/switch.js";
+import { PICTURE as PAPER_PICTURE } from "../paper/palette.js";
 import { SHADE, SHADE_VERT, SHADE_GLSL, shadeBox, freshShades, patchMaterial, pack, CABIN_GLSL } from "./carshade.js";
 
 const FIXED = 0, PAINT = 1, TAIL = 2, LEFT = 3, RIGHT = 4;   // what a vertex takes from its instance
@@ -30,9 +32,10 @@ export const LIT_BY = { colour: "1.0, 0.93, 0.76", most: 0.62, high: 0.4, up: "0
 function fusedMaterial(side, lamps) {
   const m = new THREE.MeshStandardMaterial({ side });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, lamps, GLOSS, RICH, SHADE);
+    Object.assign(s.uniforms, lamps, GLOSS, RICH, SHADE, PAPER);
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
+attribute vec2 fSpan; uniform float uPaper, uBeat; varying float vUpP; varying vec2 vAt;
 attribute vec3 fCol; attribute vec3 fEmi; attribute vec3 fKind; attribute vec3 iPaint; attribute vec2 iLamp; attribute vec4 iBeam;
 uniform float uRich; uniform vec3 tailCol[3]; uniform vec3 tailEmi[3]; uniform vec3 blinkCol[2]; uniform vec3 blinkEmi[2];
 flat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM; flat varying float vFCoat; varying vec4 vBeam; flat varying float vBeamK, vLens; ${SHADE_VERT.head}`)
@@ -42,6 +45,11 @@ vBeam = vec4((viewMatrix * vec4(iBeam.xyz, 1.0)).xyz - mvPosition.xyz, (modelMat
       .replace("#include <begin_vertex>", `#include <begin_vertex>
 ${SHADE_VERT.body}
 if (aoAt.w < -2.5 && uRich > 0.5) transformed = aoIn.xyz;
+vUpP = normal.y; vAt = transformed.zy;
+if (uPaper > 0.5 && fSpan.y > fSpan.x) {   // THE PAPER LOOK: a card standing at the end that is nearer the eye, that hops and leans to the beat
+  float at = dot(cameraPosition - instanceMatrix[3].xyz, instanceMatrix[0].xyz) < 0.5 * (fSpan.x + fSpan.y) ? fSpan.x : fSpan.y, b = 3.14159 * uBeat + fract(iPaint.r * 7.0 + iPaint.b * 3.0) * 3.14159, hop = abs(sin(b));
+  transformed.x = at + (transformed.x - at) * ${CARD.thin.toFixed(3)}; transformed.y *= 1.0 + ${CARD.hop.toFixed(3)} * hop; transformed.z += transformed.y * ${CARD.sway.toFixed(3)} * sin(b);
+}
 vFCol = fCol; vFEmi = fEmi; vFRM = fKind.xy;
 int slot = int(fKind.z + 0.5);
 vFCoat = slot == ${PAINT} ? ${COAT.paint.toFixed(2)} : fKind.x <= 0.2 ? ${COAT.glass.toFixed(2)} : 0.0;   // the clear coat (gloss.js coatOf): paint and glass
@@ -51,11 +59,17 @@ else if (slot == ${TAIL}) { int k = int(iLamp.x + 0.5); vFCol = tailCol[k]; vFEm
 else if (slot == ${LEFT}) { int k = iLamp.y < -0.5 ? 1 : 0; vFCol = blinkCol[k]; vFEmi = blinkEmi[k]; }
 else if (slot == ${RIGHT}) { int k = iLamp.y > 0.5 ? 1 : 0; vFCol = blinkCol[k]; vFEmi = blinkEmi[k]; }`);
     s.fragmentShader = glossed(s.fragmentShader, "vFCoat")
-      .replace("#include <common>", "#include <common>\nflat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM; flat varying float vFCoat; varying vec4 vBeam; flat varying float vBeamK, vLens;\n#define DEEP_SKY\nuniform float uSkyOver; uniform vec3 uSkyA, uSkyB; uniform sampler2D tSky;\n" + SHADE_GLSL + CABIN_GLSL)
+      .replace("#include <common>", "#include <common>\nuniform float uPaper; varying float vUpP; varying vec2 vAt;\nflat varying vec3 vFCol; flat varying vec3 vFEmi; flat varying vec2 vFRM; flat varying float vFCoat; varying vec4 vBeam; flat varying float vBeamK, vLens;\n#define DEEP_SKY\nuniform float uSkyOver; uniform vec3 uSkyA, uSkyB; uniform sampler2D tSky;\n" + SHADE_GLSL + CABIN_GLSL)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 if (vBeamK > 0.0) totalEmissiveRadiance += diffuseColor.rgb * vec3(${LIT_BY.colour}) * (vBeamK * ${LIT_BY.most.toFixed(2)} * max(dot(normal, normalize(vBeam.xyz)), 0.0) * mix(1.0, ${LIT_BY.high.toFixed(2)}, smoothstep(${LIT_BY.up})));`)
       .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = vFEmi;")
       .replace("#include <color_fragment>", `diffuseColor.rgb = vFCol;
+if (uPaper > 0.5) {   // the paper look: flat, its own colour made louder, lit by no light but another car's lamps
+  vec3 c = vFCol + vFEmi * 0.9; float l = dot(c, vec3(0.3, 0.55, 0.15)); if (vFRM.x <= 0.2 && vLens < 0.5 && vFCoat < 0.95) { float g = fract((vAt.x + vAt.y) * 0.9 + 0.2); c = g < 0.20 || (g > 0.27 && g < 0.33) ? vec3(0.42, 0.78, 0.95) : vec3(0.05, 0.11, 0.34); }
+  else c = max(vec3(0.0), mix(vec3(l), c, 1.45)) * (vUpP > 0.55 ? 1.25 : vUpP < -0.35 ? 0.5 : 1.0) + vec3(0.015, 0.004, 0.03);
+  if (vBeamK > 0.0) c *= 1.0 + 0.6 * vBeamK;
+  gl_FragColor = vec4(min(c, vec3(1.0)), ${PAPER_PICTURE.carMark.toFixed(2)}); return;
+}
 if (uRich > 0.5) {   // the deep look: a plate's number, and a lamp made of ribs and cells
   if (vAoIn.w < -1.5) { float fw = length(fwidth(vAo.xy)), id = floor(vOwn * 9973.0), rim = step(0.03, vAo.x) * step(vAo.x, 0.97) * step(0.06, vAo.y) * step(vAo.y, 0.94); diffuseColor.rgb = mix(vec3(0.10, 0.16, 0.30), mix(vec3(0.74, 0.76, 0.77), vec3(0.05, 0.11, 0.33), mix(figures(vAo.xy, id), 0.22, smoothstep(0.04, 0.12, fw))), rim); }
   if (vLens > 0.5) { vec2 q = vBody.zy / vec2(0.034, 0.021), c = abs(fract(q) - 0.5); float f = 1.0 - smoothstep(0.2, 0.7, max(fwidth(q.x), fwidth(q.y))), k = mix(0.78, 0.50 + 0.75 * (1.0 - smoothstep(0.08, 0.46, length(c))), f); diffuseColor.rgb *= k; totalEmissiveRadiance *= 0.35 + 0.85 * k; }
@@ -85,7 +99,7 @@ void main() {
 
 /* Parts poured into one geometry: `parts` = [{ geo, matrix, col, emi, rough, metal, slot, side }]; the one-sided parts first, then the two-sided, each its own group (a side is a state of the draw, so it is
    the one thing that cannot be a vertex's). */
-function pour(parts, box = null, to = null) {   // `box`: the shade in its folds (carshade.js), and `to`, from these parts' frame to the box's
+function pour(parts, box = null, to = null, span = null) {   // `box`: the shade in its folds (carshade.js), and `to`, from these parts' frame to the box's
   parts = [...parts.filter((p) => p.side === THREE.FrontSide), ...parts.filter((p) => p.side !== THREE.FrontSide)];
   let nv = 0, ni = 0;
   for (const p of parts) { nv += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
@@ -108,6 +122,7 @@ function pour(parts, box = null, to = null) {   // `box`: the shade in its folds
   if (box && parts[0].hung) for (let j = 0; j < 4; j++) { ao[j * 4] = j === 1 || j === 2 ? 1 : 0; ao[j * 4 + 1] = j > 1 ? 1 : 0; ao[j * 4 + 3] = -3; for (let q = 0; q < 3; q++) { aoIn[j * 4 + q] = pos[j * 3 + q]; pos[j * 3 + q] = aoIn[q]; } }   // folded into one corner, so nothing else that reads these shapes (the small-picture looks' sprites) can see it; the vertex shader unfolds it
   if (box?.plate) { let i = 0; for (const p of parts) { const n = p.geo.attributes.position.count; if (p.slot === FIXED && p.rough > 0.2) for (let j = i; j < i + n; j++) { P.fromArray(pos, j * 3); if (to) P.applyMatrix4(to); const q = box.plate, u = (P.z - q[0]) / (q[1] - q[0]), w = (P.y - q[2]) / (q[3] - q[2]); if (nor[j * 3] < -0.7 && P.x < q[4] && u > -0.02 && u < 1.02 && w > -0.02 && w < 1.02) { ao[j * 4] = u; ao[j * 4 + 1] = w; ao[j * 4 + 3] = -2; } } i += n; } }
   const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(a, n);
+  { const q = new Float32Array(nv * 2); if (span) for (let i = 0; i < nv; i++) { q[i * 2] = span[0]; q[i * 2 + 1] = span[1]; } g.setAttribute("fSpan", F(q, 2)); }   // `span`: how far the whole vehicle reaches along it, in this geometry's own frame; none, it is no card (paper/switch.js)
   g.setAttribute("aoAt", F(ao, 4)); g.setAttribute("aoIn", F(aoIn, 4));
   g.setAttribute("position", F(pos, 3)); g.setAttribute("normal", F(nor, 3)); g.setAttribute("fCol", F(col, 3)); g.setAttribute("fEmi", F(emi, 3)); g.setAttribute("fKind", F(kind, 3));
   g.setIndex(new THREE.BufferAttribute(nv < 65536 ? new Uint16Array(idx) : idx, 1));
@@ -246,8 +261,9 @@ export function newFleet(parent, use) {
     const shapes = [], toRoot = (e.root.updateWorldMatrix(true, true), new THREE.Matrix4().copy(e.root.matrixWorld).invert().multiply(e.body.matrixWorld)), box = shadeBox([...cornersOf(body, toRoot), ...cornersOf(base, null)], once); if (box) { box.cabin = cabinOf(body, toRoot, box); box.plate = plateOf(body, toRoot, box); if (!box.plate && (e.L ?? 4) < 9) { const q = hangPlate(body, toRoot, box); if (q) body.unshift(q); } }
     e.root.updateWorldMatrix(true, true); INV.copy(e.root.matrixWorld).invert();
     e.root.traverse((o) => { if (o.isMesh && o.material === use.shadowOnly) { const matrix = new THREE.Matrix4().multiplyMatrices(INV, o.matrixWorld); if (o.geometry === use.box) boxes.push(matrix); else shapes.push({ geo: o.geometry, matrix }); } });
+    const ends = (() => { let a = Infinity, b = -Infinity; for (const q of [cornersOf(body, toRoot), cornersOf(base, null)]) for (let i = 0; i < q.length; i += 3) { a = Math.min(a, q[i]); b = Math.max(b, q[i]); } return b - a < CARD.most ? [a, b] : null; })(), spanOf = (m) => (ends ? ends.map((x) => x - (m ? m.elements[12] : 0)) : null);
     const spot = (g) => [...g.position.toArray(), g.userData.side ?? 0], L = e.lamps;
-    return { body: swarm(pour(body, box, toRoot), mats), base: base.length ? swarm(pour(base, box), mats, { cast: true }) : null, foot: box ? [(box.min[0] + 0.5 / box.inv[0]), (box.min[2] + 0.5 / box.inv[2]), 1 / box.inv[0] - 0.05, 1 / box.inv[2] - 0.05] : null, shade: shapes.length ? swarm(plain(shapes), use.shadowOnly, { cast: true, own: false }) : null, boxes, head: L.headGlow.map(spot), tail: L.tailGlow.map(spot), blink: L.blinkGlow.map(spot), pool: L.pool ? L.pool.position.toArray() : null };
+    return { body: swarm(pour(body, box, toRoot, spanOf(toRoot)), mats), base: base.length ? swarm(pour(base, box, null, spanOf(null)), mats, { cast: true }) : null, foot: box ? [(box.min[0] + 0.5 / box.inv[0]), (box.min[2] + 0.5 / box.inv[2]), 1 / box.inv[0] - 0.05, 1 / box.inv[2] - 0.05] : null, shade: shapes.length ? swarm(plain(shapes), use.shadowOnly, { cast: true, own: false }) : null, boxes, head: L.headGlow.map(spot), tail: L.tailGlow.map(spot), blink: L.blinkGlow.map(spot), pool: L.pool ? L.pool.position.toArray() : null };
   };
   const track = (f, piece = false) => { for (const s of [f.body, f.base, f.shade]) if (s) { s.whole = !piece; live.add(s); } return f; };
   const forget = (f) => { for (const s of [f.body, f.base, f.shade]) if (s) { live.delete(s); s.dispose(); } };
@@ -331,7 +347,7 @@ export function newFleet(parent, use) {
       if (api.sees(f.body, B)) f.body.add(B, colour, tail, blink, api.mirrored(f.body, B), by);
       const near = Math.abs(r[12] - api.at[0]) <= reach && Math.abs(r[14] - api.at[2]) <= reach;
       if (f.base && (near || api.sees(f.base, R))) f.base.add(R, colour, tail, blink, api.mirrored(f.base, R), by);
-      if (RICH.uRich.value > 0 && f.foot && api.sees(f.body, B)) patches.add(M.makeScale(f.foot[2], 1, f.foot[3]).setPosition(f.foot[0], 0.035, f.foot[1]).premultiply(R));
+      if (RICH.uRich.value + PAPER.uPaper.value > 0 && f.foot && api.sees(f.body, B)) patches.add(M.makeScale(f.foot[2], 1, f.foot[3]).setPosition(f.foot[0], 0.035, f.foot[1]).premultiply(R));
       if (near && f.shade) f.shade.add(R);
       if (near) for (const b of f.boxes) shadows.add(M.multiplyMatrices(R, b));
       if (dark) {

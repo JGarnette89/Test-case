@@ -6,6 +6,8 @@
    With no document (a check in Node) or no WebGL2 the skins are left out and everything keeps its flat colour.
    ===================================================================== */
 import * as THREE from "three";
+import { PAPER } from "../paper/switch.js";
+import { wallsGLSL } from "../paper/palette.js";
 import { RASTER } from "../nightraster/palette.js";
 import { WEAR, WEAR_GLSL, LAND_GLSL, wearSheet } from "./wear.js";
 import { facadeGLSL } from "./facade.js";
@@ -168,17 +170,18 @@ export const quiet = (m, inTunnel = 0x6b6b6e, mark = RASTER.leafAlpha) => {   //
   };
   m.customProgramCacheKey = () => `quiet${mark}`; return m;
 };
+const WALL = wallsGLSL();
 export function kitMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, flatShading: true }), tex = skinSheet(), lit = { value: 0 };
   const ground = { value: new THREE.Color(0.1, 0.18, 0.05) }, snow = { value: 0 }, crop = { value: new THREE.Vector2(0, 0) }, ripe = { value: new THREE.Color(0xb79a5a) };
   Object.assign(m.userData, { lit, ground, snow, crop, ripe });
   if (tex) {
     m.onBeforeCompile = (s) => {
-      WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR, RICH); s.uniforms.tSkins = { value: tex }; s.uniforms.uLit = lit; s.uniforms.uGround = ground; s.uniforms.uSnow = snow; s.uniforms.uCrop = crop; s.uniforms.uRipe = ripe;
+      WEAR.tWear.value ??= wearSheet(); Object.assign(s.uniforms, WEAR, RICH, PAPER); s.uniforms.tSkins = { value: tex }; s.uniforms.uLit = lit; s.uniforms.uGround = ground; s.uniforms.uSnow = snow; s.uniforms.uCrop = crop; s.uniforms.uRipe = ripe;
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 skin; attribute vec2 rub;\nuniform vec2 uCrop;\nvarying vec3 vSkin, vSpot; varying vec2 vRub;\nvarying float vUp;")
         .replace("#include <begin_vertex>", `#include <begin_vertex>\nvSkin = vec3(skin.xy, floor(skin.z + 0.001)); vUp = normal.y; vRub = rub; vSpot = position; transformed.y -= (skin.z - vSkin.z) * ${(1 / LIFT).toFixed(1)} * uCrop.x;`)
         .replace("#include <project_vertex>", `#include <project_vertex>\nif (vSkin.z == ${LAYER.thin}.0 && distance(cameraPosition.xz, skin.xy) > ${THIN_FAR}.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform mediump sampler2DArray tSkins;\nuniform float uLit, uSnow;\nuniform vec2 uCrop;\nuniform vec3 uGround, uRipe;\nvarying vec3 vSkin;\nvarying float vUp;")
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPaper;\nuniform mediump sampler2DArray tSkins;\nuniform float uLit, uSnow;\nuniform vec2 uCrop;\nuniform vec3 uGround, uRipe;\nvarying vec3 vSkin;\nvarying float vUp;")
         .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${WEAR_GLSL}${LAND_GLSL}${facadeGLSL(Object.values(SKINS))}`)
         .replace("#include <map_fragment>", "vec4 skinT = texture(tSkins, vec3(vSkin.xy, floor(vSkin.z + 0.5)));\ndiffuseColor.rgb *= pow(skinT.rgb, vec3(2.2));")
         .replace("#include <color_fragment>", `#include <color_fragment>
@@ -191,7 +194,10 @@ export function kitMaterial() {
 #ifdef USE_FOG
   air = fogColor;
 #endif
-  kCol = diffuseColor.rgb; wearWall(int(k), kCol, air, vColor, abs(vUp)); diffuseColor.rgb = kCol; }`)
+  kCol = diffuseColor.rgb; wearWall(int(k), kCol, air, vColor, abs(vUp)); diffuseColor.rgb = kCol;
+  if (uPaper > 0.5 && k >= 1.0 && k <= ${LAYER.brick}.0) {   // the paper look: a house is one loud colour, its windows cut out of it
+    float id = fract(dot(vColor, vec3(91.7, 57.3, 33.1)) + k * 0.37), i = floor(id * 7.0), t = dot(pow(skinT.rgb, vec3(2.2)), vec3(0.33)); vec3 wall = i < 1.0 ? ${WALL[0]} : i < 2.0 ? ${WALL[1]} : i < 3.0 ? ${WALL[2]} : i < 4.0 ? ${WALL[3]} : i < 5.0 ? ${WALL[4]} : i < 6.0 ? ${WALL[5]} : ${WALL[6]};
+    diffuseColor.rgb = t < 0.16 ? vec3(0.05, 0.13, 0.42) : wall * (t > 0.72 ? 1.25 : 0.95); } }`)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + kRough, 0.2, 1.0);")
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nif (kHigh != 0.0) normal = bumped(normal, -vViewPosition, kHigh * uWear);\nif (int(vSkin.z + 0.5) == ${LAYER.turf} && uWear > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.55));\nif (uRich > 0.5 && (int(vSkin.z + 0.5) == ${LAYER.turf} || int(vSkin.z + 0.5) == ${LAYER.gravel} || int(vSkin.z + 0.5) == ${LAYER.rows})) normal = leaned(normal, gLean, 1.0);`)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
