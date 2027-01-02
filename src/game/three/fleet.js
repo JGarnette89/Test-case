@@ -12,6 +12,7 @@
    Only the stage asks for a fleet, and only with a real WebGL2 renderer; the checks in Node, and the showroom, see actors.js's own meshes as before.
    ===================================================================== */
 import * as THREE from "three";
+import { bigRig, LIVERIES } from "./bigrig.js";
 import { ADD_LIGHT } from "./kit.js";
 import { hazed, CAR_HAZE, AFTER } from "./farland.js";
 import { U as GLOSS, COAT, glossed } from "./gloss.js";
@@ -250,6 +251,7 @@ export function newFleet(parent, use) {
     return { body: swarm(pour(body, box, toRoot), mats), base: base.length ? swarm(pour(base, box), mats, { cast: true }) : null, foot: box ? [(box.min[0] + 0.5 / box.inv[0]), (box.min[2] + 0.5 / box.inv[2]), 1 / box.inv[0] - 0.05, 1 / box.inv[2] - 0.05] : null, shade: shapes.length ? swarm(plain(shapes), use.shadowOnly, { cast: true, own: false }) : null, boxes, head: L.headGlow.map(spot), tail: L.tailGlow.map(spot), blink: L.blinkGlow.map(spot), pool: L.pool ? L.pool.position.toArray() : null };
   };
   const track = (f, piece = false) => { for (const s of [f.body, f.base, f.shade]) if (s) { s.whole = !piece; live.add(s); } return f; };
+  const hullOf = ({ k, which }) => { const H = (k.hulls ??= []); if (H[which] === undefined) { const f = fuse(bigRig(k.proto, use, which)); H[which] = f ? track(f) : null; } return H[which]; };   // made the first time one is seen
   const forget = (f) => { for (const s of [f.body, f.base, f.shade]) if (s) { live.delete(s); s.dispose(); } };
   /* The three empties a fleet vehicle needs in the scene: actors.js poses them as it poses a whole car's, and the horn's answer hangs on the root. */
   const lightOf = (e, fused, own) => {
@@ -266,7 +268,8 @@ export function newFleet(parent, use) {
       let k = kinds.get(key);
       if (!k) { const e = build(a), f = fuse(e); kinds.set(key, k = f ? { fused: track(f), L: e.L, W: e.W, H: e.H } : { fused: null }); if (!f) return e; else k.proto = { L: e.L, W: e.W, H: e.H, kind: e.kind, model: e.model, tpl: e.tpl }; }
       if (!k.fused) return build(a);
-      return lightOf({ ...k.proto, shape: a.shape ?? null, tier: a.tier ?? 0, broken: false, colour: null }, k.fused, false);
+      const hull = k.proto.kind === "truck" && !k.proto.model ? { k, which: [...String(a.id ?? 0)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % LIVERIES.length } : null;   // the deep look has a truck of its own (bigrig.js)
+      return lightOf({ ...k.proto, hull, shape: a.shape ?? null, tier: a.tier ?? 0, broken: false, colour: null }, k.fused, false);
     },
     /* The ghost of the best run, just built: every part of it is the same see-through tint (actors.js ghostLook), so the order they are drawn in is nothing and they are one shape, and its shadow's boxes, which show
        in the tint too, another. It never leans. */
@@ -325,7 +328,7 @@ export function newFleet(parent, use) {
     sees(s, m) { if (everywhere) return true; S.copy(s.geo.boundingSphere).applyMatrix4(m); return frusta.some((f) => f.intersectsSphere(S)); },
     /* A posed vehicle: `tail` 0 off, 1 running, 2 braking; `blink` -1 left, 0 none, 1 right; `sizes` its glows' (m); `lit` night or dusk. */
     add(e, { colour, tail, blink, lit: dark, tailSize, headSize, pulse, braking }, by = null) {   // `by`: the headlights on it (carlight.js)
-      const f = e.fleet;
+      const plainOne = e.fleet, f = e.hull && RICH.uRich.value > 0 ? hullOf(e.hull) ?? plainOne : plainOne;
       e.root.updateMatrixWorld(true);
       const B = e.body.matrixWorld, R = e.root.matrixWorld, r = R.elements;
       if (api.sees(f.body, B)) f.body.add(B, colour, tail, blink, api.mirrored(f.body, B), by);
@@ -335,15 +338,15 @@ export function newFleet(parent, use) {
       if (near && f.shade) f.shade.add(R);
       if (near) for (const b of f.boxes) shadows.add(M.multiplyMatrices(R, b));
       if (dark) {
-        for (const q of f.tail) glow(B, q, braking ? "tailBrake" : "tailRun", tailSize);
-        for (const q of f.head) glow(B, q, "head", headSize);
-        if (braking && f.pool) pools.add(M.makeTranslation(f.pool[0], f.pool[1], f.pool[2]).premultiply(R));
+        for (const q of plainOne.tail) glow(B, q, braking ? "tailBrake" : "tailRun", tailSize);
+        for (const q of plainOne.head) glow(B, q, "head", headSize);
+        if (braking && plainOne.pool) pools.add(M.makeTranslation(plainOne.pool[0], plainOne.pool[1], plainOne.pool[2]).premultiply(R));
       }
-      if (blink) for (const q of f.blink) if (q[3] === blink) glow(B, q, "blink", pulse);
+      if (blink) for (const q of plainOne.blink) if (q[3] === blink) glow(B, q, "blink", pulse);
       if (api.lights?.open) {
-        if (dark || braking) for (const q of f.tail) shines(B, q, braking ? "brake" : "tail", -1);
-        if (dark) for (const q of f.head) shines(B, q, "head", 1);
-        if (blink) for (const q of f.blink) if (q[3] === blink) shines(B, q, "blink", Math.sign(q[0]) || -1);
+        if (dark || braking) for (const q of plainOne.tail) shines(B, q, braking ? "brake" : "tail", -1);
+        if (dark) for (const q of plainOne.head) shines(B, q, "head", 1);
+        if (blink) for (const q of plainOne.blink) if (q[3] === blink) shines(B, q, "blink", Math.sign(q[0]) || -1);
       }
     },
     /* A thrown piece where it lies. */
