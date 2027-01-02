@@ -21,6 +21,8 @@ import { smooth, wave } from "./site.js";
 import { TINT } from "./places.js";
 import { palette } from "./woods.js";
 import { RASTER } from "../nightraster/palette.js";
+import { PAPER, laidOver } from "../paper/switch.js";
+import { PICTURE as PAPER_PICTURE } from "../paper/palette.js";
 import { U as GLOSS, WET_GLSL } from "./gloss.js";
 import { RICH } from "./rich.js";
 import { LEAF, leafMaterial, treeCards } from "./leaves.js";
@@ -44,19 +46,22 @@ THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace("smooths
 
 /* ---- the traffic's own haze ---- */
 export const CAR_HAZE = { uCar: { value: new THREE.Vector2(1e6, 1e6 + 1) }, uSolid: { value: 0 } };   // where it starts and is total, as depths from the camera; far off: none (three's own fog does it). `uSolid` 1: Night Raster, whose pixels are never mixed and whose far cars are stand-ins (far.js)
+const CAR_MARK = PAPER_PICTURE.carMark.toFixed(2);
 export const BLOB = 0.8, GONE = 0.62;   // how much of a car's own colour the haze takes; and where on its way (0 to 1) it begins to be seen through
 /* `m` (a material with three's fog) in the traffic's haze: toward the sky's colour, and past GONE seen through more and more, so that what is behind a far car is the road. */
-export function hazed(m, key, dull = "1.0") {   // `dull`: the alpha it writes, near (bloom.js MATTE where it is no light)
+export function hazed(m, key, dull = "1.0") {
+  laidOver(m);   // `dull`: the alpha it writes, near (bloom.js MATTE where it is no light)
   const was = m.onBeforeCompile;
   /* blended over what is behind it, but among the solid things (three takes `transparent` as another list): drawn last of them (AFTER), or a far car would be laid on the sky and the land behind it left out */
   Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor });
   m.onBeforeCompile = (s, r) => {
     was?.call(m, s, r);
-    Object.assign(s.uniforms, CAR_HAZE);
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec2 uCar; uniform float uSolid;").replace("#include <fog_fragment>", `#include <fog_fragment>
+    Object.assign(s.uniforms, CAR_HAZE); s.uniforms.uPaperH = PAPER.uPaper;
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec2 uCar; uniform float uSolid, uPaperH;").replace("#include <fog_fragment>", `#include <fog_fragment>
 #ifdef USE_FOG
 { float q = clamp((vFogDepth - uCar.x) / (uCar.y - uCar.x), 0.0, 1.0), k = 1.0 - smoothstep(${GONE.toFixed(2)}, 1.0, q);
   if (uSolid > 0.5) k = q > 0.8 ? 0.0 : 1.0;
+  if (uPaperH > 0.5) { gl_FragColor = vec4(min(diffuseColor.rgb * 1.15 + 0.01, vec3(1.0)), ${CAR_MARK}); return; }   // the paper look: a card in its own flat colour
   if (k < 0.03) discard;
   gl_FragColor = vec4(mix(gl_FragColor.rgb, fogColor, ${BLOB.toFixed(2)} * smoothstep(0.0, 1.0, q)), min(k, float(${dull}))); }
 #endif`);

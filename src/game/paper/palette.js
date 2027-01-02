@@ -13,17 +13,17 @@ export const TIMES = Object.freeze({
   day: Object.freeze({
     asphalt: "#8d86c4", line: "#ffffff", yellow: "#ffd400", land: "#a4e03c", laid: "#ffc27a", haze: "#ffe9a6", ink: "#2b1452", paper: "#ffffff",
     sky: ["#ffe9a6", "#a8f0e0", "#62dcf2", "#38bdf5", "#2b9cf0", "#2a7ee6"], cloud: ["#ffffff", "#ffd1e6"], sun: ["#ffd21f", "#ff8a1f"], stars: 0,
-    shade: [0.66, 0.56, 0.90], beam: "#fff6a0", hills: ["#6fd36a", "#ff9ec4"],
+    shade: [0.66, 0.56, 0.90], beam: "#ffee7a", hills: ["#6fd36a", "#ff9ec4"],
   }),
   dusk: Object.freeze({
     asphalt: "#7a5aa8", line: "#fff1d0", yellow: "#ffc400", land: "#d9a63a", laid: "#ff9a6a", haze: "#ffb35c", ink: "#31104a", paper: "#fff6e6",
     sky: ["#ffb35c", "#ff8a5c", "#ff5f86", "#d84aa8", "#8f3fc0", "#5a34ae"], cloud: ["#ffe0a8", "#ff9ab8"], sun: ["#ffe14a", "#ff5a3c"], stars: 0.3,
-    shade: [0.64, 0.50, 0.86], beam: "#fff2a0", hills: ["#b04a9a", "#ff8a5c"],
+    shade: [0.64, 0.50, 0.86], beam: "#ffe97a", hills: ["#b04a9a", "#ff8a5c"],
   }),
   night: Object.freeze({
     asphalt: "#4a3a96", line: "#e6dcff", yellow: "#ffce2e", land: "#1f8a86", laid: "#7a4ab0", haze: "#7a4ac8", ink: "#12062e", paper: "#f4ecff",
     sky: ["#7a4ac8", "#5a38b8", "#40299e", "#2e1f86", "#21176c", "#170f56"], cloud: ["#9a7ae8", "#6a4ad0"], sun: ["#fff3b0", "#c8b8ff"], stars: 1,
-    shade: [0.66, 0.56, 0.92], beam: "#fff4a8", hills: ["#2a5fb0", "#8a3fb0"],
+    shade: [0.66, 0.56, 0.92], beam: "#ffec80", hills: ["#2a5fb0", "#8a3fb0"],
   }),
 });
 const LAND = { spring: { day: "#b6ea5a" }, fall: { day: "#ffb03a", dusk: "#e0803a", night: "#8a5a8a" }, winter: { day: "#f2f6ff", dusk: "#e2c4ea", night: "#8a92dc" } };
