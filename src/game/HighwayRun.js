@@ -57,6 +57,7 @@ import { DRAW_M } from "./three/beams.js";
 import { timeOf, BEAM_STRENGTH, HAZE } from "./daynight.js";
 import { drawRasterHud, drawRasterButton, drawRasterPips, drawRasterCard, NIGHT_SKIN } from "./nightraster/hud.js";
 import { sixteenSkin } from "./sixteen/skin.js";
+import { PAPER_SKIN } from "./paper/skin.js";
 import { pixelWidth } from "./nightraster/pixelfont.js";
 import { RASTER } from "./nightraster/palette.js";
 import { newWeatherFx, stepWeatherFx, drawWeatherFx } from "./weatherfx.js";
@@ -114,10 +115,10 @@ export function exitSigns(world, ex) {
    handed to onEnd as `ghost` (packed), and Game.jsx keeps it when the run is the car's new best. */
 /* THE 16-BIT LOOK (sixteen/, Jay's pick of 24 December): with `sixteen` as well as the low camera, everything Night Raster does on the canvas is done the same way in the look's own skin (`skin`), and the stage is told (`low.sixteen`). */
 /* THE DASHCAM (dashcam.js): with `dash` as well as the low camera (and not Night Raster, which wins), the low camera is on the windshield, fixed to the car, the stage draws dashpost.js's picture, and the stamp is drawn at the top. */
-export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, coach = false, onStop = null, onLook = null, carry = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
+export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, raster = false, sixteen = false, paper = false, dash = false, looks = false, onLooks = null, ghost = null, ghostOn = true, onGhostOn = null, statsOn = false, onStatsOn = null, coach = false, onStop = null, onLook = null, carry = null, makeStage = createStage, raf: schedule = requestAnimationFrame, cancel = cancelAnimationFrame, win = typeof window !== "undefined" ? window : null }) {
   const ctx = canvas.getContext("2d"), def = hs0.def, sc = gameScene(def, hs0.def.endless ? hs0.world.course : null), endless = !!def.endless, car = endless ? hs0.spec ?? CARS[hs0.car] ?? null : null;   // ENDLESS (slice 22) is this loop with its own tick, HUD and verdict
   /* `onLook(next, hs, carry)`: the pause menu's LOOK was pressed; this loop has stopped, and Game.jsx starts another on the same run, in the next look, with `carry` handed on: paused still, the ghost's tape so far. */
-  if (sixteen) raster = true;   // it is drawn the raster's way: the small picture, the pixel HUD
+  if (sixteen || paper) raster = true;   // it is drawn the raster's way: the small picture, the pixel HUD
   const small = !!(low && endless && car && (raster || dash));   // Night Raster and the dashcam draw the scene into a target of their own and lay it over the screen, so the screen itself needs no smoothed edges (they had none in the picture, and the phone paid for them)
   const stage = gl ? makeStage(gl, { smooth: !small }) : null, over = overlayContext(ctx);
   const cond = endless ? hs0.cond ?? null : null, wx = cond ? cond.weather : null;   // THE RUN'S CONDITIONS (conditions.js, endless.js newEndless): the real clock's and date's, or the player's lock; absent, the seed's own time as before
@@ -129,9 +130,9 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
   const sheet = (size = { w: canvas.clientWidth, h: canvas.clientHeight }) => fullLines(stats, { look: LOOK_LABEL[lookNow], time: cond?.time, weather: cond?.weather, car: car?.name, w: Math.round(size.w), h: Math.round(size.h), scale: Math.round(((gl?.width ?? canvas.width) / size.w) * 100) / 100, build: BUILD });
   if (lowOn) { const tell = onEnd; onEnd = (v, run) => tell(statsShown ? { ...v, stats: sheet() } : v, run); }
   const nrOn = lowOn && !!raster;
-  const sixOn = nrOn && !!sixteen, skin = sixOn ? sixteenSkin(car) : NIGHT_SKIN, SH = skin.H;   // the raster looks' colours, boxes and letters; the 16-bit look has a dashboard for each region's cars
+  const papOn = nrOn && !!paper, sixOn = nrOn && (!!sixteen || papOn), skin = papOn ? PAPER_SKIN : sixOn ? sixteenSkin(car) : NIGHT_SKIN, SH = skin.H;   // the raster looks' colours, boxes and letters; the 16-bit look has a dashboard for each region's cars
   const dashOn = lowOn && !!dash && !nrOn;
-  const lookNow = lookOf(nrOn && !sixOn, dashOn, sixOn);
+  const lookNow = papOn ? "paper" : lookOf(nrOn && !sixOn, dashOn, sixOn);
   const bandOf = (size) => (dashOn ? dashBand(size.w, size.h) : null);   // upright, the dashcam's picture is a band across the middle (dashcam.js)
   const lensOf = (size) => (dashOn ? dashLensFor(hs0.car, size.w, bandOf(size)?.h ?? size.h) : lowCamFor(hs0.car));   // the dashcam's fov follows the picture's shape
   const hazeIn = (w, v) => (dashOn ? fogFor(hs0.car, lensOf({ w: 1, h: 1 }), w, car, v) : lowFog(hs0.car, w, car, v));   // the same haze on the road, measured through the lens that sees it (lowcam.js); `v`: past the car's top it starts farther out
@@ -332,7 +333,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (eye) size.mirror = false;
     const camAt = eye && atPumps && tour.sight ? { x: eye.ox, y: eye.oy, z: eye.tz } : { x: p.x, y: p.y, z: (p.z ?? 0) + camDz };   // what the picture is about: the lights and the near things are set round it
     const mineNow = hs.looks?.glow && !hs.end ? out(allJ0).find((a) => a.player) : null, glow = mineNow ? { x: mineNow.x, y: mineNow.y, z: mineNow.z, heading: mineNow.heading, hex: hexOf("glow", hs.looks.glow) } : null;   // the light under the car (three/underglow.js)
-    if (lowOn) stage.frame({ size, k, cam: camAt, rot: cam.rot, offset: null, actors: [...(eye ? out(allJ0) : allJ), ...(lotCars ?? [])], lotT, pit, glow, fill: doing?.kind === "bay" ? BAY_CAR.fill : 0, t, lights: world.lights, beams: { world, poses: out(all), strength, reach: Math.min(DRAW_M, hazeNow.far) }, low: { heading: eye ? (Math.atan2(eye.ty - eye.y, eye.tx - eye.x) * 180) / Math.PI : UP_HEADING - chase.rot + gl8.yaw + free.yaw + mount - swing, fogNear: fogNow.near, fogFar: fogNow.far, ...(eye ? { eye } : {}), raster: nrOn, dash: dashOn, band: bandOf(size), cockpit: eye ? null : cockpit, lens: glanceLens(lens0, gl8.back), sixteen: sixOn, steer: Math.max(-1, Math.min(1, ctl.state.steer || 0)) }, ghost: ghostA, tracks, mirror: size.mirror ? { rect: mirrorRect(size), fog: { near: hazeNow.near, far: hazeNow.far }, ...mirrorView({ x: p.x, y: p.y, z: (p.z ?? 0) + jz * 0.5 + (stage.world?.bank?.lift(p.x, p.y) ?? 0), heading: p.heading }, stage.world?.land ? stage.world.groundAt : null, !!hs.me.body) } : null });   // `mirror`: the rear-view mirror (mirror.js; hs.me.body is the truck's). The car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
+    if (lowOn) stage.frame({ size, k, cam: camAt, rot: cam.rot, offset: null, actors: [...(eye ? out(allJ0) : allJ), ...(lotCars ?? [])], lotT, pit, glow, fill: doing?.kind === "bay" ? BAY_CAR.fill : 0, t, lights: world.lights, beams: { world, poses: out(all), strength, reach: Math.min(DRAW_M, hazeNow.far) }, low: { heading: eye ? (Math.atan2(eye.ty - eye.y, eye.tx - eye.x) * 180) / Math.PI : UP_HEADING - chase.rot + gl8.yaw + free.yaw + mount - swing, fogNear: fogNow.near, fogFar: fogNow.far, ...(eye ? { eye } : {}), raster: nrOn, dash: dashOn, band: bandOf(size), cockpit: eye ? null : cockpit, lens: glanceLens(lens0, gl8.back), sixteen: sixOn && !papOn, paper: papOn, steer: Math.max(-1, Math.min(1, ctl.state.steer || 0)) }, ghost: ghostA, tracks, mirror: size.mirror ? { rect: mirrorRect(size), fog: { near: hazeNow.near, far: hazeNow.far }, ...mirrorView({ x: p.x, y: p.y, z: (p.z ?? 0) + jz * 0.5 + (stage.world?.bank?.lift(p.x, p.y) ?? 0), heading: p.heading }, stage.world?.land ? stage.world.groundAt : null, !!hs.me.body) } : null });   // `mirror`: the rear-view mirror (mirror.js; hs.me.body is the truck's). The car's own place, not the chase camera's lead; no overlays. EVERY actor, not the view cone's: the cone stops at VIEW_RANGE 300 m, nearer than the haze's end for 9 of the 15 cars, so cars popped in through thin haze; in perspective the depth buffer hides what is behind a truck and the fog what is far (slice 30 review)
     else if (stage) { stage.frame({ size, k, cam, rot: cam.rot, offset: null, actors: shownC, t, lights: world.lights, beams: { world, poses: all, strength, only: new Set(shown.map((a) => a.id)) }, ghost: ghostA, tracks }); drawOverlays(over, size, frameScene); }
     else {
       drawFrame(ctx, size, frameScene, { look: "game" });
@@ -387,7 +388,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     /* THE WEATHER (weatherfx.js): over the picture, under the HUD; in Night Raster on the look's own pixel grid. */
     const band = bandOf(size);
     if ((fx || sk) && band) { ctx.save(); ctx.beginPath(); ctx.rect(0, band.y, size.w, band.h); ctx.clip(); }   // upright, the dashcam's rain and snow fall only in its picture
-    const fxPx = nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0;
+    const fxPx = papOn ? 3 : nrOn ? Math.max(2, Math.round(Math.min(size.w, size.h) / RASTER.shortSide)) : 0;
     const dry = 1 - insideNow();   // no snow or rain falls inside a tunnel
     if (sk) for (const [w, amount] of sk.f < 1 ? [[sk.from, 1 - sk.f], [sk.to, sk.f]] : [[sk.to, 1]]) { const f = fxOf(w); if (f) { stepWeatherFx(f, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, f, size, { low: lowOn, px: fxPx, v: me.v ?? 0, amount: amount * dry }); } }
     else if (fx) { stepWeatherFx(fx, paused ? 0 : dt, me.v ?? 0); drawWeatherFx(ctx, fx, size, { low: lowOn, px: fxPx, v: me.v ?? 0, amount: dry }); }
@@ -617,8 +618,8 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
   else { ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke(); }
   if (skin) skin.text(ctx, "STEER", cx, r.y + 7, { px: 1.5, colour: skin.H.ink, align: "center" });
   else { ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.font = `600 10px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText("STEER", cx, r.y + 6); }
-  ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fillRect(cx - half, cy - 3, 2 * half, 6);
-  ctx.fillStyle = "rgba(255,255,255,0.7)"; ctx.fillRect(cx - 1, cy - 10, 2, 20);
+  ctx.fillStyle = skin?.H.rail ?? "rgba(255,255,255,0.18)"; ctx.fillRect(cx - half, cy - 3, 2 * half, 6);
+  ctx.fillStyle = skin?.H.rail ?? "rgba(255,255,255,0.7)"; ctx.fillRect(cx - 1, cy - 10, 2, 20);
   ctx.fillStyle = fill; ctx.fillRect(Math.min(cx, cx + s * half), cy - 3, Math.abs(s) * half, 6);
   ctx.beginPath(); ctx.arc(cx + s * half, cy, 7, 0, Math.PI * 2); ctx.fill();
 }

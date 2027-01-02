@@ -44,6 +44,10 @@ import { newWetLights } from "./wetlights.js";
 import { newBloom, BLOOM } from "./bloom.js";
 import { warm } from "./warm.js";
 import { RICH, DEEP, paintAll } from "./rich.js";
+import { PAPER, BPM } from "../paper/switch.js";
+import { newPaper } from "../paper/pass.js";
+import { paperLook } from "../paper/palette.js";
+import { newCards } from "../paper/trees.js";
 import { newSky } from "./sky.js";
 import { paintLeaves } from "./leaves.js";
 import { newMeadow } from "./meadow.js";
@@ -139,6 +143,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let world = null, actors = null, beams = null, lamps = null, scn = null, lotLife = null, underglow = null, time = "day", key = "day", cond = null, w = 0, h = 0;
   let raster = null, trails = null, far = null, dressed = null, dressGroup = null, bright = 1;   // `bright`: LIT where the 16-bit look is drawn
   let sprites = null;   // THE 16-BIT LOOK's vehicles, trees and signs (sixteen/sprites.js)
+  let paperOn = false, cards = null;   // THE PAPER LOOK (paper/palette.js) and its trees: `low.paper` as well as `low.raster`, and its pass stands where theirs do
   let sixteen = false;   // NIGHT RASTER (nightraster/): made the first time a low frame asks for it; `dressed` is the world it dressed
   let life = null;   // what moves in the places (placelife.js), where the lap has them
   let farland = null, sight = 0;   // WHAT IS COMING, FAR OFF (farland.js), where the lap has places; and the air it is seen through, m
@@ -169,10 +174,16 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
     actors.fleet.without(true); sprites.group.visible = true;
     return () => { for (const o of off) o.visible = true; actors.fleet.without(false); sprites.group.visible = false; };
   };
+  /* THE PAPER LOOK's trees stood up, and the woods they stand for left out of the main picture and the mirror's alike; answers what puts them back. */
+  const layCards = (air, place) => {
+    const off = [], hide = (o) => { if (o?.visible) { o.visible = false; off.push(o); } }; cards ??= newCards(scene); cards.dress(paperLook(key), key);
+    cards.update(lowCamera, (world.everyTree ??= [...(farland?.all ?? world.places?.trees ?? []), ...(world.surroundings?.pines ?? [])]), air, (time === "night" ? 0.84 : 1) * (1 - 0.3 * (place?.inside ?? 0))); if (cards.mesh.visible) { hide(world.places?.woods.group); for (const m of farland?.sets ?? []) hide(m); }
+    return () => { for (const o of off) o.visible = true; if (cards) cards.mesh.visible = false; };
+  };
   /* THE FIRST PICTURE OF A RUN in a look: one of each kind of thing on the lap drawn before it, through each eye it is drawn with (the driver's and the mirror's), so none stops the drive the first time it comes (warm.js) */
   let warmed = null, warmedFor = "";
   const readyFor = (low) => {   // answers what ends it, once the frame is drawn; null where there is nothing to make ready
-    const k = raster ? (sixteen ? "sixteen" : "raster") : low?.dash ? "dash" : "smooth"; if (!lean || !low || (warmed === world && warmedFor === k)) return null;
+    const k = raster ? (paperOn ? "paper" : sixteen ? "sixteen" : "raster") : low?.dash ? "dash" : "smooth"; if (!lean || !low || (warmed === world && warmedFor === k)) return null;
     warmed = world; warmedFor = k; const plain = renderer.render, eyes = new Set();
     renderer.render = (s, c) => { if (s === scene && !eyes.has(c)) { eyes.add(c); warm(scene, () => plain.call(renderer, s, c)); } plain.call(renderer, s, c); };
     return () => { renderer.render = plain; };
@@ -261,15 +272,15 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       const low = p.low ?? null, c0 = p.cam;
       const nr = !!(low && low.raster), dc = !!(low && low.dash && !nr);
       if (dc && !dash) dash = newDashcam(renderer);
-      const six = nr && !!low.sixteen;
-      if (nr && raster && six !== sixteen) { raster.dispose(); raster = null; sprites?.dispose(); sprites = null; if (dressGroup) undress(world, dressGroup); dressGroup = dressed = null; }   // a stage that changes its look
-      WEAR.uSoft.value = six ? 1.2 : nr ? SOFTER : 0; WEAR.uWear.value = six ? 0.6 : 1;   // softer still, and less of it, where a pixel is bigger and everything is painted in a few tones
+      const pap = nr && !!low.paper, six = nr && !!low.sixteen && !pap;
+      if (nr && raster && (six !== sixteen || pap !== paperOn)) { raster.dispose(); raster = null; sprites?.dispose(); sprites = null; cards?.dispose(); cards = null; if (dressGroup) undress(world, dressGroup); dressGroup = dressed = null; }   // a stage that changes its look
+      WEAR.uSoft.value = six ? 1.2 : nr ? SOFTER : 0; WEAR.uWear.value = pap ? 0.35 : six ? 0.6 : 1; paperOn = pap; PAPER.uPaper.value = pap && (!raster || raster.ok) ? 1 : 0; PAPER.uBeat.value = ((p.t ?? 0) * BPM / 60) % 512;   // softer still, and less of it, where a pixel is bigger and everything is painted in a few tones
       sixteen = six; bright = six ? LIT[time] : 1; if (!six) setGlow(1); tintBeams(six ? BEAM_TINT[time] : null);
-      if (nr && !raster) { raster = six ? newSixteen(renderer) : newRaster(renderer); trails ??= newTrails(scene); far ??= newFarCars(scene); }
-      if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, six ? sixteenLook : undefined); dressGroup.updateMatrixWorld(true); dressed = world; points = null; }   // dressed again for another time of day
+      if (nr && !raster) { raster = pap ? newPaper(renderer) : six ? newSixteen(renderer) : newRaster(renderer); trails ??= newTrails(scene); far ??= newFarCars(scene); }
+      if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, pap ? paperLook : six ? sixteenLook : undefined); dressGroup.updateMatrixWorld(true); dressed = world; points = null; }   // dressed again for another time of day
       if (six && raster.ok) sprites ??= newSprites(renderer, scene);
       const flat = !!sprites && six && raster.ok && !!actors.fleet;   // the main picture's vehicles and trees are sprites
-      if (trails) { far.points.visible = nr && raster.ok && !flat; trails.mesh.visible = nr && raster.ok && !six; }
+      if (trails) { far.points.visible = nr && raster.ok && !flat && !pap; trails.mesh.visible = nr && raster.ok && !six && !pap; }
       const air = low && farland ? Math.max(low.fogFar, sight) : low ? low.fogFar : 0, seen = !!(low && farland && air > low.fogFar);   // the land's haze and the traffic's (farland.js); one and the same where there is no far view
       CAR_HAZE.uCar.value.set(...(seen ? [low.fogNear, low.fogFar] : [1e6, 1e6 + 1])); CAR_HAZE.uSolid.value = nr && raster?.ok ? 1 : 0;
       if (low) {
@@ -343,9 +354,9 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       setLights(world, p.t, p.lights);
       const isReady = readyFor(low);
       if (nr && raster.ok) {
-        if (!six) { trails.update(p.actors, p.t, lowCamera, key); }  if (!flat) far.update(p.actors, lowCamera, key);
-        const back = flat ? layFlat(p, low, air, place) : null;
-        raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: air, cars: seen ? [low.fogNear, low.fogFar] : null, airy: AIRY_RASTER[time], points, time: key, place, veil, glow: glowK, ...(six ? { light: { ...COL[time], hemi: LOOKS[time].hemi * bright, sunI: sunI * bright } } : {}) });
+        if (!six && !pap) { trails.update(p.actors, p.t, lowCamera, key); }  if (!flat && !pap) far.update(p.actors, lowCamera, key);
+        const back = flat ? layFlat(p, low, air, place) : pap ? layCards(air, place) : null;
+        raster.render(scene, lowCamera, { w, h, heading: low.heading, fogNear: low.fogNear, fogFar: air, cars: seen ? [low.fogNear, low.fogFar] : null, airy: AIRY_RASTER[time], points, time: key, place, veil, glow: pap ? 0 : glowK, t: p.t, ...(six || pap ? { light: { ...COL[time], hemi: LOOKS[time].hemi * bright, sunI: sunI * bright } } : {}) });
         back?.();
       }
       else if (dc && dash.ok) dash.render(scene, lowCamera, { w, h, time, band: low.band ?? null });   // upright, the picture is a band (game/dashcam.js dashBand) and the camera takes its shape, above
@@ -355,11 +366,11 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (mirrorOn) {
         if (redraw) actors.fleet?.glass(true);
         const far0 = farland?.group.visible; if (farland) farland.group.visible = false;   // the mirror keeps its own short haze
-        mirror.render(scene, { ...p.mirror, ...(six && raster.ok ? { glass: raster.glass } : {}), fog: p.mirror.fog ?? { near: low.fogNear, far: low.fogFar } }, size, redraw); if (redraw) actors.fleet?.glass(false); if (farland) farland.group.visible = far0;
+        mirror.render(scene, { ...p.mirror, ...((six || pap) && raster.ok ? { glass: raster.glass } : {}), fog: p.mirror.fog ?? { near: low.fogNear, far: low.fogFar } }, size, redraw); if (redraw) actors.fleet?.glass(false); if (farland) farland.group.visible = far0;
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
       isReady?.();
     },
-    dispose() { RICH.uRich.value = RICH.uCloud.value = 0; sky?.dispose(); meadow?.dispose(); underglow?.dispose(); lotLife?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { RICH.uRich.value = RICH.uCloud.value = PAPER.uPaper.value = 0; cards?.dispose(); sky?.dispose(); meadow?.dispose(); underglow?.dispose(); lotLife?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }

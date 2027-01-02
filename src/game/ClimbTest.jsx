@@ -119,7 +119,7 @@ function Pumps({ stop, paint, left }) {
 
 /* THE NEW LOOK'S TEST PAGE (Jay, 1 January 2027: "redo the smooth 3d option to be... not smooth"): the same run by any hour, weather and season, the new look first, and the smooth one as it was beside it to compare (`fx.deep`, three/stage.js). Nothing it picks is kept. */
 const HOURS = [["day", "Day"], ["dusk", "Dusk"], ["night", "Night"]], SKIES = [["clear", "Clear", "summer"], ["rain", "Rain", "summer"], ["fall", "Fall", "fall"], ["snow", "Snow", "winter"]];
-const DEEP_LOOKS = [["new", "New 3D"], ["old", "Old smooth 3D"], ["raster", "Night Raster"], ["sixteen", "16-bit"], ["dashcam", "Dashcam"]];
+const DEEP_LOOKS = [["new", "New 3D"], ["paper", "Paper"], ["old", "Old 3D"], ["raster", "Night Raster"], ["sixteen", "16-bit"], ["dashcam", "Dashcam"]];
 const asBefore = (...a) => { const st = createStage(...a); st.fx.deep = false; return st; };
 export default function ClimbTest({ deep = false }) {
   const [hour, setHour] = useState("day"), [skyIs, setSkyIs] = useState("clear"), [old, setOld] = useState(false), [lookN, setLookN] = useState(0), held = useRef(null);
@@ -135,7 +135,7 @@ export default function ClimbTest({ deep = false }) {
     }
     return () => { off = true; };
   }, []);
-  const pickLook = (k) => { const n = { raster: k === "raster", sixteen: k === "sixteen", dash: k === "dashcam" }; setLook(n); if (deep) return; for (const q of Object.keys(n)) writeJSON(LOOK_KEYS[q], n[q]).catch(() => {}); };
+  const pickLook = (k) => { const n = { ...(deep ? { paper: k === "paper" } : {}), raster: k === "raster", sixteen: k === "sixteen", dash: k === "dashcam" }; setLook(n); if (deep) return; for (const q of Object.keys(n)) writeJSON(LOOK_KEYS[q], n[q]).catch(() => {}); };
   /* Built after the screen has said so, as Game.jsx builds a run. */
   useEffect(() => {
     if (phase !== "drive" || !look) return undefined;
@@ -143,7 +143,7 @@ export default function ClimbTest({ deep = false }) {
     const h = setTimeout(() => {
       const seed = (Math.random() * 2 ** 31) >>> 0, sky = SKIES.find(([k]) => k === skyIs), cond = conditionsFor(seed, deep ? { time: hour, season: sky[2], weather: skyIs === "fall" ? "clear" : skyIs } : { time: "night", season: "summer", weather: "clear" }), was = held.current; held.current = null;
       const hs0 = was ? was.hs : withLowCam(newEndless(seed, { car, sections: true, vary: true, sides: true, cond, reckless: true, keep: true, pace: true, climb: true, stations: true, tonight: nightOf(new Date()) }));
-      halt = runHighwayDrive({ canvas: canvas.current, gl: able ? gl.current : null, hs0, low: able, raster: able && look.raster, sixteen: able && look.sixteen && !look.raster, dash: able && look.dash && !look.raster,
+      halt = runHighwayDrive({ canvas: canvas.current, gl: able ? gl.current : null, hs0, low: able, raster: able && look.raster, sixteen: able && look.sixteen && !look.raster, paper: able && !!look.paper, dash: able && look.dash && !look.raster,
         ...(deep ? { statsOn: true, carry: was?.carry ?? null, onLook: (n, hs, carry) => { held.current = { hs, carry }; setLook(n); setLookN((k) => k + 1); }, ...(old ? { makeStage: asBefore } : {}) } : {}),
         onStop: (at, hand) => setStop({ ...at, ...hand, since: performance.now() }),
         onEnd: (v) => { if (v.again) setRun((n) => n + 1); else { setEnd({ ...v, car, at: performance.now() }); setPhase("pick"); } } });
@@ -169,7 +169,7 @@ export default function ClimbTest({ deep = false }) {
       <div className="rungs" role="group" aria-label="Car">{PICKS.map(([id, what]) => <button key={id} data-car={id} aria-pressed={car === id} onClick={() => setCar(id)}>
         {pics[id] ? <img src={pics[id]} alt="" /> : <span className="shape" />}<b>{CARS[id].name}</b><span>{what}</span><span>{statsOf(CARS[id]).top} km/h</span></button>)}</div>
       {deep && [["Hour", HOURS, hour, setHour], ["Weather", SKIES, skyIs, setSkyIs]].map(([say, list, at, set]) => <div key={say} className="lookrow" role="group" aria-label={say} style={{ gridTemplateColumns: `repeat(${list.length}, minmax(0, 1fr))` }}>{list.map(([k, t]) => <button key={k} data-pick={k} aria-pressed={at === k} onClick={() => set(k)}>{t}</button>)}</div>)}
-      {deep && able && look && <div className="lookrow" role="group" aria-label="Look" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>{DEEP_LOOKS.map(([k, t]) => { const now = lookOf(look.raster, look.dash, look.sixteen), on = now === "smooth" ? k === (old ? "old" : "new") : k === now; return <button key={k} data-looks={k} aria-pressed={on} onClick={() => { setOld(k === "old"); pickLook(k === "new" || k === "old" ? "smooth" : k); }}>{t}</button>; })}</div>}
+      {deep && able && look && <div className="lookrow" role="group" aria-label="Look" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>{DEEP_LOOKS.map(([k, t]) => { const now = look.paper ? "paper" : lookOf(look.raster, look.dash, look.sixteen), on = now === "smooth" ? k === (old ? "old" : "new") : k === now; return <button key={k} data-looks={k} aria-pressed={on} onClick={() => { setOld(k === "old"); pickLook(k === "new" || k === "old" ? "smooth" : k); }}>{t}</button>; })}</div>}
       {!deep && able && look && <div className="lookrow" role="group" aria-label="Look">{LOOKS.map((k) => <button key={k} data-looks={k} aria-pressed={lookOf(look.raster, look.dash, look.sixteen) === k} onClick={() => pickLook(k)}>{CAP(LOOK_LABEL[k])}</button>)}</div>}
       <button className="slab" data-go="drive" onClick={() => { if (end && performance.now() - end.at < 600) return; /* a second tap on the pause menu's End run, which stands in the same place */ setRun((n) => n + 1); setPhase("drive"); }}><b>{end && end.car === car ? "Again" : `Drive the ${CARS[car].name}`}</b><i aria-hidden="true">→</i></button>
       <p className="note">A test. Nothing here changes your garage, credits or bests.</p>
