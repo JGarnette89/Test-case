@@ -42,7 +42,7 @@ import { newWetLights } from "./wetlights.js";
 import { newBloom, BLOOM } from "./bloom.js";
 import { warm } from "./warm.js";
 import { RICH, DEEP, paintAll } from "./rich.js";
-import { PAPER, BPM } from "../paper/switch.js";
+import { PAPER, BPM, solid } from "../paper/switch.js";
 import { newPaper } from "../paper/pass.js";
 import { paperLook } from "../paper/palette.js";
 import { newCards } from "../paper/trees.js";
@@ -270,7 +270,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       if (dc && !dash) dash = newDashcam(renderer);
       const pap = nr && !!low.paper, six = nr && !!low.sixteen && !pap;
       if (nr && raster && (six !== sixteen || pap !== paperOn)) { raster.dispose(); raster = null; sprites?.dispose(); sprites = null; cards?.dispose(); cards = null; if (dressGroup) undress(world, dressGroup); dressGroup = dressed = null; }   // a stage that changes its look
-      WEAR.uSoft.value = six ? 1.2 : nr ? SOFTER : 0; WEAR.uWear.value = pap ? 0.35 : six ? 0.6 : 1; paperOn = pap; PAPER.uPaper.value = pap && (!raster || raster.ok) ? 1 : 0; PAPER.uBeat.value = ((p.t ?? 0) * BPM / 60) % 512;   // softer still, and less of it, where a pixel is bigger and everything is painted in a few tones
+      WEAR.uSoft.value = six ? 1.2 : nr ? SOFTER : 0; WEAR.uWear.value = pap ? 0.35 : six ? 0.6 : 1; paperOn = pap; PAPER.uPaper.value = pap && (!raster || raster.ok) ? 1 : 0; solid(PAPER.uPaper.value > 0, THREE.NoBlending, THREE.CustomBlending); PAPER.uBeat.value = ((p.t ?? 0) * BPM / 60) % 512;   // softer still, and less of it, where a pixel is bigger and everything is painted in a few tones
       sixteen = six; bright = six ? LIT[time] : 1; if (!six) setGlow(1); tintBeams(six ? BEAM_TINT[time] : null);
       if (nr && !raster) { raster = pap ? newPaper(renderer) : six ? newSixteen(renderer) : newRaster(renderer); trails ??= newTrails(scene); far ??= newFarCars(scene); }
       if (nr && (dressed !== world || dressGroup?.userData.time !== key)) { if (dressed === world) undress(world, dressGroup); dressGroup = dressWorld(world, scn ?? {}, key, pap ? paperLook : six ? sixteenLook : undefined); dressGroup.updateMatrixWorld(true); dressed = world; points = null; }   // dressed again for another time of day

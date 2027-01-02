@@ -67,7 +67,7 @@ void main() {
       base *= 1.0 + grain * (asph ? 0.20 : 0.34) * near;
       float lit = mix(asph ? smoothstep(0.50, 0.58, s) : smoothstep(0.11, 0.14, s), 1.0, inside); col = mix(base * (asph ? shade : mix(shade, vec3(0.60, 0.74, 0.66), 0.75)), base, lit);
       if (asph && s < 0.30 && inside < 0.5) col = mix(col, ink, 0.25);
-      float hot = smoothstep(1.35, 1.5, s) * (1.0 - step(hour, 0.5)); col = mix(col, min(base * 1.38 + vec3(0.17, 0.11, 0.02), vec3(1.0)), hot); col = mix(col, beam * (0.88 + grain * 0.2), 0.94 * smoothstep(3.6, 4.0, s) * (1.0 - step(hour, 0.5)));
+      float hot = smoothstep(1.35, 1.5, s) * (1.0 - step(hour, 0.5)); col = mix(col, min(base * 1.38 + vec3(0.17, 0.11, 0.02), vec3(1.0)), hot); col = mix(col, beam * (0.88 + grain * 0.2), 0.94 * smoothstep(5.0, 5.5, s) * (1.0 - step(hour, 0.5)));
     } else if (mark) { float m = lum(src.rgb); vec3 q = src.rgb / max(src.r, 1e-4); col = q.b < 0.45 ? yellow : line; col *= mix(shade, vec3(1.0), mix(smoothstep(0.10, 0.14, m * gain.g), 1.0, inside)); }
     else {
       vec3 c = plain(src.rgb * (bored ? vec3(1.15) : gain)); float l = lum(c); c = clamp(mix(vec3(l), c, ${F(P.sat)}), 0.0, 1.0); float v = max(c.r, max(c.g, c.b)) + 1e-4, n = bored ? 5.0 : ${F(P.tones)}, q = max(0.56, floor(v * n + 0.5) / n); c *= min(q / v, 2.4); c = mix(c, c * shade * 1.15, 1.0 - smoothstep(0.45, 0.62, q));
