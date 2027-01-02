@@ -244,7 +244,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
     const inside = insideNow();
-    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside, siren: hs.police ? sirenOf(sirens(hs.world)[0]?.d) : null, radar: hs.police ? radarBeep(radarView(hs.police, hs.world)) : null });
+    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused, ended: !!hs.end, dt: raw / 1000, inside, traffic: stage?.heard ?? null, siren: hs.police ? sirenOf(sirens(hs.world)[0]?.d) : null, radar: hs.police ? radarBeep(radarView(hs.police, hs.world)) : null });
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? { endless: true, why: hs.end.why, m: hs.dist, wave: hs.wave, score: hs.score ?? 0, bestMult: hs.chain?.best ?? 1, ...(leave === "again" ? { again: true } : {}) } : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
     /* RESTART and QUIT from the pause menu (pause.js): the run so far ends as a crash's would, RESTART straight into a fresh run (Game.jsx's AGAIN), QUIT to the end card. */

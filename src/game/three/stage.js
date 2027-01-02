@@ -49,6 +49,8 @@ import { newCards } from "../paper/trees.js";
 import { newSky } from "./sky.js";
 import { paintLeaves } from "./leaves.js";
 import { newMeadow } from "./meadow.js";
+import { newHeft } from "./heft.js";
+import { newKickup } from "./kickup.js";
 
 const KEPT_PACE = {};
 export function hasWebGL() {
@@ -151,7 +153,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   let snowTracks = null;   // THE TRACKS IN THE SNOW, and through the water of heavy rain (snowtracks.js)
   /* LIGHT ON THINGS (Jay, 26 December 2026: "Build the first three"): lamps on a wet road (wetlights.js), the glow round bright lights (bloom.js), the sky in paint and glass (gloss.js); `fx` turns each off, and with all three off a
      frame is the one it was, to a shade no eye can tell. Endless's low camera alone, and with a real WebGL2 renderer. */
-  const fx = { wet: true, glow: true, gloss: true, deep: true };
+  const fx = { wet: true, glow: true, gloss: true, deep: true, heft: true };
+  let heft = null, kickup = null;   // the weight of the traffic (heft.js) and what it throws up (kickup.js)
   let wetLights = null, bloom = null, wetNow = 0, grey = 0;
   let veil = 0;   // how much of the far horizon the weather hides
   const sunAt = L0.at.clone(), LAMPLIGHT = new THREE.Color(0xffd9a0);   // the light inside a tunnel (tunnel.js) on whatever drives through it [invented]
@@ -191,6 +194,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
     get actors() { return actors; },
     get beams() { return beams; },
     get snowTracks() { return snowTracks; },
+    get heard() { return heft?.heard ?? null; },   // what the traffic round the player sounds like, in the deep look (heft.js, audio.js); null in the others
     get plowStrip() { return plowStrip; },
     get time() { return time; },
     get key() { return key; },
@@ -290,6 +294,8 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
         scene.fog.near = FOG0.near; scene.fog.far = FOG0.far;
       }
       const c = p.cam;
+      /* THE WEIGHT OF THE TRAFFIC (heft.js), in the deep look alone: the springs under every car, and the eye that rides on the player's */
+      if (lean && low && !nr && !dc && fx.deep && fx.heft) { (heft ??= newHeft()).step(p.actors, p.t ?? 0); if (!low.eye && !low.still) heft.ride(lowCamera); } else if (heft) { heft.clear(); kickup?.clear(); heft = null; }
       /* THE DEEP LOOK: its own light and sky, in this look alone; what another look finds afterwards is as setTime left it */
       { const now = lean && !!low && !nr && !dc && fx.deep; if (!now) RICH.uRich.value = RICH.uCloud.value = 0;   // every stage reads the one switch, and the last run may have left it on
       if (now || deep) {
@@ -337,6 +343,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       actors.lit = lean ? lightOnCars(litCars, beams.list, p.beams?.poses ?? [], p.beams ? p.beams.strength : 0) : null;   // and on the vehicles in them (carlight.js)
       if (bank && actors.lit) for (const l of actors.lit.values()) l.z += bank.lift(l.x, l.y);
       actors.time = time; actors.right = [e[0], e[1], e[2]]; actors.eye = camera.position; actors.groundAt = world.land ? world.standAt : null; actors.held = world.held ?? null; actors.slopeAt = bank?.slope ?? null;
+      actors.heft = heft; if (heft) (kickup ??= newKickup(scene)).update(p.actors, p.t ?? 0, heft, { wet: wetNow, snow: p.tracks?.world?.bare ? 1 : cond?.weather === "snow" ? 0.7 : 0, night: time === "night" ? 1 : time === "dusk" ? 0.25 : 0, inside: place?.inside ?? 0, air: scene.fog.color, eye: lowCamera.position });
       updateActors(actors, p.ghost ? [...p.actors, p.ghost] : p.actors, p.t); actors.fleet?.end(); wetLights?.end();   // the best run's ghost (game/runghost.js), drawn with the cars but kept out of the beams, the trails and the far stand-ins
       plowStrip?.update(p.tracks?.world ?? null, p.t, p.tracks?.poses ?? []);
       snowTracks?.update(p.tracks?.poses ?? [], p.t, p.tracks?.under ?? null);   // `p.tracks` = { poses (every vehicle, drawn or not), under }: the marks their wheels leave in snow
@@ -361,7 +368,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
       }   // the road's own haze this frame (HighwayRun hazeNow, from the car's speed)
       isReady?.();
     },
-    dispose() { RICH.uRich.value = RICH.uCloud.value = PAPER.uPaper.value = 0; cards?.dispose(); sky?.dispose(); meadow?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    dispose() { RICH.uRich.value = RICH.uCloud.value = PAPER.uPaper.value = 0; kickup?.dispose(); cards?.dispose(); sky?.dispose(); meadow?.dispose(); mirror?.dispose(); wetLights?.dispose(); bloom?.dispose(); snowTracks?.dispose(); plowStrip?.dispose(); life?.dispose(); farland?.dispose(); actors?.fleet?.dispose(); cockpit?.dispose(); dash?.dispose(); raster?.dispose(); sprites?.dispose(); trails?.dispose(); far?.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }

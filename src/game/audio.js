@@ -67,6 +67,8 @@ export function playHorn(c, dest, horn, at = c.currentTime) {
   setTimeout(() => { try { out.disconnect(); } catch { /* gone already */ } }, (end - c.currentTime + 0.3) * 1000);
 }
 
+/* How loud: the wind off a truck, its rumble, and the rush of a car and of a truck gone by: its length in s, its pitch and how narrow [invented, for Jay] */
+const NEAR = { wind: 0.55, rumble: 0.11 }, PASS = { car: { s: 0.42, hz: 620, q: 0.8, gain: 0.34 }, big: { s: 0.95, hz: 300, q: 0.6, gain: 0.75 } };
 /* A run's sound for `car` (cars.js). `frame(state)` once a drawn frame: { v (m/s), throttle (0 to 1), honkAt (the player's last honk, sim time, or null), paused, ended, dt (s, the frame's), inside (0 to 1, a tunnel), siren (sirenOf's answer, or null) }. */
 export function carSound(car, { neutral = false } = {}) {   // `neutral`: one gear, for the garage's revving (benchsound.js)
   const own = voiceOf(car), voice = own && neutral ? { ...own, gears: 1 } : own;
@@ -100,6 +102,32 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
     q.a.frequency.setTargetAtTime(hz, now, 0.015); q.b.frequency.setTargetAtTime(hz, now, 0.015);
     q.lp.frequency.setTargetAtTime(s.lp, now, 0.1); q.gain.gain.setTargetAtTime(s.gain, now, 0.1);
   };
+  /* THE TRAFFIC ROUND THE PLAYER (three/heft.js `heard`, the deep look's; [invented, for Jay]): the wind that buffets the car behind and beside a truck, the truck's own engine and tires, and a rush of air for each vehicle passed: a car's
+     is short and light, a truck's long and low with a knock at its nose. Each on its own side. Built the first time one is heard. */
+  let passN = -1;
+  const pass = (c, p) => {
+    const src = c.createBufferSource(), bp = c.createBiquadFilter(), v = c.createGain(), pan = c.createStereoPanner?.() ?? null, now = c.currentTime, go = clamp((p.fast - 2) / 26), S = PASS[p.big ? "big" : "car"], len = S.s * (1.5 - 0.7 * go), top = S.gain * go * p.near;
+    if (top < 0.004) return;
+    src.buffer = noise(c); src.loop = true; bp.type = "bandpass"; bp.Q.value = S.q; bp.frequency.setValueAtTime(S.hz * 1.35, now); bp.frequency.exponentialRampToValueAtTime(S.hz * 0.6, now + len);
+    v.gain.setValueAtTime(0.0001, now); v.gain.exponentialRampToValueAtTime(top, now + len * 0.22); v.gain.exponentialRampToValueAtTime(0.0008, now + len);
+    src.connect(bp); bp.connect(v); let out = v; if (pan) { pan.pan.setValueAtTime(p.side * 0.5, now); pan.pan.linearRampToValueAtTime(p.side * 0.85, now + len); v.connect(pan); out = pan; } out.connect(g.master);
+    src.start(now, Math.random() * 0.5); src.stop(now + len + 0.02); src.onended = () => out.disconnect();
+    if (p.big) { const o = c.createOscillator(), k = c.createGain(); o.frequency.setValueAtTime(118, now); o.frequency.exponentialRampToValueAtTime(52, now + 0.16); k.gain.setValueAtTime(0.0001, now); k.gain.exponentialRampToValueAtTime(Math.max(0.001, top * 1.3), now + 0.02); k.gain.exponentialRampToValueAtTime(0.0005, now + 0.24); o.connect(k); k.connect(g.master); o.start(now); o.stop(now + 0.26); o.onended = () => k.disconnect(); }
+  };
+  const traffic = (c, h) => {
+    let q = g.near; if (!q) {
+      if (!h || (h.buffet < 0.02 && h.rumble < 0.03 && !h.passes.length)) return;
+      const src = c.createBufferSource(), wind = c.createBiquadFilter(), windG = c.createGain(), tires = c.createBiquadFilter(), sum = c.createGain(), beat = c.createOscillator(), low = c.createBiquadFilter(), beatG = c.createGain(), pan = c.createStereoPanner?.() ?? c.createGain();
+      src.buffer = noise(c); src.loop = true; wind.type = "bandpass"; wind.frequency.value = 260; wind.Q.value = 0.7; windG.gain.value = 0; tires.type = "bandpass"; tires.frequency.value = 480; tires.Q.value = 0.6; sum.gain.value = 0;
+      beat.type = "sawtooth"; beat.frequency.value = 43; low.type = "lowpass"; low.frequency.value = 230; low.Q.value = 1.4; beatG.gain.value = 1.1;
+      src.connect(wind); wind.connect(windG); windG.connect(g.master); src.connect(tires); tires.connect(sum); beat.connect(low); low.connect(beatG); beatG.connect(sum); sum.connect(pan); pan.connect(g.master); src.start(); beat.start(); g.loops.push(src, beat);
+      q = g.near = { wind, windG, sum, beat, pan, at: 0 };
+    }
+    const now = c.currentTime, b = h?.buffet ?? 0; q.at += 1;
+    q.windG.gain.setTargetAtTime(NEAR.wind * b * (0.6 + 0.4 * Math.sin(now * 21) * Math.sin(now * 6.7)), now, 0.03); q.wind.frequency.setTargetAtTime(190 + 200 * b, now, 0.1);
+    q.sum.gain.setTargetAtTime(NEAR.rumble * (h?.rumble ?? 0), now, 0.12); q.beat.frequency.setTargetAtTime(41 + 5 * (h?.rumble ?? 0), now, 0.3); q.pan.pan?.setTargetAtTime(0.75 * (h?.pan ?? 0), now, 0.1);
+    if (h && h.n !== passN) { passN = h.n; for (const p of h.passes.slice(0, 3)) pass(c, p); }
+  };
   /* THE RADAR (game/police.js), one short beep at a time (sound.js radarBeep); a lock is told for a second, and then the siren has the word. */
   const beep = (c, b, dt) => {
     const q = (g.beep ??= { wait: 0, locked: 0 }); q.locked = b?.every === BEEP.LOCKED ? q.locked + dt : 0; q.wait -= dt;
@@ -130,6 +158,7 @@ export function carSound(car, { neutral = false } = {}) {   // `neutral`: one ge
       if (!!s.paused !== pausedNow) { pausedNow = !!s.paused; r.level(); }
       if (honked && !s.paused && !s.ended && voice) playHorn(c, g.master, voice.horn);
       if (bumped && !s.paused && !s.ended) thump(c);
+      traffic(c, s.paused || s.ended ? null : s.traffic ?? null);
       if (!s.paused) beep(c, s.ended ? null : s.radar ?? null, dt);
       if (!s.paused) siren(c, s.siren && !s.ended ? { ...s.siren, dt } : null);
       if (!voice || dead || s.paused) return;
