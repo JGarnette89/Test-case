@@ -1,0 +1,111 @@
+{
+ "results": [
+  {
+   "name": "sixteen-sideways",
+   "bad": [],
+   "draws": 106,
+   "tris": 81166,
+   "frames": 365,
+   "pictures": [
+    {
+     "shades": 492,
+     "spread": 54.8
+    },
+    {
+     "shades": 480,
+     "spread": 58.9
+    },
+    {
+     "shades": 423,
+     "spread": 57.1
+    },
+    {
+     "shades": 516,
+     "spread": 55.7
+    }
+   ],
+   "moved": [
+    33.2,
+    35.9,
+    34.6
+   ],
+   "km": 0.3,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 95
+  },
+  {
+   "name": "sixteen-upright",
+   "bad": [],
+   "draws": 90,
+   "tris": 70990,
+   "frames": 475,
+   "pictures": [
+    {
+     "shades": 273,
+     "spread": 58.1
+    },
+    {
+     "shades": 256,
+     "spread": 58.8
+    },
+    {
+     "shades": 256,
+     "spread": 57.9
+    }
+   ],
+   "moved": [
+    17.2,
+    27.7
+   ],
+   "km": 0.4,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 104
+  }
+ ],
+ "shots": [
+  {
+   "file": "sixteen-upright-1-start.jpg",
+   "name": "sixteen-upright",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "sixteen-sideways-1-start.jpg",
+   "name": "sixteen-sideways",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "sixteen-sideways-2-mouth.jpg",
+   "name": "sixteen-sideways",
+   "label": "2-mouth",
+   "words": "the way into the tunnel"
+  },
+  {
+   "file": "sixteen-upright-2-driving.jpg",
+   "name": "sixteen-upright",
+   "label": "2-driving",
+   "words": "in snow"
+  },
+  {
+   "file": "sixteen-sideways-3-inside.jpg",
+   "name": "sixteen-sideways",
+   "label": "3-inside",
+   "words": "farther along"
+  },
+  {
+   "file": "sixteen-sideways-4-out.jpg",
+   "name": "sixteen-sideways",
+   "label": "4-out",
+   "words": "farther still"
+  },
+  {
+   "file": "sixteen-upright-3-later.jpg",
+   "name": "sixteen-upright",
+   "label": "3-later",
+   "words": "farther along it"
+  }
+ ]
+}

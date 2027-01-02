@@ -1,0 +1,219 @@
+{
+ "results": [
+  {
+   "name": "exhaust-swap",
+   "bad": [],
+   "unlinked": [],
+   "seconds": 1592
+  },
+  {
+   "name": "buy-a-car",
+   "bad": [],
+   "unlinked": [],
+   "seconds": 581
+  },
+  {
+   "name": "under-the-hood",
+   "bad": [],
+   "unlinked": [],
+   "seconds": 396
+  },
+  {
+   "name": "night-raster-sideways",
+   "bad": [
+    "stopped: the run never drew a picture"
+   ],
+   "unlinked": [],
+   "seconds": 329
+  },
+  {
+   "name": "smooth-upright",
+   "bad": [
+    "stopped: the run never drew a picture"
+   ],
+   "unlinked": [],
+   "seconds": 302
+  },
+  {
+   "name": "sixteen-upright",
+   "bad": [],
+   "draws": 76,
+   "tris": 75434,
+   "frames": 475,
+   "pictures": [
+    {
+     "shades": 232,
+     "spread": 53.6
+    },
+    {
+     "shades": 225,
+     "spread": 54.3
+    },
+    {
+     "shades": 258,
+     "spread": 59.5
+    }
+   ],
+   "moved": [
+    28,
+    33.4
+   ],
+   "km": 0.4,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 196
+  }
+ ],
+ "shots": [
+  {
+   "file": "buy-a-car-menu-1-locked.jpg",
+   "name": "buy-a-car",
+   "label": "menu-1-locked",
+   "words": "a car not owned yet"
+  },
+  {
+   "file": "exhaust-swap-menu-1-build.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-1-build",
+   "words": "the part on the car before it is bought"
+  },
+  {
+   "file": "buy-a-car-menu-2-held.jpg",
+   "name": "buy-a-car",
+   "label": "menu-2-held",
+   "words": "Buy held"
+  },
+  {
+   "file": "buy-a-car-menu-3-dark.jpg",
+   "name": "buy-a-car",
+   "label": "menu-3-dark",
+   "words": "the engine catches"
+  },
+  {
+   "file": "buy-a-car-menu-4-light.jpg",
+   "name": "buy-a-car",
+   "label": "menu-4-light",
+   "words": "the light goes over it"
+  },
+  {
+   "file": "exhaust-swap-menu-4-lifted.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-4-lifted",
+   "words": "on the lift"
+  },
+  {
+   "file": "buy-a-car-menu-5-yours.jpg",
+   "name": "buy-a-car",
+   "label": "menu-5-yours",
+   "words": "it's yours"
+  },
+  {
+   "file": "exhaust-swap-menu-5-bolts.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-5-bolts",
+   "words": "at the bolts"
+  },
+  {
+   "file": "exhaust-swap-menu-6-ratchet.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-6-ratchet",
+   "words": "the ratchet on a bolt"
+  },
+  {
+   "file": "buy-a-car-1-driving.jpg",
+   "name": "buy-a-car",
+   "label": "1-driving",
+   "words": "driving it out"
+  },
+  {
+   "file": "exhaust-swap-menu-7-free.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-7-free",
+   "words": "nothing holds it"
+  },
+  {
+   "file": "under-the-hood-menu-1-stock.jpg",
+   "name": "under-the-hood",
+   "label": "menu-1-stock",
+   "words": "the engine it came with, and where a kit goes"
+  },
+  {
+   "file": "under-the-hood-menu-2-kit.jpg",
+   "name": "under-the-hood",
+   "label": "menu-2-kit",
+   "words": "the kit tried on"
+  },
+  {
+   "file": "exhaust-swap-menu-8-shelf.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-8-shelf",
+   "words": "the shelf"
+  },
+  {
+   "file": "exhaust-swap-menu-9-carried.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-9-carried",
+   "words": "carried up"
+  },
+  {
+   "file": "under-the-hood-menu-3-race.jpg",
+   "name": "under-the-hood",
+   "label": "menu-3-race",
+   "words": "the race build tried on"
+  },
+  {
+   "file": "exhaust-swap-menu-a-fitted.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-a-fitted",
+   "words": "the new one on"
+  },
+  {
+   "file": "night-raster-sideways-stopped.jpg",
+   "name": "night-raster-sideways",
+   "label": "stopped",
+   "words": "where it stopped"
+  },
+  {
+   "file": "exhaust-swap-menu-b-revving.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-b-revving",
+   "words": "revved"
+  },
+  {
+   "file": "exhaust-swap-1-driving.jpg",
+   "name": "exhaust-swap",
+   "label": "1-driving",
+   "words": "driving off with it"
+  },
+  {
+   "file": "exhaust-swap-menu-c-home.jpg",
+   "name": "exhaust-swap",
+   "label": "menu-c-home",
+   "words": "the garage, on the next visit"
+  },
+  {
+   "file": "smooth-upright-stopped.jpg",
+   "name": "smooth-upright",
+   "label": "stopped",
+   "words": "where it stopped"
+  },
+  {
+   "file": "sixteen-upright-1-start.jpg",
+   "name": "sixteen-upright",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "sixteen-upright-2-driving.jpg",
+   "name": "sixteen-upright",
+   "label": "2-driving",
+   "words": "in snow"
+  },
+  {
+   "file": "sixteen-upright-3-later.jpg",
+   "name": "sixteen-upright",
+   "label": "3-later",
+   "words": "farther along it"
+  }
+ ]
+}

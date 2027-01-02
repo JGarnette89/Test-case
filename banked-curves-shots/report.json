@@ -1,0 +1,180 @@
+{
+ "results": [
+  {
+   "name": "tunnel-smooth-day",
+   "bad": [],
+   "draws": 100,
+   "tris": 123568,
+   "frames": 955,
+   "pictures": [
+    {
+     "shades": 268,
+     "spread": 59.6
+    },
+    {
+     "shades": 248,
+     "spread": 43.7
+    },
+    {
+     "shades": 192,
+     "spread": 37.3
+    },
+    {
+     "shades": 272,
+     "spread": 55.1
+    }
+   ],
+   "moved": [
+    58.4,
+    44.9,
+    50.6
+   ],
+   "km": 1.1,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 328
+  },
+  {
+   "name": "tunnel-raster-night",
+   "bad": [],
+   "draws": 132,
+   "tris": 160907,
+   "frames": 955,
+   "pictures": [
+    {
+     "shades": 333,
+     "spread": 50.4
+    },
+    {
+     "shades": 289,
+     "spread": 69.5
+    },
+    {
+     "shades": 300,
+     "spread": 44.7
+    },
+    {
+     "shades": 282,
+     "spread": 50.2
+    }
+   ],
+   "moved": [
+    77,
+    57.1,
+    52.4
+   ],
+   "km": 1.1,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 316
+  },
+  {
+   "name": "tunnel-sixteen-dusk",
+   "bad": [],
+   "draws": 94,
+   "tris": 89401,
+   "frames": 955,
+   "pictures": [
+    {
+     "shades": 238,
+     "spread": 44
+    },
+    {
+     "shades": 196,
+     "spread": 53.6
+    },
+    {
+     "shades": 132,
+     "spread": 42
+    },
+    {
+     "shades": 199,
+     "spread": 43
+    }
+   ],
+   "moved": [
+    64.4,
+    46.7,
+    38.5
+   ],
+   "km": 1.1,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 95
+  }
+ ],
+ "shots": [
+  {
+   "file": "tunnel-raster-night-1.jpg",
+   "name": "tunnel-raster-night",
+   "label": "1",
+   "words": "before the tunnel"
+  },
+  {
+   "file": "tunnel-smooth-day-1.jpg",
+   "name": "tunnel-smooth-day",
+   "label": "1",
+   "words": "before the tunnel"
+  },
+  {
+   "file": "tunnel-raster-night-2.jpg",
+   "name": "tunnel-raster-night",
+   "label": "2",
+   "words": "its mouth"
+  },
+  {
+   "file": "tunnel-smooth-day-2.jpg",
+   "name": "tunnel-smooth-day",
+   "label": "2",
+   "words": "its mouth"
+  },
+  {
+   "file": "tunnel-raster-night-3.jpg",
+   "name": "tunnel-raster-night",
+   "label": "3",
+   "words": "inside, in the bend"
+  },
+  {
+   "file": "tunnel-smooth-day-3.jpg",
+   "name": "tunnel-smooth-day",
+   "label": "3",
+   "words": "inside, in the bend"
+  },
+  {
+   "file": "tunnel-raster-night-4.jpg",
+   "name": "tunnel-raster-night",
+   "label": "4",
+   "words": "out of it, in the bend"
+  },
+  {
+   "file": "tunnel-smooth-day-4.jpg",
+   "name": "tunnel-smooth-day",
+   "label": "4",
+   "words": "out of it, in the bend"
+  },
+  {
+   "file": "tunnel-sixteen-dusk-1.jpg",
+   "name": "tunnel-sixteen-dusk",
+   "label": "1",
+   "words": "before the tunnel"
+  },
+  {
+   "file": "tunnel-sixteen-dusk-2.jpg",
+   "name": "tunnel-sixteen-dusk",
+   "label": "2",
+   "words": "its mouth"
+  },
+  {
+   "file": "tunnel-sixteen-dusk-3.jpg",
+   "name": "tunnel-sixteen-dusk",
+   "label": "3",
+   "words": "inside, in the bend"
+  },
+  {
+   "file": "tunnel-sixteen-dusk-4.jpg",
+   "name": "tunnel-sixteen-dusk",
+   "label": "4",
+   "words": "out of it, in the bend"
+  }
+ ]
+}

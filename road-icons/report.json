@@ -1,0 +1,119 @@
+{
+ "results": [
+  {
+   "name": "snow-tracks-upright",
+   "bad": [],
+   "draws": 105,
+   "tris": 67166,
+   "frames": 1118,
+   "pictures": [
+    {
+     "shades": 195,
+     "spread": 56.4
+    },
+    {
+     "shades": 261,
+     "spread": 61.3
+    },
+    {
+     "shades": 223,
+     "spread": 56.5
+    },
+    {
+     "shades": 246,
+     "spread": 56.6
+    }
+   ],
+   "moved": [
+    67,
+    16.8,
+    2.3
+   ],
+   "km": 0.7,
+   "why": "You hit something.",
+   "unlinked": [],
+   "seconds": 191,
+   "was": {
+    "draws": 105,
+    "tris": 67166
+   }
+  },
+  {
+   "name": "rain-tracks-raster",
+   "bad": [],
+   "draws": 100,
+   "tris": 118036,
+   "frames": 605,
+   "pictures": [
+    {
+     "shades": 336,
+     "spread": 51.3
+    },
+    {
+     "shades": 320,
+     "spread": 57
+    },
+    {
+     "shades": 385,
+     "spread": 52
+    }
+   ],
+   "moved": [
+    46.9,
+    40.3
+   ],
+   "km": 0.6,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 135,
+   "was": {
+    "draws": 100,
+    "tris": 118036
+   }
+  }
+ ],
+ "shots": [
+  {
+   "file": "rain-tracks-raster-1-start.jpg",
+   "name": "rain-tracks-raster",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "snow-tracks-upright-1-start.jpg",
+   "name": "snow-tracks-upright",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "rain-tracks-raster-2-tracks.jpg",
+   "name": "rain-tracks-raster",
+   "label": "2-tracks",
+   "words": "in a cleared line"
+  },
+  {
+   "file": "rain-tracks-raster-3-along.jpg",
+   "name": "rain-tracks-raster",
+   "label": "3-along",
+   "words": "farther along it"
+  },
+  {
+   "file": "snow-tracks-upright-2-on.jpg",
+   "name": "snow-tracks-upright",
+   "label": "2-on",
+   "words": "on the snow, the icons just come on"
+  },
+  {
+   "file": "snow-tracks-upright-3-tracks.jpg",
+   "name": "snow-tracks-upright",
+   "label": "3-tracks",
+   "words": "in the tracks"
+  },
+  {
+   "file": "snow-tracks-upright-4-along.jpg",
+   "name": "snow-tracks-upright",
+   "label": "4-along",
+   "words": "farther along them"
+  }
+ ]
+}

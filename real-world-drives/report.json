@@ -1,0 +1,141 @@
+{
+ "results": [
+  {
+   "name": "heavy-rain-exit",
+   "bad": [],
+   "draws": 107,
+   "tris": 96883,
+   "frames": 1595,
+   "pictures": [
+    {
+     "shades": 305,
+     "spread": 50.7
+    },
+    {
+     "shades": 268,
+     "spread": 49.5
+    },
+    {
+     "shades": 221,
+     "spread": 50.1
+    },
+    {
+     "shades": 212,
+     "spread": 49.6
+    },
+    {
+     "shades": 220,
+     "spread": 50.5
+    },
+    {
+     "shades": 267,
+     "spread": 53.5
+    }
+   ],
+   "moved": [
+    26.4,
+    49.2,
+    14.8,
+    14.8,
+    15.8
+   ],
+   "km": 1.5,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 695,
+   "was": {
+    "draws": 106,
+    "tris": 96949
+   }
+  },
+  {
+   "name": "rain-tracks-raster",
+   "bad": [],
+   "draws": 123,
+   "tris": 139491,
+   "frames": 605,
+   "pictures": [
+    {
+     "shades": 342,
+     "spread": 53.2
+    },
+    {
+     "shades": 352,
+     "spread": 58.1
+    },
+    {
+     "shades": 371,
+     "spread": 52.4
+    }
+   ],
+   "moved": [
+    45.1,
+    40.5
+   ],
+   "km": 0.6,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 363,
+   "was": {
+    "draws": 112,
+    "tris": 129707
+   }
+  }
+ ],
+ "shots": [
+  {
+   "file": "rain-tracks-raster-1-start.jpg",
+   "name": "rain-tracks-raster",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "heavy-rain-exit-1-start.jpg",
+   "name": "heavy-rain-exit",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "heavy-rain-exit-2-card.jpg",
+   "name": "heavy-rain-exit",
+   "label": "2-card",
+   "words": "the two exits told of"
+  },
+  {
+   "file": "rain-tracks-raster-2-tracks.jpg",
+   "name": "rain-tracks-raster",
+   "label": "2-tracks",
+   "words": "in a cleared line"
+  },
+  {
+   "file": "rain-tracks-raster-3-along.jpg",
+   "name": "rain-tracks-raster",
+   "label": "3-along",
+   "words": "farther along it"
+  },
+  {
+   "file": "heavy-rain-exit-3-on.jpg",
+   "name": "heavy-rain-exit",
+   "label": "3-on",
+   "words": "the rain coming in"
+  },
+  {
+   "file": "heavy-rain-exit-4-along.jpg",
+   "name": "heavy-rain-exit",
+   "label": "4-along",
+   "words": "in heavy rain"
+  },
+  {
+   "file": "heavy-rain-exit-5-far.jpg",
+   "name": "heavy-rain-exit",
+   "label": "5-far",
+   "words": "farther along it"
+  },
+  {
+   "file": "heavy-rain-exit-6-farther.jpg",
+   "name": "heavy-rain-exit",
+   "label": "6-farther",
+   "words": "farther still"
+  }
+ ]
+}

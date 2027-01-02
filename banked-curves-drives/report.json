@@ -1,0 +1,64 @@
+{
+ "results": [
+  {
+   "name": "night-raster-sideways",
+   "bad": [],
+   "draws": 124,
+   "tris": 88798,
+   "frames": 772,
+   "pictures": [
+    {
+     "shades": 416,
+     "spread": 48
+    },
+    {
+     "shades": 369,
+     "spread": 49.5
+    },
+    {
+     "shades": 387,
+     "spread": 47.9
+    },
+    {
+     "shades": 325,
+     "spread": 33.8
+    }
+   ],
+   "moved": [
+    30.4,
+    30.6,
+    34.9
+   ],
+   "km": 0.8,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 166
+  }
+ ],
+ "shots": [
+  {
+   "file": "night-raster-sideways-1-start.jpg",
+   "name": "night-raster-sideways",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "night-raster-sideways-2-driving.jpg",
+   "name": "night-raster-sideways",
+   "label": "2-driving",
+   "words": "5 seconds in"
+  },
+  {
+   "file": "night-raster-sideways-3-driving.jpg",
+   "name": "night-raster-sideways",
+   "label": "3-driving",
+   "words": "11 seconds in"
+  },
+  {
+   "file": "night-raster-sideways-5-later.jpg",
+   "name": "night-raster-sideways",
+   "label": "5-later",
+   "words": "flat out for 14 seconds"
+  }
+ ]
+}

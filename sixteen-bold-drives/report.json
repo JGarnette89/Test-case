@@ -1,0 +1,64 @@
+{
+ "results": [
+  {
+   "name": "sixteen-sideways",
+   "bad": [],
+   "draws": 106,
+   "tris": 100848,
+   "frames": 365,
+   "pictures": [
+    {
+     "shades": 311,
+     "spread": 48.2
+    },
+    {
+     "shades": 295,
+     "spread": 54.3
+    },
+    {
+     "shades": 285,
+     "spread": 46.4
+    },
+    {
+     "shades": 272,
+     "spread": 48.7
+    }
+   ],
+   "moved": [
+    30.6,
+    34,
+    27.4
+   ],
+   "km": 0.3,
+   "why": "You ended the run.",
+   "unlinked": [],
+   "seconds": 53
+  }
+ ],
+ "shots": [
+  {
+   "file": "sixteen-sideways-1-start.jpg",
+   "name": "sixteen-sideways",
+   "label": "1-start",
+   "words": "the start"
+  },
+  {
+   "file": "sixteen-sideways-2-mouth.jpg",
+   "name": "sixteen-sideways",
+   "label": "2-mouth",
+   "words": "the way into the tunnel"
+  },
+  {
+   "file": "sixteen-sideways-3-inside.jpg",
+   "name": "sixteen-sideways",
+   "label": "3-inside",
+   "words": "farther along"
+  },
+  {
+   "file": "sixteen-sideways-4-out.jpg",
+   "name": "sixteen-sideways",
+   "label": "4-out",
+   "words": "farther still"
+  }
+ ]
+}
