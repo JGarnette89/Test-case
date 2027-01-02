@@ -205,7 +205,8 @@ export function kitMaterial() {
   gl_FragColor.a = dot(totalEmissiveRadiance - kAdd, vec3(1.0)) > 0.3 ? 1.0 : ${MATTE.toFixed(5)};   // a lit window or a lamp glows, a sunlit wall does not (bloom.js)
   if (k == ${LAYER.thin}.0) gl_FragColor.a = ${THIN};
   else if (k == ${LAYER.turf}.0) gl_FragColor.a = ${LAND};
-  else if (k == ${LAYER.gravel}.0 || k == ${LAYER.apron}.0 || k == ${LAYER.ring}.0 || k == ${LAYER.rows}.0) gl_FragColor.a = ${QUIET}; }`)
+  else if (k == ${LAYER.gravel}.0 || k == ${LAYER.apron}.0 || k == ${LAYER.ring}.0 || k == ${LAYER.rows}.0) gl_FragColor.a = ${QUIET};
+  if (uPaper > 0.5 && k == ${LAYER.lamp}.0) gl_FragColor = vec4(min(vColor * 1.25 + 0.04, vec3(1.0)), 1.0); }   // a paper lamp is as bright by day`)
         .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vec3(1.0, 0.72, 0.40) * vColor * (uLit * skinT.a * skinT.a * 1.5) * (floor(vSkin.z + 0.5) == %P%.0 ? pow(skinT.rgb, vec3(2.2)) * vec3(0.9, 1.2, 2.1) : vec3(1.0)) * (1.0 - kOpen) + kAdd + kGlow;".replace("%P%", LAYER.poster));
       s.fragmentShader = clouded(s.fragmentShader, "vSpot.xz");
     };
