@@ -32,7 +32,7 @@ export function unevenAt(x, y) {
 export function airOff(L, x, y) {
   const beside = clamp(Math.exp(-(Math.abs(y) - AIR.beside) / 2.1), 0, 1), nose = x + L / 2, tail = x - L / 2;   // m behind its nose, behind its tail
   const torn = tail > -2 ? bell(y, 3.1) * (1 - Math.exp(-(tail + 2) / 3)) * Math.exp(-Math.max(0, tail) / AIR.wake) : 0;
-  return { push: beside * (1.25 * bell(nose, 4.5) - 0.7 * bell(x - 0.5, L * 0.42) + 0.5 * bell(tail - 3, 4)), shake: clamp(0.85 * torn + beside * (0.5 * bell(x, L * 0.6) + 0.55 * bell(tail - 2, 5)), 0, 1.2), by: beside * bell(x, L * 0.7) };
+  return { push: beside * (1.25 * bell(nose, 4.5) - 0.9 * bell(x - 0.5, L * 0.42) + 0.5 * bell(tail - 3, 4)), shake: clamp(0.85 * torn + beside * (0.5 * bell(x, L * 0.6) + 0.55 * bell(tail - 2, 5)), 0, 1.2), by: beside * bell(x, L * 0.7) };
 }
 
 export function newHeft() {
