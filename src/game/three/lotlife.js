@@ -10,6 +10,7 @@ import { ADD_LIGHT } from "./kit.js";
 import { hazed, AFTER } from "./farland.js";
 import { MATTE } from "./bloom.js";
 import { RICH } from "./rich.js";
+import { PAPER } from "../paper/switch.js";
 import { person } from "./folk.js";
 import * as TX from "./textures.js";
 
@@ -72,7 +73,8 @@ export function newLotLife(scene, lots, lift = null) {
         const near = deep ? folk[pose] : null; let nn = 0, nf = 0; if (folk) for (const o of [folk[pose].a, folk[pose].b, folk[pose].c]) o.count = 0;
         who.forEach((q0) => {
           const q = personAt(q0, t), h = at(q.d, q.e), hop = q0.pose === "cheer" ? Math.max(0, Math.sin(t * 7 + q0.t * 5)) * 0.16 : q.going ? Math.abs(Math.sin(t * 6 + q0.t)) * 0.05 : 0;
-          P.y += hop; Q.setFromEuler(E.set(0, -(h + q.face + (q.going ? 0 : Math.sin(t * 0.7 + q0.t * 3) * 0.18)), Math.sin(t * 1.3 + q0.t * 7) * 0.025)); M.compose(P, Q, S.setScalar(q.k)); const r = near && nn < ROUND && Math.hypot(P.x - camera.position.x, P.z - camera.position.z) < NEAR ? near : null, i = r ? nn++ : nf++, A = r?.a ?? a, B1 = r?.b ?? b, C = r?.c ?? c; A.setMatrixAt(i, M); B1.setMatrixAt(i, M); C.setMatrixAt(i, M);
+          P.y += hop; Q.setFromEuler(E.set(0, -(h + q.face + (q.going ? 0 : Math.sin(t * 0.7 + q0.t * 3) * 0.18)), Math.sin(t * 1.3 + q0.t * 7) * 0.025)); if (PAPER.uPaper.value > 0) { Q.setFromEuler(E.set(0, Math.atan2(camera.position.x - P.x, camera.position.z - P.z) - Math.PI / 2, Math.sin(Math.PI * PAPER.uBeat.value + q0.t * 3) * 0.0, "YZX")); S.set(q.k * 0.05, q.k * (1 + 0.06 * Math.abs(Math.sin(Math.PI * (PAPER.uBeat.value + q0.t)))), q.k); } else S.setScalar(q.k);   // the paper look: flat, and turned to whoever looks
+          M.compose(P, Q, S); const r = near && nn < ROUND && Math.hypot(P.x - camera.position.x, P.z - camera.position.z) < NEAR ? near : null, i = r ? nn++ : nf++, A = r?.a ?? a, B1 = r?.b ?? b, C = r?.c ?? c; A.setMatrixAt(i, M); B1.setMatrixAt(i, M); C.setMatrixAt(i, M);
           A.setColorAt(i, col.set(CLOTHES[Math.floor(q0.c * 797) % CLOTHES.length])); B1.setColorAt(i, col.set(SKIN[Math.floor(q0.c * 379) % SKIN.length]));
           if (q0.pose === "film") { D.set(0.6, 1.62, 0.2).multiplyScalar(q.k).applyQuaternion(Q).add(P); Q.multiply(TURN); M.compose(D, Q, S.setScalar(1)); phones.setMatrixAt(np++, M); }
         });

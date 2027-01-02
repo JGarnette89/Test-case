@@ -609,8 +609,10 @@ function poseOfVehicle(e, a, t, A) {
   const colour = paintOf(a);
   if (e.colour !== colour && e.kind !== "bus") { e.colour = colour; const m = matOf(new THREE.Color(colour).getHex()); for (const p of e.paintParts) p.material = m; e.paint = m.color; }
   /* the body leans about its roll centre: roll (right side down positive) about the forward axis, pitch (nose up positive) about the lateral axis, and lifted so its low point rests on the road (iso/draw.js dropFor) */
-  const bm = a.body;
-  if (bm) {
+  const bm = a.body, sp = !bm && e.fleet && !a.runGhost ? A.heft?.of(a.id) ?? null : null;
+  if (sp) {   // on its springs (heft.js), in the deep look: about its own middle, the wheels left where they are
+    e.tilt.position.set(0, sp.pivot + sp.rise, 0); e.tilt.rotation.set(sp.roll, 0, sp.pitch, "XYZ"); e.body.position.y = -sp.pivot;
+  } else if (bm) {
     const drop = Math.abs(Math.sin(bm.pitch)) * e.L * 0.5 + Math.abs(Math.sin(bm.roll)) * e.W * 0.5 - (1 - Math.cos(bm.pitch)) * 0.2;
     const pv = bm.pivot ?? 0.35;
     e.tilt.position.set(0, pv + Math.max(0, drop), 0);
