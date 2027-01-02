@@ -271,7 +271,7 @@ export function runHighwayDrive({ canvas, gl = null, hs0, onEnd, low = false, ra
     if (pumps() && !atPumps) { atPumps = true; held.clear(); if (onStop) onStop({ banked: hs.stop.banked, got: hs.stop.got, n: hs.stop.n }, { go: goOn, end: nightOver, ...atMontes }); else goOn(); }
     owed = hs.end && watchAt == null ? 0 : pageLeft(owed);
     const inside = insideNow();
-    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused: paused || atPumps, ended: !!hs.end, dt: raw / 1000, inside, siren: hs.police && !atPumps ? sirenOf(sirens(hs.world)[0]?.d) : null, radar: hs.police && !atPumps ? radarBeep(radarView(hs.police, hs.world)) : null });
+    sound?.frame({ v: hs.me.v ?? 0, throttle: hs.end ? 0 : throttleOf(ctl.state.slider), honkAt: hs.me.honkAt ?? null, bumpAt: hs.holes?.at ?? null, paused: paused || atPumps, ended: !!hs.end, dt: raw / 1000, inside, traffic: atPumps ? null : stage?.heard ?? null, siren: hs.police && !atPumps ? sirenOf(sirens(hs.world)[0]?.d) : null, radar: hs.police && !atPumps ? radarBeep(radarView(hs.police, hs.world)) : null });
     lotT += dt;
     sc.world = hs.world; sc.me = hs.me;
     if (endAt != null && (watchAt == null ? now - endAt >= AFTER_END : leave != null)) { stop(); onEnd(endless ? endWith(hs.end.why, leave === "again" ? { again: true } : {}) : highwayVerdict(hs), { tape: null, def, ghost: taped() }); return; }
