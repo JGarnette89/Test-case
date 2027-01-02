@@ -17,7 +17,7 @@ export const SPRINGS = Object.freeze({
 export const BIG_M = 7;      // m long from which a vehicle is a big one
 export const ROAD = Object.freeze({ patch: 7, high: 0.03, full: 24 });   // the road's unevenness: m between its high and low places, how high, and the speed (m/s) at which all of it is felt
 /* The air off a big vehicle: how near beside it it is felt (m), its wake's length, and what the player's car and the eye do in it at FULL speed (m/s): m aside, rad of lean, m and rad of shake */
-export const AIR = Object.freeze({ full: 30, from: 9, beside: 2.4, wake: 20, aside: 0.46, lean: 0.046, carLean: 0.07, shake: 0.05, turn: 0.006, hz: 1.25, damp: 0.28 });
+export const AIR = Object.freeze({ full: 30, from: 9, beside: 2.4, wake: 20, aside: 0.4, lean: 0.04, carLean: 0.07, shake: 0.028, turn: 0.0032, hz: 1.25, damp: 0.28 });   // the shake nearly halved on 1 January: "Screen shake slightly too hard" (Jay)
 export const EYE = Object.freeze({ surge: 0.085, surgeMost: 0.75, dip: 0.0019, lean: 0.34 });   // m forward and rad down for each m/s2 of braking felt; the share of the car's own roll the eye takes
 export const SMOKE_AT = 5.2;  // m/s2 of braking felt from which the tires smoke
 
@@ -90,8 +90,8 @@ export function newHeft() {
       if (shake > 0.01) { m.roll += j * 0.012 * s(3.7, 1) ; m.rise += j * 0.012 * (s(5.3, 0) + s(8.1, 2)) * 0.5; }
       /* the eye: on the car, so what the car does it does, later and less */
       const on = whole ? 1 : 0;
-      eye.surge = on * clamp(EYE.surge * m.felt, -EYE.surgeMost, EYE.surgeMost); eye.pitch = -on * EYE.dip * clamp(m.felt, -10, 10) + m.p * 0.18 + j * AIR.turn * (s(6.1, 0.4) + 0.6 * s(9.7, 2.2));
-      eye.aside = on * AIR.aside * sway + j * AIR.shake * (s(4.3, 0) + 0.6 * s(7.9, 1.3)); eye.rise = m.h * 0.5 + j * AIR.shake * (s(5.7, 2.1) + 0.6 * s(10.3, 0.7));
+      eye.surge = on * clamp(EYE.surge * m.felt, -EYE.surgeMost, EYE.surgeMost); eye.pitch = -on * EYE.dip * clamp(m.felt, -10, 10) + m.p * 0.11 + j * AIR.turn * (s(6.1, 0.4) + 0.6 * s(9.7, 2.2));
+      eye.aside = on * AIR.aside * sway + j * AIR.shake * (s(4.3, 0) + 0.6 * s(7.9, 1.3)); eye.rise = m.h * 0.3 + j * AIR.shake * (s(5.7, 2.1) + 0.6 * s(10.3, 0.7));
       eye.roll = on * (EYE.lean * soft(0.0125 * m.side, 0.07) + AIR.lean * sway) + j * AIR.turn * 1.4 * s(3.3, 0.9); eye.yaw = on * 0.010 * sway + j * AIR.turn * 0.6 * s(4.9, 1.9);
       heard.buffet = clamp(shake, 0, 1); heard.rumble = clamp(rumble, 0, 1.4); heard.pan = rumble > 0.01 ? clamp(pan / rumble, -1, 1) : 0; heard.n++;
       return api;
