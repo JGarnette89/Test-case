@@ -34,7 +34,7 @@ export const PICTURE = Object.freeze({
   tones: 3.5, sat: 1.55,                             // brightnesses a wall is drawn in, and how much stronger its colour is
   steps: 5,                                          // the haze comes in this many
   carMark: 0.62, cardMark: 0.38,                     // what a car and a tree write into the alpha, among nightraster/palette.js RASTER's
-  edge: 40, edgeMost: 3.6, pen: 90, penMost: 2.5,    // px at a metre off of a car's white edge, and the widest; and of the ink line
+  edge: 40, edgeMost: 3.6, pen: 150, penMost: 2.5,    // px at a metre off of a car's white edge, and the widest; and of the ink line
   boil: 1.5, boilRate: 7,                            // px a line wanders, and how often a second it is drawn again
 });
 

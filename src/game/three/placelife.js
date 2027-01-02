@@ -5,6 +5,7 @@
 import { wornThing } from "./wear.js";
 import { MATTE } from "./bloom.js";
 import { RICH } from "./rich.js";
+import { PAPER } from "../paper/switch.js";
 import { newMist, STRENGTH, WEATHER } from "./mist.js";
 import * as THREE from "three";
 import { LAP, uOf } from "../sections.js";
@@ -92,7 +93,7 @@ export function newPlaceLife(scene, places) {
       }
       if (ringOn && colours) { eyes[0].getWorldPosition(eye); ring.show(p, eye, eyes[0].far * 0.96, sky, wide ? 1 - (1 - veil) * (1 - AIRY[time]) : veil, key, colours, Math.min(0.08, (0.8 * (eye.y - site.roadZ(u))) / air), wide); } else ring.hide();
       /* the mist, the air's own colour and a little lighter, or by night it would be a dark cloth; and how deep in the woods the road is, whose trees keep some of the sky off it (stage.js) */
-      p.shade = site.share("forest", u) * (1 - p.inside); MIST.copy(sky).lerp(WHITE_AIR[time], 0.45); mist.update(list[0], p.inside > 0.5 ? 0 : STRENGTH[time] * thick * (RICH.uRich.value > 0 && time === "day" && thick <= 1 ? 0.4 : 1), MIST, t);
+      p.shade = site.share("forest", u) * (1 - p.inside); MIST.copy(sky).lerp(WHITE_AIR[time], 0.45); mist.update(list[0], p.inside > 0.5 || PAPER.uPaper.value > 0 ? 0 : STRENGTH[time] * thick * (RICH.uRich.value > 0 && time === "day" && thick <= 1 ? 0.4 : 1), MIST, t);
       api.place = p;
       void D;
       return p;

@@ -3,12 +3,13 @@
    ===================================================================== */
 import { pixelWidth } from "../nightraster/pixelfont.js";
 const INK = "#2b1452", FACE = "'Archivo', 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif";
-const H = Object.freeze({ panel: "#ffffff", border: "#2b1452", ink: "#2b1452", dim: "#7a68a8", amber: "#ff5f2e", warn: "#ffb400", glow: null, green: "#18b06a", red: "#ff3d6e", dark: "#ffffff", deep: "#2b1452", armed: "#ffd21f", key: "#2fc4f0", wash: "rgba(255,210,31,0.35)" });
+const H = Object.freeze({ panel: "#ffffff", border: "#2b1452", ink: "#2b1452", dim: "#7a68a8", amber: "#ff5f2e", warn: "#ffb400", glow: null, green: "#18b06a", red: "#ff3d6e", dark: "#ffffff", deep: "#2b1452", armed: "#ffd21f", key: "#2fc4f0", rail: "#2b1452", wash: "rgba(255,210,31,0.35)" });
 const shape = (ctx, x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); };
+const dark = (c) => { const m = /^#(..)(..)(..)$/.exec(c); return !m || 0.3 * parseInt(m[1], 16) + 0.55 * parseInt(m[2], 16) + 0.15 * parseInt(m[3], 16) < 150; };
 /* a word, as wide as the pixel letters it stands in for at most */
 const text = (ctx, s, x, y, { px = 2, colour = INK, align = "left", rim = false } = {}) => {
   const word = String(s), size = px * 8.6, room = Math.max(8, pixelWidth(word, px) * 1.02); ctx.save(); ctx.font = `900 ${size.toFixed(1)}px ${FACE}`; ctx.textBaseline = "alphabetic"; ctx.textAlign = align; ctx.lineJoin = "round"; const by = y + px * 7;
-  if (rim || colour !== INK && colour !== H.dim) { ctx.strokeStyle = rim ? "#ffffff" : INK; ctx.lineWidth = Math.max(2.5, size * 0.24); if (rim || size > 13) ctx.strokeText(word, x, by, room); }
+  if (rim || colour !== INK && colour !== H.dim) { ctx.strokeStyle = rim && dark(colour) ? "#ffffff" : INK; ctx.lineWidth = Math.max(2.5, size * 0.24); if (rim || size > 13) ctx.strokeText(word, x, by, room); }
   ctx.fillStyle = colour; ctx.fillText(word, x, by, room); ctx.restore();
 };
 const box = (ctx, x0, y0, w0, h0, fill, edge) => {

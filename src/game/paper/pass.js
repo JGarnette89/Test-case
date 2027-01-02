@@ -46,7 +46,7 @@ vec3 skyOf(vec3 d) {
   float wave = 0.016 * sin(az * 11.0) + 0.011 * sin(az * 27.0 + 1.7), b = v + wave, k = floor(b * 6.0), e = fract(b * 6.0);
   vec3 c = sky[int(clamp(k, 0.0, 5.0))]; if (k > 0.5 && k < 5.5 && e < 0.07) c = mix(c, paper, 0.55 * (1.0 - over));
   if (stars > 0.0) { vec2 g = vec2(az * 9.0, el * 9.0), i = floor(g), f = fract(g) - 0.5 - (vec2(hash(i + 3.0), hash(i + 9.0)) - 0.5) * 0.5; float h = hash(i); if (h < 0.34 * stars && el > 0.12) { float a = atan(f.y, f.x) + h * 20.0, r = length(f) * (1.0 + 0.45 * cos(a * 5.0)), s = 0.10 + 0.07 * hash(i + 5.0); if (r < s) c = paper; else if (r < s + 0.035) c = ink; } }
-  if (over < 0.3) { float da = mod(az - sunAt + 3.14159, 6.28318) - 3.14159; vec4 s = sunFace(vec2(da * cos(sunUp), el - sunUp) / 0.088); c = mix(c, s.rgb, s.a); }
+  if (over < 0.3) { float da = mod(az - sunAt + 3.14159, 6.28318) - 3.14159; vec4 s = sunFace(vec2(da * cos(sunUp), el - sunUp) / 0.074); c = mix(c, s.rgb, s.a); }
   vec4 t = texture2D(tCloud, vec2(az * 0.63662 + drift, el / 0.72)); if (el > 0.0 && el < 0.72 && t.a > 0.5) c = t.rgb;
   return c;
 }
@@ -65,13 +65,13 @@ void main() {
       if (land) { vec3 h = src.rgb / max(max(src.r, max(src.g, src.b)), 1e-4); float pale = smoothstep(0.55, 0.8, min(h.r, min(h.g, h.b))); base = mix(base, ${V("#f4f2ff")} * mix(1.0, 0.62, night), pale * step(0.9, s)); }
       if (land && dist < 130.0) { vec4 q = texture2D(tDoodle, w.xz / 34.0); base = mix(base, q.rgb, q.a * 0.85 * (1.0 - smoothstep(70.0, 130.0, dist))); }
       base *= 1.0 + grain * (asph ? 0.20 : 0.34) * near;
-      float lit = mix(smoothstep(0.50, 0.58, s), 1.0, inside); col = mix(base * shade, base, lit);
+      float lit = mix(asph ? smoothstep(0.50, 0.58, s) : smoothstep(0.11, 0.14, s), 1.0, inside); col = mix(base * (asph ? shade : mix(shade, vec3(0.60, 0.74, 0.66), 0.75)), base, lit);
       if (asph && s < 0.30 && inside < 0.5) col = mix(col, ink, 0.25);
-      float hot = smoothstep(1.35, 1.5, s) * (1.0 - step(hour, 0.5)); col = mix(col, beam * (0.86 + grain * 0.2), hot * 0.62);
-    } else if (mark) { float m = lum(src.rgb); vec3 q = src.rgb / max(src.r, 1e-4); col = q.b < 0.45 ? yellow : line; col *= mix(shade, vec3(1.0), mix(smoothstep(0.35, 0.5, m * gain.g), 1.0, inside)); }
+      float hot = smoothstep(1.35, 1.5, s) * (1.0 - step(hour, 0.5)); col = mix(col, min(base * 1.38 + vec3(0.17, 0.11, 0.02), vec3(1.0)), hot); col = mix(col, beam * (0.88 + grain * 0.2), 0.94 * smoothstep(3.6, 4.0, s) * (1.0 - step(hour, 0.5)));
+    } else if (mark) { float m = lum(src.rgb); vec3 q = src.rgb / max(src.r, 1e-4); col = q.b < 0.45 ? yellow : line; col *= mix(shade, vec3(1.0), mix(smoothstep(0.10, 0.14, m * gain.g), 1.0, inside)); }
     else {
-      vec3 c = plain(src.rgb * (bored ? vec3(1.15) : gain)); float l = lum(c); c = clamp(mix(vec3(l), c, ${F(P.sat)}), 0.0, 1.0); float v = max(c.r, max(c.g, c.b)) + 1e-4, n = bored ? 5.0 : ${F(P.tones)}, q = max(0.45, floor(v * n + 0.5) / n); c *= min(q / v, 1.6); c = mix(c, c * shade * 1.15, 1.0 - smoothstep(0.45, 0.62, q));
-      if (yard) c = mix(laid, c, 0.25); if (bored) c = mix(c, lum(c) * vec3(1.35, 0.92, 1.0) + vec3(0.06, 0.0, 0.10), 0.6);
+      vec3 c = plain(src.rgb * (bored ? vec3(1.15) : gain)); float l = lum(c); c = clamp(mix(vec3(l), c, ${F(P.sat)}), 0.0, 1.0); float v = max(c.r, max(c.g, c.b)) + 1e-4, n = bored ? 5.0 : ${F(P.tones)}, q = max(0.56, floor(v * n + 0.5) / n); c *= min(q / v, 2.4); c = mix(c, c * shade * 1.15, 1.0 - smoothstep(0.45, 0.62, q));
+      if (yard) c = mix(laid, c, 0.25); if (soft) { float m = max(c.r, max(c.g, c.b)), g = (m - min(c.r, min(c.g, c.b))) / max(m, 0.01); c = mix(laid * (0.88 + grain * 0.3) * (q < 0.6 ? shade * 1.1 : vec3(1.0)), c, smoothstep(0.50, 0.75, g)); } if (bored) c = mix(c, lum(c) * vec3(1.35, 0.92, 1.0) + vec3(0.06, 0.0, 0.10), 0.6);
       col = c * (1.0 + (c2.g - 0.5) * 0.20) + (c2.b - 0.5) * 0.03;
     }
     vec2 z = car && carFar > 0.0 && carFar < 1e5 ? vec2(carNear, carFar) : vec2(fogNear, fogFar);
@@ -81,8 +81,8 @@ void main() {
   /* the edges of what stands nearer: a car's paper and ink, a wall's ink */
   float white = 0.0, pen = 0.0, hw = 0.0, hp = 0.0;
   for (int j = 0; j < 3; j++) { float r = j == 0 ? 1.3 : j == 1 ? 3.1 : 5.4; for (int i = 0; i < 8; i++) {
-    float t = (float(i) + 0.33 * float(j)) * 0.785398; vec2 q = uv + vec2(cos(t), sin(t)) * r * px / res; float dd = texture2D(tDepth, q).x; if (dd > 0.99999) continue; float z = deep(dd); if (z > dist * 0.94 - 0.12 || z > 140.0) continue;
-    float a = texture2D(tColor, q).a; bool c = isCar(a); if (!c && (a < ${cut(P.carMark, R.roadAlpha)} || (a > ${cut(P.carMark, R.roadAlpha)} && a < ${cut(R.leafAlpha, R.tunnelAlpha)}) || (a > ${cut(R.tunnelAlpha, R.laidAlpha)} && a < ${cut(R.laidAlpha, 1)}))) continue;
+    float t = (float(i) + 0.33 * float(j)) * 0.785398; vec2 q = uv + vec2(cos(t), sin(t)) * r * px / res; float dd = texture2D(tDepth, q).x; if (dd > 0.99999) continue; float z = deep(dd); if (z > 160.0 || z > dist * (mine ? 0.94 : 1.03) + 0.1) continue;
+    float a = texture2D(tColor, q).a; bool c = isCar(a); if (!c && z > dist * 0.94 - 0.12) continue; if (!c && (a < ${cut(P.carMark, R.roadAlpha)} || (a > ${cut(P.carMark, R.roadAlpha)} && a < ${cut(R.leafAlpha, R.tunnelAlpha)}) || (a > ${cut(R.tunnelAlpha, R.laidAlpha)} && a < ${cut(R.laidAlpha, 1)}))) continue;
     float e = c ? clamp(${F(P.edge)} / z, 0.0, ${F(P.edgeMost)}) : 0.0, n = e + clamp(${F(P.pen)} / z, 0.5, ${F(P.penMost)}), f = clamp((z - (c && carFar < 1e5 ? carNear : fogNear)) / ((c && carFar < 1e5 ? carFar : fogFar) - (c && carFar < 1e5 ? carNear : fogNear)), 0.0, 1.0);
     if (r < e + 0.2) { white += 1.0; hw = max(hw, f); } else if (r < n + 0.3) { pen += 1.0; hp = max(hp, f); } } }
   if (!mine || white + pen > 0.5) { float k = smoothstep(0.2, 2.2, white), l = smoothstep(0.2, 2.4, pen) * (1.0 - k); col = mix(mix(col, mix(ink, haze, hp * 0.8), l), mix(paper, haze, hw * 0.8), k); }
@@ -105,7 +105,7 @@ export function newPaper(renderer) {
   const dress = (k) => {
     if (k === key) return; key = k; const L = paperLook(k), set = (u, h) => u.value.set(...rgb(h));
     for (const [u, h] of [["haze", L.haze], ["road", L.asphalt], ["ground", L.land], ["laid", L.laid], ["line", L.line], ["yellow", L.yellow], ["ink", L.ink], ["paper", L.paper], ["beam", L.beam], ["sunA", L.sun[0]], ["sunB", L.sun[1]]]) set(U[u], h);
-    L.sky.forEach((h, i) => U.sky.value[i].set(...rgb(h))); U.shade.value.set(...L.shade); U.over.value = L.over; U.stars.value = L.stars; U.night.value = L.time === "night" ? 1 : 0; U.hour.value = L.time === "day" ? 0 : 1; U.sunUp.value = L.time === "dusk" ? 0.19 : 0.42;
+    L.sky.forEach((h, i) => U.sky.value[i].set(...rgb(h))); U.shade.value.set(...L.shade); U.over.value = L.over; U.stars.value = L.stars; U.night.value = L.time === "night" ? 1 : 0; U.hour.value = L.time === "day" ? 0 : 1; U.sunUp.value = L.time === "dusk" ? 0.17 : 0.335;
     for (const q of [U.tCloud, U.tDoodle]) q.value?.dispose(); U.tCloud.value = sheet(2048, 768, (g) => paintClouds(g, 2048, 768, L), false); U.tDoodle.value = sheet(1024, 1024, (g) => paintDoodles(g, 1024, L));
   };
   const draw = (T, scene0, camera, p) => {
@@ -122,7 +122,7 @@ export function newPaper(renderer) {
       const { w, h, time = "day", place = null, light, t = 0 } = p, pr = renderer.getPixelRatio?.() ?? 1, k = Math.min(1, P.shortSide / (Math.min(w, h) * pr));
       dress(time); target(main, Math.max(1, Math.round(w * pr * k)), Math.max(1, Math.round(h * pr * k)));
       const L = paperLook(time), E = ["r", "g", "b"].map((c) => (light.sky[c] * light.hemi + light.sun[c] * light.sunI * light.up) / Math.PI), ref = (hex) => { A.set(hex); return Math.max(1e-4, 0.3 * A.r * E[0] + 0.55 * A.g * E[1] + 0.15 * A.b * E[2]); };
-      U.refRoad.value = ref(L.asphalt); U.refLand.value = ref(L.land); const l = 0.3 * E[0] + 0.55 * E[1] + 0.15 * E[2]; U.gain.value.set(...E.map((e) => 0.95 / (e ** 0.7 * l ** 0.3))); if (L.time === "night") U.gain.value.multiplyScalar(0.72);
+      U.refRoad.value = ref(L.asphalt); U.refLand.value = ref(L.land); const l = 0.3 * E[0] + 0.55 * E[1] + 0.15 * E[2]; U.gain.value.set(...E.map((e) => 1.25 / (e ** 0.7 * l ** 0.3))); if (L.time === "night") U.gain.value.multiplyScalar(0.72);
       U.tunnelGate.value = place?.gate ?? 1e6; U.inside.value = place?.inside ?? 0; const s = Math.floor(t * P.boilRate); U.seed.value.set((s * 0.371) % 1, (s * 0.593) % 1); U.drift.value = (t * 0.0016) % 1;
       const hd = (p.heading * Math.PI) / 180, turn = (a) => Math.atan2(Math.sin(a), Math.cos(a)); way ??= hd; const off = turn(hd - way); if (Math.abs(off) > 0.16) way += off - Math.sign(off) * 0.16; U.sunAt.value = way + (w > h ? 0.34 : 0.13);   // it follows the road, a little behind
       draw(main, scene0, camera, p); renderer.setRenderTarget(null); show(main, 0); last = p;

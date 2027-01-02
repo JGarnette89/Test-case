@@ -555,8 +555,8 @@ function drawSteerGauge(ctx, r, steer, skin) {   // `skin`: a raster look's, nul
   else { ctx.fillStyle = "rgba(20,22,26,0.72)"; ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.stroke(); }
   if (skin) skin.text(ctx, "STEER", cx, r.y + 7, { px: 1.5, colour: skin.H.ink, align: "center" });
   else { ctx.fillStyle = "rgba(230,232,236,0.75)"; ctx.font = `600 10px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText("STEER", cx, r.y + 6); }
-  ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fillRect(cx - half, cy - 3, 2 * half, 6);
-  ctx.fillStyle = "rgba(255,255,255,0.7)"; ctx.fillRect(cx - 1, cy - 10, 2, 20);
+  ctx.fillStyle = skin?.H.rail ?? "rgba(255,255,255,0.18)"; ctx.fillRect(cx - half, cy - 3, 2 * half, 6);
+  ctx.fillStyle = skin?.H.rail ?? "rgba(255,255,255,0.7)"; ctx.fillRect(cx - 1, cy - 10, 2, 20);
   ctx.fillStyle = fill; ctx.fillRect(Math.min(cx, cx + s * half), cy - 3, Math.abs(s) * half, 6);
   ctx.beginPath(); ctx.arc(cx + s * half, cy, 7, 0, Math.PI * 2); ctx.fill();
 }

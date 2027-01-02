@@ -174,7 +174,7 @@ export function createStage(canvas, { dpr = 2, renderer: given = null, smooth = 
   /* THE PAPER LOOK's trees stood up, and the woods they stand for left out of the main picture and the mirror's alike; answers what puts them back. */
   const layCards = (air, place) => {
     const off = [], hide = (o) => { if (o?.visible) { o.visible = false; off.push(o); } }; cards ??= newCards(scene); cards.dress(paperLook(key), key);
-    cards.update(lowCamera, (world.everyTree ??= [...(farland?.all ?? world.places?.trees ?? []), ...(world.surroundings?.pines ?? [])]), air, 1 - 0.3 * (place?.inside ?? 0)); if (cards.mesh.visible) { hide(world.places?.woods.group); for (const m of farland?.sets ?? []) hide(m); }
+    cards.update(lowCamera, (world.everyTree ??= [...(farland?.all ?? world.places?.trees ?? []), ...(world.surroundings?.pines ?? [])]), air, (time === "night" ? 0.84 : 1) * (1 - 0.3 * (place?.inside ?? 0))); if (cards.mesh.visible) { hide(world.places?.woods.group); for (const m of farland?.sets ?? []) hide(m); }
     return () => { for (const o of off) o.visible = true; if (cards) cards.mesh.visible = false; };
   };
   /* THE FIRST PICTURE OF A RUN in a look: one of each kind of thing on the lap drawn before it, through each eye it is drawn with (the driver's and the mirror's), so none stops the drive the first time it comes (warm.js) */

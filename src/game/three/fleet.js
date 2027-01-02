@@ -44,7 +44,7 @@ vBeam = vec4((viewMatrix * vec4(iBeam.xyz, 1.0)).xyz - mvPosition.xyz, (modelMat
 `)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
 ${SHADE_VERT.body}
-if (aoAt.w < -2.5 && uRich > 0.5) transformed = aoIn.xyz;
+if (aoAt.w < -2.5 && uRich + uPaper > 0.5) transformed = aoIn.xyz;
 vUpP = normal.y; vAt = transformed.zy;
 if (uPaper > 0.5 && fSpan.y > fSpan.x) {   // THE PAPER LOOK: a card standing at the end that is nearer the eye, that hops and leans to the beat
   float at = dot(cameraPosition - instanceMatrix[3].xyz, instanceMatrix[0].xyz) < 0.5 * (fSpan.x + fSpan.y) ? fSpan.x : fSpan.y, b = 3.14159 * uBeat + fract(iPaint.r * 7.0 + iPaint.b * 3.0) * 3.14159, hop = abs(sin(b));
@@ -65,8 +65,9 @@ if (vBeamK > 0.0) totalEmissiveRadiance += diffuseColor.rgb * vec3(${LIT_BY.colo
       .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = vFEmi;")
       .replace("#include <color_fragment>", `diffuseColor.rgb = vFCol;
 if (uPaper > 0.5) {   // the paper look: flat, its own colour made louder, lit by no light but another car's lamps
-  vec3 c = vFCol + vFEmi * 0.9; float l = dot(c, vec3(0.3, 0.55, 0.15)); if (vFRM.x <= 0.2 && vLens < 0.5 && vFCoat < 0.95) { float g = fract((vAt.x + vAt.y) * 0.9 + 0.2); c = g < 0.20 || (g > 0.27 && g < 0.33) ? vec3(0.42, 0.78, 0.95) : vec3(0.05, 0.11, 0.34); }
-  else c = max(vec3(0.0), mix(vec3(l), c, 1.45)) * (vUpP > 0.55 ? 1.25 : vUpP < -0.35 ? 0.5 : 1.0) + vec3(0.015, 0.004, 0.03);
+  vec3 c = vFCol + vFEmi * 0.9; float l = dot(c, vec3(0.3, 0.55, 0.15)); if (vFRM.x <= 0.2 && vLens < 0.5 && abs(vFCoat - ${COAT.paint.toFixed(2)}) > 0.01) { float g = fract((vAt.x + vAt.y) * 0.9 + 0.2); c = g < 0.20 || (g > 0.27 && g < 0.33) ? vec3(0.42, 0.78, 0.95) : vec3(0.05, 0.11, 0.34); }
+  else { if (abs(vFCoat - ${COAT.paint.toFixed(2)}) < 0.01) { float m = max(c.r, max(c.g, c.b)); if (m > 0.035) c *= mix(1.0, max(1.0, 0.85 / m), 0.72); l = dot(c, vec3(0.3, 0.55, 0.15)); } c = max(vec3(0.0), mix(vec3(l), c, 1.45)) * (vUpP > 0.55 ? 1.25 : vUpP < -0.35 ? 0.5 : 1.0) + vec3(0.015, 0.004, 0.03); }
+  if (vAoIn.w < -1.5) { vec2 q = abs(fract(vAo.xy * vec2(5.0, 1.0)) - 0.5); c = q.x < 0.30 && q.y < 0.24 && vAo.x > 0.04 && vAo.x < 0.96 ? vec3(0.03, 0.01, 0.10) : vec3(1.0); }
   if (vBeamK > 0.0) c *= 1.0 + 0.6 * vBeamK;
   gl_FragColor = vec4(min(c, vec3(1.0)), ${PAPER_PICTURE.carMark.toFixed(2)}); return;
 }
@@ -204,7 +205,7 @@ export function newFleet(parent, use) {
   const shines = (m, q, kind, way) => { const e = m.elements; at.set(q[0], q[1], q[2]).applyMatrix4(m); api.lights.add(kind, at.x, at.y, at.z, e[0] * way, e[2] * way); };
   /* `api.soft`: the picture's bright lights glow of themselves (bloom.js), so a lamp's painted glow shrinks to its core; at its full size over that, a tail lamp washed the whole back of the car out */
   const glow = (m, q, kind, size0) => {
-    if (nGlow >= GLOWS) return;
+    if (nGlow >= GLOWS || PAPER.uPaper.value > 0) return;   // no light spills off paper
     const soft = api.soft && kind !== "blink", size = soft ? size0 * SOFT.size : size0;
     const c = use.glow(kind), a = gAt.array, b = gCol.array, i = nGlow * 4;
     at.set(q[0], q[1], q[2]).applyMatrix4(m);
@@ -322,6 +323,7 @@ export function newFleet(parent, use) {
     drop(e) { if (e?.own && e.fleet) { forget(e.fleet); e.fleet = null; } },
     /* One frame: the `cameras` it is drawn through (a mirror's as well as the driver's; none, everything is drawn) and the point the shadows are round. */
     begin(cameras, x = 0, y = 0, z = 0, shadowReach = Infinity, glass = null) {   // `glass`: the one of `cameras` that is the rear-view mirror's
+      for (const m of mats) m.blending = PAPER.uPaper.value > 0 ? THREE.NoBlending : THREE.CustomBlending;   // paper is not seen through, and its alpha says what it is
       for (const s of live) s.n = s.g = 0;
       shadows.n = pools.n = patches.n = nGlow = 0; glassAt = glass ? cameras.indexOf(glass) : -1;
       everywhere = !cameras?.length; reach = shadowReach; api.at = [x, y, z];
@@ -353,7 +355,7 @@ export function newFleet(parent, use) {
       if (dark) {
         for (const q of f.tail) glow(B, q, braking ? "tailBrake" : "tailRun", tailSize);
         for (const q of f.head) glow(B, q, "head", headSize);
-        if (braking && f.pool) pools.add(M.makeTranslation(f.pool[0], f.pool[1], f.pool[2]).premultiply(R));
+        if (braking && f.pool && !(PAPER.uPaper.value > 0)) pools.add(M.makeTranslation(f.pool[0], f.pool[1], f.pool[2]).premultiply(R));
       }
       if (blink) for (const q of f.blink) if (q[3] === blink) glow(B, q, "blink", pulse);
       if (api.lights?.open) {

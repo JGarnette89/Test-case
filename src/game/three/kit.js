@@ -197,7 +197,7 @@ export function kitMaterial() {
   kCol = diffuseColor.rgb; wearWall(int(k), kCol, air, vColor, abs(vUp)); diffuseColor.rgb = kCol;
   if (uPaper > 0.5 && k >= 1.0 && k <= ${LAYER.brick}.0) {   // the paper look: a house is one loud colour, its windows cut out of it
     float id = fract(dot(vColor, vec3(91.7, 57.3, 33.1)) + k * 0.37), i = floor(id * 7.0), t = dot(pow(skinT.rgb, vec3(2.2)), vec3(0.33)); vec3 wall = i < 1.0 ? ${WALL[0]} : i < 2.0 ? ${WALL[1]} : i < 3.0 ? ${WALL[2]} : i < 4.0 ? ${WALL[3]} : i < 5.0 ? ${WALL[4]} : i < 6.0 ? ${WALL[5]} : ${WALL[6]};
-    diffuseColor.rgb = t < 0.16 ? vec3(0.05, 0.13, 0.42) : wall * (t > 0.72 ? 1.25 : 0.95); } }`)
+    diffuseColor.rgb = t < 0.07 ? vec3(0.05, 0.13, 0.42) : wall * (t > 0.72 ? 1.25 : 0.95); } }`)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + kRough, 0.2, 1.0);")
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nif (kHigh != 0.0) normal = bumped(normal, -vViewPosition, kHigh * uWear);\nif (int(vSkin.z + 0.5) == ${LAYER.turf} && uWear > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.55));\nif (uRich > 0.5 && (int(vSkin.z + 0.5) == ${LAYER.turf} || int(vSkin.z + 0.5) == ${LAYER.gravel} || int(vSkin.z + 0.5) == ${LAYER.rows})) normal = leaned(normal, gLean, 1.0);`)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
